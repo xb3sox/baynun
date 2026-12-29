@@ -348,6 +348,34 @@ describe("Missions page", () => {
     );
   });
 
+  it("says why a contact stopped when the AI could not read the reply", async () => {
+    await render([mission()], (call) =>
+      call.path.endsWith("/contacts")
+        ? Response.json({
+            contacts: call.search.includes("awaiting_approval")
+              ? [DRAFT]
+              : [
+                  missionContact({
+                    status: "stopped",
+                    statusReason: "judge_failed",
+                  }),
+                  missionContact({ id: "mc-3", status: "stopped" }),
+                ],
+          })
+        : undefined,
+    );
+    await openMission();
+
+    const rows = () =>
+      host.querySelectorAll("[aria-label='missions.contacts.title'] tbody tr");
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]!.textContent).toContain("missions.contactStatus.stopped");
+    expect(rows()[0]!.textContent).toContain("missions.contacts.judgeFailed");
+    expect(rows()[1]!.textContent).not.toContain(
+      "missions.contacts.judgeFailed",
+    );
+  });
+
   it("approves a draft as is, or after editing it", async () => {
     await render([mission()]);
     await openMission();

@@ -1,11 +1,11 @@
 import * as React from "react";
-import { Heading, Preview, Text } from "react-email";
 
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
 import { Button } from "../_components/button";
 import { Layout } from "../_components/layout/layout";
+import { CopyLink, Heading, Text } from "../_components/text";
 
 import type {
   EmailVariables,
@@ -20,25 +20,19 @@ export const MagicLink = async ({ url, locale }: Props) => {
   const origin = getOrigin(url);
 
   return (
-    <Layout origin={origin} locale={locale}>
-      <Preview>{t("login.magicLink.email.preview")}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t("login.magicLink.email.subject")}
-      </Heading>
+    <Layout
+      origin={origin}
+      locale={locale}
+      preview={t("login.magicLink.email.preview")}
+    >
+      <Heading>{t("login.magicLink.email.subject")}</Heading>
 
       <Text>{t("login.magicLink.email.body")}</Text>
 
       <Button href={url}>{t("login.magicLink.email.cta")}</Button>
+      <CopyLink url={url} label={t("login.magicLink.email.or")} />
 
-      <Text>{t("login.magicLink.email.or")}</Text>
-
-      <code className="border-border bg-muted inline-block rounded-md border border-solid px-5 py-3.5 font-mono text-xs">
-        {url}
-      </code>
-
-      <Text className="text-muted-foreground">
-        {t("login.magicLink.email.disclaimer")}
-      </Text>
+      <Text muted>{t("login.magicLink.email.disclaimer")}</Text>
     </Layout>
   );
 };

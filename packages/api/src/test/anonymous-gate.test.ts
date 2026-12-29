@@ -236,6 +236,7 @@ describe("anonymous gate (integration, plugin off)", () => {
       `/api/billing/portal?redirectUrl=${encodeURIComponent(redirect.success)}&referenceId=${actor.id}`;
     const checkoutBody = (actor: Actor) => ({
       variant: { id: "v" },
+      shownTotal: 0,
       referenceId: actor.id,
       redirect,
     });

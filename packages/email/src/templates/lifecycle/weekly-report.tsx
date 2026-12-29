@@ -1,11 +1,12 @@
 import * as React from "react";
-import { Heading, Link, Preview, Text } from "react-email";
 
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
+import { personal } from "../../utils/personal";
 import { Button } from "../_components/button";
 import { Layout } from "../_components/layout/layout";
+import { Heading, Link, Text } from "../_components/text";
 
 import type {
   CommonEmailProps,
@@ -26,7 +27,6 @@ const KEY = "lifecycleEmail.weeklyReport";
 export const WeeklyReport = async ({
   url,
   settingsUrl,
-  workspace,
   period,
   conversations,
   previousConversations,
@@ -35,18 +35,19 @@ export const WeeklyReport = async ({
   unanswered,
   topics,
   locale,
+  ...props
 }: Props) => {
+  const workspace = personal(props.workspace);
   const { t, i18n } = await getTranslation({ locale, ns: "common" });
 
   return (
-    <Layout origin={getOrigin(url)} locale={i18n.language}>
-      <Preview>{t(`${KEY}.preview`, { workspace, conversations })}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t(`${KEY}.heading`, { workspace })}
-      </Heading>
-      <Text className="text-muted-foreground">
-        {t(`${KEY}.period`, { period })}
-      </Text>
+    <Layout
+      origin={getOrigin(url)}
+      locale={i18n.language}
+      preview={t(`${KEY}.preview`, { workspace, conversations })}
+    >
+      <Heading>{t(`${KEY}.heading`, { workspace })}</Heading>
+      <Text muted>{t(`${KEY}.period`, { period })}</Text>
       <Text className="m-0">
         {t(`${KEY}.conversations`, {
           count: conversations,
@@ -68,7 +69,7 @@ export const WeeklyReport = async ({
       {topics.length > 0 ? (
         topics.map((topic) => (
           <Text key={topic} className="m-0">
-            {`• ${topic}`}
+            {`• ${personal(topic)}`}
           </Text>
         ))
       ) : (
@@ -76,7 +77,7 @@ export const WeeklyReport = async ({
       )}
       <Text />
       <Button href={url}>{t(`${KEY}.cta`)}</Button>
-      <Text className="text-muted-foreground">
+      <Text muted>
         {t(`${KEY}.optOut`, { workspace })}{" "}
         <Link href={settingsUrl}>{t(`${KEY}.optOutLink`)}</Link>
       </Text>

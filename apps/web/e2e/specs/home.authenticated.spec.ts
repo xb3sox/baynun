@@ -4,8 +4,13 @@ import { pathsConfig } from "~/config/paths";
 
 import { localized } from "../constants";
 import { deleteOrganization } from "../helpers/organization";
-import { seedConversations } from "../helpers/overview-seed";
+import {
+  seedAppointmentRequest,
+  seedConversations,
+} from "../helpers/overview-seed";
 import { watchPageHealth } from "../helpers/page-health";
+import { translator } from "../helpers/translations";
+import { withWorkspace } from "../helpers/workspace";
 
 const DEMO_TEXT =
   /MRR|Monthly recurring revenue|Activation rate|Plan distribution|Page views/;
@@ -123,6 +128,49 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
   } finally {
     await deleteOrganization(page, slug);
   }
+});
+
+test("Home lists a request for next week until the team confirms it", async ({
+  page,
+}) => {
+  await withWorkspace(page, "home-requests", async (workspace) => {
+    const requestedAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const id = await seedAppointmentRequest({
+      workspaceId: workspace.id,
+      agentId: workspace.agentId,
+      service: "Dental cleaning",
+      requestedAt,
+    });
+    const home = pathsConfig.dashboard.organization(workspace.slug).index;
+    const requests = page
+      .getByRole("main")
+      .locator('[data-group="appointmentRequests"]');
+    for (const locale of ["ar", "en"] as const) {
+      await page.goto(localized(home, locale));
+      await expect(requests.getByRole("heading")).toContainText(
+        translator(locale)("home.attention.appointmentRequests"),
+      );
+      await expect(requests.getByRole("listitem")).toHaveCount(1);
+      await expect(requests).toContainText("Dental cleaning");
+      // The day, not only the hour: it is not today.
+      await expect(requests.locator("time")).toHaveAttribute(
+        "datetime",
+        requestedAt.toISOString(),
+      );
+    }
+
+    const confirmed = await page.request.post(
+      `/api/organizations/${workspace.id}/appointments/${id}/confirm`,
+      {
+        data: { time: requestedAt.toISOString() },
+        headers: { origin: new URL(page.url()).origin },
+      },
+    );
+    expect(confirmed.ok(), await confirmed.text()).toBe(true);
+    await page.reload();
+    await expect(page.getByTestId("home-needs-you")).toBeVisible();
+    await expect(requests).toHaveCount(0);
+  });
 });
 
 test.describe("mobile (375px), Arabic", () => {

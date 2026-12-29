@@ -187,6 +187,11 @@ export function formatClaimJudgeReport(
     `- **Unsupported-claim rate:** ${summary.unsupportedClaimRate.toFixed(4)}`,
     `- **Claim faithfulness:** ${summary.faithfulness.toFixed(4)}`,
     `- **Inline verification proposed (< 0.95):** ${summary.inlineVerificationProposed ? "yes" : "no"}`,
+    ...report.judged.flatMap((answer) =>
+      answer.claims
+        .filter((claim) => !claim.supported)
+        .map((claim) => `  - Unsupported: ${claim.text}`),
+    ),
     "",
   ].join("\n");
 }

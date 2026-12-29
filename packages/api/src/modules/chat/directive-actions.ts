@@ -406,7 +406,7 @@ export async function applyChatDirectives(
     await tx.insert(notification).values({
       workspaceId: input.workspaceId,
       type: "escalation",
-      title: "A conversation needs a teammate",
+      title: "A conversation needs a person",
       body: `Reason: ${reason}`,
       resourceRef: input.conversationId,
     });

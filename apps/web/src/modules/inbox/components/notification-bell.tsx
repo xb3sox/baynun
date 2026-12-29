@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
+import { Count } from "@workspace/ui-web/count";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Popover,
@@ -97,13 +98,13 @@ export function NotificationBell({
       >
         <Icons.Bell aria-hidden />
         {count > 0 ? (
-          <span
+          <Count
             aria-hidden
             data-slot="notification-badge"
-            className="bg-primary text-primary-foreground text-3xs absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 leading-none font-medium tabular-nums"
+            className="absolute -end-0.5 -top-0.5"
           >
             {formatted}
-          </span>
+          </Count>
         ) : null}
       </PopoverTrigger>
       <PopoverContent

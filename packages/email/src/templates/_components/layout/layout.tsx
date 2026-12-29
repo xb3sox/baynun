@@ -1,75 +1,91 @@
-import { oklch, formatHex } from "culori";
-import { Container, Font, Head, Html, Section, Tailwind } from "react-email";
+import {
+  Body,
+  Container,
+  Font,
+  Head,
+  Html,
+  Preview,
+  Section,
+  Tailwind,
+} from "react-email";
 
 import { getLanguageDirection } from "@workspace/i18n";
 import { getTranslation } from "@workspace/i18n/server";
-import { mapValues } from "@workspace/shared/utils";
-import { themes, ThemeMode } from "@workspace/ui";
 
 import { Footer } from "./footer";
 import { Header } from "./header";
+import { colors, darkStyles } from "./theme";
 
 import type { PropsWithChildren } from "react";
 
-// One theme only. Reading it directly (not via env.EMAIL_THEME) keeps a stale or
-// unvalidated value from crashing every email at import.
-const variables = themes.baynun[ThemeMode.LIGHT];
-const colors = mapValues(variables, ([l, c, h, alpha]) =>
-  formatHex(
-    oklch({
-      mode: "oklch",
-      l,
-      c,
-      h,
-      alpha,
-    }),
-  ),
-);
+interface LayoutProps {
+  /** Where the logo and footer links live. None: an unbranded email. */
+  readonly origin?: string | null;
+  readonly locale?: string;
+  /** The line an inbox shows after the subject. */
+  readonly preview: string;
+}
 
 // Async so the footer copy is translated before <Tailwind>, which walks its
 // children synchronously and cannot await components.
 export const Layout = async ({
   children,
   origin,
-  locale,
-}: PropsWithChildren<{ origin?: string | null; locale?: string }>) => {
-  const { t, i18n } = await getTranslation({ locale, ns: "common" });
+  locale: passedLocale,
+  preview,
+}: PropsWithChildren<LayoutProps>) => {
+  const { t, i18n } = await getTranslation({
+    locale: passedLocale,
+    ns: "common",
+  });
+  // The resolved language, so the direction, logo and links follow the same
+  // fallback as the translated content.
+  const locale = i18n.language;
+  const dir = getLanguageDirection(locale);
+  const name = t("wordmark");
 
   return (
-    <Html lang={locale} dir={getLanguageDirection(locale)}>
-      <Head>
-        <Font
-          fontFamily="Segoe UI"
-          fallbackFontFamily={["Arial", "sans-serif"]}
-          fontWeight={400}
-          fontStyle="normal"
-        />
-      </Head>
-      <Tailwind
-        config={{
-          theme: {
-            extend: {
-              colors,
-            },
-          },
-        }}
-      >
-        <Section className="p-1">
-          <Container className="bg-card text-card-foreground rounded-lg p-6">
-            {origin && <Header origin={origin} />}
-            {children}
-            {origin && (
-              <Footer
-                origin={origin}
-                supportLabel={t("lifecycleEmail.footer.support")}
-                helpLabel={t("lifecycleEmail.footer.help")}
-                // The resolved language, so the lockup and help link follow
-                // the same fallback as the translated content.
-                locale={i18n.language}
-              />
-            )}
-          </Container>
-        </Section>
+    <Html lang={locale} dir={dir}>
+      <Tailwind config={{ theme: { extend: { colors } } }}>
+        <Head>
+          <meta name="color-scheme" content="light dark" />
+          <meta name="supported-color-schemes" content="light dark" />
+          <Font
+            fontFamily="Segoe UI"
+            fallbackFontFamily={["Arial", "sans-serif"]}
+            fontWeight={400}
+            fontStyle="normal"
+          />
+          <style dangerouslySetInnerHTML={{ __html: darkStyles }} />
+        </Head>
+        <Body lang={locale} dir={dir} className="e-page bg-muted m-0 p-0">
+          <Preview>{preview}</Preview>
+          <Section className="e-page bg-muted px-2 py-6">
+            <Container className="e-card bg-card text-card-foreground rounded-md p-6">
+              {/* Webmail drops <html> and <body>: the card has its own direction. */}
+              <div
+                lang={locale}
+                dir={dir}
+                style={{ textAlign: dir === "rtl" ? "right" : "left" }}
+              >
+                {origin && (
+                  <Header origin={origin} locale={locale} name={name} />
+                )}
+                {children}
+                {origin && (
+                  <Footer
+                    origin={origin}
+                    locale={locale}
+                    name={name}
+                    tagline={t("lifecycleEmail.footer.tagline")}
+                    supportLabel={t("lifecycleEmail.footer.support")}
+                    helpLabel={t("lifecycleEmail.footer.help")}
+                  />
+                )}
+              </div>
+            </Container>
+          </Section>
+        </Body>
       </Tailwind>
     </Html>
   );

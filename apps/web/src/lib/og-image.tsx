@@ -9,8 +9,8 @@ import { OG_IMAGE_SIZE } from "~/lib/seo";
 import { ogNameLayout } from "~/modules/agents/lib/hosted-page";
 
 /**
- * Brand-true share image, one per language (1200x630): mark and wordmark,
- * the localized hero headline and its eyebrow. Colors are the light-theme
+ * Brand-true share image, one per language (1200x630): mark, wordmark
+ * and the approved share line (BRAND §1.2). Colors are the light-theme
  * brand tokens from docs/BRAND.md (paper, ink, indigo) in sRGB.
  *
  * English is drawn by ImageResponse (Satori). Arabic is a committed PNG
@@ -22,8 +22,6 @@ import { ogNameLayout } from "~/modules/agents/lib/hosted-page";
 const PAPER = BRAND_COLORS.paper;
 const INK = BRAND_COLORS.ink;
 const INDIGO = BRAND_COLORS.indigo;
-const BORDER = "#E2DDD4";
-const ACCENT = "#ECEBF6";
 
 /**
  * IBM Plex Sans Arabic Bold (SIL OFL 1.1, see IBMPlexSansArabic-OFL.txt):
@@ -101,34 +99,13 @@ export const renderOgImage = async (locale: string) => {
         <div
           style={{
             display: "flex",
-            fontSize: 76,
-            lineHeight: 1.25,
-            maxWidth: 1000,
+            fontSize: 64,
+            lineHeight: 1.3,
+            maxWidth: 1040,
+            textWrap: "balance",
           }}
         >
-          {t("landing.hero.title")}
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "row",
-          alignItems: "center",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            fontSize: 30,
-            color: INDIGO,
-            background: ACCENT,
-            border: `2px solid ${BORDER}`,
-            borderRadius: 999,
-            padding: "10px 28px",
-          }}
-        >
-          {t("landing.hero.eyebrow")}
+          {t("landing.share.title")}
         </div>
       </div>
     </div>,

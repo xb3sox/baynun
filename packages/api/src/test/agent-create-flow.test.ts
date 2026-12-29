@@ -417,10 +417,18 @@ describe("URL-first agent creation API", () => {
     expect(plan).toBe("free");
     // Issue #416: the picker shows models above the plan as locked, and the
     // model that answers when the stored one is off the plan.
-    expect(lockedModels.map((m) => m.model)).toContain("gpt-4o");
+    // Without another evaluated model there is nothing to lock (#136); the
+    // locked list itself is covered in model-catalog.test.ts.
+    expect(lockedModels).toEqual([]);
     expect(models.map((m) => m.model)).toContain(defaultModel);
-    expect(models.map((m) => m.model)).toContain("gpt-4o-mini");
+    expect(models.map((m) => m.model)).toContain("gpt-6-luna");
     expect(models.map((m) => m.model)).not.toContain("gpt-4o");
+    // A new agent is saved with the platform model, not the column's default.
+    const [created] = await db
+      .select({ modelName: agentVersion.modelName })
+      .from(agentVersion)
+      .where(eq(agentVersion.agentId, agent.id));
+    expect(created?.modelName).toBe("gpt-6-luna");
 
     const refused = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
       method: "PATCH",
@@ -433,13 +441,15 @@ describe("URL-first agent creation API", () => {
 
     const allowed = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
       method: "PATCH",
-      body: { modelName: "gpt-4.1-nano" },
+      body: { modelName: "gpt-6-luna" },
     });
     expect(allowed.status).toBe(200);
-    const { version } = (await allowed.json()) as {
-      version: { modelName: string };
-    };
-    expect(version.modelName).toBe("gpt-4.1-nano");
+
+    // An agent saved before its model was retired (#136).
+    await db
+      .update(agentVersion)
+      .set({ modelName: "gpt-4o-mini" })
+      .where(eq(agentVersion.agentId, agent.id));
 
     // Unpublished: the latest version answers.
     const draftOnly = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
@@ -448,7 +458,7 @@ describe("URL-first agent creation API", () => {
     expect(
       ((await draftOnly.json()) as { activeModelName: string | null })
         .activeModelName,
-    ).toBe("gpt-4.1-nano");
+    ).toBe("gpt-4o-mini");
 
     // Published: a model change is a draft until the next release, so the
     // released version's model is the one that answers (PR #420 review).
@@ -460,7 +470,7 @@ describe("URL-first agent creation API", () => {
     expect(published.status).toBe(201);
     const draft = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
       method: "PATCH",
-      body: { modelName: "gpt-4o-mini" },
+      body: { modelName: "gpt-6-luna" },
     });
     expect(draft.status).toBe(200);
     const afterDraft = await call(
@@ -474,8 +484,8 @@ describe("URL-first agent creation API", () => {
       activeModelName: string | null;
       latestVersion: { modelName: string };
     };
-    expect(detail.latestVersion.modelName).toBe("gpt-4o-mini");
-    expect(detail.activeModelName).toBe("gpt-4.1-nano");
+    expect(detail.latestVersion.modelName).toBe("gpt-6-luna");
+    expect(detail.activeModelName).toBe("gpt-4o-mini");
 
     // Re-sending the agent's current model with another edit is not a model
     // change: it is never refused, even when the model is off the plan list.
@@ -499,7 +509,7 @@ describe("URL-first agent creation API", () => {
     const { models } = (await listed.json()) as {
       models: { model: string; provider: string }[];
     };
-    expect(models.find((m) => m.model === "gpt-4o-mini")?.provider).toBe(
+    expect(models.find((m) => m.model === "gpt-6-luna")?.provider).toBe(
       "openai",
     );
     // No provider key and no recorded golden-set run here: never offered.
@@ -513,13 +523,13 @@ describe("URL-first agent creation API", () => {
     // The qualified form of an OpenAI model is stored under its bare name.
     const qualified = await call(owner.cookie, `/${orgId}/agents/${agent.id}`, {
       method: "PATCH",
-      body: { modelName: "openai:gpt-4.1-nano" },
+      body: { modelName: "openai:gpt-6-luna" },
     });
     expect(qualified.status).toBe(200);
     const { version } = (await qualified.json()) as {
       version: { modelName: string };
     };
-    expect(version.modelName).toBe("gpt-4.1-nano");
+    expect(version.modelName).toBe("gpt-6-luna");
   });
 
   it("keeps a deliberately empty question list when switching language", async () => {

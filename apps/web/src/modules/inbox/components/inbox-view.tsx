@@ -27,11 +27,12 @@ import { Thread } from "./thread";
 
 /**
  * Two-pane inbox: conversation list on the inline-start side, the selected
- * thread beside it, and on wide screens the contact panel on the inline-end
- * side. The selected conversation is the `[conversationId]` route segment, so
+ * thread beside it, and from 1440 px the record column on the inline-end side,
+ * under the thread's header. The selected conversation is the `[conversationId]` route segment, so
  * it is deep-linkable and back/forward move between threads. Below `lg` only
  * one pane shows at a time (list, or thread with a back control), and the
- * contact details open in a sheet below `2xl`.
+ * contact details open in a sheet. A phone gives an open thread the whole
+ * screen: the dashboard's top bar steps aside (`data-inbox-thread`).
  */
 export function InboxView({
   defaultPanelOpen,
@@ -68,7 +69,7 @@ function WorkspacePresence({ children }: { children: React.ReactNode }) {
   );
 }
 
-const WIDE_PANEL = "(min-width: 1536px)";
+const WIDE_PANEL = "(min-width: 90rem)";
 
 function InboxShell({
   defaultPanelOpen,
@@ -150,12 +151,13 @@ function InboxShell({
   return (
     <div
       data-inbox-root
-      className="bg-background relative flex h-[calc(100dvh-3.5rem-var(--banner-height,0px))] min-h-[28rem] w-full overflow-hidden md:h-[calc(100dvh-4.5rem-var(--banner-height,0px))] md:rounded-b-xl"
+      data-inbox-thread={selectedId ? "" : undefined}
+      className="bg-background relative flex h-[calc(100dvh-3.5rem-var(--banner-height,0px))] min-h-80 w-full overflow-hidden [--below-offline:max(var(--offline-height,0px)-var(--banner-height,0px),0px)] data-inbox-thread:max-md:mt-(--below-offline) data-inbox-thread:max-md:h-[calc(100dvh-var(--banner-height,0px)-var(--below-offline))] md:h-[calc(100dvh-4.5rem-var(--banner-height,0px))] md:rounded-b-xl"
     >
       <aside
         aria-label={t("inbox.listLabel")}
         className={cn(
-          "min-w-0 flex-col lg:flex lg:w-80 lg:shrink-0 lg:border-e xl:w-96",
+          "min-w-0 flex-col lg:flex lg:w-80 lg:shrink-0 lg:border-e xl:w-86",
           selectedId ? "hidden" : "flex w-full",
         )}
       >
@@ -189,6 +191,15 @@ function InboxShell({
               panelOpen={panelOpen}
               onTogglePanel={togglePanel}
               onOpenSheet={() => setSheetOpen(true)}
+              panel={
+                panelOpen ? (
+                  <ContactPanel
+                    organizationId={activeOrganization.id}
+                    conversationId={selectedId}
+                    canManage={canManage}
+                  />
+                ) : null
+              }
             />
           </>
         ) : (
@@ -200,17 +211,11 @@ function InboxShell({
           </div>
         )}
       </section>
-      {selectedId && panelOpen ? (
-        <ContactPanel
-          key={selectedId}
-          organizationId={activeOrganization.id}
-          conversationId={selectedId}
-        />
-      ) : null}
       {selectedId ? (
         <ContactSheet
           organizationId={activeOrganization.id}
           conversationId={selectedId}
+          canManage={canManage}
           open={sheetOpen}
           onOpenChange={setSheetOpen}
         />

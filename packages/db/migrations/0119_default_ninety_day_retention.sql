@@ -1,0 +1,1 @@
+ALTER TABLE "organization" ALTER COLUMN "conversation_retention_days" SET DEFAULT 90;

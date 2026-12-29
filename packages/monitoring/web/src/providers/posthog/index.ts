@@ -1,11 +1,15 @@
+import { postHogPrivacyOptions } from "@workspace/shared/telemetry";
+
 import { env } from "./env";
 
 import type { MonitoringProviderClientStrategy } from "../types";
-import type { PostHog } from "posthog-js";
+import type { PostHog, PostHogConfig } from "posthog-js";
 
 const exceptionAutocapture = {
   capture_unhandled_errors: true,
   capture_unhandled_rejections: true,
+  // Console output can quote messages.
+  capture_console_errors: false,
 } as const;
 
 /**
@@ -20,8 +24,15 @@ let isEnabled = false;
 /** Bumped on withdrawal, so calls queued under an earlier grant are dropped. */
 let generation = 0;
 
+/**
+ * The uncaught-error handlers come from our own bundle: PostHog would load
+ * them as a remote script, which the privacy options turn off.
+ */
 const load = () =>
-  (loading ??= import("posthog-js").then(({ posthog }) => posthog));
+  (loading ??= Promise.all([
+    import("posthog-js"),
+    import("posthog-js/dist/exception-autocapture"),
+  ]).then(([{ posthog }]) => posthog));
 
 /** Runs `callback` on the initialised client; drops it if there is none. */
 const whenLoaded = async (callback: (posthog: PostHog) => void) => {
@@ -56,9 +67,10 @@ const start = async (key: string) => {
     }
 
     posthog.init(key, {
+      ...postHogPrivacyOptions,
       api_host: env.NEXT_PUBLIC_POSTHOG_HOST,
       capture_exceptions: exceptionAutocapture,
-    });
+    } satisfies Partial<PostHogConfig>);
   } catch {
     loading = undefined;
     starting = undefined;

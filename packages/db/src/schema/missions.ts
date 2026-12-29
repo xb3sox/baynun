@@ -199,7 +199,10 @@ export const missionContact = pgTable(
     }),
     conversationId: text(),
     lastSentAt: timestamp(),
-    /** The latest customer message the model judged against the goal. */
+    /**
+     * Up to where the contact's replies on the number, bot or Page were read,
+     * also once the row ended: a later mission goes on from here (#1120).
+     */
     evaluatedAt: timestamp(),
     completedAt: timestamp(),
     createdAt: timestamp().notNull().defaultNow(),

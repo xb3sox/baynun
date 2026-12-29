@@ -186,14 +186,14 @@ export function buildLlmsTxt(input: MachineReadableInput): string {
   const payment = manifest.onlinePayment
     ? []
     : [
-        `Online payment isn't open yet: start free, or contact us to start a paid plan: ${base}/en/contact`,
+        `Online payment isn't open yet: request an invite for the free plan (${base}/en#waitlist), or contact us to start a paid plan: ${base}/en/contact`,
         "",
       ];
 
   return [
     `# ${manifest.name}`,
     "",
-    "> AI customer-service agents for businesses in Arabic and English: answers from your own knowledge, on your website and other channels.",
+    "> An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one.",
     "",
     "## Plans and limits",
     "",

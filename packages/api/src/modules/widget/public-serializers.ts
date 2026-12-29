@@ -136,6 +136,14 @@ export function serializePublicConversationRead(input: {
   };
 }
 
+/** A closed widget's poll (#1025): who answers and how many replies wait. */
+export function serializePublicUnread(input: {
+  status: string;
+  unread: number;
+}) {
+  return { status: input.status, unread: input.unread };
+}
+
 export function serializePublicMessageFeedback(feedback: {
   messageId: string;
   rating: "up" | "down";

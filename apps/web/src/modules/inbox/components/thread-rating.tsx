@@ -14,6 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui-web/dialog";
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+} from "@workspace/ui-web/dropdown-menu";
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
@@ -40,88 +46,59 @@ import type { EvalOutcome } from "~/modules/agents/evals/lib/evals-api";
 
 /**
  * Issue #611: the workspace marks how the AI handled the conversation (good
- * or bad), next to the customer's own CSAT; admins save a rated
- * conversation as a test case for the agent.
+ * or bad); admins save a rated conversation as a test case for the agent.
+ * Items of the conversation menu: the menu stays open to show the mark.
  */
-export function ThreadRating({
+export function RatingItems({
   organizationId,
   conversation,
   canManage,
+  onSaveCase,
 }: {
   organizationId: string;
-  conversation: Pick<
-    ConversationSummary,
-    "id" | "agentId" | "ownerRating" | "csatRating"
-  >;
+  conversation: Pick<ConversationSummary, "id" | "ownerRating" | "csatRating">;
   canManage: boolean;
+  onSaveCase: () => void;
 }) {
   const { t } = useTranslation("dashboard");
   const { rateConversation } = useInboxMutations(organizationId);
-  const [saving, setSaving] = useState(false);
-  const rated = conversation.ownerRating ?? conversation.csatRating;
-
-  const rate = (rating: "up" | "down") =>
-    rateConversation.mutate({
-      organizationId,
-      conversationId: conversation.id,
-      // Pressing the current mark again clears it.
-      ownerRating: conversation.ownerRating === rating ? null : rating,
-    });
 
   return (
-    <div
-      role="group"
-      aria-label={t("inbox.rating.label")}
-      className="flex flex-wrap items-center gap-1"
-    >
-      <Button
-        size="icon-sm"
-        variant={conversation.ownerRating === "up" ? "secondary" : "ghost"}
-        aria-label={t("inbox.rating.good")}
-        aria-pressed={conversation.ownerRating === "up"}
-        disabled={rateConversation.isPending}
-        onClick={() => rate("up")}
-      >
-        <Icons.ThumbsUp aria-hidden />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant={conversation.ownerRating === "down" ? "secondary" : "ghost"}
-        aria-label={t("inbox.rating.bad")}
-        aria-pressed={conversation.ownerRating === "down"}
-        disabled={rateConversation.isPending}
-        onClick={() => rate("down")}
-      >
-        <Icons.ThumbsDown aria-hidden />
-      </Button>
-      {conversation.csatRating ? (
-        <span className="text-muted-foreground text-xs">
-          {t(
-            conversation.csatRating === "up"
-              ? "inbox.rating.csatUp"
-              : "inbox.rating.csatDown",
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>{t("inbox.rating.label")}</DropdownMenuLabel>
+      {(["up", "down"] as const).map((rating) => (
+        <DropdownMenuCheckboxItem
+          key={rating}
+          checked={conversation.ownerRating === rating}
+          disabled={rateConversation.isPending}
+          onCheckedChange={(checked) =>
+            rateConversation.mutate({
+              organizationId,
+              conversationId: conversation.id,
+              // Choosing the current mark again clears it.
+              ownerRating: checked ? rating : null,
+            })
+          }
+        >
+          {rating === "up" ? (
+            <Icons.ThumbsUp aria-hidden />
+          ) : (
+            <Icons.ThumbsDown aria-hidden />
           )}
-        </span>
-      ) : null}
-      {canManage && rated ? (
-        <Button size="sm" variant="ghost" onClick={() => setSaving(true)}>
+          {t(rating === "up" ? "inbox.rating.good" : "inbox.rating.bad")}
+        </DropdownMenuCheckboxItem>
+      ))}
+      {canManage && (conversation.ownerRating ?? conversation.csatRating) ? (
+        <DropdownMenuItem onClick={onSaveCase}>
           <Icons.CheckSquare aria-hidden />
           {t("inbox.rating.saveCase")}
-        </Button>
+        </DropdownMenuItem>
       ) : null}
-      {saving ? (
-        <SaveCaseDialog
-          organizationId={organizationId}
-          agentId={conversation.agentId}
-          conversationId={conversation.id}
-          onClose={() => setSaving(false)}
-        />
-      ) : null}
-    </div>
+    </DropdownMenuGroup>
   );
 }
 
-function SaveCaseDialog({
+export function SaveCaseDialog({
   organizationId,
   agentId,
   conversationId,

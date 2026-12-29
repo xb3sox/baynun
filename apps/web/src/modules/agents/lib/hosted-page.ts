@@ -64,7 +64,7 @@ export const hostedChatLocaleRedirect = ({
 };
 
 type BrandTheme = Record<
-  "--primary" | "--primary-foreground" | "--ring",
+  "--primary" | "--primary-foreground" | "--primary-hover-mix" | "--ring",
   string
 > &
   CSSProperties;
@@ -78,9 +78,12 @@ export const readBrandTheme = (
   primaryColor: string | undefined,
 ): BrandTheme | undefined => {
   if (!isHexColor(primaryColor)) return undefined;
+  const foreground = textOn(primaryColor);
   return {
     "--primary": primaryColor,
-    "--primary-foreground": textOn(primaryColor),
+    "--primary-foreground": foreground,
+    // Away from the label: ink under white text, paper under dark text.
+    "--primary-hover-mix": foreground === "#ffffff" ? "#141416" : "#f7f5f0",
     "--ring": primaryColor,
   };
 };

@@ -1,11 +1,13 @@
 import * as React from "react";
-import { Heading, Preview, Section, Text } from "react-email";
+import { Section } from "react-email";
 
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
+import { ltr, personal } from "../utils/personal";
 import { Button } from "./_components/button";
 import { Layout } from "./_components/layout/layout";
+import { Heading, Text } from "./_components/text";
 
 import type { CommonEmailProps, EmailTemplate, EmailVariables } from "../types";
 
@@ -30,11 +32,12 @@ export const HealthDigest = async ({
   const { t, i18n } = await getTranslation({ locale, ns: "common" });
 
   return (
-    <Layout origin={getOrigin(url)} locale={i18n.language}>
-      <Preview>{t(`${KEY}.preview`, { week })}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t(`${KEY}.heading`, { week })}
-      </Heading>
+    <Layout
+      origin={getOrigin(url)}
+      locale={i18n.language}
+      preview={t(`${KEY}.preview`, { week: ltr(week) })}
+    >
+      <Heading>{t(`${KEY}.heading`, { week: ltr(week) })}</Heading>
       <Text>
         {workspaces.length > 0
           ? t(`${KEY}.intro`, { needHelp, total })
@@ -45,7 +48,7 @@ export const HealthDigest = async ({
           <Text className="m-0 font-semibold">
             {t(`${KEY}.workspace`, {
               rank: index + 1,
-              name: workspace.name,
+              name: personal(workspace.name),
               score: workspace.score,
             })}
           </Text>
@@ -64,7 +67,7 @@ export const HealthDigest = async ({
       ))}
       <Text />
       <Button href={url}>{t(`${KEY}.cta`)}</Button>
-      <Text className="text-muted-foreground">{t(`${KEY}.note`)}</Text>
+      <Text muted>{t(`${KEY}.note`)}</Text>
     </Layout>
   );
 };

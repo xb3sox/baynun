@@ -1,7 +1,11 @@
 import { Hono } from "hono";
 import * as z from "zod";
 
-import { auth } from "@workspace/auth/server";
+import {
+  acceptAgreement,
+  auth,
+  hasAcceptedAgreement,
+} from "@workspace/auth/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 import {
@@ -21,6 +25,36 @@ import { getSession, getSessions } from "./queries";
 
 export const userRouter = new Hono()
   .use(enforceAuth)
+  .get("/agreement", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json({ accepted: await hasAcceptedAgreement(c.var.user.id) });
+  })
+  .post(
+    "/agreement",
+    enforceVerifiedUser,
+    validate("json", z.object({ version: z.string().min(1).max(64) })),
+    async (c) => {
+      const session = await auth.api.getSession({
+        headers: c.req.raw.headers,
+      });
+      // Support staff cannot accept in a customer's name (#1031).
+      if (session?.session.impersonatedBy) {
+        throw new HttpException(HttpStatusCode.FORBIDDEN, {
+          code: "error.forbidden",
+        });
+      }
+      const accepted = await acceptAgreement({
+        userId: c.var.user.id,
+        version: c.req.valid("json").version,
+      });
+      if (!accepted) {
+        throw new HttpException(HttpStatusCode.CONFLICT, {
+          code: "organization:error.agreementChanged",
+        });
+      }
+      return c.json({ accepted });
+    },
+  )
   .get("/sessions", async (c) => {
     c.header("Cache-Control", "no-store");
     return c.json(await getSessions(c.var.user.id));

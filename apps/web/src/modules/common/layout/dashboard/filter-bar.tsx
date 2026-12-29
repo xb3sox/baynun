@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@workspace/ui";
+import { Chip } from "@workspace/ui-web/chip";
 
 /**
  * The filter bar pattern (#287): a scrollable chip row. RTL-safe: the row
@@ -20,19 +20,8 @@ export function FilterChip({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "focus-visible:outline-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid disabled:pointer-events-none disabled:opacity-50",
-        active
-          ? "bg-accent text-accent-foreground border-accent"
-          : "text-muted-foreground hover:text-foreground hover:bg-accent/50 bg-transparent",
-      )}
-    >
+    <Chip aria-pressed={active} disabled={disabled} onClick={onClick}>
       {children}
-    </button>
+    </Chip>
   );
 }

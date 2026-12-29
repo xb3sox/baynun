@@ -32,7 +32,7 @@ TurboStarter Core already installs Vercel AI SDK:
 
 - **Interface:** `@workspace/api/src/modules/ai/gateway.ts` providing `resolveModel({ agent, workspace, fallbackLevel })`.
 - **Supported Providers:**
-  - OpenAI: `gpt-4o`, `gpt-4o-mini`
+  - OpenAI: `gpt-4o`, `gpt-4o-mini` (both replaced by `gpt-6-luna` on 2026-12-25, #136)
   - Anthropic: `claude-3-5-sonnet`, `claude-3-5-haiku`
   - Google: `gemini-1.5-pro`, `gemini-1.5-flash`
   - Local/Dev: Ollama / OpenAI-compatible endpoint

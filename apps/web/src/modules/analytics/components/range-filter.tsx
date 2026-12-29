@@ -32,7 +32,7 @@ export function RangeFilter({
 
   return (
     <form
-      className="flex items-center gap-2"
+      className="flex w-full items-center gap-2 sm:w-auto"
       onSubmit={(event) => {
         event.preventDefault();
         const query = range.from
@@ -50,7 +50,7 @@ export function RangeFilter({
         label={t("analytics.team.range")}
         placeholder={t("analytics.team.rangeDefault")}
         clearLabel={t("analytics.team.rangeReset")}
-        className="w-full sm:w-64"
+        className="min-w-0 flex-1 sm:w-64 sm:flex-none"
       />
       <Button
         type="submit"

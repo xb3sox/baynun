@@ -1,9 +1,10 @@
 import * as React from "react";
-import { Heading, Preview, Text } from "react-email";
 
 import { getTranslation } from "@workspace/i18n/server";
 
+import { withoutOverrides } from "../utils/personal";
 import { Layout } from "./_components/layout/layout";
+import { Heading, Text } from "./_components/text";
 
 import type { CommonEmailProps, EmailTemplate, EmailVariables } from "../types";
 
@@ -14,17 +15,15 @@ type Props = EmailVariables[typeof EmailTemplate.APPOINTMENT_NOTICE] &
  * A customer notice for a staff action on an appointment request (issue
  * #145). The body is the same translated text the conversation stores.
  */
-export const AppointmentNotice = async ({ body, locale }: Props) => {
+export const AppointmentNotice = async ({ locale, ...props }: Props) => {
+  const body = withoutOverrides(props.body);
   const { t, i18n } = await getTranslation({ locale, ns: "common" });
-  const dir = i18n.dir(i18n.language);
 
   return (
-    <Layout locale={i18n.language}>
-      <Preview>{body}</Preview>
-      <Heading dir={dir} className="leading-tight tracking-tight">
-        {t("appointmentNotice.email.subject")}
-      </Heading>
-      <Text dir={dir}>{body}</Text>
+    <Layout locale={i18n.language} preview={body}>
+      <Heading>{t("appointmentNotice.email.subject")}</Heading>
+      {/* In the customer's language, which may not be the email's. */}
+      <Text dir="auto">{body}</Text>
     </Layout>
   );
 };

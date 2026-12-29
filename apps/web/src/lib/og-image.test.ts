@@ -5,24 +5,22 @@ const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("static Arabic Open Graph image", () => {
-  it("was rendered from the current Arabic hero copy", () => {
+  it("was rendered from the current Arabic share copy", () => {
     const source = JSON.parse(read("../assets/og/og-ar.source.json")) as {
       brand: string;
       title: string;
-      eyebrow: string;
     };
     const { product, landing } = JSON.parse(
       read("../../../../packages/i18n/src/translations/ar/marketing.json"),
     ) as {
       product: { title: string };
-      landing: { hero: { title: string; eyebrow: string } };
+      landing: { share: { title: string } };
     };
 
     // Fails when the copy changed: run `node scripts/generate-og-ar.mjs`.
     expect(source).toEqual({
       brand: product.title,
-      title: landing.hero.title,
-      eyebrow: landing.hero.eyebrow,
+      title: landing.share.title,
     });
   });
 

@@ -60,6 +60,7 @@ import {
   planDefaultChatModel,
 } from "../ai/model-catalog";
 import { canonicalChatModelId } from "../ai/model-id";
+import { isRetiredChatModel } from "../ai/pricing";
 import {
   aiConfig,
   isChatLive,
@@ -94,6 +95,11 @@ import { ingestInlineKnowledgeSource } from "../knowledge/indexer";
 import { knowledgeRouter } from "../knowledge/router";
 import { decodeCreatedCursor, encodeCreatedCursor } from "../leads/service";
 import { getLastWidgetConversationAt } from "../overview/service";
+import {
+  keepContactLinks,
+  lockChatContacts,
+  readChatContacts,
+} from "../privacy/contact-links";
 import {
   agentSourcesPrefix,
   pathsWithin,
@@ -197,6 +203,7 @@ const agentBrandingSchema = z.object({
     .nullable()
     .optional(),
   position: z.enum(["bottom-right", "bottom-left"]).optional(),
+  theme: z.enum(["light", "dark", "auto"]).optional(),
   showPoweredBy: z.boolean().optional(),
 });
 
@@ -504,6 +511,7 @@ export const agentsRouter = new Hono()
                 body.refusalPhrase ??
                 defaults?.refusalPhrase ??
                 DEFAULT_REFUSAL_PHRASE,
+              modelName: aiConfig.chatModel,
               createdBy: userId,
             })
             .returning();
@@ -585,6 +593,7 @@ export const agentsRouter = new Hono()
                 versionNumber: 1,
                 systemPrompt: effectiveSystemPrompt,
                 refusalPhrase: DEFAULT_REFUSAL_PHRASE,
+                modelName: aiConfig.chatModel,
                 createdBy: userId,
               })
               .returning();
@@ -1425,8 +1434,11 @@ export const agentsRouter = new Hono()
           message: "Agent version not found",
         });
       }
+      // A retired model cannot come back: the platform's answers instead.
+      const isRetired = isRetiredChatModel(target.modelName);
       if (
         scope === "all" &&
+        !isRetired &&
         target.modelName !== (await latestAgentModelName(found.id))
       ) {
         const { plan } = await resolveWorkspaceEntitlements(workspaceId);
@@ -1460,7 +1472,10 @@ export const agentsRouter = new Hono()
             versionNumber: (latest?.versionNumber ?? 0) + 1,
             systemPrompt: base.systemPrompt,
             modelProvider: base.modelProvider,
-            modelName: base.modelName,
+            modelName:
+              scope === "all" && isRetired
+                ? aiConfig.chatModel
+                : base.modelName,
             temperature: base.temperature,
             maxTokens: base.maxTokens,
             refusalPhrase: base.refusalPhrase,
@@ -1554,6 +1569,16 @@ export const agentsRouter = new Hono()
         const late = (await attachmentPaths(tx)).filter(
           (path) => !purged.has(path),
         );
+        // Webhook events and notifications about its chats stay: they keep
+        // whose they are for a contact erase (#1027).
+        const itsChats = and(
+          eq(conversation.agentId, agentId),
+          eq(conversation.workspaceId, workspaceId),
+        );
+        if (itsChats) {
+          await lockChatContacts(tx, itsChats);
+          await keepContactLinks(tx, await readChatContacts(tx, itsChats));
+        }
         const [removed] = await tx
           .delete(agent)
           .where(and(eq(agent.id, agentId), eq(agent.workspaceId, workspaceId)))

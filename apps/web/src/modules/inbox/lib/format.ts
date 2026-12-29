@@ -15,11 +15,17 @@ export function formatRelativeTime(
   value: string | Date,
   locale: string,
   now: number = Date.now(),
+  /** "narrow" gives "5m ago" where room is short. */
+  style: "long" | "narrow" = "long",
 ): string {
   const date = new Date(value);
   const seconds = Math.round((date.getTime() - now) / 1000);
   const abs = Math.abs(seconds);
-  const rtf = new Intl.RelativeTimeFormat(locale, { ...LATN, numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(locale, {
+    ...LATN,
+    numeric: "auto",
+    style,
+  });
 
   if (abs < MINUTE) return rtf.format(0, "second");
   if (abs < HOUR) return rtf.format(Math.round(seconds / MINUTE), "minute");

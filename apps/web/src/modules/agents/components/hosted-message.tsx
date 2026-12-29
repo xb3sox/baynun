@@ -24,7 +24,7 @@ export const HostedMessage = memo(function HostedMessage({
   isHuman,
 }: HostedMessageProps) {
   if (isUser) {
-    return <ChatBubble text={text} align="end" variant="muted" />;
+    return <ChatBubble text={text} align="end" variant="secondary" />;
   }
 
   const variant = isHuman ? "outline" : "ai";

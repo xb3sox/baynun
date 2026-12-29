@@ -28,7 +28,7 @@ import {
 } from "../abuse/service";
 import { publicBranding, resolveAllowHidePoweredBy } from "../agents/branding";
 import { isAiOffline } from "../ai/provider";
-import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import { recordAuditEvent } from "../audit/service";
 import { resolveWorkspaceEntitlements } from "../billing/entitlements";
 import {
   parseIncomingAttachmentPayload,
@@ -87,8 +87,10 @@ import {
   serializePublicConversationRead,
   serializePublicLead,
   serializePublicMessageFeedback,
+  serializePublicUnread,
   toPublicChatResponse,
 } from "./public-serializers";
+import { countUnseenStaffReplies, markStaffRepliesSeen } from "./staff-replies";
 import {
   issueVisitorToken,
   shouldRefreshVisitorToken,
@@ -96,6 +98,7 @@ import {
 } from "./visitor-token";
 
 import type { WidgetIdentity } from "./identity";
+import type { Context } from "hono";
 
 const widgetChatStreamSchema = z
   .object({
@@ -360,6 +363,24 @@ async function requireWidgetConversationAuth(input: {
   });
 
   return Object.assign(conv, { tokenExp: verified.exp });
+}
+
+/** The conversation a visitor may read: its agent, origin, token and identity. */
+async function authorizeConversationRead(c: Context) {
+  const found = await getActiveAgentOrThrow(c.req.param("agentId") ?? "");
+  await assertWidgetOriginAllowed(
+    found.id,
+    c.req.method,
+    c.req.header("origin"),
+    c.req.header("referer"),
+  );
+  const conv = await requireWidgetConversationAuth({
+    foundAgent: found,
+    conversationId: c.req.param("conversationId") ?? "",
+    visitorToken: c.req.header("x-visitor-token"),
+    identity: widgetIdentityFromHeaders(c.req.raw.headers),
+  });
+  return { found, conv };
 }
 
 /**
@@ -646,24 +667,19 @@ export const widgetRouter = new Hono()
     if (isAiOffline()) c.header("X-Ai-Offline", "true");
     return c.json({ agent: await serializePublicAgent(found) });
   })
-  .get("/:agentId/conversations/:conversationId/messages", async (c) => {
-    const agentId = c.req.param("agentId") ?? "";
-    const conversationId = c.req.param("conversationId") ?? "";
-    const found = await getActiveAgentOrThrow(agentId);
-
-    await assertWidgetOriginAllowed(
-      found.id,
-      c.req.method,
-      c.req.header("origin"),
-      c.req.header("referer"),
+  // A closed widget's poll (#1025): how many staff replies wait. No message
+  // text, nothing marked as seen, and the visitor token is not renewed.
+  .get("/:agentId/conversations/:conversationId/unread", async (c) => {
+    const { conv } = await authorizeConversationRead(c);
+    return c.json(
+      serializePublicUnread({
+        status: conv.status,
+        unread: await countUnseenStaffReplies(conv.id),
+      }),
     );
-
-    const conv = await requireWidgetConversationAuth({
-      foundAgent: found,
-      conversationId,
-      visitorToken: c.req.header("x-visitor-token"),
-      identity: widgetIdentityFromHeaders(c.req.raw.headers),
-    });
+  })
+  .get("/:agentId/conversations/:conversationId/messages", async (c) => {
+    const { found, conv } = await authorizeConversationRead(c);
 
     if (shouldRefreshVisitorToken(conv.tokenExp)) {
       c.header(
@@ -687,6 +703,13 @@ export const widgetRouter = new Hono()
       workspaceId: found.workspaceId,
       afterMessageId: afterMessageId ?? undefined,
     });
+
+    // The visitor has these on screen, unless the chat says it is hidden
+    // (`seen=0`): the inbox shows staff which replies were seen (#1025).
+    const seenThrough = messages.at(-1)?.id ?? afterMessageId;
+    if (seenThrough && c.req.query("seen") !== "0") {
+      await markStaffRepliesSeen(conv.id, seenThrough);
+    }
 
     // Allowlisted fields only: no staff ids, token counts or raw metadata.
     return c.json(
@@ -1200,7 +1223,8 @@ export const widgetRouter = new Hono()
               action: "lead.captured",
               resourceType: "lead",
               resourceId: inserted.id,
-              ...extractRequestAuditMeta(c),
+              // No IP address or browser: they are the visitor's, and the
+              // audit log outlives a contact erase (#1027).
               diff: {
                 conversationId: conv.id,
                 hasCompany: Boolean(body.company),

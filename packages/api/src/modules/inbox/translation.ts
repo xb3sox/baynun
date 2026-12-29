@@ -31,7 +31,7 @@ import { aiConfig } from "../ai/provider";
 import { acquireWorkspaceAuditLock, recordAuditEvent } from "../audit/service";
 import { checkWorkspaceChatQuota } from "../billing/entitlements";
 import { createDefaultModelGateway } from "../chat/model-gateway";
-import { threadConversationIds } from "./thread";
+import { threadConversationIds } from "./merged-threads";
 
 import type { AuditTx } from "../audit/service";
 import type { IModelGateway, TextGenerationUsage } from "../core/contracts";

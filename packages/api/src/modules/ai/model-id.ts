@@ -53,6 +53,22 @@ export function parseChatModelId(id: string): ChatModelId {
     : { provider: "openai", name: id };
 }
 
+/**
+ * Chat models that think before they answer unless told not to, and accept
+ * being told (issue #136). Thinking counts against a reply's output limit:
+ * a short one can end before any text, and every reply starts later. Listed
+ * one by one, checked in the provider's docs: some models refuse it.
+ */
+const THINKING_OFF_MODELS: ReadonlySet<string> = new Set([
+  "gpt-6-luna",
+  "anthropic:claude-haiku-5-5",
+  "google:gemini-3.5-flash-lite",
+]);
+
+export function turnsThinkingOff(id: string): boolean {
+  return THINKING_OFF_MODELS.has(canonicalChatModelId(id));
+}
+
 /** The id a model is stored and priced under: OpenAI's keep the bare name. */
 export function canonicalChatModelId(id: string): string {
   const { provider, name } = parseChatModelId(id);

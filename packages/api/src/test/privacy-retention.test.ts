@@ -123,12 +123,12 @@ describe("Issue #76: retention setting", () => {
     ]);
   }, 60_000);
 
-  it("is off by default and readable by members", async () => {
+  it("starts at 90 days (#1173) and is readable by members", async () => {
     const body = await json<{ retentionDays: number | null }>(
       call(plainMember, "GET", path()),
       200,
     );
-    expect(body.retentionDays).toBeNull();
+    expect(body.retentionDays).toBe(90);
   });
 
   it("is changed by the owner only, to an allowed window", async () => {
@@ -138,15 +138,15 @@ describe("Issue #76: retention setting", () => {
     await json(call(owner, "PUT", path(), { retentionDays: "90" }), 422);
 
     const set = await json<{ retentionDays: number | null }>(
-      call(owner, "PUT", path(), { retentionDays: 90 }),
+      call(owner, "PUT", path(), { retentionDays: 180 }),
       200,
     );
-    expect(set.retentionDays).toBe(90);
+    expect(set.retentionDays).toBe(180);
     const read = await json<{ retentionDays: number | null }>(
       call(admin, "GET", path()),
       200,
     );
-    expect(read.retentionDays).toBe(90);
+    expect(read.retentionDays).toBe(180);
 
     const off = await json<{ retentionDays: number | null }>(
       call(owner, "PUT", path(), { retentionDays: null }),
@@ -165,8 +165,8 @@ describe("Issue #76: retention setting", () => {
       )
       .orderBy(auditEvent.sequenceNumber);
     expect(events).toEqual([
-      { actorId: owner.id, diff: { from: null, to: 90 } },
-      { actorId: owner.id, diff: { from: 90, to: null } },
+      { actorId: owner.id, diff: { from: 90, to: 180 } },
+      { actorId: owner.id, diff: { from: 180, to: null } },
     ]);
   });
 });

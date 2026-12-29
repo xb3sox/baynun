@@ -88,7 +88,8 @@ const { issueCreditNote } =
   await import("../modules/billing/zatca/credit-note");
 const { getSellerProfile } = await import("../modules/billing/zatca/seller");
 const { decodeTlvBase64 } = await import("../modules/billing/zatca/tlv");
-const { config: billingConfig } = await import("@workspace/billing");
+const { config: billingConfig, findVariantById } =
+  await import("@workspace/billing");
 const PREMIUM = billingConfig.plans
   .find((plan) => plan.id === "starter")!
   .variants.find((v) => v.model === "recurring" && v.interval === "month")!.id;
@@ -152,10 +153,17 @@ async function createOrg(owner: Actor, label: string) {
   return id;
 }
 
+/** What the page shows: this suite's price, charged as is. */
+const shownTotalOf = (id: string) => {
+  const variant = findVariantById(id);
+  return variant && "cost" in variant ? variant.cost : undefined;
+};
+
 async function startCheckout(actor: Actor, referenceId: string) {
   const res = await call(actor, "/api/billing/checkout", {
     variant: { id: PREMIUM },
     referenceId,
+    shownTotal: shownTotalOf(PREMIUM),
     redirect: {
       success: `${ORIGIN}/billing/success`,
       cancel: `${ORIGIN}/billing/cancel`,

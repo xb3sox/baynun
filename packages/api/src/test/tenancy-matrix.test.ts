@@ -497,6 +497,8 @@ const BILLING_ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /usage/:meterId", "member", 200],
   ["GET /invoices", "admin", 200],
   ["GET /invoices/:invoiceId", "admin", 404],
+  // The prices this workspace would pay (#1033): for those who can buy.
+  ["GET /founding", "admin", 200],
   ["POST /checkout", "admin", 200],
   ["GET /portal", "owner", 200],
   // Cancel flow (#585): owner-only like the portal; an unknown period is 404.
@@ -1674,11 +1676,12 @@ async function seedChildren(
 
 /**
  * Workspace B's child rows (and the rows hanging off them), so a test can
- * assert a cross-tenant call neither changed nor added any.
+ * assert a cross-tenant call neither changed nor added any. Sorted: without an
+ * order Postgres may return the same rows in another one.
  */
 async function snapshotChildren(): Promise<unknown[]> {
   const ids = foreignIds;
-  return Promise.all([
+  const tables: unknown[][] = await Promise.all([
     db
       .select()
       .from(agent)
@@ -1867,4 +1870,10 @@ async function snapshotChildren(): Promise<unknown[]> {
       .from(voiceNumber)
       .where(eq(voiceNumber.workspaceId, otherWorkspace)),
   ]);
+  return tables.map((rows) =>
+    rows
+      .map((row) => ({ row, key: JSON.stringify(row) }))
+      .sort((a, b) => (a.key < b.key ? -1 : 1))
+      .map(({ row }) => row),
+  );
 }

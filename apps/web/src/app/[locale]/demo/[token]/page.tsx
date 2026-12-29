@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { getDemoBotStatus, listClaimTargets } from "@workspace/api/demo";
+import { hasAcceptedAgreement } from "@workspace/auth/server";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
@@ -9,6 +10,7 @@ import { getSession } from "~/lib/auth/server";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { HostedChatView } from "~/modules/agents/components/hosted-chat-view";
+import { AgreementCheckbox } from "~/modules/agreement/agreement-checkbox";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { claimDemoAction } from "~/modules/marketing/demo/actions";
 import { CopyLinkButton } from "~/modules/marketing/demo/copy-link-button";
@@ -150,6 +152,7 @@ const CLAIM_MESSAGES = {
   quota: "demo.claim.quota",
   forbidden: "demo.claim.forbidden",
   verify: "demo.claim.verify",
+  agreement: "demo.claim.agreement",
 } as const;
 
 const isClaimMessage = (
@@ -173,6 +176,9 @@ async function ClaimPanel({
   const targets = session?.user.emailVerified
     ? await listClaimTargets(session.user.id)
     : [];
+  const asksAgreement =
+    session?.user.emailVerified &&
+    !(await hasAcceptedAgreement(session.user.id));
   const loginPath = `${pathsConfig.auth.login}?${new URLSearchParams({
     redirectTo: demoPath(token),
   })}`;
@@ -209,29 +215,34 @@ async function ClaimPanel({
       ) : !session.user.emailVerified ? (
         <p className="text-sm">{t("demo.claim.verify")}</p>
       ) : (
-        <form action={claimDemoAction} className="flex flex-col gap-2">
-          <input type="hidden" name="token" value={token} />
-          <input type="hidden" name="locale" value={locale} />
-          {targets.map((target) => (
-            <button
-              key={target.id}
-              type="submit"
-              name="workspaceId"
-              value={target.id}
-              className={buttonVariants({ variant: "outline" })}
-            >
-              {t("demo.claim.into", { name: target.name })}
+        <>
+          {targets.length > 0 && (
+            <form action={claimDemoAction} className="flex flex-col gap-2">
+              <input type="hidden" name="token" value={token} />
+              <input type="hidden" name="locale" value={locale} />
+              {targets.map((target) => (
+                <button
+                  key={target.id}
+                  type="submit"
+                  name="workspaceId"
+                  value={target.id}
+                  className={buttonVariants({ variant: "outline" })}
+                >
+                  {t("demo.claim.into", { name: target.name })}
+                </button>
+              ))}
+            </form>
+          )}
+          {/* Its own form: the agreement is only asked for a new workspace. */}
+          <form action={claimDemoAction} className="flex flex-col gap-3">
+            <input type="hidden" name="token" value={token} />
+            <input type="hidden" name="locale" value={locale} />
+            {asksAgreement && <AgreementCheckbox id="demo-claim-agreement" />}
+            <button type="submit" className={buttonVariants()}>
+              {t("demo.claim.newWorkspace")}
             </button>
-          ))}
-          <button
-            type="submit"
-            name="workspaceId"
-            value=""
-            className={buttonVariants()}
-          >
-            {t("demo.claim.newWorkspace")}
-          </button>
-        </form>
+          </form>
+        </>
       )}
     </aside>
   );

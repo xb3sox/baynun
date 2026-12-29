@@ -19,9 +19,13 @@ export const generateMetadata = getMetadata({
 export default async function JoinPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invitationId?: string; email?: string }>;
+  searchParams: Promise<{
+    invitationId?: string;
+    email?: string;
+    inviteToken?: string;
+  }>;
 }) {
-  const { invitationId, email } = await searchParams;
+  const { invitationId, email, inviteToken } = await searchParams;
 
   if (!invitationId) {
     return notFound();
@@ -37,6 +41,8 @@ export default async function JoinPage({
       "redirectTo",
       `${pathsConfig.auth.join}?${searchParams.toString()}`,
     );
+    // Not in the way back: only creating the account needs it.
+    if (inviteToken) searchParams.set("inviteToken", inviteToken);
     return redirect(`${pathsConfig.auth.login}?${searchParams.toString()}`);
   }
 

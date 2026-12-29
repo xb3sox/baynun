@@ -1,6 +1,8 @@
 # Baynun UI Glossary — EN ⇄ AR (ISSUE-107 P3-5)
 
-Purpose: EN ⇄ AR UI terms and the i18n:check guard. Last reviewed: 2026-12-15.
+Purpose: EN ⇄ AR UI terms and the i18n:check guard. Last reviewed: 2026-12-24.
+
+The main word list is [BRAND.md §6](../../docs/BRAND.md#6-glossary); if the two disagree, BRAND.md wins. This page adds the grammar notes below.
 
 > Ported from the legacy app (`archive/legacy-v1`, issue #78). File paths, Prisma models and issue numbers below refer to that codebase; map them to the current packages before acting on them. Here the dicts are the JSON namespaces in `src/translations/{ar,en}/` (migrated by `scripts/migrate-legacy-dicts.ts`, issue #52) and the drift guard is `pnpm i18n:check`.
 
@@ -10,10 +12,13 @@ language.** Grammatical forms of the canonical term (possessives, bare,
 with/without article) are fine; synonyms are not.
 
 The drift guard: `pnpm i18n:check` (`tooling/scripts/src/i18n-check.mjs`, run
-by `pnpm lint`) flags the confusable variants below as warnings in its output.
-It does not fail the build on them yet, so review those warnings on every PR.
-When a banned word names a different concept in one string (e.g. a lead's
-employer), add that key to `ALLOWED` in the script with a one-line reason.
+by `pnpm lint`) fails on the confusable variants below and on dialect, in the
+translations and in every code file under `apps/` and `packages/` that holds
+Arabic, except tests. In the English translations it fails on the banned
+English words. When a banned word names a different concept in one string (e.g.
+a lead's employer), add that key to `ALLOWED` in the script with a one-line
+reason. For a code file (e.g. patterns that match customers' words), use
+`ALLOWED_CODE`.
 
 ## Canonical nouns
 
@@ -25,7 +30,7 @@ employer), add that key to `ALLOWED` in the script with a one-line reason.
 | brand                         | العلامة التجارية   | علامتك التجارية possessive OK.                                                                    |
 | branding (widget attribution) | العلامة            | Bare form allowed **only** in widget white-label toggles (إخفاء العلامة).                         |
 | identity (workspace section)  | الهوية             | Org display identity — a distinct concept from brand.                                             |
-| agent                         | وكيل               | وكيلك · الوكيل. **Never** بوت (banned).                                                           |
+| agent                         | وكيل               | وكيلك · الوكيل. **Never** بوت in the product; SEO titles and H2 may use it (BRAND.md §6).         |
 | team                          | فريق               |                                                                                                   |
 | teammate                      | زميل               | زميلك · الزملاء                                                                                   |
 | member                        | عضو                |                                                                                                   |
@@ -33,11 +38,13 @@ employer), add that key to `ALLOWED` in the script with a one-line reason.
 | lead                          | عميل محتمل         |                                                                                                   |
 | conversation                  | محادثة             | **Never** دردشة (banned).                                                                         |
 | playground                    | ساحة التجربة       |                                                                                                   |
-| widget                        | الويدجت            | ويدجت in flowing text without the article.                                                        |
+| widget                        | الويدجت            | ويدجت in flowing text without the article. **Never** نافذة المحادثة · أداة المحادثة · ودجت.       |
 | channel                       | قناة               | قنوات                                                                                             |
 | knowledge source              | مصدر معرفة         | المصادر · مصادر المعرفة                                                                           |
 | business hours                | ساعات العمل        | دوام acceptable in flowing copy (مواعيد دوامك).                                                   |
-| plan                          | الخطة              |                                                                                                   |
+| plan                          | الخطة              | **Never** باقة. A pack of ready answers is مجموعة إجابات.                                         |
+| quota                         | الحد               | **Never** حصة.                                                                                    |
+| ask for a person              | طلب موظف           | طُلب موظف once done. **Never** تحويل · تسليم · تصعيد for a conversation.                          |
 | organization                  | — (internal)       | User-facing copy says workspace. "Organization" stays in API/dev docs only.                       |
 
 ## Rules

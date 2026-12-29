@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@workspace/ui-web/button";
+import { Chip } from "@workspace/ui-web/chip";
 
 /**
  * Suggested follow-up replies under the newest AI answer (issue #101). A
@@ -19,17 +19,14 @@ export function FollowUpChips({
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {suggestions.map((text) => (
-        <Button
+        <Chip
           key={text}
-          type="button"
-          variant="outline"
-          size="sm"
           dir="auto"
-          className="hover:bg-accent hover:text-accent-foreground h-auto min-h-8 max-w-full rounded-full px-3.5 text-start whitespace-normal"
+          className="max-w-full text-start whitespace-normal"
           onClick={() => onPick(text)}
         >
           {text}
-        </Button>
+        </Chip>
       ))}
     </div>
   );

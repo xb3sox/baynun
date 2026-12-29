@@ -343,14 +343,22 @@ async function seedRisky(owner: Actor) {
     "playground",
   );
   await agentReply(playground!, at("06-12"), { cited: true, refusal: true });
+  const [erased] = await seedConversations(
+    workspace,
+    1,
+    at("06-04"),
+    "playground",
+  );
   await db.insert(message).values(
-    Array.from({ length: 99 }, () => ({
-      conversationId: previous[0]!,
+    Array.from({ length: 99 }, (_, i) => ({
+      conversationId: i < 40 ? erased! : previous[0]!,
       senderType: "agent" as const,
       content: "answer",
       createdAt: at("06-04"),
     })),
   );
+  // Deleted replies stay in the quota used (#1026).
+  await db.delete(conversation).where(eq(conversation.id, erased!));
   // Last month's replies are not this month's quota.
   await agentReply(previous[1]!, at("05-31", "23:59:59"));
   await ownerSession(owner.id, at("05-01"), at("05-06"));

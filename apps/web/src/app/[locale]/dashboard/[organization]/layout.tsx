@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
+import { MemberRole } from "@workspace/auth";
 import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
@@ -20,6 +21,7 @@ import { getLocale } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
 import { getSidebarDefaultOpen } from "~/lib/sidebar";
+import { AgreementPrompt } from "~/modules/agreement/agreement-prompt";
 import { billing } from "~/modules/billing/lib/api";
 import { getLatestChangelogAt } from "~/modules/changelog/entries";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
@@ -100,7 +102,12 @@ async function getWorkspace(params: Promise<{ organization: string }>) {
     role: toNavRole(member?.role),
   });
 
-  return { user, activeOrganization, organizationSlug, items };
+  // Owners only, and never support staff signed in as one (#1031).
+  const asksAgreement =
+    !session.session.impersonatedBy &&
+    !!member?.role.split(",").includes(MemberRole.OWNER);
+
+  return { user, activeOrganization, organizationSlug, items, asksAgreement };
 }
 
 /**
@@ -120,7 +127,7 @@ async function OrganizationWorkspace({
   params: Promise<{ organization: string }>;
   children: React.ReactNode;
 }) {
-  const { user, activeOrganization, organizationSlug, items } =
+  const { user, activeOrganization, organizationSlug, items, asksAgreement } =
     await getWorkspace(params);
 
   const queryClient = getQueryClient();
@@ -180,6 +187,7 @@ async function OrganizationWorkspace({
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <DashboardSidebar menu={items} organization={activeOrganization} />
+      {asksAgreement && <AgreementPrompt userId={user.id} />}
       <SidebarInset id="main" tabIndex={-1} className="outline-none">
         <DashboardActionBar
           menu={items}

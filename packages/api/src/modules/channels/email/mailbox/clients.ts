@@ -15,7 +15,7 @@ import { createMailboxMailClient } from "./mail-api";
 import { createMailboxAdapter, isMailboxProviderError } from "./providers";
 import { ensureFreshMailboxTokens } from "./tokens";
 
-import type { EmailSender } from "../service";
+import type { EmailSender } from "../outbound";
 import type {
   MailboxOAuthClient,
   MailboxOAuthConfig,

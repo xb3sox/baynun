@@ -24,6 +24,8 @@ const { stripeStub, PRICES } = vi.hoisted(() => {
     subscriptions: new Map<string, object>(),
     sessions: [] as Record<string, unknown>[],
     portals: [] as Record<string, unknown>[],
+    /** What Stripe charges for the next session. */
+    total: 0,
   };
   return { stripeStub: stub, PRICES: prices };
 });
@@ -62,6 +64,7 @@ vi.mock("../../../billing/web/src/providers/stripe/sdk", async (orig) => {
           stripeStub.sessions.push({ ...params, id, status: "open" });
           return Promise.resolve({
             id,
+            amount_total: stripeStub.total,
             url: `https://checkout.stripe.com/c/pay/${id}`,
           });
         },
@@ -107,6 +110,7 @@ vi.mock("@workspace/billing", async (importOriginal) => {
 });
 
 const { appRouter } = await import("../index");
+const { addVat, findVariantById } = await import("@workspace/billing");
 const { cancelSubscription } = await import("../modules/billing/cancel");
 
 const ORIGIN = "http://localhost:3000";
@@ -158,15 +162,21 @@ const call = (actor: Actor, path: string, body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-const checkout = (actor: Actor, variantId: string) =>
-  call(actor, "/api/billing/checkout", {
+/** The page shows a total and, here, Stripe charges the same. */
+const checkout = (actor: Actor, variantId: string) => {
+  const variant = findVariantById(variantId);
+  stripeStub.total =
+    variant && "cost" in variant ? addVat(variant.cost ?? 0) : 0;
+  return call(actor, "/api/billing/checkout", {
     variant: { id: variantId },
     referenceId: actor.id,
+    shownTotal: stripeStub.total,
     redirect: {
       success: `${ORIGIN}/billing/success`,
       cancel: `${ORIGIN}/billing/cancel`,
     },
   });
+};
 
 /** A Stripe-signed webhook delivery (the `Stripe-Signature` scheme). */
 const signedWebhook = (event: object, secret = WEBHOOK_SECRET) => {

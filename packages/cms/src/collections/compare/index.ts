@@ -105,7 +105,7 @@ const chatbase: Comparison = {
       id: "languages",
       label: { ar: "اللغات", en: "Languages" },
       baynun: {
-        ar: "العربية والإنجليزية. لوحة التحكم وأداة المحادثة من اليمين إلى اليسار.",
+        ar: "العربية والإنجليزية. لوحة التحكم وويدجت الموقع من اليمين إلى اليسار.",
         en: "Arabic and English. The dashboard and the chat widget are right to left.",
       },
       competitor: {
@@ -150,8 +150,8 @@ const chatbase: Comparison = {
       id: "data",
       label: { ar: "مكان البيانات", en: "Data location" },
       baynun: {
-        ar: "لم ننشر منطقة الاستضافة بعد. راجع سياسة الخصوصية أو تواصل معنا.",
-        en: "We haven't published the hosting region yet. See the privacy policy or contact us.",
+        ar: "في أيرلندا لدى Vercel وSupabase، وليس في السعودية.",
+        en: "In Ireland with Vercel and Supabase, not in Saudi Arabia.",
       },
       competitor: {
         value: {

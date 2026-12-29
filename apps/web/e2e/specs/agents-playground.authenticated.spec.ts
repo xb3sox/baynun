@@ -5,6 +5,7 @@ import {
   playgroundReplyCredits,
   removeBillingCustomer,
   seedPremiumSandboxInvoice,
+  setAgentModel,
 } from "../helpers/database";
 import { fillWhenHydrated } from "../helpers/hydration";
 import { withWorkspace } from "../helpers/workspace";
@@ -92,14 +93,14 @@ const OPENING_HOURS = {
 };
 
 /**
- * Per-agent model choice (#416): a Premium workspace, paid on the billing
- * sandbox's invoice page, switches its agent from the default model to
- * gpt-4o in Settings, and the next Playground reply costs 17 credits
- * instead of 1. The offline gateway answers (no paid model is called) but
- * records the agent's model, so each reply records the credits a live
- * reply of that model costs.
+ * Retired models (#136): a Premium workspace, paid on the billing sandbox's
+ * invoice page, has an agent saved with gpt-4o before OpenAI switched it off.
+ * The default model answers in its place, at 1 credit, and Settings says so.
+ * The offline gateway answers (no paid model is called) but records the
+ * model and credits a live reply uses. A dearer model's credits are covered
+ * by leads-appointments.test.ts and model-catalog.test.ts.
  */
-test("switching the agent's model changes the credits a Playground reply uses", async ({
+test("an agent saved with a retired model answers with the default one", async ({
   page,
 }, testInfo) => {
   test.setTimeout(180_000);
@@ -134,50 +135,40 @@ test("switching the agent's model changes the credits a Playground reply uses", 
 
       // The default model: 1 credit per reply.
       await askInPlayground(page, routes, agentId, 1);
-      await attachScreenshot(page, testInfo, "playground-gpt-4o-mini");
       await expectCreditsUsed(page, routes, "1 of 5,000");
       await attachScreenshot(page, testInfo, "home-ai-credits-1");
 
-      // Premium unlocks gpt-4o at 17 credits per reply.
+      // Saved with the retired model: the default one still answers.
+      await setAgentModel(agentId, "gpt-4o");
+      await askInPlayground(page, routes, agentId, 2);
+      await expectCreditsUsed(page, routes, "2 of 5,000");
+      expect(await playgroundReplyCredits(id)).toEqual([
+        { model: "gpt-6-luna", credits: 1 },
+        { model: "gpt-6-luna", credits: 1 },
+      ]);
+
       await page.goto(localized(routes.agents.settings(agentId)));
       await page
         .getByRole("button", { name: "Edit name, instructions and language" })
         .click();
       const settings = page.getByRole("dialog", { name: "Agent settings" });
-      await expect(settings).toContainText("Answering now: gpt-4o-mini");
+      await expect(settings).toContainText(
+        "The saved model gpt-4o isn't available, so gpt-6-luna answers instead.",
+      );
       // Each option names its provider (#534): "<model> <provider>".
-      const gpt4oMini = settings.getByRole("radio", {
-        name: "gpt-4o-mini OpenAI",
+      const luna = settings.getByRole("radio", {
+        name: "gpt-6-luna OpenAI",
         exact: true,
       });
-      const gpt4o = settings.getByRole("radio", {
-        name: "gpt-4o OpenAI",
-        exact: true,
-      });
-      await expect(gpt4oMini).toBeChecked();
       // Each option says where its provider processes chat data (#671).
-      await expect(gpt4oMini).toHaveAccessibleDescription(
+      await expect(luna).toHaveAccessibleDescription(
         "Data processed in the United States 1× credits per reply",
       );
-      await expect(gpt4o).toBeEnabled();
-      await expect(gpt4o).toHaveAccessibleDescription(
-        "Data processed in the United States 17× credits per reply",
+      await expect(settings.getByRole("radio", { name: /gpt-4o/ })).toHaveCount(
+        0,
       );
-      await gpt4o.check();
-      await attachScreenshot(page, testInfo, "model-picker-gpt-4o");
-      await settings.getByRole("button", { name: "Save changes" }).click();
-      await expect(settings).toBeHidden();
-
-      // The next reply answers with gpt-4o and uses 17 credits.
-      await askInPlayground(page, routes, agentId, 2);
-      await attachScreenshot(page, testInfo, "playground-gpt-4o");
-      await expectCreditsUsed(page, routes, "18 of 5,000");
-      await attachScreenshot(page, testInfo, "home-ai-credits-18");
-
-      expect(await playgroundReplyCredits(id)).toEqual([
-        { model: "gpt-4o-mini", credits: 1 },
-        { model: "gpt-4o", credits: 17 },
-      ]);
+      await expect(luna).toBeChecked();
+      await attachScreenshot(page, testInfo, "model-picker-retired");
     } finally {
       await removeBillingCustomer(id);
     }

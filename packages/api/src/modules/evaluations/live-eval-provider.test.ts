@@ -4,14 +4,14 @@ import { resolveLanguageModel, resolveAiConfig } from "../ai/provider";
 import { resolveLiveEvalModels } from "./live-eval-provider";
 
 describe("resolveLiveEvalModels", () => {
-  it("defaults to the OpenAI baseline with the luna cascade", () => {
+  it("defaults to the platform model on OpenAI, without a cascade", () => {
     expect(resolveLiveEvalModels({ provider: undefined })).toEqual({
       ok: true,
       models: {
         provider: "openai",
         keyEnv: "OPENAI_API_KEY",
-        chatModel: "gpt-4o-mini",
-        cascadeModel: "gpt-5.6-luna",
+        chatModel: "gpt-6-luna",
+        cascadeModel: "",
         embeddingModel: "text-embedding-3-small",
       },
     });

@@ -17,6 +17,7 @@ import {
 
 const BASE_URL = "http://localhost:3000";
 const SIGN_IN_PATH = "/sign-in/email" as const;
+const INVITE_PATH = "/organization/invite-member";
 
 // A random private IP per run keeps this run's buckets apart in the shared DB.
 const CLIENT_IP = `10.${Math.floor(Math.random() * 256)}.${Math.floor(
@@ -72,6 +73,7 @@ const bucketWhere = and(
   inArray(schema.rateLimitBucket.key, [
     `${CLIENT_IP}|${SIGN_IN_PATH}`,
     LOCKED_KEY,
+    `${CLIENT_IP}|${INVITE_PATH}`,
   ]),
 );
 
@@ -182,4 +184,23 @@ describe("scaleRules", () => {
       expect(scaleRules(rules, 10, url)).toBe(rules);
     }
   });
+});
+
+describe("workspace invitation limit", () => {
+  it("allows 30 invite requests in ten minutes from one address", async () => {
+    await waitForFreshWindow(600_000);
+    const instance = createInstance();
+    const statuses: number[] = [];
+    for (let index = 0; index < 31; index += 1) {
+      const res = await instance.handler(
+        new Request(`${BASE_URL}/api/auth${INVITE_PATH}`, {
+          method: "POST",
+          headers: { origin: BASE_URL, [CLIENT_IP_HEADER]: CLIENT_IP },
+        }),
+      );
+      statuses.push(res.status);
+    }
+    expect(statuses.slice(0, 30)).not.toContain(429);
+    expect(statuses[30]).toBe(429);
+  }, 60_000);
 });

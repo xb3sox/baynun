@@ -8,6 +8,7 @@ import { eq } from "@workspace/db";
 import { invitation } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import { consumeInvitationEmailLimit } from "../../lib/invitation-email";
 import { isBlockedByOrganizationTwoFactorPolicy } from "../../lib/server";
 import { OrganizationHooks } from "./types";
 
@@ -45,6 +46,7 @@ export const twoFactorPolicyHooks = {
       organizationId: invitation.organizationId,
       userId: invitation.inviterId,
     });
+    await consumeInvitationEmailLimit(invitation);
   },
 } satisfies OrganizationHooks;
 

@@ -1,68 +1,45 @@
-import { Img, Link, Text } from "react-email";
-
-import { BRAND } from "@workspace/shared/constants";
+import { Hr } from "react-email";
 
 import { env } from "../../../env";
-
-/** Rendered width at 28 px tall; the PNGs are @2x. */
-const LOCKUP_WIDTH = { ar: 90, en: 111 } as const;
+import { Link, Text } from "../text";
 
 interface FooterProps {
   readonly origin: string;
+  readonly locale: string;
+  readonly name: string;
+  readonly tagline: string;
   readonly supportLabel: string;
   readonly helpLabel: string;
-  readonly locale?: string;
 }
 
 export const Footer = ({
   origin,
+  locale,
+  name,
+  tagline,
   supportLabel,
   helpLabel,
-  locale,
 }: FooterProps) => {
   const support = env.CONTACT_EMAIL?.trim();
-  // The horizontal lockup in the email's language (docs/BRAND.md §1.1).
-  const lockup = locale === "en" ? "en" : "ar";
-  const helpCentre = locale ? `${origin}/${locale}/docs` : `${origin}/docs`;
 
   return (
     <>
-      <Img
-        src={`${origin}/images/logo-${lockup}.png`}
-        alt={BRAND.name}
-        width={LOCKUP_WIDTH[lockup]}
-        height={28}
-        className="mt-12"
-      />
+      <Hr className="e-rule border-border mt-10 mb-6" />
+      <Text muted className="my-2">
+        {tagline}
+      </Text>
       {support && (
-        <Text className="text-muted-foreground leading-normal">
+        <Text muted className="my-2">
           {supportLabel}{" "}
-          <Link
-            href={`mailto:${support}`}
-            dir="ltr"
-            className="text-muted-foreground"
-          >
+          <Link href={`mailto:${support}`} dir="ltr">
             {support}
           </Link>
         </Text>
       )}
-      <Text className="text-muted-foreground leading-normal">
-        <Link
-          href={helpCentre}
-          className="text-muted-foreground"
-          style={{ textDecoration: "underline" }}
-        >
-          {helpLabel}
-        </Link>
-      </Text>
-      <Text className="text-muted-foreground max-w-[250px] leading-normal">
-        <Link
-          href={origin}
-          className="text-muted-foreground"
-          style={{ textDecoration: "underline" }}
-        >
-          {env.PRODUCT_NAME ?? BRAND.name}
-        </Link>
+      <Text muted className="my-2">
+        <Link href={origin}>{name}</Link>
+        {" · "}
+        <Link href={`${origin}/${locale}/docs`}>{helpLabel}</Link>
       </Text>
     </>
   );

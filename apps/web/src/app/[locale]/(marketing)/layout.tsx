@@ -12,7 +12,12 @@ export default async function MainLayout(props: { children: React.ReactNode }) {
     <SegmentTranslations namespaces={MARKETING_NAMESPACES}>
       <SkipLink />
       <Header initialSession={session} />
-      <main id="main" tabIndex={-1} className="w-full outline-none">
+      <main
+        id="main"
+        tabIndex={-1}
+        data-surface="site"
+        className="w-full outline-none"
+      >
         {props.children}
       </main>
       <Footer />

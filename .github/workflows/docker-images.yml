@@ -144,7 +144,7 @@ jobs:
             sleep 2
           done
           # Static assets and public files are served by the standalone server.
-          for path in /api/health /widget.js /ar /ar/legal/privacy-policy; do
+          for path in /api/health /widget.js /ar /ar/legal/beta-agreement; do
             code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000$path")
             echo "$path $code"
             [ "$code" = 200 ] || { echo "::error::$path answered $code"; exit 1; }

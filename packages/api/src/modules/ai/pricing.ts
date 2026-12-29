@@ -12,18 +12,20 @@ export interface ModelPrice {
   outputUsd: number;
 }
 
-export const DEFAULT_CHAT_MODEL = "gpt-4o-mini";
+export const OPENAI_DEFAULT_BASE_URL = "https://api.openai.com/v1";
+export const DEFAULT_CHAT_MODEL = "gpt-6-luna";
 
 /**
  * Built-in prices, USD per 1M tokens, by canonical model id (model-id.ts).
  * Self-hosted (`compat:`) models have none: the operator prices them.
  */
 const BUILT_IN_PRICES_PER_1M: Readonly<Record<string, ModelPrice>> = {
-  "gpt-4o-mini": { inputUsd: 0.15, outputUsd: 0.6 },
-  // Retired by OpenAI; kept so stored usage stays priced.
-  "gpt-4.1-nano": { inputUsd: 0.1, outputUsd: 0.4 },
-  // Issue #610: OpenAI's smallest GA chat model, the default cascade model.
+  "gpt-6-luna": { inputUsd: 0.1, outputUsd: 0.5 },
   "gpt-5.6-luna": { inputUsd: 0.2, outputUsd: 1.2 },
+  // Retired by OpenAI (the gpt-4o pair on 14 January 2027): never offered,
+  // kept so stored usage stays priced (issue #136).
+  "gpt-4.1-nano": { inputUsd: 0.1, outputUsd: 0.4 },
+  "gpt-4o-mini": { inputUsd: 0.15, outputUsd: 0.6 },
   "gpt-4o": { inputUsd: 2.5, outputUsd: 10.0 },
   // Issue #534: list prices of the other providers' catalog models.
   // Claude Haiku 5.5: prompts over 100K tokens cost $0.50 / $2.50.
@@ -32,6 +34,16 @@ const BUILT_IN_PRICES_PER_1M: Readonly<Record<string, ModelPrice>> = {
   "google:gemini-3.5-flash-lite": { inputUsd: 0.3, outputUsd: 2.5 },
   "deterministic-test": { inputUsd: 0.15, outputUsd: 0.6 },
 };
+
+/** Models OpenAI switched off (or will, on 14 January 2027): issue #136. */
+const RETIRED_CHAT_MODELS: ReadonlySet<string> = new Set([
+  "gpt-4.1-nano",
+  "gpt-4o-mini",
+  "gpt-4o",
+]);
+
+export const isRetiredChatModel = (model: string): boolean =>
+  RETIRED_CHAT_MODELS.has(canonicalChatModelId(model));
 
 export function builtInModelPrice(model: string): ModelPrice | undefined {
   const id = canonicalChatModelId(model);

@@ -1,5 +1,9 @@
 # Baynun product video · #280 and #967
 
+The landing page has no video since #1057. The next one is #1084. The steps below stay for
+that recording. The editor still writes the website loop to `apps/web/public/media/`,
+which nothing on the site uses today.
+
 Record the Arabic RTL dashboard in direction F. The website uses separate light and dark takes of the real app. Keep each frame a single crop, with no compositing, recolouring or audio. Social cuts stay light.
 
 ## Storyboard

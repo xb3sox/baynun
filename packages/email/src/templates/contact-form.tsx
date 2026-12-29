@@ -1,46 +1,60 @@
 import * as React from "react";
-import { Heading, Preview, Row, Column } from "react-email";
 
-import { isKey } from "@workspace/i18n";
 import { getTranslation } from "@workspace/i18n/server";
+import { getOrigin } from "@workspace/shared/utils";
 
+import { personal, withoutOverrides } from "../utils/personal";
 import { Layout } from "./_components/layout/layout";
+import { Heading, Text } from "./_components/text";
 
-import type { EmailTemplate } from "../types";
-import type { EmailVariables } from "../types";
+import type { CommonEmailProps, EmailTemplate, EmailVariables } from "../types";
 
-type Props = EmailVariables[typeof EmailTemplate.CONTACT_FORM];
+type Props = EmailVariables[typeof EmailTemplate.CONTACT_FORM] &
+  CommonEmailProps;
 
-export const ContactForm = async (props: Props) => {
-  const { t, i18n } = await getTranslation({ ns: ["common", "marketing"] });
+export const ContactForm = async ({
+  url,
+  name,
+  email,
+  message,
+  locale,
+}: Props) => {
+  const { t, i18n } = await getTranslation({
+    locale,
+    ns: ["common", "marketing"],
+  });
 
   return (
-    <Layout>
-      <Preview>{t("contact.email.subject")}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t("contact.email.body")}
-      </Heading>
-
-      {Object.entries(props).map(([key, value]) => (
-        <Row key={key}>
-          <Column>
-            <strong>
-              {isKey(key, i18n, "common") ? t(`common:${key}`) : key}
-            </strong>
-            : {value}
-          </Column>
-        </Row>
-      ))}
+    <Layout
+      origin={getOrigin(url)}
+      locale={i18n.language}
+      preview={personal(message)}
+    >
+      <Heading>{t("contact.email.body")}</Heading>
+      <Text className="my-1">
+        <strong>{t("common:name")}:</strong> {personal(name)}
+      </Text>
+      <Text className="my-1">
+        <strong>{t("common:email")}:</strong> {personal(email)}
+      </Text>
+      <Text className="mb-0">
+        <strong>{t("common:message")}:</strong>
+      </Text>
+      {/* The sender's own line breaks and direction. */}
+      <Text dir="auto" className="mt-1 whitespace-pre-line">
+        {withoutOverrides(message)}
+      </Text>
     </Layout>
   );
 };
 
-ContactForm.subject = async () => {
-  const { t } = await getTranslation({ ns: "marketing" });
+ContactForm.subject = async ({ locale }: CommonEmailProps) => {
+  const { t } = await getTranslation({ locale, ns: "marketing" });
   return t("contact.email.subject");
 };
 
 ContactForm.PreviewProps = {
+  url: "http://localhost:3000",
   name: "John Doe",
   email: "john.doe@example.com",
   message: "Hello, I'm interested in your services.",

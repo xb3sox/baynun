@@ -8,6 +8,7 @@ import {
   createPublicDemoBot,
   demoStoreUrlSchema,
 } from "@workspace/api/demo";
+import { acceptAgreement } from "@workspace/auth/server";
 import { config } from "@workspace/i18n";
 import { getTranslation } from "@workspace/i18n/server";
 import { logger } from "@workspace/shared/logger";
@@ -94,6 +95,7 @@ const CLAIM_ERRORS: Record<string, string> = {
   "billing.agent_quota_exceeded": "quota",
   "demo.claim_forbidden": "forbidden",
   "demo.verify_email": "verify",
+  "demo.agreement_required": "agreement",
 };
 
 /**
@@ -116,8 +118,18 @@ export const claimDemoAction = async (form: FormData) => {
   if (!session) redirect(`/${locale}${demoClaimPath(token)}`);
   if (!session.user.emailVerified) redirect(withClaim("verify"));
 
+  // Ticked next to "new workspace" (#1031); support staff cannot accept in a
+  // customer's name. The service refuses the claim without an acceptance.
+  const agreementVersion = text(form.get("agreementVersion"));
+
   let target: string;
   try {
+    if (agreementVersion && !session.session.impersonatedBy) {
+      await acceptAgreement({
+        userId: session.user.id,
+        version: agreementVersion,
+      });
+    }
     const claimed = await claimDemoBotForUser({
       token,
       claimToken: key,

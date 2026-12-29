@@ -11,6 +11,11 @@ import {
   getOrganizationsInputSchema,
 } from "../../../schema";
 import { extractRequestAuditMeta } from "../../audit/service";
+import {
+  getFoundingSeat,
+  grantFoundingSeat,
+  withdrawFoundingSeat,
+} from "../../billing/founding";
 import { getInvitations } from "../../organization/queries/invitations";
 import { getMembers } from "../../organization/queries/members";
 import {
@@ -71,6 +76,27 @@ export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
       await updateOrganization({
         id: c.req.param("id"),
         data: c.req.valid("json"),
+      }),
+    ),
+  )
+  // Founding-50 seats granted by hand (#1033).
+  .get("/:id/founding", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await getFoundingSeat(c.req.param("id")));
+  })
+  .post("/:id/founding", async (c) =>
+    c.json(
+      await grantFoundingSeat({
+        workspaceId: c.req.param("id"),
+        actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
+      }),
+    ),
+  )
+  .delete("/:id/founding", async (c) =>
+    c.json(
+      await withdrawFoundingSeat({
+        workspaceId: c.req.param("id"),
+        actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
       }),
     ),
   )

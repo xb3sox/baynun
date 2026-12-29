@@ -10,7 +10,7 @@ import { cn } from "@workspace/ui";
 
 import { appConfig } from "~/config/app";
 
-// The --font-sans stack in assets/styles/globals.css orders these per locale.
+// The --font-sans stack in assets/styles/globals.css orders these.
 // Body faces are `optional` like the display face below (#97): a late
 // `swap` re-wraps the Arabic hero copy on a throttled phone (CLS 0.24 on
 // /ar). Within the block period they draw as usual; on a slow first view the

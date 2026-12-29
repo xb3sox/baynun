@@ -133,7 +133,7 @@ describe("provider configuration", () => {
   it("answers with the platform model when a stored model's provider is gone", () => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
     const openaiOnly = resolveAiConfig({ OPENAI_API_KEY: "k" });
-    expect(resolveChatModel(HAIKU, openaiOnly)).toBe("gpt-4o-mini");
+    expect(resolveChatModel(HAIKU, openaiOnly)).toBe("gpt-6-luna");
     expect(resolveChatModel(HAIKU, allProviders)).toBe(HAIKU);
     warn.mockRestore();
   });

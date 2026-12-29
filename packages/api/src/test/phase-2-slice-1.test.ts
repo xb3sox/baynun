@@ -335,6 +335,7 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
           branding: {
             primaryColor: "#7c3aed",
             position: "bottom-left",
+            theme: "dark",
             showPoweredBy: true,
           },
           suggestedPrompts: ["What is the Enterprise plan SLA?"],
@@ -404,12 +405,15 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
           branding: z.object({
             primaryColor: z.string(),
             position: z.string(),
+            theme: z.string().optional(),
           }),
           suggestedPrompts: z.array(z.string()),
         }),
       })
       .parse(JSON.parse(cfgRaw));
     expect(cfgJson.agent.branding.primaryColor).toBe("#7c3aed");
+    // The saved chat colours reach the widget (#1053).
+    expect(cfgJson.agent.branding.theme).toBe("dark");
     expect(cfgJson.agent.suggestedPrompts).toEqual([
       "What is the Enterprise plan SLA?",
     ]);

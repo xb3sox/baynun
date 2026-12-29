@@ -356,7 +356,7 @@ describe("Issue #55: inbox module", () => {
     expect(row).toMatchObject({ status: "waiting", assignedUserId: null });
   }, 30_000);
 
-  it("filters, sorts pinned-first and paginates without gaps or overlap", async () => {
+  it("filters, sorts waiting then pinned first and paginates without gaps or overlap", async () => {
     const [vip] = await db
       .insert(label)
       .values({ workspaceId: orgB, name: "vip" })
@@ -412,10 +412,11 @@ describe("Issue #55: inbox module", () => {
 
     const all = await list("limit=100");
     expect(all).not.toContain(playground.id);
-    expect(all[0]).toBe(pinned!.id);
+    // A waiting customer comes before a pinned conversation (#1058).
+    expect(all[0]).toBe(waiting!.id);
     // Equal last_message_at: the id tiebreak (desc) decides.
-    const tied = [whatsapp, mine, waiting].map((r) => r!.id);
-    expect(all).toEqual([pinned!.id, ...tied, closed!.id]);
+    const tied = [whatsapp, mine].map((r) => r!.id);
+    expect(all).toEqual([waiting!.id, pinned!.id, ...tied, closed!.id]);
     expect(await list("channel=playground")).toEqual([playground.id]);
 
     expect(await list("status=waiting")).toEqual([waiting!.id]);
@@ -424,9 +425,7 @@ describe("Issue #55: inbox module", () => {
       all.filter((id) => id !== closed!.id),
     );
     expect(await list("status=closed")).toEqual([closed!.id]);
-    expect(await list("handlingMode=human")).toEqual(
-      tied.filter((id) => id !== whatsapp!.id),
-    );
+    expect(await list("handlingMode=human")).toEqual([waiting!.id, mine!.id]);
     expect(await list("assignee=me")).toEqual([mine!.id]);
     expect(await list(`assignee=${ownerB.id}`)).toEqual([mine!.id]);
     expect(await list("assignee=unassigned")).not.toContain(mine!.id);

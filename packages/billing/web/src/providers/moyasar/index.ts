@@ -8,6 +8,7 @@ import {
   checkCancelable,
 } from "./cancel";
 import { checkout, getBillingPortal } from "./checkout";
+import { closeFoundingCheckouts, quotePlans } from "./founding-checkouts";
 import { webhookHandler } from "./webhook";
 
 import type { BillingProviderStrategy } from "../types";
@@ -63,6 +64,8 @@ const getUsage: BillingProviderStrategy["getUsage"] = () =>
 export const strategy = {
   webhookHandler,
   checkout,
+  quotePlans,
+  closeFoundingCheckouts,
   getBillingPortal,
   updateSubscription,
   recordUsage,

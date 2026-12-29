@@ -48,8 +48,8 @@ const AnalyticsIdentity = () => {
     }
 
     if (session.data?.user) {
-      const { id, email, name } = session.data.user;
-      identify(id, { email, name });
+      // By id only: no email or name in analytics.
+      identify(session.data.user.id);
     } else {
       reset();
     }

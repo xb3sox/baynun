@@ -3,12 +3,23 @@ import { sql, TransactionRollbackError } from "drizzle-orm";
 import { logger } from "@workspace/shared/logger";
 
 import { rateLimitBucket } from "./schema";
-import { createDatabase, SESSION_DATABASE_URL } from "./server";
+import {
+  createTimedDatabase,
+  IS_TRANSACTION_POOLED,
+  withStatementTimeouts,
+} from "./server";
+
+import type { createDatabase, DatabaseTransaction } from "./server";
 
 export type RateLimitDatabase = ReturnType<typeof createDatabase>;
 
 /** Upper bound for one limiter round trip, server side and client side. */
 export const RATE_LIMIT_STORE_TIMEOUT_MS = 1000;
+
+const TIMEOUTS = {
+  statementMs: RATE_LIMIT_STORE_TIMEOUT_MS,
+  lockMs: RATE_LIMIT_STORE_TIMEOUT_MS,
+};
 
 /**
  * Dedicated small pool for limiter writes. A stalled limiter cannot take
@@ -16,13 +27,7 @@ export const RATE_LIMIT_STORE_TIMEOUT_MS = 1000;
  * statement (or lock wait) that outlives the deadline, so a timed-out write
  * does not keep running.
  */
-export const rateLimitDb = createDatabase(SESSION_DATABASE_URL, {
-  max: 5,
-  connection: {
-    statement_timeout: RATE_LIMIT_STORE_TIMEOUT_MS,
-    lock_timeout: RATE_LIMIT_STORE_TIMEOUT_MS,
-  },
-});
+export const rateLimitDb = createTimedDatabase(TIMEOUTS, { max: 5 });
 
 /**
  * Rejects when `promise` has not settled in time. Covers waiting for a pool
@@ -78,12 +83,15 @@ const CLEANUP_GRACE = sql`interval '5 minutes'`;
  * instances can never push a bucket past its limit. When several buckets are
  * given they run in one transaction (locked in a stable order); if any bucket
  * is full the transaction rolls back, so a denied request consumes nothing.
+ *
+ * `setTimeouts` puts the limiter's deadline on the transaction itself. It is on
+ * behind a transaction pooler, where the pool's own settings do not stick.
  */
 export async function consumeRateLimitBuckets(
   database: RateLimitDatabase,
   buckets: RateLimitBucketInput[],
   nowMs = Date.now(),
-  options: { cleanupProbability?: number } = {},
+  options: { cleanupProbability?: number; setTimeouts?: boolean } = {},
 ): Promise<RateLimitBucketState[]> {
   const windowStarts = buckets.map(
     (bucket) => Math.floor(nowMs / bucket.windowMs) * bucket.windowMs,
@@ -140,12 +148,18 @@ export async function consumeRateLimitBuckets(
         count: rateLimitBucket.count,
       });
 
+  const setTimeouts = options.setTimeouts ?? IS_TRANSACTION_POOLED;
+  const inTransaction = <T>(run: (tx: DatabaseTransaction) => Promise<T>) =>
+    setTimeouts
+      ? withStatementTimeouts(database, TIMEOUTS, run)
+      : database.transaction(run);
+
   let returned: Awaited<ReturnType<typeof upsert>> = [];
-  if (rows.length === 1) {
+  if (rows.length === 1 && !setTimeouts) {
     returned = await upsert(database);
   } else {
     try {
-      await database.transaction(async (tx) => {
+      await inTransaction(async (tx) => {
         returned = await upsert(tx);
         if (returned.length < rows.length) {
           tx.rollback();
@@ -170,18 +184,19 @@ export async function consumeRateLimitBuckets(
 
   const cleanupProbability = options.cleanupProbability ?? CLEANUP_PROBABILITY;
   if (Math.random() < cleanupProbability) {
-    void database
-      .execute(
-        sql`DELETE FROM ${rateLimitBucket} WHERE ctid IN (
-          SELECT ctid FROM ${rateLimitBucket}
-          WHERE ${rateLimitBucket.expiresAt} < now() - ${CLEANUP_GRACE}
-          LIMIT ${CLEANUP_BATCH_SIZE}
-          FOR UPDATE SKIP LOCKED
-        )`,
-      )
-      .catch((error: unknown) => {
-        logger.warn("Failed to prune expired rate-limit buckets", error);
-      });
+    const prune = sql`DELETE FROM ${rateLimitBucket} WHERE ctid IN (
+      SELECT ctid FROM ${rateLimitBucket}
+      WHERE ${rateLimitBucket.expiresAt} < now() - ${CLEANUP_GRACE}
+      LIMIT ${CLEANUP_BATCH_SIZE}
+      FOR UPDATE SKIP LOCKED
+    )`;
+    void (
+      setTimeouts
+        ? inTransaction((tx) => tx.execute(prune))
+        : database.execute(prune)
+    ).catch((error: unknown) => {
+      logger.warn("Failed to prune expired rate-limit buckets", error);
+    });
   }
 
   return states;

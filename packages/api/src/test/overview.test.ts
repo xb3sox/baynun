@@ -91,6 +91,9 @@ async function createOrg(owner: Actor, slug: string): Promise<string> {
 const overview = (orgId: string, days?: number) =>
   `/api/organizations/${orgId}/overview${days ? `?days=${days}` : ""}`;
 
+const services = (group: { items: { service: string | null }[] }) =>
+  group.items.map((item) => item.service);
+
 let owner: Actor;
 let staff: Actor;
 let outsider: Actor;
@@ -216,12 +219,21 @@ describe("Issue #89: workspace overview", () => {
       visitorId: "v-iso",
       phone: "+966500000009",
     });
-    await db.insert(appointmentRequest).values({
-      workspaceId: orgA,
-      agentId: agentA!.id,
-      conversationId: convA!.id,
-      requestedAt: new Date(),
-    });
+    await db.insert(appointmentRequest).values([
+      {
+        workspaceId: orgA,
+        agentId: agentA!.id,
+        conversationId: convA!.id,
+        requestedAt: new Date(),
+      },
+      {
+        workspaceId: orgA,
+        agentId: agentA!.id,
+        conversationId: convA!.id,
+        confirmedAt: new Date(),
+        status: "confirmed",
+      },
+    ]);
     await db.insert(dataSource).values({
       workspaceId: orgA,
       agentId: agentA!.id,
@@ -255,7 +267,7 @@ describe("Issue #89: workspace overview", () => {
     expect(Object.values(body.totals).every((n) => n === 0)).toBe(true);
     expect(body.aiReplyQuota.used).toBe(0);
     expect(Object.values(body.attention).map((g) => g.count)).toEqual([
-      0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0,
     ]);
     // Org A's own overview does see them.
     const own = (await (await call(staff, overview(orgA))).json()) as {
@@ -265,14 +277,112 @@ describe("Issue #89: workspace overview", () => {
       csat: { up: number; down: number };
       attention: Record<string, { count: number }>;
     };
-    expect(own.totals).toMatchObject({ leads: 1, appointments: 1 });
+    expect(own.totals).toMatchObject({ leads: 1, appointments: 2 });
     expect(own.previousTotals).toMatchObject({ conversations: 1 });
     expect(own.channels).toEqual([{ channel: "whatsapp", conversations: 1 }]);
     expect(own.csat).toEqual({ up: 1, down: 0 });
     expect(Object.values(own.attention).map((g) => g.count)).toEqual([
-      1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1,
     ]);
   }, 30_000);
+
+  it("lists a request for any day until the team answers it", async () => {
+    const workspaceId = await createOrg(owner, `overview-req-${RUN_ID}`);
+    const now = new Date();
+    const inDays = (days: number) =>
+      new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+    const [bot] = await db
+      .insert(agent)
+      .values({ workspaceId, name: "Req", slug: `ov-req-${RUN_ID}` })
+      .returning();
+    const [conv] = await db
+      .insert(conversation)
+      .values({
+        workspaceId,
+        agentId: bot!.id,
+        visitorId: "v-req",
+        channel: "widget",
+      })
+      .returning();
+    const request = async (
+      service: string,
+      values: Partial<typeof appointmentRequest.$inferInsert>,
+    ) => {
+      const [row] = await db
+        .insert(appointmentRequest)
+        .values({
+          workspaceId,
+          agentId: bot!.id,
+          conversationId: conv!.id,
+          service,
+          ...values,
+        })
+        .returning();
+      return row!.id;
+    };
+    const nextWeek = await request("Next week", { requestedAt: inDays(7) });
+    const moved = await request("Tomorrow", { requestedAt: inDays(1) });
+    const declined = await request("No time", {
+      requestedTimeText: "any evening",
+    });
+    await request("Last week", { requestedAt: inDays(-7) });
+    await request("Yesterday", {
+      requestedAt: inDays(-1),
+      // A zone the row cannot use falls back to the workspace's.
+      timezone: "Not/AZone",
+    });
+    await request("Two weeks ago", { requestedAt: inDays(-14) });
+    await request("Confirmed today", { status: "confirmed", confirmedAt: now });
+
+    const attention = async () =>
+      (await getWorkspaceOverview(workspaceId, 7, now)).attention;
+
+    // Times still ahead first, soonest first; then no time; then the times
+    // that passed unanswered, latest first. Five of the six are listed.
+    const before = await attention();
+    expect(before.appointmentRequests.count).toBe(6);
+    expect(services(before.appointmentRequests)).toEqual([
+      "Tomorrow",
+      "Next week",
+      "No time",
+      "Yesterday",
+      "Last week",
+    ]);
+    expect(before.appointmentRequests.items[2]).toMatchObject({
+      startsAt: null,
+      requestedTimeText: "any evening",
+    });
+    expect(before.appointmentRequests.items[3]?.timezone).toBe("Asia/Riyadh");
+    expect(services(before.todayAppointments)).toEqual(["Confirmed today"]);
+
+    // The team's own actions take each one off the list.
+    const act = async (id: string, action: string, body: object) => {
+      const res = await appRouter.request(
+        `${ORIGIN}/api/organizations/${workspaceId}/appointments/${id}/${action}`,
+        {
+          method: "POST",
+          headers: {
+            cookie: owner.cookie,
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        },
+      );
+      expect(res.status).toBe(200);
+    };
+    await act(nextWeek, "confirm", { time: inDays(7).toISOString() });
+    await act(moved, "reschedule", { time: inDays(3).toISOString() });
+    await act(declined, "reject", {});
+    const after = await attention();
+    expect(after.appointmentRequests.count).toBe(3);
+    expect(services(after.appointmentRequests)).toEqual([
+      "Yesterday",
+      "Last week",
+      "Two weeks ago",
+    ]);
+    expect(services(after.todayAppointments)).toEqual(["Confirmed today"]);
+  }, 60_000);
 
   it("counts each number from its table within whole UTC days", async () => {
     const workspaceId = await createOrg(owner, `overview-c-${RUN_ID}`);

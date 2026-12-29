@@ -19,8 +19,7 @@ export const FlagsProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     if (session.data?.user) {
-      const { id, email, name } = session.data.user;
-      void setContext({ targetingKey: id, email, name });
+      void setContext({ targetingKey: session.data.user.id });
       return;
     }
 

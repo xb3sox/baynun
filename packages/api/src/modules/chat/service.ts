@@ -884,6 +884,8 @@ export async function recordUnresolvedInquiry(input: {
         occurrenceCount: sql`${unresolvedInquiry.occurrenceCount} + 1`,
         sampleQuestion,
         lastConversationId: input.conversationId,
+        // The sample is this asker's now (#1027).
+        contactId: null,
         // Ignored stays ignored; a resolved question asked again reopens.
         status: sql`case when ${unresolvedInquiry.status} = 'dismissed' then 'dismissed'::unresolved_inquiry_status else 'open'::unresolved_inquiry_status end`,
         resolvedSourceId: sql`case when ${unresolvedInquiry.status} = 'dismissed' then ${unresolvedInquiry.resolvedSourceId} else null end`,
@@ -1806,13 +1808,17 @@ async function runGroundedChatTurn(
       convId,
     );
     workspacePlan = quota.plan;
-    // 80% / 100% owner emails (#414): best effort, never blocks the turn.
-    void notifyQuotaThresholds({
-      workspaceId: input.workspaceId,
-      used: quota.used,
-      limit: quota.limit,
-    }).catch((error: unknown) =>
-      logger.error(error, `[billing] quota notice for ${input.workspaceId}`),
+    // 80% / 100% owner emails (#414): best effort, never blocks the turn. The
+    // runtime waits for them (#1138): they are claimed before they are sent,
+    // so one cut off half way would never be sent again.
+    keepAlive(
+      input.waitUntil,
+      notifyQuotaThresholds({
+        workspaceId: input.workspaceId,
+        quota,
+      }).catch((error: unknown) =>
+        logger.error(error, `[billing] quota notice for ${input.workspaceId}`),
+      ),
     );
     if (!quota.allowed) {
       const noticeText = await quotaNoticeText({
@@ -3696,7 +3702,7 @@ export async function executeConversationEscalation(input: {
       await tx.insert(notification).values({
         workspaceId: input.workspaceId,
         type: "escalation",
-        title: "A conversation needs a teammate",
+        title: "A conversation needs a person",
         body: `Reason: ${input.reason}`,
         resourceRef: conv.id,
       });

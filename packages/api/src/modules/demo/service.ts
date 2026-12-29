@@ -1,7 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
-import { auth } from "@workspace/auth/server";
+import {
+  auth,
+  hasAcceptedAgreement,
+  hasReachedWorkspaceLimit,
+} from "@workspace/auth/server";
 import { and, count, desc, eq, gte, inArray, or, sql } from "@workspace/db";
 import {
   agent,
@@ -33,6 +37,7 @@ import {
   insertWithGeneratedSlug,
   randomSlugSuffix,
 } from "../agents/slug";
+import { aiConfig } from "../ai/provider";
 import { recordAuditEvent } from "../audit/service";
 import { assertWorkspaceAgentQuota } from "../billing/entitlements";
 import { resolveCrawlSeed, STORE_POLICIES_FOCUS } from "../knowledge/crawler";
@@ -247,6 +252,7 @@ const createDemoBot = async (
           versionNumber: 1,
           systemPrompt: defaults.systemPrompt,
           refusalPhrase: defaults.refusalPhrase,
+          modelName: aiConfig.chatModel,
           createdBy: input.createdBy ?? null,
         });
 
@@ -821,6 +827,17 @@ export const claimDemoBotForUser = async ({
       claimToken,
       now: new Date(),
     });
+    if (await hasReachedWorkspaceLimit(userId)) {
+      throw new HttpException(HttpStatusCode.FORBIDDEN, {
+        code: "organization:error.maximumNumberOfOrganizations",
+      });
+    }
+    if (!(await hasAcceptedAgreement(userId))) {
+      throw new HttpException(HttpStatusCode.FORBIDDEN, {
+        code: "demo.agreement_required",
+        message: "Accept the current agreement to create a workspace",
+      });
+    }
     const name = demoStoreName(demo.storeUrl);
     const created = await auth.api.createOrganization({
       body: {

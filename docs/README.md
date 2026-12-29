@@ -9,15 +9,16 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 
 ## Product
 
-| File                                                 | Purpose                                                          | Owner | Status    |
-| ---------------------------------------------------- | ---------------------------------------------------------------- | ----- | --------- |
-| [PRD.md](../PRD.md)                                  | Product requirements: users, scope, success metrics              | Owner | current   |
-| [ROADMAP.md](../ROADMAP.md)                          | Phases and milestones; live priority is the GitHub Project board | Owner | reference |
-| [DECISIONS.md](./DECISIONS.md)                       | Dated log of owner decisions and ADRs                            | Owner | current   |
-| [DESIGN.md](./DESIGN.md)                             | Design system: tokens, type, motion, components                  | Eng   | current   |
-| [BRAND.md](./BRAND.md)                               | Name, voice, terms and copy rules                                | Owner | current   |
-| [i18n glossary](../packages/i18n/GLOSSARY.md)        | EN ⇄ AR UI terms and the `i18n:check` guard                      | Eng   | current   |
-| [design/product-video.md](./design/product-video.md) | Product video storyboard and recording rules                     | Owner | current   |
+| File                                                       | Purpose                                                          | Owner | Status    |
+| ---------------------------------------------------------- | ---------------------------------------------------------------- | ----- | --------- |
+| [PRD.md](../PRD.md)                                        | Product requirements: users, scope, success metrics              | Owner | current   |
+| [ROADMAP.md](../ROADMAP.md)                                | Phases and milestones; live priority is the GitHub Project board | Owner | reference |
+| [LAUNCH.md](./LAUNCH.md) · [mockups](./launch/directions/) | Launch readiness, scope, order, risks and open owner decisions   | Owner | current   |
+| [DECISIONS.md](./DECISIONS.md)                             | Dated log of owner decisions and ADRs                            | Owner | current   |
+| [DESIGN.md](./DESIGN.md)                                   | How the look is built in code: files, tokens, components         | Eng   | current   |
+| [BRAND.md](./BRAND.md)                                     | Brand guide: message, voice, terms, colour, type, imagery        | Owner | current   |
+| [i18n glossary](../packages/i18n/GLOSSARY.md)              | EN ⇄ AR UI terms and the `i18n:check` guard                      | Eng   | current   |
+| [design/product-video.md](./design/product-video.md)       | Product video storyboard and recording rules                     | Owner | current   |
 
 ## Engineering
 
@@ -35,7 +36,7 @@ Purpose: every doc in the repo in one table, so the owner and agents find the on
 | [API.md](./API.md) · [api/public-v1.yaml](./api/public-v1.yaml)                                     | REST and streaming API; public v1 OpenAPI spec              | Eng   | current   |
 | [CONTRACTS.md](./CONTRACTS.md)                                                                      | Adapter interfaces the product owns                         | Eng   | current   |
 | [DEPENDENCY_AND_LICENSE_REVIEW.md](./DEPENDENCY_AND_LICENSE_REVIEW.md)                              | Stack choices and license checks                            | Eng   | reference |
-| [decisions/](./decisions/)                                                                          | ADR-001 … ADR-022, listed in [DECISIONS.md](./DECISIONS.md) | Eng   | current   |
+| [decisions/](./decisions/)                                                                          | ADR-001 … ADR-023, listed in [DECISIONS.md](./DECISIONS.md) | Eng   | current   |
 | [fixtures/README.md](./fixtures/README.md)                                                          | Evaluation fixtures and how to run them                     | Eng   | current   |
 | [apps/web/widget/README.md](../apps/web/widget/README.md)                                           | Embeddable chat widget: install and identity                | Eng   | current   |
 | [apps/zapier/README.md](../apps/zapier/README.md)                                                   | Zapier integration                                          | Eng   | current   |

@@ -10,6 +10,7 @@ import { getMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
 import { admin } from "~/modules/admin/lib/api";
 import { OrganizationDetails } from "~/modules/admin/organizations/organization/details";
+import { FoundingSeat } from "~/modules/admin/organizations/organization/founding-seat";
 import { OrganizationHeader } from "~/modules/admin/organizations/organization/header";
 import { InvitationsDataTable } from "~/modules/admin/organizations/organization/invitations/data-table/invitations-data-table";
 import { MembersDataTable } from "~/modules/admin/organizations/organization/members/data-table/members-data-table";
@@ -84,6 +85,7 @@ export default async function OrganizationPage({
     <HydrationBoundary state={dehydrate(queryClient)}>
       <OrganizationHeader id={id} />
       <OrganizationDetails id={id} />
+      <FoundingSeat id={id} />
       <div className="mt-4 flex w-full flex-col gap-10">
         <div className="flex flex-wrap gap-2">
           {sections.map(({ label }, index) => (

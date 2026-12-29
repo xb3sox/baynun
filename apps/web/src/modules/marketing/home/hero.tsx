@@ -1,19 +1,20 @@
+import { cn } from "@workspace/ui";
 import { buttonVariants } from "@workspace/ui-web/button";
-import { Icons } from "@workspace/ui-web/icons";
 
 import { getSession } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
 
-import { HeroScene } from "./hero-scene";
-import { Container, TwoTone } from "./primitives";
+import styles from "./landing.module.css";
+import { OpeningPicture } from "./opening-picture";
+import { Container } from "./primitives";
+import { Rich } from "./rich";
 
 /**
- * Hero (#278, owner pick "no art, neutral"): the real product on the page's
- * own neutral background, in both themes. A heavy, centred two-tone display
- * headline (ink, then the brand highlight; owner decision #271) whose words rise on load (CSS only, the text is
- * painted on the first frame), one short lede, the CTAs, and below them the
- * product scene at real size: knowledge sources, the team inbox and the chat.
+ * The opening (BRAND §1.2, #1057): what the agent does, the one action, and
+ * the proof in the first screen: four customers' own words, each joined to the
+ * row it becomes in the owner's dashboard. The text is painted at once; only
+ * the lines are drawn in.
  */
 export const Hero = async () => {
   const [{ t }, session] = await Promise.all([
@@ -21,64 +22,45 @@ export const Hero = async () => {
     getSession(),
   ]);
 
-  const trust = [
-    t("landing.hero.trust.free"),
-    t("landing.hero.trust.noCard"),
-    t("landing.hero.trust.languages"),
-  ];
-
   return (
-    <section
-      aria-labelledby="hero-title"
-      className="relative isolate overflow-hidden"
-    >
-      <Container className="flex flex-col items-center gap-5 pt-9 text-center sm:gap-7 sm:pt-16 lg:pt-20">
-        <h1
-          id="hero-title"
-          className="font-heading max-w-[14ch] text-[2.75rem] leading-[1.04] font-extrabold tracking-[-0.035em] text-balance sm:text-6xl lg:text-7xl xl:text-[5.25rem] rtl:max-w-[16ch] rtl:text-[2.5rem] rtl:leading-[1.22] rtl:sm:text-[3.5rem] rtl:lg:text-[4.25rem] rtl:xl:text-[4.75rem]"
-        >
-          <TwoTone text={t("landing.hero.title")} animate />
-        </h1>
-        <p className="text-muted-foreground max-w-xl text-lg text-balance sm:text-xl">
-          {t("landing.hero.lede")}
-        </p>
-        <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
-          <CtaButton
-            initialSession={session}
-            label={t("landing.hero.primaryCta")}
-            className={buttonVariants({
-              size: "lg",
-              className: "h-12 px-6 text-base",
-            })}
+    <section aria-labelledby="hero-title" className={styles.opening}>
+      <Container>
+        <h1 id="hero-title" className="type-h1 text-balance">
+          <Rich
+            k="landing.hero.title"
+            components={{
+              line: <span className="block" />,
+              yours: <span className="text-primary" />,
+            }}
           />
-          <a
-            href="#how-it-works"
-            className={buttonVariants({
-              size: "lg",
-              variant: "outline",
-              className: "h-12 px-6 text-base",
-            })}
-          >
-            {t("landing.hero.secondaryCta")}
-            <Icons.ArrowDown aria-hidden className="size-4" />
-          </a>
+        </h1>
+        <div className={cn(styles.axis, styles.pitch)}>
+          <p className="type-body text-pretty max-sm:hidden">
+            {t("landing.hero.lede")}
+          </p>
+          <p className="type-body text-pretty max-sm:leading-relaxed sm:hidden">
+            {t("landing.hero.ledeShort")}
+          </p>
+          <div className={styles.start}>
+            <CtaButton
+              initialSession={session}
+              label={t("landing.hero.primaryCta")}
+              className={buttonVariants({ size: "lg" })}
+            />
+            <a
+              href="#how"
+              className={buttonVariants({
+                size: "lg",
+                variant: "outline",
+                className: "font-semibold",
+              })}
+            >
+              {t("landing.hero.secondaryCta")}
+            </a>
+          </div>
         </div>
-        <ul className="text-muted-foreground flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
-          {trust.map((item) => (
-            <li key={item} className="inline-flex items-center gap-1.5">
-              <Icons.Check aria-hidden className="text-success size-4" />
-              {item}
-            </li>
-          ))}
-        </ul>
       </Container>
-
-      <Container className="mt-8 max-w-7xl sm:mt-12">
-        <p className="text-muted-foreground mb-3 text-center text-sm">
-          {t("landing.demo.caption")}
-        </p>
-        <HeroScene />
-      </Container>
+      <OpeningPicture />
     </section>
   );
 };

@@ -862,6 +862,7 @@ async function main(): Promise<void> {
       systemPrompt:
         "أنت مساعد عيادة أسنان. أجب بالعربية من المعلومات المتاحة فقط وسجل طلبات المواعيد.",
       refusalPhrase: "ما عندي معلومة مؤكدة عن هذا، بحوّلك لفريق الاستقبال.",
+      modelName: "gpt-6-luna",
       createdBy: SEED_USER,
     })
     .onConflictDoNothing();

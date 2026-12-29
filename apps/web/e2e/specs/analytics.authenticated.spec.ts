@@ -6,6 +6,7 @@ import { localized } from "../constants";
 import { deleteOrganization } from "../helpers/organization";
 import { seedConversations } from "../helpers/overview-seed";
 import { watchPageHealth } from "../helpers/page-health";
+import { withWorkspace } from "../helpers/workspace";
 
 test("Analytics guides an empty workspace, then shows real numbers with deltas", async ({
   page,
@@ -103,3 +104,25 @@ test("Analytics guides an empty workspace, then shows real numbers with deltas",
     await deleteOrganization(page, slug);
   }
 });
+
+for (const locale of ["en", "ar"] as const) {
+  test(`${locale}: the team date range fits its form on a narrow phone`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await withWorkspace(page, "team-range", async ({ routes }) => {
+      await page.goto(localized(routes.analyticsTeam, locale));
+      // In the page region: a streamed copy can still sit hidden in <body>.
+      const apply = page
+        .getByRole("main")
+        .getByTestId("team-performance-apply");
+      await expect(apply).toBeVisible();
+      const overflow = await apply.evaluate((button) => {
+        const own = button.getBoundingClientRect();
+        const form = button.closest("form")!.getBoundingClientRect();
+        return Math.max(own.right - form.right, form.left - own.left);
+      });
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  });
+}

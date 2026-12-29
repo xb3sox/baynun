@@ -5,6 +5,8 @@ import { SELECTED_BILLING_PROVIDER } from "@workspace/billing-web/provider";
 import { NodeEnv } from "@workspace/shared/constants";
 
 import {
+  isRetiredChatModel,
+  OPENAI_DEFAULT_BASE_URL,
   builtInModelPrice,
   DEFAULT_CHAT_MODEL,
   parseModelPrices,
@@ -292,6 +294,24 @@ export function validateProductionConfig(
     }
   }
   const aiBase = value(source, "AI_BASE_URL");
+  // A retired model keeps its price for old usage, so the price check above
+  // does not catch it. Another endpoint may still serve that name.
+  if (
+    chatLive &&
+    (aiBase === undefined ||
+      aiBase.replace(/\/+$/, "") === OPENAI_DEFAULT_BASE_URL)
+  ) {
+    for (const name of [
+      "AI_CHAT_MODEL",
+      "AI_UTILITY_MODEL",
+      "AI_CASCADE_MODEL",
+    ]) {
+      const model = value(source, name);
+      if (model !== undefined && isRetiredChatModel(model)) {
+        add(name, "names a model OpenAI has retired; unset it or pick another");
+      }
+    }
+  }
   if (aiBase !== undefined && !urlSchema.safeParse(aiBase).success) {
     add("AI_BASE_URL", "must be a valid URL");
   }

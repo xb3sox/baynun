@@ -1,11 +1,11 @@
 import * as React from "react";
-import { Heading, Preview, Text } from "react-email";
 
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
 import { Button } from "../_components/button";
 import { Layout } from "../_components/layout/layout";
+import { CopyLink, Heading, Text } from "../_components/text";
 
 import type {
   EmailTemplate,
@@ -21,25 +21,19 @@ export const DeleteAccount = async ({ url, locale }: Props) => {
   const origin = getOrigin(url);
 
   return (
-    <Layout origin={origin} locale={locale}>
-      <Preview>{t("account.delete.email.preview")}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t("account.delete.email.subject")}
-      </Heading>
+    <Layout
+      origin={origin}
+      locale={locale}
+      preview={t("account.delete.email.preview")}
+    >
+      <Heading>{t("account.delete.email.subject")}</Heading>
 
       <Text>{t("account.delete.email.body")}</Text>
 
       <Button href={url}>{t("account.delete.email.cta")}</Button>
+      <CopyLink url={url} label={t("account.delete.email.or")} />
 
-      <Text>{t("account.delete.email.or")}</Text>
-
-      <code className="border-border bg-muted inline-block rounded-md border border-solid px-5 py-3.5 font-mono text-xs">
-        {url}
-      </code>
-
-      <Text className="text-muted-foreground">
-        {t("account.delete.email.disclaimer")}
-      </Text>
+      <Text muted>{t("account.delete.email.disclaimer")}</Text>
     </Layout>
   );
 };

@@ -1,17 +1,19 @@
 # Baynun
 
-Purpose: overview and getting started: install, local services, seed logins. Last reviewed: 2026-12-22.
+Purpose: overview and getting started: install, local services, seed logins. Last reviewed: 2026-12-24.
 
-Baynun is an Arabic-first customer AI operations platform. Businesses build AI agents grounded in their own knowledge, put them in front of customers, and have their team take over conversations when needed.
+Baynun (بَيْنُون) is an AI customer agent for a business's website, in Arabic first and English. It answers from the information the business adds. It can save a mobile number, take an appointment request and follow steps the business wrote, such as for a return. The dashboard shows the team what needs a person.
+
+It is for owners of Saudi businesses with 1 to 20 people whose customers use their website. Launch is by invitation. Message and look: [docs/BRAND.md](./docs/BRAND.md).
 
 ## Core capabilities
 
 - **Agents:** configure, test in a playground, and publish versioned releases.
 - **Knowledge:** files, URLs, text and Q&A pairs, with hybrid search, cited sources and refusal when nothing relevant is found.
 - **Channels:** embeddable website widget, hosted chat page, email and Telegram. WhatsApp is in the code but not launched.
-- **Inbox:** live conversations, human takeover and escalation to Chatwoot.
+- **Inbox:** live conversations, a teammate can take over, and an optional Chatwoot connection.
 - **Actions:** HTTP and MCP tools the agent can call, with approval for actions that change data.
-- **Operations:** contacts, leads, appointments, analytics and agent evaluations.
+- **Operations:** contacts, leads, appointment requests, analytics and agent evaluations.
 - **Workspaces:** Arabic and English UI, member, admin and owner roles, two-factor sign-in and an audit log.
 - **Developer access:** scoped workspace API keys, a REST endpoint for sending messages to an agent, and an MCP server.
 

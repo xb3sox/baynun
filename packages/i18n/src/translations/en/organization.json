@@ -5,6 +5,12 @@
     "cta": "Create organization",
     "info": "Your organization name should be unique and descriptive."
   },
+  "agreement": {
+    "title": "Review the beta agreement",
+    "description": "Please read and accept the current agreement for your workspace.",
+    "cta": "Accept",
+    "later": "Later"
+  },
   "join": {
     "title": "Join organization",
     "description": "Join an organization to collaborate with your team, manage projects efficiently, and access shared resources."
@@ -82,12 +88,12 @@
       "success_one": "Member invited successfully!",
       "success_other": "Members invited successfully!",
       "email": {
-        "subject": "You have been invited to join an organization",
-        "preview": "Join {{inviter}} on Baynun",
-        "body": "<bold>{{inviter}}</bold> has invited you to join <bold>{{organization}}</bold> on Baynun.",
-        "or": "Or, copy and paste this link into your browser:",
-        "cta": "Join {{organization}}",
-        "disclaimer": "If you were not expecting this invitation, there's nothing to worry about, you can safely ignore this email."
+        "subject": "You're invited to a workspace on Baynun",
+        "preview": "{{inviter}} sent you this invitation.",
+        "body": "<bold>{{inviter}}</bold> invited you to join the workspace <bold>{{organization}}</bold> on Baynun.",
+        "or": "Or copy this link into your browser:",
+        "cta": "Open the invitation",
+        "disclaimer": "If you were not expecting this invitation, ignore this email."
       }
     },
     "update": {
@@ -196,11 +202,11 @@
     },
     "retention": {
       "title": "Conversation retention",
-      "description": "Conversations are kept while the workspace is active unless you choose a window. With a window, conversations with no activity for that long are deleted automatically.",
+      "description": "New workspaces delete conversations automatically after 90 days without activity. You can choose a longer window, or keep conversations while the workspace is active.",
       "label": "Keep conversations",
       "options": {
-        "off": "While the workspace is active (default)",
-        "90": "Delete after 90 days without activity",
+        "off": "While the workspace is active",
+        "90": "Delete after 90 days without activity (default)",
         "180": "Delete after 180 days without activity",
         "365": "Delete after 365 days without activity"
       },
@@ -243,7 +249,7 @@
   "error": {
     "slugAlreadyTaken": "The slug is already taken.",
     "cannotCreateNew": "You cannot create a new organization.",
-    "maximumNumberOfOrganizations": "You have reached the maximum number of organizations.",
+    "maximumNumberOfOrganizations": "You have reached the maximum number of workspaces for one account.",
     "alreadyExists": "An organization with this name already exists.",
     "notFound": "We couldn't find the organization.",
     "userNotMember": "You are not a member of this organization.",
@@ -291,7 +297,8 @@
       "emailVerificationRequired": "Email verification is required before accepting or rejecting an invitation.",
       "emailVerificationRequiredForInvitation": "Email verification is required to accept this invitation.",
       "failedToRetrieve": "We couldn't retrieve the invitation.",
-      "limitReached": "You have reached the invitation limit for this organization."
+      "limitReached": "Members and open invitations fill your plan's member limit. Cancel an invitation, remove a member or upgrade your plan.",
+      "emailLimitReached": "Too many invitation emails were sent today. Try again tomorrow, or ask the person to look for the last one."
     },
     "ac": {
       "roleAssignedToMembers": "The role is assigned to members.",
@@ -307,7 +314,9 @@
       "invalidResource": "The resource is invalid.",
       "cannotDeletePreDefinedRole": "You cannot delete a pre-defined role.",
       "roleNameAlreadyTaken": "The role name is already taken."
-    }
+    },
+    "agreementNotAccepted": "Accept the current beta agreement before creating a workspace. If you do not see it, reload the page.",
+    "agreementChanged": "The agreement has changed. Reload the page and read it again."
   },
   "ch": {
     "title": "Channels",
@@ -364,7 +373,7 @@
     "emailPartial": "Awaiting send provider",
     "emailSandboxBanner": "Outbound email needs a mail provider (Resend) — replies are currently logged in sandbox, not actually sent.",
     "emailHowTitle": "How it works",
-    "emailHow": "A new email opens a conversation titled with its subject; a reply to a previous email continues the same thread. The agent answers automatically, and escalation to your team works as usual.",
+    "emailHow": "A new email opens a conversation titled with its subject; a reply to a previous email continues the same thread. The agent answers automatically, and customers can ask for a person as usual.",
     "emailRoutingNote": "Single-workspace deployments route inbound email to your workspace automatically; multi-workspace deployments register a mailbox per workspace."
   },
   "st": {
@@ -477,10 +486,10 @@
         "delete": "Knowledge source deleted"
       },
       "conversation": {
-        "escalate": "Conversation escalated",
+        "escalate": "Person requested",
         "assign": "Conversation assigned",
         "takeover": "Conversation taken over",
-        "resume_ai": "AI replies resumed",
+        "resume_ai": "Automatic replies resumed",
         "resolve": "Conversation resolved"
       },
       "lead": {
@@ -548,7 +557,7 @@
       "success": "Team created"
     },
     "empty": "No teams yet.",
-    "emptyAdminHint": "Create a team, add members and choose it for handoffs.",
+    "emptyAdminHint": "Create a team, add members and choose it for requests for a person.",
     "emptyMemberHint": "Ask a workspace owner or admin to create teams.",
     "members": "Members",
     "noMembers": "No members yet.",
@@ -582,13 +591,13 @@
       "saved": "Capacity saved"
     },
     "routing": {
-      "title": "AI handoff routing",
-      "description": "Handoffs go to members of the agent’s team.",
+      "title": "Who receives requests for a person",
+      "description": "Conversations where a person is requested go to members of the agent’s team.",
       "agent": "AI agent",
       "team": "Team",
-      "teamLabel": "Handoff team for {{agent}}",
+      "teamLabel": "Team for {{agent}}",
       "none": "No team",
-      "saved": "Handoff team saved",
+      "saved": "Team saved",
       "noAgents": "No AI agents yet."
     },
     "retry": "Retry"

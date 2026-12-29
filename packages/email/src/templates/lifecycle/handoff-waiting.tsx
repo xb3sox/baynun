@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { getTranslation } from "@workspace/i18n/server";
 
+import { personal } from "../../utils/personal";
 import { LifecycleEmail } from "../_components/lifecycle-email";
 
 import type {
@@ -22,7 +23,9 @@ export const HandoffWaiting = async ({ url, agent, locale }: Props) => {
       url={url}
       preview={t("lifecycleEmail.handoffWaiting.preview")}
       heading={t("lifecycleEmail.handoffWaiting.heading")}
-      body={t("lifecycleEmail.handoffWaiting.body", { agent })}
+      body={t("lifecycleEmail.handoffWaiting.body", {
+        agent: personal(agent),
+      })}
       cta={t("lifecycleEmail.handoffWaiting.cta")}
     />
   );

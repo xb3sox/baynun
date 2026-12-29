@@ -6,6 +6,7 @@ import { db } from "@workspace/db/server";
 import { humanTookPartSql } from "../../analysis/signals";
 import { replyCredits } from "../../billing/entitlements";
 import { DEMO_WORKSPACE_ID } from "../../demo/config";
+import { marginPeriod } from "../margins/calc";
 import { fromUtc, utc } from "../margins/queries";
 import {
   HEALTH_LEVEL_BELOW,
@@ -183,9 +184,10 @@ async function getActivity(executor: Executor, now: Date) {
 
 /**
  * AI credits used this UTC month up to now, per workspace: the enforced
- * count (`countMonthlyAgentCredits`), platform-wide through
- * `message_created_at_idx`. `IS DISTINCT FROM` is upper case: the worker
- * bundle's dependency check reads a lower-case from-and-quote as an import.
+ * count (`countMonthlyUsage`, usage of deleted content included),
+ * platform-wide through `message_created_at_idx`. `IS DISTINCT FROM` is
+ * upper case: the worker bundle's dependency check reads a lower-case
+ * from-and-quote as an import.
  */
 async function getQuotaUsed(executor: Executor, now: Date) {
   const monthStart = new Date(
@@ -193,15 +195,21 @@ async function getQuotaUsed(executor: Executor, now: Date) {
   );
   const rows = await executor.execute<{ workspaceId: string; used: number }>(
     sql`
-      select c.workspace_id as "workspaceId",
-        coalesce(ceil(sum(${replyCredits})), 0)::int as "used"
-      from ${message}
-      join conversation c on c.id = ${message.conversationId}
-      where ${message.senderType} = 'agent'
-        and ${message.createdAt} >= ${utc(monthStart)}
-        and ${message.createdAt} < ${utc(now)}
-        and (${message.metadata} ->> 'quotaExceeded') IS DISTINCT FROM 'true'
-      group by c.workspace_id
+      select u.workspace_id as "workspaceId", ceil(sum(u.credits))::int as "used"
+      from (
+        select c.workspace_id, ${replyCredits} as credits
+        from ${message}
+        join conversation c on c.id = ${message.conversationId}
+        where ${message.senderType} = 'agent'
+          and ${message.createdAt} >= ${utc(monthStart)}
+          and ${message.createdAt} < ${utc(now)}
+          and (${message.metadata} ->> 'quotaExceeded') IS DISTINCT FROM 'true'
+        union all
+        select workspace_id, credits
+        from deleted_usage
+        where period = ${marginPeriod(now)}
+      ) u
+      group by u.workspace_id
     `,
   );
   return new Map(rows.map((row) => [row.workspaceId, row.used]));

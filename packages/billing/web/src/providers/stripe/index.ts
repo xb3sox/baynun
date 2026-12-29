@@ -1,6 +1,7 @@
 import { BillingProvider, PORTAL_RETENTION } from "../types";
 import { checkout } from "./checkout";
 import { getBillingPortal } from "./customer";
+import { closeFoundingCheckouts, quotePlans } from "./founding-checkouts";
 import { updateSubscription } from "./subscription";
 import { getUsage, recordUsage } from "./usage";
 import { webhookHandler } from "./webhook";
@@ -10,6 +11,8 @@ import type { BillingProviderStrategy } from "../types";
 export const strategy = {
   webhookHandler,
   checkout,
+  quotePlans,
+  closeFoundingCheckouts,
   getBillingPortal,
   updateSubscription,
   recordUsage,

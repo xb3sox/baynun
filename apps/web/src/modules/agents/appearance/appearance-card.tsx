@@ -34,6 +34,7 @@ import {
   isHexColor,
   toAppearanceDraft,
   WIDGET_POSITIONS,
+  WIDGET_THEMES,
 } from "./appearance";
 
 import type { AppearanceDraft, BrandingPatch } from "./appearance";
@@ -43,7 +44,7 @@ const appearanceQuerySchema = z.object({
 });
 
 /**
- * Widget colour, corner and logo, saved to `agent.branding`. Own query key:
+ * Widget colour, light or dark theme, corner and logo, saved to `agent.branding`. Own query key:
  * the shared ["agent", …] cache is filled by views whose schemas drop
  * `branding`.
  */
@@ -221,6 +222,39 @@ function AppearanceEditor({
                   {t("agents.appearance.colorError")}
                 </p>
               )}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span id="appearance-theme" className="text-sm font-medium">
+                {t("agents.appearance.themeLabel")}
+              </span>
+              <RadioGroup
+                aria-labelledby="appearance-theme"
+                aria-describedby="appearance-theme-hint"
+                value={draft.theme}
+                onValueChange={(value) => {
+                  const theme = WIDGET_THEMES.find((item) => item === value);
+                  if (theme) setDraft((prev) => ({ ...prev, theme }));
+                }}
+              >
+                {WIDGET_THEMES.map((theme) => (
+                  <div key={theme} className="flex items-center gap-2">
+                    <RadioGroupItem
+                      id={`appearance-theme-${theme}`}
+                      value={theme}
+                    />
+                    <Label htmlFor={`appearance-theme-${theme}`}>
+                      {t(`agents.appearance.themes.${theme}`)}
+                    </Label>
+                  </div>
+                ))}
+              </RadioGroup>
+              <p
+                id="appearance-theme-hint"
+                className="text-muted-foreground text-xs"
+              >
+                {t("agents.appearance.themeHint")}
+              </p>
             </div>
 
             <div className="flex flex-col gap-2">

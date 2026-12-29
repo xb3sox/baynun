@@ -6,7 +6,7 @@ import type { Region } from "@workspace/shared/schema";
  * Database URL for an organisation's region (#659). Only `ksa` is set up at
  * launch; `eu` and `us` stay placeholders until their hosts exist (#135).
  * Regions map by variable only, never by host name: `ksa` is whatever
- * DATABASE_URL points at (Supabase Frankfurt for now, see
+ * DATABASE_URL points at (Supabase Ireland for now, see
  * docs/runbooks/supabase-vercel.md), so a host is never guessed into a region.
  */
 export const getDatabaseUrl = (

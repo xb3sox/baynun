@@ -7,9 +7,11 @@ import { describe, expect, it } from "vitest";
  * #853: every Intl number, date or relative-time formatter that takes the UI
  * language pins Latin digits (BRAND §7.2). Left to the engine, a bare "ar"
  * gives Latin digits in Node and Arabic-Indic ones in WebKit, so the server
- * render and Safari's hydration disagree (React error #418).
+ * render and Safari's hydration disagree (React error #418). The chat widget
+ * follows the same rule.
  */
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const ROOTS = ["src", "widget/src"].map((dir) => path.join(WEB, dir));
 const CALL = /new Intl\.(?:NumberFormat|DateTimeFormat|RelativeTimeFormat)\(/g;
 /** Fixed Latin locales need no pin. */
 const FIXED_LATIN = /^\s*"en(?:-US|-GB)?"\s*[,)]/;
@@ -33,7 +35,7 @@ const callArgs = (text: string, open: number): string => {
 
 describe("Intl formatters pin Latin digits (#853)", () => {
   it("every formatter with a variable locale sets numberingSystem", () => {
-    const missing = sources(SRC).flatMap((file) => {
+    const missing = ROOTS.flatMap(sources).flatMap((file) => {
       const text = readFileSync(file, "utf8");
       return [...text.matchAll(CALL)]
         .map((match) => callArgs(text, match.index + match[0].length - 1))
@@ -44,7 +46,7 @@ describe("Intl formatters pin Latin digits (#853)", () => {
               args,
             ),
         )
-        .map((args) => `${path.relative(SRC, file)}: ${args.slice(0, 60)}`);
+        .map((args) => `${path.relative(WEB, file)}: ${args.slice(0, 60)}`);
     });
     expect(missing).toEqual([]);
   });

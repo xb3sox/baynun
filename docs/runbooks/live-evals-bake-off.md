@@ -11,15 +11,15 @@ Compare chat providers on the Arabic dialect set and the scenario evals, then pi
 
 GitHub → Actions → **CI / Ragas Benchmark** → **Run workflow** on `main`:
 
-| Input           | Value                                                                                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `live_evals`    | on                                                                                                                                                                                   |
-| `provider`      | `openai` (baseline), `google` or `anthropic`                                                                                                                                         |
-| `chat_model`    | empty for the provider's cheapest built-in model (`gpt-4o-mini`, `google:gemini-3.5-flash-lite`, `anthropic:claude-haiku-5-5`), or a model id of that provider with a built-in price |
-| `cascade_model` | empty: `gpt-5.6-luna` for `openai`, skipped otherwise; or a cheaper model of the same provider                                                                                       |
-| `max_cases`     | same in every run (default 5)                                                                                                                                                        |
-| `max_tokens`    | same in every run (default 1500000)                                                                                                                                                  |
-| `repeat`        | same in every run (default 5)                                                                                                                                                        |
+| Input           | Value                                                                                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `live_evals`    | on                                                                                                                                                                                  |
+| `provider`      | `openai` (baseline), `google` or `anthropic`                                                                                                                                        |
+| `chat_model`    | empty for the provider's cheapest built-in model (`gpt-6-luna`, `google:gemini-3.5-flash-lite`, `anthropic:claude-haiku-5-5`), or a model id of that provider with a built-in price |
+| `cascade_model` | empty: skipped; or a cheaper model of the same provider                                                                                                                             |
+| `max_cases`     | same in every run (default 5)                                                                                                                                                       |
+| `max_tokens`    | same in every run (default 1500000)                                                                                                                                                 |
+| `repeat`        | same in every run (default 5)                                                                                                                                                       |
 
 A model id of another provider than `provider`, or one without a built-in price in `packages/api/src/modules/ai/pricing.ts` (it would be metered at $0), fails the run before any call. A bare id gets the provider's prefix (`claude-sonnet-5-5` → `anthropic:claude-sonnet-5-5`).
 

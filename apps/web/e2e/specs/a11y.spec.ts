@@ -89,7 +89,7 @@ for (const { locale } of MATRIX_LOCALES) {
   }
 }
 
-const HERO_CTA = { ar: "أنشئ وكيلك", en: "Create your agent" } as const;
+const HERO_CTA = { ar: "اطلب دعوة للانضمام", en: "Request an invite" } as const;
 const MAX_TABS = 40;
 
 for (const { locale } of MATRIX_LOCALES) {
@@ -166,8 +166,15 @@ test.describe("mobile (375px)", () => {
       await page.goto(localized("/", locale));
       const trigger = page.locator("header [data-slot='sheet-trigger']");
       await expect(trigger).toBeVisible();
+      // Where space is tight the header keeps one action, the invite; sign-in
+      // is in the sheet (#1057). English words are longer: there the opening's
+      // own button, on the first screen, does the job.
+      const invite = 'a[href$="#waitlist"]:visible';
+      const inHeader = locale === "en" ? 0 : 1;
+      await expect(page.locator(`header ${invite}`)).toHaveCount(inHeader);
+      await expect(page.locator(`main ${invite}`).first()).toBeInViewport();
       const signIn = page.locator('header a[href$="/auth/login"]');
-      await expect(signIn).toBeVisible();
+      await expect(signIn).toBeHidden();
       await trigger.focus();
       await page.keyboard.press("Enter");
 
@@ -175,6 +182,7 @@ test.describe("mobile (375px)", () => {
       await expect(sheet).toBeVisible();
       await expect(signIn).toBeHidden();
       await expect(sheet.locator('a[href$="/auth/login"]')).toBeVisible();
+      await expect(sheet.locator(invite)).toHaveCount(1);
       const navigation = sheet.getByRole("navigation");
       await expect(navigation).toHaveAccessibleName(/.+/);
       await expect(sheet).toHaveAccessibleName(/.+/);
@@ -217,7 +225,6 @@ test.describe("mobile (375px)", () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
       await expect(trigger).toBeFocused();
-      await expect(signIn).toBeVisible();
     });
   }
 });

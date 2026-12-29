@@ -74,7 +74,7 @@ We judge a RAG reply on three questions: did retrieval find the right text, is e
 ## 6. Browser tests
 
 - Files ending in `.authenticated.spec.ts` run signed in.
-- The widget is tested on a separate host page with hostile CSS (`apps/web/e2e/specs/widget.authenticated.spec.ts`), and across user switches (`widget-identity.spec.ts` in the same folder).
+- The widget is tested on a separate host page with hostile CSS (`apps/web/e2e/specs/widget.authenticated.spec.ts`), across user switches (`widget-identity.spec.ts` in the same folder), and for staff replies while it is closed (`widget-staff-reply.spec.ts`).
 - Accessibility, layout and visual gates, and how to refresh baselines: [`docs/QUALITY_GATES.md`](docs/QUALITY_GATES.md) section 3.5.
 
 ---

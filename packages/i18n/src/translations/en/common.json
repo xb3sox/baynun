@@ -37,10 +37,7 @@
     "subProcessors": "Sub-processors",
     "updated": "Last updated:",
     "toc": "On this page",
-    "draft": {
-      "title": "Draft",
-      "description": "This page is under legal review. Its text may change before it is published."
-    }
+    "betaAgreement": "Beta agreement"
   },
   "product": "Product",
   "success": "Success!",
@@ -125,6 +122,10 @@
   "offline": {
     "banner": "You're offline. Pending requests will retry when you reconnect."
   },
+  "agreement": {
+    "accept": "I agree to the <agreement>beta agreement</agreement>.",
+    "required": "Tick the box to continue."
+  },
   "checkForUpdates": "Check for updates",
   "unverified": "Unverified",
   "addNew": "Add new",
@@ -138,6 +139,7 @@
   "unban": "Unban",
   "impersonate": "Impersonate",
   "impersonating": "Impersonating",
+  "impersonatingEnd": "End",
   "user": "User",
   "member": "Member",
   "admin": "Admin",
@@ -320,7 +322,7 @@
     "unauthorized": "Sign in to continue.",
     "forbidden": "You don’t have permission to do this.",
     "twoFactorRequired": "This workspace requires two-factor authentication for owners and admins. Enable it at /dashboard/settings/security, then try again.",
-    "assistantNotConfigured": "The assistant isn’t connected to an AI model yet.",
+    "assistantNotConfigured": "The agent isn’t connected to an AI model yet.",
     "countryBlocked": "Chat is not available in your region.",
     "file": {
       "image": "Please select an image file.",
@@ -343,15 +345,15 @@
     "unknownStatus": "status not available yet"
   },
   "chatTurn": {
-    "timedOut": "The assistant took too long to reply. Please send your message again.",
+    "timedOut": "The agent took too long to reply. Please send your message again.",
     "quotaReached": "Sorry, we can't reply automatically right now. Please try again later.",
     "webSources": "Sources:"
   },
   "handoff": {
-    "teammateWillReply": "Thanks! A teammate will reply here shortly.",
-    "connecting": "Connecting you with a human support agent. Our team has received your conversation history.",
-    "offlineEmail": "Our support team is currently offline. We have queued your request and will follow up via email as soon as an agent is available.",
-    "offlineQueued": "Our support team is currently offline. Your request has been queued for the next available agent."
+    "teammateWillReply": "Thanks. A teammate will reply here.",
+    "connecting": "A person was requested. Our team has received your conversation history.",
+    "offlineEmail": "Our team is currently offline. We have your request and will follow up by email.",
+    "offlineQueued": "Our team is currently offline. We have your request and a teammate will reply here."
   },
   "leads": "Leads",
   "appointments": "Appointments",
@@ -382,41 +384,63 @@
   "lifecycleEmail": {
     "footer": {
       "support": "Questions? Write to us at",
-      "help": "Help centre"
+      "help": "Help centre",
+      "tagline": "An AI agent for your customers. Your team takes it from there."
     },
     "welcome": {
-      "subject": "Your Baynun workspace is ready",
-      "preview": "Add a source so your agent can start answering.",
-      "heading": "Your workspace is ready",
-      "body": "Add your website link or a file so your agent can answer customers from it. Then publish it on your site.",
-      "cta": "Add a source"
+      "subject": "Your Baynun account is ready",
+      "preview": "Your AI agent answers from what you add.",
+      "heading": "Your account is ready",
+      "body": "Baynun is an AI customer agent for your website. It answers from the information you add, and your dashboard shows what needs you. Start with your website link or a file, and test the agent before you publish it.",
+      "cta": "Open the dashboard"
     },
     "trialEnding": {
       "subject": "Your Baynun trial ends soon",
-      "preview": "Choose a plan to keep automatic replies on.",
+      "preview": "Choose a plan to keep your current limits.",
       "heading": "Your trial ends on {{date}}",
-      "body": "After that date, automatic replies pause until you choose a plan. Your sources and conversations stay saved.",
+      "body": "After that date your workspace moves to the Free plan and its lower limits, unless you choose a plan. The move itself deletes no sources or conversations.",
       "cta": "Choose a plan"
     },
     "quotaWarning": {
-      "subject": "You've used 80% of this month's message limit",
-      "preview": "Automatic replies pause when you reach the limit.",
-      "heading": "You've used 80% of your message limit",
-      "body": "{{used}} of {{limit}} messages used this month. Automatic replies pause when you reach the limit; upgrade to keep your agent answering.",
-      "cta": "Upgrade plan"
+      "credits": {
+        "subject": "You've reached 80% of this month's AI credits",
+        "preview": "At the limit, all automatic replies pause.",
+        "heading": "You've reached 80% of your AI credits",
+        "body": "AI credits used this month: {{used}} of {{limit}}. At the limit, all automatic replies pause until {{date}} (UTC)."
+      },
+      "conversations": {
+        "subject": "You've reached 80% of this month's conversation limit",
+        "preview": "At the limit, automatic replies in new conversations pause.",
+        "heading": "You've reached 80% of your conversation limit",
+        "body": "Conversations your agent answered this month: {{used}} of {{limit}}. At the limit, automatic replies in new conversations pause until {{date}} (UTC). Conversations it already answered this month go on until your AI credits run out."
+      }
     },
     "quotaReached": {
-      "subject": "You've reached this month's message limit",
-      "preview": "Automatic replies are paused; upgrade to resume.",
-      "heading": "You've reached your message limit",
-      "body": "Automatic replies are paused until your limit resets. Upgrade your plan to resume them now.",
-      "cta": "Upgrade plan"
+      "credits": {
+        "subject": "You've reached this month's AI credit limit",
+        "preview": "All automatic replies are paused.",
+        "heading": "You've reached your AI credit limit",
+        "body": "AI credits used this month: {{used}} of {{limit}}. All automatic replies are paused until {{date}} (UTC)."
+      },
+      "conversations": {
+        "subject": "You've reached this month's conversation limit",
+        "preview": "Automatic replies in new conversations are paused.",
+        "heading": "You've reached your conversation limit",
+        "body": "Conversations your agent answered this month: {{used}} of {{limit}}. Automatic replies in new conversations are paused until {{date}} (UTC). Conversations it already answered this month go on until your AI credits run out."
+      }
+    },
+    "quotaNext": {
+      "upgrade": "To raise the limit before then, move to a higher plan from the billing page.",
+      "highest": "Your limits are already the highest of our plans. If you need more, write to us.",
+      "inbox": "While automatic replies are paused, customers see a message that we can't reply automatically right now. Their messages stay in your inbox, and your team can reply there.",
+      "ctaUpgrade": "Upgrade plan",
+      "ctaBilling": "Open billing"
     },
     "handoffWaiting": {
-      "subject": "A customer is waiting for a team member",
-      "preview": "A conversation was handed off to your team.",
-      "heading": "A customer is waiting for a team member",
-      "body": "The agent \"{{agent}}\" handed a conversation to your team. The customer is waiting for a reply.",
+      "subject": "A customer is waiting for your team",
+      "preview": "Open the conversation and continue from there.",
+      "heading": "A customer is waiting for your team",
+      "body": "A conversation with the agent \"{{agent}}\" is waiting for a reply from your team. You will find everything written so far in it.",
       "cta": "Open conversation"
     },
     "paymentFailed": {
@@ -488,7 +512,7 @@
       "conversations": "Conversations: {{count}} (the week before: {{previous}})",
       "resolutionRate": "Resolution rate: {{rate}}",
       "noResolutionRate": "Resolution rate: no conversations this week",
-      "handedOff": "Handed to your team: {{count}}",
+      "handedOff": "Conversations passed on to your team: {{count}}",
       "unanswered": "Questions the agent could not answer: {{count}}",
       "topicsHeading": "Top topics",
       "noTopics": "No analysed topics this week.",
@@ -498,7 +522,7 @@
     },
     "aiMarginAlert": {
       "subject": "AI margin alert",
-      "preview": "AI costs are eating into revenue in {{period}}.",
+      "preview": "AI costs to review for {{period}}.",
       "heading": "AI margin alert: {{period}}",
       "intro": "These workspaces are below the {{threshold}} gross margin this month (UTC), after AI and WhatsApp costs:",
       "workspace": "{{name}}: margin {{margin}}, revenue {{revenue}}, costs {{cost}}",
@@ -522,34 +546,34 @@
       "unsubscribe": "Leave the waitlist",
       "confirm": {
         "subject": "Confirm your place on the Baynun waitlist",
-        "preview": "One click and you are on the list.",
+        "preview": "Confirm your email to join the list.",
         "heading": "Confirm your email",
-        "body": "You asked to join the Baynun waitlist. Confirm your email so we can tell you when your beta invite is ready.",
+        "body": "Baynun is open to invited stores only for now. Confirm your email, and we will write to you when your invitation is ready.",
         "note": "If you did not ask for this, ignore this email and you will not hear from us again.",
         "cta": "Confirm my email"
       },
       "invite": {
-        "subject": "Your Baynun beta invite is ready",
-        "preview": "Create your account and connect your store.",
-        "heading": "Your beta invite is here",
-        "body": "You are one of the first stores we are inviting to Baynun. Create your account and connect your store to get started.",
+        "subject": "Your invitation to Baynun is ready",
+        "preview": "Create your account and add your website link.",
+        "heading": "Your invitation is ready",
+        "body": "Baynun is an AI customer agent for your website, open to invited stores only for now. Create your account, add your website link, and test the agent before you publish it.",
         "note": "The link opens signup with your email already filled in.",
         "cta": "Create my account"
       },
       "launch": {
-        "subject": "Baynun is now open to every store",
-        "preview": "Create your account and connect your store.",
-        "heading": "Baynun is live",
-        "body": "Thank you for waiting with us. Baynun is now open: create your account and let your agent answer your customers in Arabic.",
+        "subject": "Baynun is live for invited stores",
+        "preview": "Your place on the waitlist is kept.",
+        "heading": "Baynun is live for invited stores",
+        "body": "Baynun is open to invited stores only for now. If you have an invitation, create your account with this email address. If not, your place on the waitlist is kept, and we will write to you when your invitation is ready.",
         "note": "You get this email because you joined the Baynun waitlist.",
         "cta": "Create my account"
       }
     },
     "winBack": {
-      "subject": "Your Baynun assistant is ready when you are",
-      "preview": "Your workspace and knowledge are still here.",
-      "heading": "Come back to Baynun",
-      "body": "You canceled your Baynun plan two weeks ago. Your workspace, agents and knowledge are still here, so your assistant can answer customers again in minutes.",
+      "subject": "Your Baynun workspace is still here",
+      "preview": "Your agents and sources are saved.",
+      "heading": "Your workspace is still here",
+      "body": "You canceled your Baynun plan two weeks ago. Your workspace, agents and sources are saved. Choose a plan if you want its limits back.",
       "note": "This is the only email we send about your cancellation.",
       "cta": "See plans",
       "unsubscribe": "Stop these emails"
@@ -602,9 +626,9 @@
     "PENDING": "Pending",
     "FAILED": "Failed",
     "OPEN": "Open",
-    "AI_HANDLING": "AI handling",
-    "ESCALATED": "Escalated",
-    "HUMAN_HANDLING": "Human handling",
+    "AI_HANDLING": "Agent is answering",
+    "ESCALATED": "Waiting for a teammate",
+    "HUMAN_HANDLING": "A teammate is answering",
     "WAITING": "Waiting on customer",
     "RESOLVED": "Resolved",
     "NEW": "New",
@@ -612,7 +636,7 @@
     "CONTACTED": "Contacted",
     "CONVERTED": "Converted",
     "LOST": "Lost",
-    "REQUESTED": "Requested",
+    "REQUESTED": "New appointment request",
     "CONFIRMED": "Confirmed",
     "REJECTED": "Rejected",
     "CANCELLED": "Cancelled",
@@ -689,12 +713,12 @@
     "trialEndsOne": "Your trial ends in 1 day — upgrade to continue",
     "trialEndsFew": "Your trial ends in {{days}} days — upgrade to continue",
     "trialEndsMany": "Your trial ends in {{days}} days — upgrade to continue",
-    "quotaTitle": "{{pct}}% of your message quota used"
+    "quotaTitle": "{{pct}}% of your message limit used"
   },
   "notif": {
     "title": "Notifications",
     "markAllRead": "Mark all as read",
-    "empty": "No new notifications — escalations and new leads will appear here",
+    "empty": "No new notifications. Requests for a person and new leads will appear here.",
     "a11yBell": "Notifications",
     "a11yBellUnread": "Notifications — {{count}} unread"
   },
@@ -762,16 +786,16 @@
       "dropped": "Conversations fell from {{previous}} to {{count}} this week"
     },
     "handover": {
-      "tooFew": "Too few conversations to rate handovers",
-      "ok": "{{percent}}% of conversations handed to a person",
-      "elevated": "{{percent}}% of conversations handed to a person",
-      "high": "{{percent}}% of conversations handed to a person"
+      "tooFew": "Too few conversations to rate how many were passed on to the team",
+      "ok": "{{percent}}% of conversations were passed on to the team",
+      "elevated": "{{percent}}% of conversations were passed on to the team",
+      "high": "{{percent}}% of conversations were passed on to the team"
     },
     "quota": {
-      "noLimit": "No monthly AI quota",
-      "ok": "{{percent}}% of the monthly AI quota used",
-      "near": "{{percent}}% of the monthly AI quota used",
-      "reached": "Monthly AI quota used up ({{percent}}%)"
+      "noLimit": "No monthly AI limit",
+      "ok": "{{percent}}% of the monthly AI limit used",
+      "near": "{{percent}}% of the monthly AI limit used",
+      "reached": "Monthly AI limit reached ({{percent}}%)"
     },
     "ownerLogin": {
       "recent": "An owner signed in {{days}} days ago",

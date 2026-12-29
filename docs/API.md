@@ -30,7 +30,7 @@ The main families; `packages/api/src/index.ts` has every mount (also avatars, he
 | `/api/v1/*`                                           | `Authorization: Bearer` workspace API key with scopes; `openapi.json` is open         |
 | `/api/v1/mcp`                                         | The same key; it must have scopes                                                     |
 | Webhooks (billing, helpdesk, channels, stores)        | Signature or secret token of the sender                                               |
-| `/api/health`, `/api/ready`                           | None                                                                                  |
+| `/api/health`, `/api/ready`, `/api/worker-health`     | None                                                                                  |
 | `/api/status`                                         | Platform admin session (open in local development)                                    |
 
 Agents, and everything under an agent, are workspace resources: `/api/organizations/:id/agents/:agentId/` holds `sources`, `chat`, `tools`, `evals`, `releases`, `versions` and `domains`.
@@ -49,6 +49,7 @@ A new workspace route needs a row in the tenancy matrix ([`TESTING.md`](../TESTI
 
 - The `Origin` (on reads, `Referer` also counts) must be the app itself or one of the agent's allowed domains, else 403 `widget.origin_not_allowed`. The two public lookups by slug have no origin check. CORS is open on purpose: this check, not CORS, is the gate.
 - The first reply returns `X-Conversation-Id` and `X-Visitor-Token`. Send the token back to continue or read that conversation.
+- Reading `/messages` marks the staff replies it returns as seen, which the inbox shows; add `?seen=0` when nobody is looking. `/unread` returns only the status and the number of unseen staff replies after the visitor's last message; it marks nothing and does not renew the token. Both need the conversation's own visitor token.
 - A website can identify its signed-in user with a signed id; see `packages/api/src/modules/widget/router.ts`.
 
 ---

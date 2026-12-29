@@ -27,6 +27,8 @@ export interface AgentBranding {
   primaryColor?: string;
   avatarUrl?: string;
   position?: "bottom-right" | "bottom-left";
+  /** The widget's colours; unset is light. `auto` follows the device. */
+  theme?: "light" | "dark" | "auto";
   showPoweredBy?: boolean;
   /** The language the agent answers in, chosen at creation or switched later. */
   language?: "ar" | "en";

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
@@ -33,17 +34,25 @@ import {
 import { EraseContact } from "./erase-contact";
 import { ExportDialog } from "./export-dialog";
 import { Notice } from "./notice";
+import { SlaBadge } from "./sla-badge";
+import { ThreadLabels } from "./thread-labels";
+
+import type { ConversationProcedure } from "../lib/types";
+
+interface ContactDetailsProps {
+  organizationId: string;
+  conversationId: string;
+  canManage: boolean;
+}
 
 export const CONTACT_PANEL_ID = "inbox-contact-panel";
 
-/** Contact, channel and activity of the open conversation. */
+/** Contact, labels, channel and activity of the open conversation. */
 function ContactDetails({
   organizationId,
   conversationId,
-}: {
-  organizationId: string;
-  conversationId: string;
-}) {
+  canManage,
+}: ContactDetailsProps) {
   const { t, i18n } = useTranslation("dashboard");
   const [exportOpen, setExportOpen] = useState(false);
   const { organization: organizationSlug } = useParams<{
@@ -105,6 +114,36 @@ function ContactDetails({
         >
           {name}
         </p>
+      </div>
+
+      <div className="flex flex-col items-start gap-2">
+        <ThreadLabels
+          organizationId={organizationId}
+          conversation={conversation}
+          canManage={canManage}
+        />
+        {conversation.channel === "chatwoot" ? (
+          <p className="text-muted-foreground text-sm">
+            {t("inbox.chatwootHint")}
+          </p>
+        ) : conversation.status === "escalated" ? (
+          <p className="text-muted-foreground text-sm">
+            {t("inbox.externalHint")}
+          </p>
+        ) : null}
+        <SlaBadge sla={conversation.sla} detailed />
+        {conversation.procedure ? (
+          <ProcedureBadge procedure={conversation.procedure} />
+        ) : null}
+        {conversation.csatRating ? (
+          <p className="text-muted-foreground text-sm">
+            {t(
+              conversation.csatRating === "up"
+                ? "inbox.rating.csatUp"
+                : "inbox.rating.csatDown",
+            )}
+          </p>
+        ) : null}
       </div>
 
       {conversation.whatsapp?.optedOut ? (
@@ -256,56 +295,59 @@ function Field({
   );
 }
 
+/** Which procedure the AI follows and its current step. */
+function ProcedureBadge({ procedure }: { procedure: ConversationProcedure }) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <Badge variant="outline">
+      <Icons.CheckSquare aria-hidden className="size-3" />
+      <span className="sr-only">{t("inbox.procedure.label")}: </span>
+      {procedure.status === "completed"
+        ? t("inbox.procedure.completed", { name: procedure.name })
+        : t("inbox.procedure.active", {
+            name: procedure.name,
+            step: procedure.step,
+            count: procedure.stepCount,
+          })}
+    </Badge>
+  );
+}
+
 /** The inline-end column on wide screens (the parent decides when it shows). */
-export function ContactPanel({
-  organizationId,
-  conversationId,
-}: {
-  organizationId: string;
-  conversationId: string;
-}) {
+export function ContactPanel(props: ContactDetailsProps) {
   const { t } = useTranslation("dashboard");
   return (
     <aside
       id={CONTACT_PANEL_ID}
       aria-label={t("inbox.contact.title")}
-      className="hidden w-72 shrink-0 flex-col overflow-y-auto border-s 2xl:flex"
+      className="hidden w-79 shrink-0 flex-col overflow-y-auto border-s min-[90rem]:flex"
     >
-      <ContactDetails
-        organizationId={organizationId}
-        conversationId={conversationId}
-      />
+      <ContactDetails {...props} />
     </aside>
   );
 }
 
 /**
- * The same details in a sheet below `2xl`. The sheet traps focus and gives it
+ * The same details in a sheet below 1440 px. The sheet traps focus and gives it
  * back to the button that opened it; Escape closes it.
  */
 export function ContactSheet({
-  organizationId,
-  conversationId,
   open,
   onOpenChange,
-}: {
-  organizationId: string;
-  conversationId: string;
+  ...props
+}: ContactDetailsProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation("dashboard");
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-sm 2xl:hidden">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-sm min-[90rem]:hidden">
         <SheetHeader>
           <SheetTitle>{t("inbox.contact.title")}</SheetTitle>
           <SheetDescription>{t("inbox.contact.description")}</SheetDescription>
         </SheetHeader>
-        <ContactDetails
-          organizationId={organizationId}
-          conversationId={conversationId}
-        />
+        <ContactDetails {...props} />
       </SheetContent>
     </Sheet>
   );

@@ -1,6 +1,12 @@
+import { APIError } from "better-auth/api";
+
+import { eq } from "@workspace/db";
+import { organization as organizationTable } from "@workspace/db/schema";
+import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
 import { seedDefaultCannedResponses } from "../../lib/canned-defaults";
+import { isOverWorkspaceLimit } from "../../lib/invitation-limits";
 import { startWorkspaceTrial } from "../../lib/server";
 import { linkSignupAttribution } from "../../lib/signup-attribution";
 import { OrganizationHooks } from "./types";
@@ -13,6 +19,17 @@ export const { afterCreateOrganization } = {
    * the create request.
    */
   afterCreateOrganization: async ({ organization, user }) => {
+    // Keeps the workspace limit (#1030): undoes one that went over it.
+    if (await isOverWorkspaceLimit(user.id)) {
+      await db
+        .delete(organizationTable)
+        .where(eq(organizationTable.id, organization.id));
+      throw new APIError("FORBIDDEN", {
+        code: "YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS",
+        message: "You have reached the maximum number of organizations",
+      });
+    }
+
     try {
       await seedDefaultCannedResponses(organization.id);
     } catch (error) {

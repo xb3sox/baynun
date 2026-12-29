@@ -401,7 +401,7 @@ describe("Issue #54: handoff state machine", () => {
 
       expect(res.status).toBe(200);
       expect(res.headers.get("X-Escalated")).toBe("true");
-      expect(body).toContain("A teammate will reply here shortly.");
+      expect(body).toContain("A teammate will reply here.");
       expect(spy.modelCalls).toHaveLength(0);
       expect(spy.retrievalCalls).toBe(0);
 
@@ -565,7 +565,7 @@ describe("Issue #54: handoff state machine", () => {
     };
     const { res, body } = await chatTurn(conv.id, "Opening hours?");
     expect(res.headers.get("X-Escalated")).toBe("true");
-    expect(body).toContain("A teammate will reply here shortly.");
+    expect(body).toContain("A teammate will reply here.");
     expect(spy.retrievalCalls).toBe(0);
     expect(spy.modelCalls).toHaveLength(0);
   });
@@ -1003,7 +1003,7 @@ describe("Issue #54: handoff state machine", () => {
       handoffStatus: "assigned",
       externalConversationId: `cw-${RUN_ID}`,
     });
-    expect(result.statusMessage).toContain("Connecting you with a human");
+    expect(result.statusMessage).toContain("A person was requested");
     expect((await readConversation(conv.id)).status).toBe("escalated");
     const [mapping] = await db
       .select()

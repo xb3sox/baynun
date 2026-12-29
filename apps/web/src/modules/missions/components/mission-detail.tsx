@@ -335,6 +335,11 @@ function ContactsTable({
                   <Badge variant={CONTACT_VARIANT[row.status]}>
                     {t(`missions.contactStatus.${row.status}`)}
                   </Badge>
+                  {row.statusReason === "judge_failed" ? (
+                    <p className="text-muted-foreground mt-1 text-xs whitespace-normal">
+                      {t("missions.contacts.judgeFailed")}
+                    </p>
+                  ) : null}
                 </TableCell>
                 <TableCell className="tabular-nums">
                   {count.format(row.attempts)}

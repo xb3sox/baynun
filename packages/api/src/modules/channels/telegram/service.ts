@@ -41,7 +41,7 @@ import { recordMissionReply } from "../../missions/service";
 import { encryptWorkspaceSecret } from "../../tools/secrets-vault";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import { safeErrorInfo, THREAD_CONTINUITY_MS } from "../../whatsapp/service";
-import { applyChannelOptKeyword } from "../opt-out";
+import { applyStoredChannelKeyword, contactOfChat } from "../opt-out";
 import { getTelegramClient } from "./client";
 import { deliverPendingTelegramReplies } from "./outbound";
 import { TELEGRAM_ALLOWED_UPDATES, TELEGRAM_IMAGE_TYPES } from "./parse";
@@ -62,8 +62,8 @@ export const BOT_TOKEN_PATTERN = /^\d{5,20}:[A-Za-z0-9_-]{30,100}$/;
 export const MAX_TELEGRAM_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const START_GREETING = {
-  ar: "أهلاً بك! كيف نقدر نساعدك اليوم؟",
-  en: "Hi! How can we help you today?",
+  ar: "مرحبًا، كيف يمكننا مساعدتك؟",
+  en: "Hello, how can we help you?",
 } as const;
 
 export interface TelegramActor {
@@ -326,6 +326,7 @@ export function telegramThreadKey(channelId: string, chatId: string) {
 
 async function findOrCreateContact(
   workspaceId: string,
+  channelId: string,
   update: InboundTelegramUpdate,
 ): Promise<string> {
   // Telegram user ids are global: one contact per user per workspace.
@@ -334,14 +335,23 @@ async function findOrCreateContact(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`tg-contact:${workspaceId}:${update.userId}`}))`,
     );
+    const chatContactId = await contactOfChat(tx, {
+      workspaceId,
+      channel: "telegram",
+      threadKey: telegramThreadKey(channelId, update.chatId),
+    });
     const [found] = await tx
       .select({ id: contact.id, name: contact.name })
       .from(contact)
       .where(
         and(
           eq(contact.workspaceId, workspaceId),
-          eq(contact.channel, "telegram"),
-          eq(contact.visitorId, visitorId),
+          chatContactId
+            ? eq(contact.id, chatContactId)
+            : and(
+                eq(contact.channel, "telegram"),
+                eq(contact.visitorId, visitorId),
+              ),
         ),
       )
       .limit(1);
@@ -447,9 +457,25 @@ export async function storeTelegramUpdate(
     .from(message)
     .where(eq(message.providerMessageId, providerMessageId))
     .limit(1);
-  if (dupe) return null;
+  const applyKeyword = (messageId: string) =>
+    applyStoredChannelKeyword({
+      workspaceId: channel.workspaceId,
+      channel: "telegram",
+      channelId: channel.id,
+      messageId,
+    });
+  if (dupe) {
+    // Delivered again when the consent write failed after the message was
+    // stored: applied now, a no-op otherwise.
+    await applyKeyword(dupe.id);
+    return null;
+  }
 
-  const contactId = await findOrCreateContact(channel.workspaceId, update);
+  const contactId = await findOrCreateContact(
+    channel.workspaceId,
+    channel.id,
+    update,
+  );
   const conversationId = await findOrCreateConversation(
     channel,
     contactId,
@@ -477,16 +503,7 @@ export async function storeTelegramUpdate(
       },
     });
     // A STOP or START keyword sets the chat's consent on this bot (#648).
-    await applyChannelOptKeyword({
-      workspaceId: channel.workspaceId,
-      channel: "telegram",
-      channelId: channel.id,
-      contactId,
-      messageId: recorded.messageId,
-      type: update.type,
-      text: update.content,
-      eventAt: update.sentAt ?? new Date(),
-    });
+    await applyKeyword(recorded.messageId);
     // Makes the chat's open missions on this bot judge the reply (#648).
     await recordMissionReply({
       workspaceId: channel.workspaceId,

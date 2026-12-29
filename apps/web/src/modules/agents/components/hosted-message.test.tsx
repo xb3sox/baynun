@@ -9,7 +9,7 @@ import { HostedMessage } from "./hosted-message";
 // Server rendering cannot wait for a lazy import. These messages must
 // already have a complete bubble without even a Suspense fallback.
 it.each([
-  ["ما حالة الطلب ORD-42؟ **مرحبًا**", true, false, "muted"],
+  ["ما حالة الطلب ORD-42؟ **مرحبًا**", true, false, "secondary"],
   ["وصل طلبك إلى الفريق.", false, true, "outline"],
   ["I could not verify that from the available sources.", false, false, "ai"],
   ["أهلًا بك، كيف أساعدك؟", false, false, "ai"],

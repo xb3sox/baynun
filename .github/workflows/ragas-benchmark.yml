@@ -52,7 +52,7 @@ on:
         type: string
         default: ""
       cascade_model:
-        description: "Cheap model of that provider for the cascade comparison (#610); empty: gpt-5.6-luna for openai, skipped otherwise"
+        description: "Cheap model of that provider for the cascade comparison (#610); empty: skipped"
         type: string
         default: ""
       reranker_compare:

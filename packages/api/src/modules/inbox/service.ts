@@ -35,10 +35,12 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
+import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { withoutRuleLabel } from "../analysis/settings";
 import { recordAuditEvent } from "../audit/service";
+import { staffReplyEnvelope } from "../channels/email/outbound";
 import { resetMetaDelivery } from "../channels/meta/outbound";
 import { isMetaChannel } from "../channels/meta/secrets";
 import { getMetaThreadState } from "../channels/meta/window";
@@ -47,6 +49,7 @@ import { resetTelegramDelivery } from "../channels/telegram/outbound";
 import { MAX_TELEGRAM_CAPTION_CHARS } from "../channels/telegram/parse";
 import { VISITOR_VISIBLE_SENDER_TYPES } from "../chat/service";
 import { transitionConversation } from "../escalation/handoff";
+import { WAIT_START_SYSTEM_MESSAGES } from "../escalation/system-messages";
 import {
   checkWhatsAppSendPolicy,
   POLICY_MESSAGES,
@@ -65,12 +68,9 @@ import {
   ROUTABLE_STATUSES,
   STORED_READ_CHANNELS,
 } from "./guards";
+import { threadConversationIds } from "./merged-threads";
 import { attachSla } from "./sla";
-import {
-  enrichThreadMessages,
-  threadConversationIds,
-  ticketLinks,
-} from "./thread";
+import { enrichThreadMessages, ticketLinks } from "./thread";
 import {
   messageTranslationsFor,
   storeReplyOriginal,
@@ -83,6 +83,7 @@ import type { HandoffEvent } from "../escalation/handoff";
 import type { WhatsAppPolicyCode } from "../whatsapp/outbox";
 import type { ReplyCollisionCheck } from "./collision";
 import type { TranslatedReply } from "./translation";
+import type { SQL } from "@workspace/db";
 
 type ConversationRow = typeof conversation.$inferSelect;
 type MessageRow = typeof message.$inferSelect;
@@ -140,6 +141,11 @@ function audit(
 // ---------------------------------------------------------------------------
 
 interface ConversationCursor {
+  /**
+   * The last row was a waiting one: `at` is when its wait started. Otherwise
+   * `at` is its last activity.
+   */
+  waiting: boolean;
   pinned: boolean;
   at: string;
   id: string;
@@ -198,7 +204,12 @@ function decodeMessageCursor(raw: string): MessageCursor {
 function decodeConversationCursor(raw: string): ConversationCursor {
   const value = decodeCursor(raw);
   if (typeof value.pinned !== "boolean") throw invalidCursor();
-  return { pinned: value.pinned, ...decodeMessageCursor(raw) };
+  return {
+    // A cursor from before #1058 has no `waiting`: it goes on after them.
+    waiting: value.waiting === true,
+    pinned: value.pinned,
+    ...decodeMessageCursor(raw),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -210,6 +221,24 @@ const lastVisibleMessage = (column: string) =>
     where m.conversation_id = "conversation"."id"
       and m.sender_type in (${VISITOR_VISIBLE_SENDER_TYPES.map((t) => `'${t}'`).join(", ")})
     order by m.created_at desc, m.id desc limit 1)`);
+
+/**
+ * When the customer's current wait for a teammate started: the latest move
+ * into `waiting` (its `system` message), or the start of a child ticket,
+ * which is created waiting. `last_message_at` moves with every message, so
+ * it cannot say how long someone waits.
+ */
+const waitStartedAt = sql`coalesce((select w.created_at from ${message} w
+    where w.conversation_id = ${conversation.id}
+      and w.sender_type = 'system'
+      and ${inArray(sql`w.content`, [...WAIT_START_SYSTEM_MESSAGES])}
+    order by w.created_at desc, w.id desc limit 1), ${conversation.createdAt})`;
+
+/** Since when the customer waits for a teammate; null when nobody waits. */
+const waitingSince: SQL<Date | null> =
+  sql`case when ${conversation.status} = 'waiting' then ${waitStartedAt} end`.mapWith(
+    conversation.createdAt,
+  );
 
 const conversationSummarySelect = {
   id: conversation.id,
@@ -229,7 +258,8 @@ const conversationSummarySelect = {
   escalationReason: conversation.escalationReason,
   lastMessageAt: conversation.lastMessageAt,
   createdAt: conversation.createdAt,
-  cursorAt: sql<string>`${conversation.lastMessageAt}::text`,
+  waitingSince,
+  cursorAt: sql<string>`(case when ${conversation.status} = 'waiting' then ${waitStartedAt} else ${conversation.lastMessageAt} end)::text`,
   contact: {
     id: contact.id,
     name: contact.name,
@@ -378,6 +408,12 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
+/**
+ * One page of the inbox: customers waiting for a teammate first, the longest
+ * wait on top, then pinned conversations, then the latest activity (issue
+ * #1058). Two ordered reads, not one sort over everything: the waiting set is
+ * the small one, and the rest keeps its index order.
+ */
 export async function listConversations(input: ListConversationsInput) {
   const { workspaceId } = input;
   const cursor = input.cursor
@@ -427,25 +463,59 @@ export async function listConversations(input: ListConversationsInput) {
           sql`${lastVisibleMessage("content")} ilike ${pattern}`,
         )
       : undefined,
-    cursor
-      ? sql`(${conversation.pinned}, ${conversation.lastMessageAt}, ${conversation.id}) < (${cursor.pinned}::boolean, ${cursor.at}::timestamp, ${cursor.id})`
-      : undefined,
   ];
+  const wanted = input.limit + 1;
 
-  const rows = await summaryQuery(workspaceId)
-    .where(and(...conditions))
-    .orderBy(
-      desc(conversation.pinned),
-      desc(conversation.lastMessageAt),
-      desc(conversation.id),
-    )
-    .limit(input.limit + 1);
+  const mayWait =
+    !input.status || input.status === "open" || input.status === "waiting";
+  const waiting =
+    mayWait && (!cursor || cursor.waiting)
+      ? await summaryQuery(workspaceId)
+          .where(
+            and(
+              ...conditions,
+              eq(conversation.status, "waiting"),
+              cursor
+                ? sql`(${waitStartedAt}, ${conversation.id}) > (${cursor.at}::timestamp, ${cursor.id})`
+                : undefined,
+            ),
+          )
+          .orderBy(asc(waitStartedAt), asc(conversation.id))
+          .limit(wanted)
+      : [];
+  const others =
+    input.status !== "waiting" && waiting.length < wanted
+      ? await summaryQuery(workspaceId)
+          .where(
+            and(
+              ...conditions,
+              ne(conversation.status, "waiting"),
+              cursor && !cursor.waiting
+                ? sql`(${conversation.pinned}, ${conversation.lastMessageAt}, ${conversation.id}) < (${cursor.pinned}::boolean, ${cursor.at}::timestamp, ${cursor.id})`
+                : undefined,
+            ),
+          )
+          .orderBy(
+            desc(conversation.pinned),
+            desc(conversation.lastMessageAt),
+            desc(conversation.id),
+          )
+          .limit(wanted - waiting.length)
+      : [];
+  // A conversation taken over between the two reads is in both: list it once.
+  const waitingIds = new Set(waiting.map((row) => row.id));
+  const rows = [...waiting, ...others.filter((row) => !waitingIds.has(row.id))];
 
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
   const nextCursor =
-    rows.length > input.limit && last
-      ? encodeCursor({ pinned: last.pinned, at: last.cursorAt, id: last.id })
+    waiting.length + others.length > input.limit && last
+      ? encodeCursor({
+          waiting: last.status === "waiting",
+          pinned: last.pinned,
+          at: last.cursorAt,
+          id: last.id,
+        })
       : null;
 
   return {
@@ -1617,6 +1687,14 @@ export async function sendStaffReply(
       await assertMetaWindowOpen(tx, actor.workspaceId, conversationId);
     }
 
+    const email =
+      row.channel === "email"
+        ? await staffReplyEnvelope(tx, actor.workspaceId, conversationId)
+        : null;
+    const metadata = {
+      ...(hasExtras ? { telegram: extras } : {}),
+      ...(email ? { email } : {}),
+    };
     const [saved] = await tx
       .insert(message)
       .values({
@@ -1627,7 +1705,7 @@ export async function sendStaffReply(
         deliveryStatus: STORED_READ_CHANNELS.has(row.channel)
           ? "sent"
           : "pending",
-        ...(hasExtras ? { metadata: { telegram: extras } } : {}),
+        ...(hasExtras || email ? { metadata } : {}),
         createdAt: sql`clock_timestamp()`,
       })
       .returning();
@@ -1677,33 +1755,47 @@ export async function sendStaffReply(
 
 /**
  * Pushes a just-stored or re-queued reply when its conversation is a
- * Telegram, Messenger or Instagram thread (after the transaction: the send
- * is a network call), and returns the message as it now stands. Other
- * channels: returned as is.
+ * Telegram, Messenger, Instagram or email thread (after the transaction: the
+ * send is a network call), and returns the message as it now stands. Other
+ * channels: returned as is. Never throws: the reply is stored, and an error
+ * would make staff send it again while the worker still sends this one.
  */
 export async function pushChannelReply(
   actor: InboxActor,
   saved: MessageRow,
 ): Promise<MessageRow> {
   if (saved.deliveryStatus !== "pending") return saved;
-  const pushed = await deliverPendingChannelReplies({
-    workspaceId: actor.workspaceId,
-    conversationId: saved.conversationId,
-  });
-  if (!pushed) return saved;
-  const [fresh] = await db
-    .select()
-    .from(message)
-    .where(eq(message.id, saved.id))
-    .limit(1);
-  return fresh ?? saved;
+  try {
+    const pushed = await deliverPendingChannelReplies({
+      workspaceId: actor.workspaceId,
+      conversationId: saved.conversationId,
+    });
+    if (!pushed) return saved;
+    const [fresh] = await db
+      .select()
+      .from(message)
+      .where(eq(message.id, saved.id))
+      .limit(1);
+    return fresh ?? saved;
+  } catch (error) {
+    logger.error(
+      {
+        errorName: error instanceof Error ? error.name : "unknown",
+        messageId: saved.id,
+      },
+      "Pushing a staff reply failed; the worker finishes it",
+    );
+    return saved;
+  }
 }
 
 /**
  * Re-queues a failed WhatsApp, Telegram, Messenger or Instagram send (agent
- * or staff message): WhatsApp through its send entry point, the others by
- * `pushChannelReply` once committed (Meta's only inside its 24h window). Only `failed` outbound messages of such a conversation in
- * the actor's workspace qualify; audited. A send whose outcome the provider
+ * or staff message) or staff email: WhatsApp through its send entry point,
+ * the others by `pushChannelReply` once committed (Meta's only inside its 24h
+ * window; an appointment notice's email has its own retries). Only `failed`
+ * outbound messages of such a conversation in the actor's workspace qualify;
+ * audited. A send whose outcome the provider
  * never confirmed (`delivery_unconfirmed`) may have reached the customer, so
  * it is re-sent only when the caller accepts that duplicate risk.
  */
@@ -1740,6 +1832,8 @@ export async function retryMessageSend(
         errorCode: sql<
           string | null
         >`${message.metadata} -> 'deliveryError' ->> 'code'`,
+        hasEmail: sql<boolean>`coalesce(${message.metadata} ? 'email', false)`,
+        isNotice: sql<boolean>`coalesce(${message.metadata} ? 'appointmentNotice', false)`,
       })
       .from(message)
       .where(
@@ -1751,9 +1845,12 @@ export async function retryMessageSend(
       .limit(1)
       .for("update");
     if (!msg) throw notFound("Message");
+    const isStaffEmail =
+      row.channel === "email" && msg.senderType === "human" && !msg.isNotice;
     if (
       (row.channel !== "whatsapp" &&
         row.channel !== "telegram" &&
+        !isStaffEmail &&
         !isMetaChannel(row.channel)) ||
       (msg.senderType !== "agent" && msg.senderType !== "human") ||
       msg.deliveryStatus !== "failed"
@@ -1761,7 +1858,7 @@ export async function retryMessageSend(
       throw new HttpException(HttpStatusCode.CONFLICT, {
         code: "message.not_retryable",
         message:
-          "Only failed WhatsApp, Telegram, Messenger or Instagram replies can be re-sent",
+          "Only failed WhatsApp, Telegram, Messenger, Instagram or staff email replies can be re-sent",
       });
     }
     if (
@@ -1778,17 +1875,25 @@ export async function retryMessageSend(
       await assertMetaWindowOpen(tx, actor.workspaceId, conversationId);
     }
 
+    // Stored without one before staff replies were emailed.
+    const email =
+      isStaffEmail && !msg.hasEmail
+        ? await staffReplyEnvelope(tx, actor.workspaceId, conversationId)
+        : null;
     const [updated] = await tx
       .update(message)
       .set({
         deliveryStatus: "pending",
-        providerMessageId: null,
+        // An email keeps its Message-ID: the first send may have arrived.
+        ...(isStaffEmail ? {} : { providerMessageId: null }),
         metadata:
           row.channel === "telegram"
             ? resetTelegramDelivery()
             : isMetaChannel(row.channel)
               ? resetMetaDelivery()
-              : sql`${message.metadata} - 'deliveryError'`,
+              : email
+                ? sql`(${message.metadata} - 'deliveryError') || ${JSON.stringify({ email })}::jsonb`
+                : sql`${message.metadata} - 'deliveryError'`,
       })
       .where(eq(message.id, messageId))
       .returning();

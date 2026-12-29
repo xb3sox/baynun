@@ -59,7 +59,7 @@ Each macro names its help article. Replace `<...>` before sending.
   activity** card shows when a visitor last chatted. Guide: `<link>`
 - **AR:** تظهر المحادثة فقط للوكيل المنشور. افتح الوكيل واستخدم **نشر
   الإصدار**، ثم تأكد أن كود التضمين من صفحة **النشر** موجود قبل وسم إغلاق
-  `</body>` مباشرةً. تُظهر بطاقة **نشاط الودجت** آخر مرة تحدّث فيها زائر.
+  `</body>` مباشرةً. تُظهر بطاقة **نشاط الويدجت** آخر مرة تحدّث فيها زائر.
   الدليل: `<link>`
 
 ### 4. How do I connect WhatsApp? (`connect-whatsapp`)
@@ -129,15 +129,20 @@ are fine, escalate as S2.
   بريده واختر دوره: مالك أو مشرف أو عضو. ينضم عند قبول الدعوة التي تصله
   بالبريد. الدليل: `<link>`
 
-### 10. Automatic replies stopped: message limit reached (`billing-and-plans`)
+### 10. Automatic replies stopped: monthly limit reached (`billing-and-plans`)
 
-- **EN:** Your workspace reached this month's agent reply limit, so
-  automatic replies are paused. They resume at the start of next month
-  (UTC), or right away if you upgrade. You can see your usage in **Settings
-  → Billing**. You and your team can still reply from the inbox.
-- **AR:** وصلت مساحة عملك إلى حد ردود الوكيل لهذا الشهر، فتوقف الرد الآلي.
-  يعود في بداية الشهر القادم (بتوقيت UTC)، أو فورًا عند ترقية خطتك. تجد
-  استهلاكك في **الإعدادات ← الفوترة**. ويستطيع فريقك الرد من صندوق الوارد.
+Check **Usage** first: at the conversation limit only new conversations
+stop; without AI credits every automatic reply stops.
+
+- **EN:** Your workspace reached this month's limit of conversations (or AI
+  credits), so automatic replies are paused. They resume at the start of
+  next month (UTC), or once you move to a higher plan. You can see your
+  usage in **Settings → Billing**. You and your team can still reply from
+  the inbox.
+- **AR:** وصلت مساحة عملك إلى حد المحادثات (أو رصيد الذكاء الاصطناعي) لهذا
+  الشهر، فتوقفت الردود الآلية. تعود في بداية الشهر القادم (بتوقيت UTC)، أو
+  عند الانتقال إلى خطة أعلى. تجد استهلاكك في **الإعدادات ← الفوترة**.
+  ويستطيع فريقك الرد من صندوق الوارد.
 
 ### 11. Where are my invoices? (`billing-and-plans`)
 
@@ -170,14 +175,17 @@ Follow section 3 before replying.
 
 ### 14. Where is my data stored, and is it used to train AI? (`privacy-and-data`)
 
-- **EN:** Primary data is hosted in Saudi Arabia. Providers that process
-  data outside the Kingdom are listed on our sub-processors page. Under our
-  agreement with our AI provider, the questions and knowledge excerpts we
-  send are not used to train their models. Guide: `<link>`
-- **AR:** تُستضاف البيانات الأساسية في السعودية، والمزودون الذين يعالجون
-  البيانات خارج المملكة مذكورون في صفحة المعالجين الفرعيين. وبموجب اتفاقنا
-  مع مزود الذكاء الاصطناعي، لا تُستخدم الأسئلة ومقتطفات المعرفة التي نرسلها
-  لتدريب نماذجه. الدليل: `<link>`
+- **EN:** Your data is hosted in Ireland with Vercel and Supabase, not in
+  Saudi Arabia. Messages are also sent to OpenAI in the United States. Our
+  beta agreement (`/legal/beta-agreement`) lists the other providers. Under
+  our agreement with OpenAI, our default AI provider, the questions and
+  knowledge excerpts we send are not used to train its models. Guide:
+  `<link>`
+- **AR:** تُستضاف بياناتك في أيرلندا لدى Vercel وSupabase. وهي ليست داخل
+  السعودية. وتُرسل الرسائل أيضًا إلى OpenAI في الولايات المتحدة. وتذكر اتفاقية
+  النسخة التجريبية (`/legal/beta-agreement`) بقية المزودين. وبموجب اتفاقنا مع OpenAI، مزود الذكاء
+  الاصطناعي الافتراضي، لا تُستخدم الأسئلة ومقتطفات المعرفة التي نرسلها
+  لتدريب نماذجها. الدليل: `<link>`
 
 ### 15. A customer asked us to delete their data (`customer-data`)
 
@@ -328,12 +336,12 @@ personal data or secrets), the time, the channel, steps and what the owner
 saw. Link it in the ticket. Security problems also get the `security` label
 (process: [go-live](go-live.md#security-findings-process)).
 
-| Severity | Examples                                                                                                                                                             | Who and how fast                                                                                                                                      |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **S1**   | Baynun down for many workspaces; one workspace sees another's data; a suspected breach or leaked secret; wrong charges to many owners; data lost                     | Call on-call now ([go-live](go-live.md#status-page-and-on-call)), backup after 15 min. Status page update within 15 min, then every 30 min, AR and EN |
-| **S2**   | A core flow broken for a workspace with no workaround: no replies on a channel, widget not loading, sign-in failing, a payment not settling, export or erase failing | Engineering the same business day; issue labelled `type:bug`                                                                                          |
-| **S3**   | Broken with a workaround, wrong agent answers with the right sources, Salla or knowledge sync failing, UI or copy bugs                                               | Issue within 1 business day; planned on the board                                                                                                     |
-| **S4**   | How-to questions, feature requests, feedback                                                                                                                         | Answer with a macro; feature requests become issues if new                                                                                            |
+| Severity | Examples                                                                                                                                                             | Who and how fast                                                                                                                                |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **S1**   | Baynun down for many workspaces; one workspace sees another's data; a suspected breach or leaked secret; wrong charges to many owners; data lost                     | Call on-call now ([go-live](go-live.md#status-page-and-on-call)); no backup yet. Status page update within 15 min, then every 30 min, AR and EN |
+| **S2**   | A core flow broken for a workspace with no workaround: no replies on a channel, widget not loading, sign-in failing, a payment not settling, export or erase failing | Engineering the same business day; issue labelled `type:bug`                                                                                    |
+| **S3**   | Broken with a workaround, wrong agent answers with the right sources, Salla or knowledge sync failing, UI or copy bugs                                               | Issue within 1 business day; planned on the board                                                                                               |
+| **S4**   | How-to questions, feature requests, feedback                                                                                                                         | Answer with a macro; feature requests become issues if new                                                                                      |
 
 - **S1 opens an incident:** the on-call follows the [incident response
   runbook](incident-response.md) (status page messages in AR and EN, and

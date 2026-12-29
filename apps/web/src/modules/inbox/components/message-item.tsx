@@ -12,6 +12,7 @@ import {
   MessageFooter,
   MessageHeader,
 } from "@workspace/ui-web/message";
+import { SourcePill } from "@workspace/ui-web/source-pill";
 import { Textarea } from "@workspace/ui-web/textarea";
 
 import { ChatMessage } from "~/modules/agents/components/chat-message";
@@ -28,9 +29,12 @@ import {
 } from "~/modules/channels/lib/voice";
 
 import { formatClock } from "../lib/format";
+import { answerSourcesOf } from "../lib/sources";
 import {
   deliveryErrorCode,
   deliveryProviderOf,
+  emailFailureReasonKey,
+  isAppointmentNotice,
   failureReasonKey,
   metaFailureReasonKey,
   retryActionFor,
@@ -41,13 +45,12 @@ import { languageName, translatedText } from "../lib/translation";
 import { CallRecording } from "./call-recording";
 import { CollisionNotice } from "./collision-notice";
 
+import type { AnswerSource } from "../lib/sources";
 import type { DeliveryThreadInfo } from "../lib/state";
 import type { TranslatedText } from "../lib/translation";
 import type { InboxMessage } from "../lib/types";
 import type { EmailReply } from "~/modules/channels/lib/email";
 import type { TelegramMessageParts } from "~/modules/channels/lib/telegram";
-
-type MessageSource = NonNullable<InboxMessage["sources"]>[number];
 
 export function MessageItem({
   message,
@@ -63,6 +66,7 @@ export function MessageItem({
   onApprove,
   collision = false,
   onReviewCollision,
+  notSeen = false,
 }: {
   message: InboxMessage;
   organizationId: string;
@@ -70,7 +74,7 @@ export function MessageItem({
   currentUserId: string | undefined;
   assigneeId: string | null | undefined;
   assigneeName: string | null | undefined;
-  /** Delivery rules of a push channel (WhatsApp, Telegram); none otherwise. */
+  /** Delivery rules of a push channel (WhatsApp, Telegram, email); none otherwise. */
   delivery?: DeliveryThreadInfo | null;
   retrying?: boolean;
   onRetry?: (acceptDuplicateRisk: boolean) => void;
@@ -80,9 +84,10 @@ export function MessageItem({
   /** Someone else replied since the thread opened: the approval waits. */
   collision?: boolean;
   onReviewCollision?: () => void;
+  /** A staff reply the visitor's chat has not loaded yet. */
+  notSeen?: boolean;
 }) {
   const { t, i18n } = useTranslation("dashboard");
-  const [openSource, setOpenSource] = useState<MessageSource | null>(null);
   // Translated messages (issue #516): the other version is one click away.
   const [alternate, setAlternate] = useState(false);
   const time = formatClock(message.createdAt, i18n.language);
@@ -119,7 +124,7 @@ export function MessageItem({
                 {transferEvent.summary}
               </span>
             ) : null}
-            <span className="ms-2 tabular-nums">{time}</span>
+            <span className="ms-2 whitespace-nowrap tabular-nums">{time}</span>
           </MarkerContent>
         </Marker>
         {callEvent ? <CallRecording attachments={message.attachments} /> : null}
@@ -131,7 +136,14 @@ export function MessageItem({
   const isNote = message.senderType === "note";
   const isAi = message.senderType === "agent";
   const isMe = !!currentUserId && message.senderRef === currentUserId;
-  const emailReply = isAi ? emailReplyOf(message.metadata) : null;
+  const isStaffReply = message.senderType === "human";
+  const emailReply =
+    isAi || isStaffReply ? emailReplyOf(message.metadata) : null;
+  // An appointment notice's email retries on its own: staff cannot re-send it.
+  const isRetryable = !(
+    channel === "email" && isAppointmentNotice(message.metadata)
+  );
+  const sources = answerSourcesOf(message);
   const translated = isNote ? null : translatedText(message, alternate);
   const isTelegram = channel === "telegram";
   const telegram = isTelegram ? telegramPartsOf(message.metadata) : null;
@@ -148,7 +160,7 @@ export function MessageItem({
 
   return (
     <Message align={isVisitor ? "start" : "end"}>
-      <MessageContent>
+      <MessageContent className="gap-1.5">
         <MessageHeader className="gap-1.5">
           {isNote ? (
             <Icons.StickyNote aria-hidden className="size-3.5" />
@@ -164,22 +176,10 @@ export function MessageItem({
           text={translated?.text ?? message.content}
           align={isVisitor ? "start" : "end"}
           variant={
-            isVisitor
-              ? "secondary"
-              : isNote
-                ? "outline"
-                : isAi
-                  ? "ai"
-                  : "default"
+            isVisitor ? "secondary" : isNote ? "note" : isAi ? "ai" : "outline"
           }
           // Agent replies are markdown; everything else is shown as typed.
           markdown={isAi}
-          compact
-          className={
-            isNote
-              ? "border-warning/70! bg-warning/15! border-dashed"
-              : undefined
-          }
         />
         {translated ? (
           <TranslationToggle
@@ -196,23 +196,20 @@ export function MessageItem({
             imageSrc={telegramImagePath(organizationId, message.id)}
           />
         ) : null}
-        {isAi ? (
-          <SourceChips
-            sources={message.sources ?? []}
-            open={openSource}
-            onToggle={setOpenSource}
-          />
-        ) : null}
+        {sources ? <AnswerSources sources={sources} /> : null}
         <MessageFooter className="gap-2 tabular-nums">
           <time dateTime={message.createdAt}>{time}</time>
           {message.deliveryStatus === "pending" &&
-          message.senderType === "human" ? (
+          isStaffReply &&
+          emailReply?.state !== "sending" ? (
             <span>{t("inbox.thread.queued")}</span>
           ) : null}
+          {notSeen ? <span>{t("inbox.thread.notSeen")}</span> : null}
           {message.deliveryStatus === "failed" ? (
             <span className="text-destructive">{t("inbox.thread.failed")}</span>
           ) : null}
-          {emailReply ? (
+          {/* A staff email is never a draft: it is queued, or it failed. */}
+          {emailReply && (isAi || emailReply.state !== "draft") ? (
             <span>
               {t(`inbox.emailDraft.state.${emailReply.state}`, {
                 to: emailReply.to ?? "",
@@ -220,7 +217,7 @@ export function MessageItem({
             </span>
           ) : null}
         </MessageFooter>
-        {emailReply?.state === "draft" && onApprove ? (
+        {isAi && emailReply?.state === "draft" && onApprove ? (
           <EmailDraftActions
             content={message.content}
             reply={emailReply}
@@ -236,7 +233,7 @@ export function MessageItem({
             delivery={delivery}
             provider={deliveryProviderOf(channel)}
             retrying={retrying}
-            onRetry={onRetry}
+            onRetry={isRetryable ? onRetry : undefined}
           />
         ) : null}
       </MessageContent>
@@ -410,65 +407,58 @@ function TranslationToggle({
   );
 }
 
-/** Citation chips under an AI answer (#288): the same sources the widget
- * shows, in the compact register of the inbox thread. One chip toggles the
- * quoted passage; the row never wraps the bubble layout. */
-function SourceChips({
-  sources,
-  open,
-  onToggle,
-}: {
-  sources: MessageSource[];
-  open: MessageSource | null;
-  onToggle: (source: MessageSource | null) => void;
-}) {
+/**
+ * The stored sources under an AI answer, the ones the customer saw. A pill
+ * opens the quoted passage, or the address of a cited web page.
+ */
+function AnswerSources({ sources }: { sources: AnswerSource[] }) {
   const { t } = useTranslation("dashboard");
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const open = sources.find((source) => source.key === openKey);
   if (sources.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap gap-1.5">
+    <div className="flex max-w-[80%] flex-col items-end gap-1.5 self-end">
+      <div className="flex max-w-full flex-wrap justify-end gap-1.5">
         {sources.map((source) => {
-          const selected = open?.id === source.id;
+          const name = source.name ?? t("inbox.sources.heading");
           const label = t("inbox.sources.sourceLabel", {
-            index: source.citationIndex,
-            name: source.sourceName ?? t("inbox.sources.heading"),
+            index: source.index,
+            name,
           });
+          const isOpen = source.key === openKey;
           return (
-            <Button
-              key={source.id}
-              type="button"
-              size="xs"
-              variant={selected ? "default" : "outline"}
-              aria-pressed={selected}
-              // The Mirsal source pill (#271): a book, then [n] and the name.
-              className="ms-0 rounded-full"
-              title={
-                source.quotedContent
-                  ? `${label} — ${source.quotedContent.slice(0, 160)}`
-                  : label
+            <SourcePill
+              key={source.key}
+              name={name}
+              aria-label={
+                source.page === null
+                  ? label
+                  : `${label}, ${t("inbox.sources.page", { page: source.page })}`
               }
-              onClick={() => onToggle(selected ? null : source)}
-            >
-              <Icons.BookOpen aria-hidden />
-              <span className="tabular-nums">[{source.citationIndex}]</span>
-              <span dir="auto" className="max-w-32 truncate">
-                {source.sourceName ?? t("inbox.sources.heading")}
-              </span>
-              {source.pageNumber != null ? (
-                <span className="text-muted-foreground tabular-nums">
-                  {t("inbox.sources.page", { page: source.pageNumber })}
-                </span>
-              ) : null}
-            </Button>
+              aria-pressed={isOpen}
+              onClick={() => setOpenKey(isOpen ? null : source.key)}
+            />
           );
         })}
       </div>
       {open ? (
         <blockquote
           dir="auto"
-          className="bg-muted text-muted-foreground rounded-md p-2 text-xs"
+          className="bg-muted text-foreground max-w-full rounded-md p-3 text-sm wrap-anywhere"
         >
-          {open.quotedContent}
+          {open.url ? (
+            <a
+              href={open.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              dir="ltr"
+              className="underline underline-offset-4"
+            >
+              {open.url}
+            </a>
+          ) : (
+            open.quote
+          )}
         </blockquote>
       ) : null}
     </div>
@@ -476,8 +466,8 @@ function SourceChips({
 }
 
 /**
- * Why a WhatsApp, Telegram, Messenger or Instagram reply was not delivered,
- * and a retry.
+ * Why a WhatsApp, Telegram, Messenger, Instagram or email reply was not
+ * delivered, and a retry.
  */
 function FailureDetails({
   message,
@@ -488,7 +478,7 @@ function FailureDetails({
 }: {
   message: InboxMessage;
   delivery: DeliveryThreadInfo;
-  provider: "whatsapp" | "telegram" | "meta";
+  provider: "whatsapp" | "telegram" | "meta" | "email";
   retrying: boolean;
   onRetry?: (acceptDuplicateRisk: boolean) => void;
 }) {
@@ -499,7 +489,9 @@ function FailureDetails({
       ? t(`inbox.failure.telegram.reasons.${telegramFailureReasonKey(code)}`)
       : provider === "meta"
         ? t(`inbox.failure.meta.reasons.${metaFailureReasonKey(code)}`)
-        : t(`inbox.failure.reasons.${failureReasonKey(code)}`);
+        : provider === "email"
+          ? t(`inbox.failure.email.reasons.${emailFailureReasonKey(code)}`)
+          : t(`inbox.failure.reasons.${failureReasonKey(code)}`);
   const retry = onRetry ? retryActionFor(message, delivery) : "none";
   const retryButton = (
     <Button type="button" size="xs" variant="outline" disabled={retrying}>

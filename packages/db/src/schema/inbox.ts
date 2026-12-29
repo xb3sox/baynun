@@ -20,7 +20,7 @@ import {
   createUpdateSchema,
 } from "../lib/zod";
 import { organization, user } from "./auth";
-import { conversation, message } from "./conversations";
+import { contact, conversation, message } from "./conversations";
 
 import type * as z from "zod";
 
@@ -118,6 +118,11 @@ export const notification = pgTable(
     // Deep-link target, e.g. a conversation id.
     resourceRef: text(),
     /**
+     * The contact this is about, written when its conversation is deleted
+     * (retention, agent delete) so a contact erase still finds it (#1027).
+     */
+    contactId: text().references(() => contact.id, { onDelete: "set null" }),
+    /**
      * Legacy workspace-wide read mark (before issue #160). No longer written:
      * read state is per user in `notification_read`; a row marked here stays
      * read for everyone.
@@ -131,6 +136,7 @@ export const notification = pgTable(
       t.readAt,
       t.createdAt,
     ),
+    index("notification_contact_idx").on(t.contactId),
     // Target of notification_read's tenant-qualified FK.
     unique("notification_id_workspace_unique").on(t.id, t.workspaceId),
   ],

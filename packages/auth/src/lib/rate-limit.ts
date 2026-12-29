@@ -8,6 +8,7 @@ import { isLocalAppUrl } from "@workspace/shared/utils";
 
 import { env } from "../env";
 
+import type { RateLimitBucketInput } from "@workspace/db/rate-limit";
 import type { BetterAuthOptions } from "better-auth";
 
 /**
@@ -38,43 +39,72 @@ type AuthRateLimitStorage = NonNullable<
 export const normalizeAuthRateLimitKey = (key: string) =>
   key.replace(/\|\/reset-password\/[^/?#]+$/, "|/reset-password/:token");
 
-export const authRateLimitStorage: AuthRateLimitStorage = {
-  async consume(key, rule) {
-    const nowMs = Date.now();
-    try {
-      const [state] = await withRateLimitTimeout(
-        consumeRateLimitBuckets(
-          rateLimitDb,
-          [
-            {
-              scope: "auth",
-              key: normalizeAuthRateLimitKey(key),
-              limit: rule.max,
-              windowMs: rule.window * 1000,
-            },
-          ],
-          nowMs,
-        ),
-      );
-      if (state?.allowed) {
-        return { allowed: true, retryAfter: null };
-      }
-      return {
-        allowed: false,
-        retryAfter: Math.max(
-          1,
-          Math.ceil(((state?.resetAtMs ?? nowMs) - nowMs) / 1000),
-        ),
-      };
-    } catch (error) {
-      logger.error("Auth rate-limit store unavailable; failing closed", error);
-      return {
-        allowed: false,
-        retryAfter: STORE_UNAVAILABLE_RETRY_AFTER_SECONDS,
-      };
+const consumeBuckets = async (
+  buckets: Omit<RateLimitBucketInput, "scope">[],
+) => {
+  const nowMs = Date.now();
+  try {
+    const states = await withRateLimitTimeout(
+      consumeRateLimitBuckets(
+        rateLimitDb,
+        buckets.map((bucket) => ({ ...bucket, scope: "auth" })),
+        nowMs,
+      ),
+    );
+    const blocked = states.filter((state) => !state.allowed);
+    if (states.length > 0 && blocked.length === 0) {
+      return { allowed: true, retryAfter: null };
     }
-  },
+    const resetAtMs = Math.max(
+      nowMs,
+      ...blocked.map((state) => state.resetAtMs),
+    );
+    return {
+      allowed: false,
+      retryAfter: Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000)),
+    };
+  } catch (error) {
+    logger.error("Auth rate-limit store unavailable; failing closed", error);
+    return {
+      allowed: false,
+      retryAfter: STORE_UNAVAILABLE_RETRY_AFTER_SECONDS,
+    };
+  }
 };
+
+export const authRateLimitStorage: AuthRateLimitStorage = {
+  consume: (key, rule) =>
+    consumeBuckets([
+      {
+        key: normalizeAuthRateLimitKey(key),
+        limit: rule.max,
+        windowMs: rule.window * 1000,
+      },
+    ]),
+};
+
+/** Invitation emails one workspace may send to one address in a day. */
+export const INVITATION_EMAILS_PER_RECIPIENT_PER_DAY = 5;
+/** Invitation emails one workspace may send in a day. */
+export const INVITATION_EMAILS_PER_WORKSPACE_PER_DAY = 100;
+
+/** Counts one invitation email; `recipient` is a hash, never the address. */
+export const consumeInvitationEmailBuckets = (
+  organizationId: string,
+  recipient: string,
+) =>
+  consumeBuckets(
+    [
+      {
+        key: `invitation-email|${organizationId}|${recipient}`,
+        limit: INVITATION_EMAILS_PER_RECIPIENT_PER_DAY,
+      },
+      {
+        key: `invitation-email|${organizationId}`,
+        limit: INVITATION_EMAILS_PER_WORKSPACE_PER_DAY,
+      },
+    ].map((bucket) => ({ ...bucket, windowMs: 24 * 60 * 60 * 1000 })),
+  );
 
 type Rule = { window: number; max: number };
 
@@ -112,7 +142,7 @@ export const scaleRules = <T extends Record<string, Rule>>(
  * in production by Better Auth's default; tests opt in explicitly.
  *
  * Custom rules override Better Auth's built-in and plugin rules, so they only
- * tighten the password endpoints. Magic link (5/60s), email OTP (3/60s), 2FA
+ * tighten the password endpoints and workspace invitations. Magic link (5/60s), email OTP (3/60s), 2FA
  * (3/10s), verification email and forget-password (3/60s) keep their stricter
  * Better Auth defaults, now on the shared store.
  */
@@ -126,6 +156,7 @@ export const authRateLimit = {
       "/sign-up/email": { window: 60, max: 3 },
       "/request-password-reset": { window: 300, max: 3 },
       "/reset-password": { window: 300, max: 5 },
+      "/organization/invite-member": { window: 600, max: 30 },
     },
     env.AUTH_RATE_LIMIT_MULTIPLIER,
     process.env.URL,

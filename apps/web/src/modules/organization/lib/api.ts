@@ -6,8 +6,6 @@ import {
 } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
 
-import { appConfig } from "~/config/app";
-import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
 import { authClient } from "~/lib/auth/client";
 
@@ -192,12 +190,7 @@ const mutations = {
       mutationKey: [KEY, "members", "invite"],
       mutationFn: (
         params: Parameters<typeof authClient.organization.inviteMember>[0],
-      ) =>
-        authClient.organization.inviteMember(params, {
-          headers: {
-            "x-url": new URL(pathsConfig.auth.join, appConfig.url).toString(),
-          },
-        }),
+      ) => authClient.organization.inviteMember(params),
     }),
     updateRole: mutationOptions({
       mutationKey: [KEY, "members", "update-role"],
@@ -229,18 +222,7 @@ const mutations = {
       mutationKey: [KEY, "invitations", "resend"],
       mutationFn: (
         params: Parameters<typeof authClient.organization.inviteMember>[0],
-      ) =>
-        authClient.organization.inviteMember(
-          {
-            ...params,
-            resend: true,
-          },
-          {
-            headers: {
-              "x-url": new URL(pathsConfig.auth.join, appConfig.url).toString(),
-            },
-          },
-        ),
+      ) => authClient.organization.inviteMember({ ...params, resend: true }),
     }),
   },
   teams: {

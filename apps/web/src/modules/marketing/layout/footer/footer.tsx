@@ -1,3 +1,5 @@
+import { CollectionType, getContentItems } from "@workspace/cms";
+
 import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { ThemeControls } from "~/modules/common/theme";
@@ -12,16 +14,21 @@ export const Footer = async () => {
   const { t } = await getTranslation({
     ns: ["common", "marketing", "billing"],
   });
-  const company = getCompanyIdentity(env, await getLocale());
+  const locale = await getLocale();
+  const company = getCompanyIdentity(env, locale);
+  const publishedLegal = getContentItems({
+    collection: CollectionType.LEGAL,
+    locale,
+  }).items.map(({ slug }) => slug);
   const identifiers = [
     { key: "cr", value: company.crNumber },
     { key: "vat", value: company.vatNumber },
   ] as const;
 
   return (
-    <footer className="mt-auto w-full border-t pt-12 pb-8 md:pt-16">
+    <footer className="mt-auto w-full pt-10 pb-8 md:pt-14">
       {/* Padding inside the max width, as in the header, so both share one gutter. */}
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-330 px-5 sm:px-10">
         <div className="flex w-full flex-col items-start justify-between gap-10 md:gap-16 lg:flex-row lg:gap-24 xl:gap-32">
           <div className="flex max-w-xs flex-col items-start gap-4">
             <TurboLink
@@ -31,14 +38,14 @@ export const Footer = async () => {
               <Logo name={t("common:wordmark")} />
             </TurboLink>
 
-            <p className="text-muted-foreground text-sm text-pretty">
+            <p className="text-muted-foreground text-base text-pretty">
               {t("landing.footer.tagline")}
             </p>
 
             <ThemeControls />
           </div>
 
-          <FooterNavigation />
+          <FooterNavigation publishedLegal={publishedLegal} />
         </div>
         <div className="mt-10 flex flex-col items-center gap-2 border-t pt-6 sm:items-start">
           <p className="text-muted-foreground text-sm" data-volatile>
@@ -85,7 +92,7 @@ export const Footer = async () => {
                 <dd>
                   <a
                     href={`mailto:${company.supportEmail}`}
-                    className="hover:text-foreground inline-flex min-h-6 items-center underline underline-offset-2"
+                    className="hover:text-foreground inline-flex min-h-11 items-center underline underline-offset-2"
                   >
                     <bdi dir="ltr">{company.supportEmail}</bdi>
                   </a>

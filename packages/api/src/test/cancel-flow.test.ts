@@ -169,6 +169,8 @@ async function paidPeriod(referenceId: string, variant: string) {
   const res = await call(owner, "/api/billing/checkout", {
     variant: { id: variant },
     referenceId,
+    // With 15% VAT.
+    shownTotal: variant === "sar-ent" ? 34_385 : 11_385,
     redirect: { success: RETURN_URL, cancel: RETURN_URL },
   });
   expect(res.status).toBe(200);

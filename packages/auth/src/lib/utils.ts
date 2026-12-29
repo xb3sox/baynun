@@ -1,11 +1,5 @@
 import * as z from "zod";
 
-import {
-  getOrigin,
-  matchesPattern,
-  mergeSearchParams,
-} from "@workspace/shared/utils";
-
 import { MemberRole, UserRole } from "../types";
 
 import type { User } from "../types";
@@ -18,21 +12,11 @@ export const trustedOrigins = [
     : []),
 ];
 
-const isTrustedOrigin = (candidate: string, request?: Request) => {
-  try {
-    const _url = new URL(candidate);
-  } catch {
-    return false;
-  }
-
-  const origins = [
-    ...trustedOrigins,
-    ...(request?.url ? [new URL(request.url).origin] : []),
-  ];
-
-  return origins.some((origin) => matchesPattern(candidate, origin));
-};
-
+/**
+ * The link of an email: the one the server made, else the request's own URL.
+ * Nothing else in the request may change it, because the person who asks for
+ * an email is not always the person who gets it.
+ */
 export const getUrl = ({
   request,
   url,
@@ -42,21 +26,7 @@ export const getUrl = ({
   url?: string;
   type?: string;
 }) => {
-  const passedUrl = request?.headers.get("x-url");
-
-  let resultUrl: URL;
-
-  if (passedUrl && isTrustedOrigin(passedUrl, request)) {
-    // Base on x-url; merge in params from provided `url` without overwriting existing keys
-    resultUrl = new URL(passedUrl);
-    if (url) {
-      const urlObj = new URL(url, getOrigin(resultUrl.toString()) ?? undefined);
-      mergeSearchParams(resultUrl, urlObj, { overwrite: false });
-    }
-  } else {
-    // For web, use the provided URL or fall back to the request URL
-    resultUrl = new URL(url ?? request?.url ?? "");
-  }
+  const resultUrl = new URL(url ?? request?.url ?? "");
 
   if (type) {
     resultUrl.searchParams.set("type", type);
@@ -74,6 +44,10 @@ const hierarchy: MemberRole[] = [
 export const generateName = (email?: string) => {
   return email?.split("@")[0]?.trim() ?? "Anonymous";
 };
+
+/** The name a new account is stored with; a blank one comes from the email. */
+export const resolveUserName = (user: { name?: string; email: string }) =>
+  user.name?.trim() || generateName(user.email);
 
 /**
  * A generated gradient avatar as an inline SVG data URL, stable per name.

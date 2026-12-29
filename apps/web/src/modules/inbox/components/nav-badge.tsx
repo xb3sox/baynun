@@ -3,6 +3,7 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
 import { useTranslation } from "@workspace/i18n";
+import { Count } from "@workspace/ui-web/count";
 
 import { inbox } from "../lib/api";
 import { formatBadgeCount } from "../lib/format";
@@ -40,12 +41,12 @@ export function useNavBadge(
 
 export function NavBadgePill({ text }: { text: string }) {
   return (
-    <span
+    <Count
       aria-hidden
       data-slot="inbox-nav-badge"
-      className="bg-primary text-primary-foreground ms-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums group-data-[collapsible=icon]:hidden"
+      className="ms-auto group-data-[collapsible=icon]:hidden"
     >
       {text}
-    </span>
+    </Count>
   );
 }

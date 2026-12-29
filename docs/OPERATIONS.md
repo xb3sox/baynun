@@ -8,13 +8,13 @@ During an incident, start with the [incident response runbook](runbooks/incident
 
 ## 1. Observability Stack & Telemetry
 
-| Signal    | Where it goes                                                                                   | Turn it on                                                  |
-| :-------- | :---------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
-| Logs      | stdout and stderr                                                                               | Always; `LOG_FORMAT=json` writes one JSON object per line   |
-| AI traces | Any OTLP/HTTP collector, sent in batches, plus a log line per span                              | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` |
-| Errors    | PostHog, from web, API and worker                                                               | `NEXT_PUBLIC_POSTHOG_KEY`                                   |
-| Health    | `GET /api/health` (process), `GET /api/ready` (database)                                        | Always                                                      |
-| Alerts    | On Google Cloud: uptime, 5xx, database, worker errors and heartbeat (`infra/gcp/monitoring.tf`) | Applied with Terraform                                      |
+| Signal    | Where it goes                                                                                                                                   | Turn it on                                                  |
+| :-------- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
+| Logs      | stdout and stderr                                                                                                                               | Always; `LOG_FORMAT=json` writes one JSON object per line   |
+| AI traces | Any OTLP/HTTP collector, sent in batches, plus a log line per span                                                                              | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` |
+| Errors    | PostHog, from web, API and worker                                                                                                               | `NEXT_PUBLIC_POSTHOG_KEY`                                   |
+| Health    | `GET /api/health` (process), `GET /api/ready` (database), `GET /api/worker-health` (worker; [monitor setup](runbooks/go-live.md#uptime-alerts)) | Always                                                      |
+| Alerts    | On Google Cloud: uptime, 5xx, database, worker errors and heartbeat (`infra/gcp/monitoring.tf`)                                                 | Applied with Terraform                                      |
 
 Sentry has an adapter in `packages/monitoring/web/src/providers/sentry` but is not wired. There is no metrics server (Prometheus, StatsD) and Langfuse is only proposed ([ADR-009](decisions/ADR-009-langfuse-ai-observability.md)).
 
@@ -170,11 +170,44 @@ The two templates (`.env.example`, `apps/web/.env.example`) document every varia
 
 Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth providers) are validated by their own presets only when set.
 
+**Invite-only sign-up** (`AUTH_INVITE_ONLY`, optional, read by the web app at start): while it is on, a new account needs an invited waitlist entry or a pending, unexpired workspace invitation for the same email (#1030). Everyone else gets the waitlist.
+
+- **Default:** unset means on when `NODE_ENV=production` (staging too) and off in development and tests. Only `true` and `false` are accepted.
+- **Open sign-up for the public launch:** set `AUTH_INVITE_ONLY=false` and restart or redeploy the web app. Do it before sending the launch email: that email does not count as an invitation.
+- **Password sign-up needs the emailed link:** both invitation emails carry a signed token for that address, valid for 30 days (`packages/auth/src/lib/invite-token.ts`, keyed from `BETTER_AUTH_SECRET`; changing that secret ends every open link). The workspace link needs `URL` to be set. Magic link, one-time code and social sign-in need the invitation but not the link. For an email sent before this rule, use one of those or invite again.
+- **Invite a store:** Admin → Waitlist → **Invite**, on an entry whose email is confirmed. It sends the invitation email. A workspace owner or admin invites teammates from the team settings as before; that also lets the teammate create an account.
+- **Where it is enforced:** one place, the user-create hook (`packages/auth/src/lib/invite-only.ts`), which every sign-up method passes. Accounts made by an admin through the auth API need an invitation too. Guest accounts are always refused. The seed scripts write to the database directly and are not affected. People who already have an account always sign in.
+- **Social sign-in** counts an invitation only when the provider has verified the email.
+- **The email form says the same to everyone** ("if this email has an invitation..."), so it does not reveal who is invited. Signing in with an unconfirmed email sends the confirmation link again.
+- **Growth limits:** an account may own 3 workspaces while sign-up is invite-only. Always: a new invitation is refused when members plus open invitations fill the plan's member limit, and accepting one is refused when members already do. After a trial ends or a downgrade, members and open invitations above the new limit stay as they are; people can join again once there is a free place.
+- **Invitation emails:** a workspace sends at most 5 a day to one address and 100 a day in total (UTC days), resends included; one IP address can send 30 invite requests in 10 minutes. The limits are in `packages/auth/src/lib/rate-limit.ts`.
+- **If the invitation lookup fails,** sign-up stays closed with a "try again" message (`SIGNUP_CHECK_FAILED`).
+- **Limits:** a store that leaves the waitlist loses its invitation. One waitlist invitation can be used again: after a store changes its account email, the first address can create another account while its entry is still on the list. Each new account also starts its own free trial. Waitlist invitations are not written to an audit log.
+
 **Billing provider (Stripe)**: launch billing is Stripe through Brngt LLC (#839). The webhook is `<URL>/api/billing/webhook/stripe`; only the selected provider has a webhook route.
 
 - **Events to send:** `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `refund.created`, `refund.updated`, `refund.failed` (`packages/billing/web/src/providers/stripe/webhook/index.ts`).
 - **Refunds:** a full refund of the current period's plan payment ends the plan and shows `refunded`, even if an earlier plan-change payment was kept; a payment made after the refund brings the plan back. A partial refund, or one of an older period, is only recorded. Each writes a `billing.payment.refunded` audit row for organization workspaces. A refund that is cancelled, or fails after it succeeded, gives the plan back.
-- **Founding-50 seat:** goes back to the 50 once the subscription is cancelled in Stripe (status `canceled`, not only set to end) and all its payments are fully refunded. The store may then take the offer again while it is open (#984).
+- **Founding-50 seat:** goes back to the 50 once the subscription is cancelled in Stripe (status `canceled`, not only set to end) and all its payments are fully refunded. A store whose seat was granted by hand then needs a new grant (#984, #1033).
+- **Grant a founding seat (#1033):** Admin → Organizations → the store → **Founding seat** → **Grant a seat**. Do it before the store pays; grant one seat per store. The card shows how many of the 50 are taken.
+  - A grant takes a seat at once and holds it until the store pays, you take it back, or the workspace is deleted. Paying uses the same seat, and an abandoned checkout does not lose it.
+  - The store then sees its founding price, VAT, total and the 24-month lock on its Billing page. A store with no seat sees the list price and a link to ask for one.
+  - A store that already has a checkout open keeps that checkout's list price, and can still pay it. After granting, ask the store to close it, reload Billing and choose the plan again, before it pays: the new checkout closes the old one.
+  - A grant is worth something only until the offer ends (`FOUNDING_OFFER.signBefore`). After that the card says it expired and the store pays the list price.
+  - **Take back the seat** works until the store pays, and closes a checkout it has open at the founding price. If Stripe does not close it within 8 seconds the seat is kept and the card says so: try again in a minute.
+  - The store identity it proves (before or after the grant) is written on the seat, so the store cannot get a second seat from a new workspace. If that identity is on another seat already, payment still works and the log says `founding seats ... belong to one store`.
+  - With Stripe, a store that cancels and subscribes again later pays the list price, and the Billing page says so before it pays.
+  - Refused: all 50 seats are taken, the offer has ended, the store already pays for a plan, or the same connected store holds a seat in another workspace.
+  - Each grant and withdrawal is in the workspace's audit log (`billing.founding_seat.granted`, `billing.founding_seat.withdrawn`) with who did it.
+  - A store that connected Salla, Zid, Shopify or WhatsApp with a proven identity still gets a free seat at checkout without a grant (#689).
+  - **Before a rollback** to a version without grants: the old code does not know grants. It would ask Stripe for a checkout open until a grant's far-future date, which Stripe refuses; with the statement below it treats a grant as a normal reservation and drops it after about 25 hours. First write down who has a grant, so you can grant again later: `select seat, workspace_id from founding_seat where starts_at is null and reserved_at >= '9999-12-31';`. Then run it. It changes production data: the owner approves it first.
+
+    ```sql
+    update founding_seat set reserved_at = now() at time zone 'utc' where starts_at is null and reserved_at >= '9999-12-31';
+    ```
+
+- **"The price changed" at checkout:** the Billing page was open while the price for this store changed (a seat granted, taken back or taken by others). The page reloads its prices; the store can try again.
+- **"We can't take this payment yet" at checkout:** Stripe would charge another total than the Billing page shows, so checkout was refused and nothing was charged. Trying again does not help. A seat this checkout had just reserved is free again at once; a granted seat, or one an earlier checkout holds, stays. If the log also says `refused checkout ... not closed`, the seat stays reserved until the store's next checkout or for about 25 hours. The log line `[stripe] price ... charges ..., not the ... shown` names the price to fix in Stripe.
 - **After a refund, cancel the subscription in Stripe too:** Baynun never does. Until then it bills again at renewal (and the plan comes back), its row reads `unpaid`, and the customer can neither start a new checkout nor delete the workspace or account.
 - **Prices and Founding-50 coupons** are created in Stripe by the owner: [go-live runbook](runbooks/go-live.md).
 - **Not available with Stripe:** top-up packs, ZATCA invoices (section 3) and the worker's payment reconciliation. Stripe's own webhook retries are the safety net, so watch failed deliveries in its dashboard.
@@ -198,7 +231,7 @@ Every pool made by `createDatabase` in `packages/db/src/server.ts` (the shared `
 - **Network calls inside a transaction** must stay well under 60 s per gap (Moyasar calls time out at 10 s, Chatwoot at 5 s). Do not await a model call inside a transaction.
 - **Not covered**: `drizzle-kit migrate` (connects through `drizzle.config.ts`) and the E2E helpers that call `postgres()` directly keep the server defaults. `db:seed` and the auth seed run through the pool and finish well inside both bounds; `db:reset` now fails after 10 s if another session holds a table lock, instead of waiting.
 - **A `55P03` or `25P03` in the logs** means a transaction held a lock or sat open too long: find the holder in `pg_stat_activity` / `pg_locks` and fix the code path rather than raising the default.
-- **Connection poolers**: startup parameters don't survive a transaction pooler. When `DATABASE_URL` is one (port 6543, or `pgbouncer=true`; `packages/db/src/url.ts`), none are sent, and `createDatabase` refuses a pool that asks for its own. Set the same defaults on the database role instead (`ALTER ROLE <app_role> SET lock_timeout = '10s'; ALTER ROLE <app_role> SET idle_in_transaction_session_timeout = '60s';`) and give `DATABASE_URL_UNPOOLED` a session or direct URL, used by the clients that need a session. Setup: [Supabase runbook](runbooks/supabase-vercel.md). Any other PgBouncer rejects unknown startup parameters unless they are in `ignore_startup_parameters`, and then drops them: set the role defaults there too.
+- **Connection poolers**: startup parameters don't survive a transaction pooler. When `DATABASE_URL` is one (port 6543, or `pgbouncer=true`; `packages/db/src/url.ts`), none are sent, and `createDatabase` refuses a pool that asks for its own. Set the same defaults on the database role instead (`ALTER ROLE <app_role> SET lock_timeout = '10s'; ALTER ROLE <app_role> SET idle_in_transaction_session_timeout = '60s';`) and give `DATABASE_URL_UNPOOLED` a session or direct URL, used by the clients that need a session. Pools with a tighter bound (rate limiter, hosted chat lookup: `createTimedDatabase`) stay on the transaction pooler and set it with `SET LOCAL` in each transaction (`withStatementTimeouts`), because session slots are few (#1045). Setup: [Supabase runbook](runbooks/supabase-vercel.md). Any other PgBouncer rejects unknown startup parameters unless they are in `ignore_startup_parameters`, and then drops them: set the role defaults there too.
 
 ## 6. AI cost, margin and provider spend caps
 
@@ -244,7 +277,7 @@ Every workspace starts at 100 and loses each signal's points; the weights add up
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | Activation (20)           | An AI reply with a citation (`message_source`), not a refusal: the funnel's activation (#352)                                                                                                                                                                         | 20 if never                                                                     |
 | Weekly conversations (20) | Customer conversations (not the playground) started in the last 7 days, and the 7 before                                                                                                                                                                              | 20 if none; 10 if under 5, or at most half of a week of 5+                      |
-| Handover rate (15)        | Of the last 7 days' conversations, those a person took part in (#607's check); needs 5 conversations                                                                                                                                                                  | 15 at 50% or more; 8 at 25% or more                                             |
+| Passed on to team (15)    | Of the last 7 days' conversations, those a person took part in (#607's check); needs 5 conversations                                                                                                                                                                  | 15 at 50% or more; 8 at 25% or more                                             |
 | Quota use (10)            | AI credits used this UTC month over the enforced limit (plan allowance plus unexpired credits)                                                                                                                                                                        | 10 at 100%; 5 at 80%                                                            |
 | Last owner login (15)     | The newest sign-in or refresh of any owner's session (impersonated sessions left out)                                                                                                                                                                                 | 15 if over 30 days; 8 if over 14 days; 0 when no session is on record (unknown) |
 | Failed payments (20)      | Moyasar attempts the gateway failed or rejected (not our own `invoice_create_failed`) or renewal invoices expired, failed or expired in 30 days and not paid since; failed orders not bought since; past-due or unpaid subscriptions not refunded or superseded later | 20 if any                                                                       |
@@ -252,3 +285,23 @@ Every workspace starts at 100 and loses each signal's points; the weights add up
 Below 50 is **at risk**, below 75 **watch**, the rest **healthy**. A signed-out session is deleted and no durable last sign-in is stored, so an owner with no session on record is "unknown" and costs nothing (not "idle").
 
 **Weekly digest**: the worker (`runHealthDigestLoop`, hourly; one worker at a time under a Postgres advisory lock) emails every verified platform admin the 10 riskiest stores that are not healthy, each with its score and the signals that cost it points, once per ISO week (UTC), in the first pass of the week. The week is claimed in `health_digest` before the email is sent and stamped `sent_at` after: if every send fails the claim is released and the next pass retries; a claim still unsent after 15 minutes is sent again (at least once). Email must be configured and `URL` set. A worker scoped to one workspace does not run it.
+
+## 8. "A customer is waiting" email
+
+The worker (`runHandoffEmailLoop`, every 30 seconds) emails the team when a built-in handoff has had no reply from a person for 5 minutes (`HANDOFF_EMAIL_DELAY_MS`, issue #1050). A reply, resolving the conversation or giving it back to the AI cancels the email. Taking the conversation over is not a reply, nor is a WhatsApp campaign message or a reply that failed to reach the customer. An appointment notice is one: only a staff action on the request sends it.
+
+- **Who:** the assignee, else the team's members, else owners and admins; only verified members who are not banned. Each gets it in their inbox language (Arabic or English), else their weekly report's, else the default. It names the AI agent and links to the conversation, with no customer text.
+- **Once:** the due time is stored on the handoff's own `system` message (`message.next_attempt_at`) and cleared before the send, so several workers, or a restart, never send it twice. A send the mail server refused for everyone, or that never got past connecting to it, is retried, 5 tries in all; so is a handoff whose email could not be prepared, without holding up the others. A send whose outcome is unknown (a stall once connected, a crash) is not.
+- **Never:** playground chats, demo bots, child tickets, handoffs to an external help desk or Chatwoot (it alerts its own agents), handoffs over a day old, and conversations already waiting when this shipped.
+- **Business hours:** it is sent at any hour. There is no setting to turn it off.
+- **Needs:** email configured (`EMAIL_FROM`, `NODEMAILER_HOST`) and `URL` set on the worker. The log line `Handoff emails processed` counts `sent`, `failed` and `skipped` (nobody to email).
+
+## 9. Welcome email
+
+Auth sends it (`packages/auth/src/lib/welcome-email.ts`, issue #1059), not the worker.
+
+- **When:** once per person, when their email address is first confirmed. Google, magic link and one-time code confirm it at sign-up.
+- **Once:** an unconfirmed sign-up leaves a `verification` row, `welcome-email:<user id>`, for 30 days. The confirmation that deletes the row sends the email, so requests at the same moment send one.
+- **Never:** guests, accounts created or confirmed by an admin, accounts from before this shipped, and a later change of address.
+- **If it fails:** sign-up goes on. The log says `Welcome email failed for user <id>`, or Better Auth's own background-task error. It is not sent again.
+- **Needs:** email configured. The link uses `URL`, else the address of the request.

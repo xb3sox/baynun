@@ -14,6 +14,7 @@ import {
   appendTrendHistory,
   buildTrendEntry,
   evaluateBenchmarkRegression,
+  formatFixtureAnswers,
   formatRagasMarkdownReport,
   goldenSetSchema,
   ragasTrendFileSchema,
@@ -165,6 +166,9 @@ async function main(): Promise<void> {
     // Also in the job log, which outlives the step summary and artifact.
     process.stdout.write(`${claims}\n`);
   }
+  const answerList = formatFixtureAnswers(report.fixtures);
+  markdown += `\n${answerList}`;
+  process.stdout.write(`${answerList}\n`);
   markdown += formatBudgetLine(budget, {
     run: report.fixtures.length,
     total,

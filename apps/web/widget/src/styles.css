@@ -158,6 +158,24 @@
     0 0 0 6px var(--ring);
 }
 
+/* Unread staff replies on the closed launcher (issue #1025). */
+.new {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -4px;
+  min-width: 24px;
+  height: 24px;
+  padding-inline: 5px;
+  border: 2px solid var(--bg);
+  border-radius: 999px;
+  background: var(--err);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
 .start .launcher,
 .start .panel {
   inset-inline-start: 20px;

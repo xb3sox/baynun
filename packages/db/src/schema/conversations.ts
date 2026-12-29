@@ -450,7 +450,8 @@ export const message = pgTable(
     // Email outbox (appointment notices, issue #211): send attempts so far,
     // and when the next may start (UTC, database clock): the retry backoff,
     // or the lease of an attempt in flight. The sweep finds due rows through
-    // `message_pending_delivery_idx` (pending rows only).
+    // `message_pending_delivery_idx` (pending rows only). On a handoff's
+    // `system` message: the team's "customer is waiting" email (#1050).
     deliveryAttempts: integer().notNull().default(0),
     nextAttemptAt: timestamp(),
     createdAt: timestamp().notNull().defaultNow(),
@@ -721,6 +722,11 @@ export const unresolvedInquiry = pgTable(
     lastConversationId: text().references(() => conversation.id, {
       onDelete: "set null",
     }),
+    /**
+     * The contact this is about, written when its conversation is deleted
+     * (retention, agent delete) so a contact erase still finds it (#1027).
+     */
+    contactId: text().references(() => contact.id, { onDelete: "set null" }),
     status: unresolvedInquiryStatusEnum().notNull().default("open"),
     resolvedSourceId: text().references(() => dataSource.id, {
       onDelete: "set null",
@@ -738,6 +744,7 @@ export const unresolvedInquiry = pgTable(
       t.agentId,
       t.status,
     ),
+    index("unresolved_inquiry_contact_idx").on(t.contactId),
   ],
 );
 

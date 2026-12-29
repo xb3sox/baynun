@@ -232,7 +232,16 @@ const PricingPage = async ({ searchParams }: PricingPageProps) => {
                   dateStyle: "long",
                   timeZone: "Asia/Riyadh",
                 }).format(FOUNDING_OFFER.signBefore),
-              })}
+              })}{" "}
+              {t("landing.pricing.foundingHow", {
+                stores: FOUNDING_OFFER.stores.toLocaleString(locale),
+              })}{" "}
+              <TurboLink
+                href={pathsConfig.marketing.contact}
+                className="underline underline-offset-4"
+              >
+                {t("landing.pricing.foundingAsk")}
+              </TurboLink>
             </p>
           )}
           {IS_PRICING_PUBLISHED && (

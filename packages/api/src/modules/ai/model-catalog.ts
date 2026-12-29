@@ -43,9 +43,7 @@ export interface ChatModelEntry {
  * real keys and paste the printed `goldenRun` here.
  */
 export const CHAT_MODEL_CATALOG: readonly ChatModelEntry[] = [
-  { id: "gpt-4.1-nano", minPlan: BillingPlan.FREE },
-  { id: "gpt-4o-mini", minPlan: BillingPlan.FREE },
-  { id: "gpt-4o", minPlan: BillingPlan.STARTER },
+  { id: "gpt-6-luna", minPlan: BillingPlan.FREE },
   { id: "anthropic:claude-haiku-5-5", minPlan: BillingPlan.STARTER },
   { id: "anthropic:claude-sonnet-5-5", minPlan: BillingPlan.STARTER },
   { id: "google:gemini-3.5-flash-lite", minPlan: BillingPlan.STARTER },

@@ -62,6 +62,43 @@ export async function loadAgentLanguageCatalog(legacy: {
   return { defaults: { ar, en }, legacy, templates: agentTemplateVariants() };
 }
 
+/**
+ * Defaults and templates saved before #1060 called the agent an assistant.
+ * Their openings, then today's: an agent that still holds one is untouched.
+ * The first match wins, so the longer openings come first.
+ */
+const RENAMED_OPENINGS = [
+  ["أنت مساعد خدمة العملاء ", "أنت وكيل خدمة العملاء "],
+  ["أنت مساعد الاستقبال ", "أنت وكيل الاستقبال "],
+  [
+    "أنت مساعد {{company_name}} العقاري.",
+    "أنت وكيل خدمة العملاء في المكتب العقاري {{company_name}}.",
+  ],
+  ["أنت مساعد {{company_name}}.", "أنت وكيل خدمة العملاء لدى {{company_name}}."],
+  [
+    "You are the customer support assistant ",
+    "You are the customer support agent ",
+  ],
+  [
+    "You are the customer service assistant ",
+    "You are the customer service agent ",
+  ],
+  ["You are the reception assistant ", "You are the reception agent "],
+  [
+    "You are the property assistant for {{company_name}}.",
+    "You are the customer service agent for {{company_name}}, a property business.",
+  ],
+  ["You are the assistant for ", "You are the customer service agent for "],
+] as const;
+
+/** Stored instructions with today's opening, to compare with the catalog. */
+function withCurrentOpening(prompt: string | null): string | null {
+  const renamed = RENAMED_OPENINGS.find(([old]) => prompt?.startsWith(old));
+  return prompt && renamed
+    ? renamed[1] + prompt.slice(renamed[0].length)
+    : prompt;
+}
+
 const sameQuestions = (a: string[], b: string[]) =>
   a.length === b.length && a.every((q, i) => q === b[i]);
 
@@ -81,9 +118,10 @@ export function resolveLanguageSwitch(
   const target = catalog.defaults[language];
   const patch: Partial<AgentLanguageDefaults> = {};
   const questions = current.suggestedPrompts;
+  const systemPrompt = withCurrentOpening(current.systemPrompt);
   // An untouched template moves to the same template in the new language.
   const templatePrompt = catalog.templates.find((variant) =>
-    Object.values(variant).some((v) => v.systemPrompt === current.systemPrompt),
+    Object.values(variant).some((v) => v.systemPrompt === systemPrompt),
   );
   const templateQuestions = questions
     ? catalog.templates.find((variant) =>
@@ -98,7 +136,7 @@ export function resolveLanguageSwitch(
   } else if (
     !current.systemPrompt ||
     current.systemPrompt === catalog.legacy.systemPrompt ||
-    all.some((d) => d.systemPrompt === current.systemPrompt)
+    all.some((d) => d.systemPrompt === systemPrompt)
   ) {
     patch.systemPrompt = target.systemPrompt;
   }
@@ -129,10 +167,11 @@ export function detectAgentLanguage(
   catalog: AgentLanguageCatalog,
   current: AgentLanguageFields,
 ): AgentLanguage | null {
+  const systemPrompt = withCurrentOpening(current.systemPrompt);
   for (const language of agentLanguageSchema.options) {
     const d = catalog.defaults[language];
     if (
-      current.systemPrompt === d.systemPrompt ||
+      systemPrompt === d.systemPrompt ||
       current.refusalPhrase === d.refusalPhrase ||
       (current.suggestedPrompts &&
         sameQuestions(d.suggestedPrompts, current.suggestedPrompts))
@@ -141,7 +180,7 @@ export function detectAgentLanguage(
     }
     if (
       catalog.templates.some(
-        (variant) => variant[language].systemPrompt === current.systemPrompt,
+        (variant) => variant[language].systemPrompt === systemPrompt,
       )
     ) {
       return language;

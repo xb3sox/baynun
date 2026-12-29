@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { PostHogConfig } from "posthog-js";
+
 /**
  * posthog-js must load only once measurement consent starts it (#94): before
  * that, monitoring and analytics calls are no-ops that import nothing, and a
@@ -11,7 +13,7 @@ const posthog = {
   get __loaded() {
     return state.loaded;
   },
-  init: vi.fn<(key: string, options: unknown) => void>(() => {
+  init: vi.fn<(key: string, options: Partial<PostHogConfig>) => void>(() => {
     state.loaded = true;
   }),
   captureException: vi.fn<(error: unknown) => void>(),
@@ -86,6 +88,7 @@ describe("PostHog before and after consent", () => {
       await gate;
       return { posthog };
     });
+    vi.doMock("posthog-js/dist/exception-autocapture", () => ({ default: {} }));
     vi.stubGlobal("window", {
       requestIdleCallback: (callback: () => void) => {
         callback();
@@ -101,7 +104,7 @@ describe("PostHog before and after consent", () => {
     monitoring.captureException(new Error("boom"));
     monitoring.identify({ id: "user-1" });
     analytics.track("signed_up", {});
-    analytics.identify("user-1", { email: "a@example.com" });
+    analytics.identify("user-1");
     client.schedulePostHogInit();
     await flush();
 
@@ -112,7 +115,7 @@ describe("PostHog before and after consent", () => {
 
   it("initialises monitoring first, then opts in and identifies", async () => {
     const modules = await loadModules();
-    modules.analytics.identify("user-1", { email: "a@example.com" });
+    modules.analytics.identify("user-1");
 
     await grant(modules);
 
@@ -122,9 +125,8 @@ describe("PostHog before and after consent", () => {
       "phc_test",
       expect.objectContaining({ capture_exceptions: expect.anything() }),
     );
-    expect(posthog.identify).toHaveBeenCalledWith("user-1", {
-      email: "a@example.com",
-    });
+    // By id only, without a name or email (#1029).
+    expect(posthog.identify.mock.calls).toEqual([["user-1"]]);
 
     modules.monitoring.captureException(new Error("boom"));
     modules.analytics.track("signed_up", {});
@@ -138,7 +140,7 @@ describe("PostHog before and after consent", () => {
     const modules = await loadModules();
     gate = new Promise<void>((resolve) => (release = resolve));
 
-    modules.analytics.identify("user-1", { email: "a@example.com" });
+    modules.analytics.identify("user-1");
     const granted = grant(modules);
     modules.analytics.reset();
     release();
@@ -227,4 +229,73 @@ describe("PostHog before and after consent", () => {
       }),
     );
   });
+
+  it.each(["monitoring", "analytics"] as const)(
+    "applies the privacy options when %s starts PostHog first",
+    async (first) => {
+      const { monitoring, client } = await loadModules();
+      const startAnalytics = async () => {
+        client.setPostHogConsent(true);
+        client.initPostHog();
+        await flush();
+      };
+
+      if (first === "monitoring") {
+        await monitoring.initialize();
+        await startAnalytics();
+      } else {
+        await startAnalytics();
+        await monitoring.initialize();
+      }
+
+      expect(posthog.init).toHaveBeenCalledTimes(1);
+      const options = posthog.init.mock.calls[0]?.[1];
+      expect(options).toMatchObject({
+        autocapture: false,
+        capture_pageview: false,
+        capture_heatmaps: false,
+        disable_session_recording: true,
+        enable_recording_console_log: false,
+        mask_all_text: true,
+        mask_all_element_attributes: true,
+        disable_capture_url_hashes: true,
+        disable_external_dependency_loading: true,
+        advanced_disable_flags: true,
+        error_tracking: { exception_steps: { enabled: false } },
+      });
+
+      // Whoever starts it, uncaught errors are on and console capture is off.
+      const exceptions =
+        first === "monitoring"
+          ? options?.capture_exceptions
+          : posthog.startExceptionAutocapture.mock.calls[0]?.[0];
+      expect(exceptions).toEqual({
+        capture_unhandled_errors: true,
+        capture_unhandled_rejections: true,
+        capture_console_errors: false,
+      });
+
+      const beforeSend = options?.before_send;
+      if (typeof beforeSend !== "function") {
+        throw new Error("before_send is not set");
+      }
+      const reset = "https://baynun.com/ar/auth/password/update";
+      const sent = beforeSend({
+        uuid: "0190e0a0-0000-7000-8000-000000000000",
+        event: "$pageview",
+        properties: {
+          token: "phc_test",
+          $current_url: `${reset}?token=reset-secret`,
+          $referrer: `${reset}?token=reset-secret`,
+        },
+        $set_once: { $initial_current_url: `${reset}?token=reset-secret` },
+      });
+      expect(JSON.stringify(sent)).not.toContain("reset-secret");
+      expect(sent?.properties).toMatchObject({
+        // The public project key: PostHog refuses an event without it.
+        token: "phc_test",
+        $current_url: reset,
+      });
+    },
+  );
 });

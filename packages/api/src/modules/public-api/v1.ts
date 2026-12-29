@@ -38,7 +38,7 @@ import {
 } from "../webhooks/endpoints";
 import { sampleWebhookEvent } from "../webhooks/events";
 import {
-  enqueueWebhookEvent,
+  enqueueApiReply,
   SUBSCRIBABLE_WEBHOOK_EVENT_TYPES,
 } from "../webhooks/outbox";
 import { authenticateApiKey, hasApiKeyScope } from "./api-keys";
@@ -412,16 +412,12 @@ export const publicV1Router = new Hono()
       }
 
       try {
-        await enqueueWebhookEvent(db, {
+        await enqueueApiReply({
           workspaceId: key.workspaceId,
-          type: "message.created",
-          data: {
-            agentId: found.id,
-            conversationId,
-            messageId,
-            channel: "api",
-            text: collected.answer,
-          },
+          agentId: found.id,
+          conversationId,
+          messageId,
+          text: collected.answer,
         });
       } catch (error) {
         // A webhook outage never fails the API answer.

@@ -109,13 +109,14 @@ G25 evidence: paste the three `dig` outputs and the Gmail result into #142.
 Run on **staging** with production-like `EMAIL_FROM` and SMTP relay (same domain as production), after the records above pass.
 
 1. Open <https://www.mail-tester.com> and copy the one-time address (`test-xxxx@srv1.mail-tester.com`).
-2. **Arabic:** on staging open `/ar/auth/register`, sign up with that address. This sends the Arabic `confirm-email` template (`packages/email/src/templates/auth/`). Click **Then check your score**. Record the score and link.
-3. **English:** get a new address, repeat on `/en/auth/register` for the English template.
-4. Both scores must be **≥ 9/10**. Common deductions and fixes:
+2. Staging is invite-only by default: set `AUTH_INVITE_ONLY=false` on its web app for this check, then unset it.
+3. **Arabic:** on staging open `/ar/auth/register`, sign up with that address. This sends the Arabic `confirm-email` template (`packages/email/src/templates/auth/`). Click **Then check your score**. Record the score and link.
+4. **English:** get a new address, repeat on `/en/auth/register` for the English template.
+5. Both scores must be **≥ 9/10**. Common deductions and fixes:
    - SPF/DKIM/DMARC missing or failing → recheck [Verification](#verification).
    - No reverse DNS / blacklisted IP → provider issue; use the provider's dedicated or shared pool, not a self-hosted relay.
    - "Message only has HTML" → the app already sends `text` with `html`; check the relay does not strip it.
    - Link or domain on a blocklist → check `NEXT_PUBLIC_*` URLs point to the production domain, not a tunnel.
-5. Paste both scores and report links into #142 (G25 evidence).
+6. Paste both scores and report links into #142 (G25 evidence).
 
 Sign-up from mail-tester leaves two unverified test users on staging; delete them after the check.

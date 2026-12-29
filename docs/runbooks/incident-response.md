@@ -33,6 +33,10 @@ every 30 min, in Arabic and English) and **G24** (named on-call and backup,
 alerts by phone, escalate to the backup after 15 min without an
 acknowledgement).
 
+For now there is no backup (owner decision, 2026-12-29): only the owner is
+alerted, so these times can slip while they sleep or travel. Wherever this page
+says "backup", there is nobody yet.
+
 ## 2. Roles and escalation
 
 One person can hold more than one role in a small team, but name each role in
@@ -52,7 +56,7 @@ from G24, not in this repo):
 
 | Step | Who                               | When                                                                                                                   |
 | ---- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G10 alerts or by support (S1)                                                                       |
+| 1    | On-call: `<OWNER: name, phone>`   | Paged by the G8/G9/G29 alerts or by support (S1)                                                                       |
 | 2    | Backup: `<OWNER: name, phone>`    | No acknowledgement after **15 min**, or the on-call asks for help                                                      |
 | 3    | Product owner: `<OWNER>`          | Any SEV1; any suspected personal-data breach (section 6); any customer refund                                          |
 | 4    | Counsel: `<OWNER: firm, contact>` | Suspected personal-data breach, as soon as the owner confirms it is plausible                                          |
@@ -64,17 +68,19 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
 
 1. **Acknowledge** the alert; open the incident channel; name the incident
    lead and comms; set a first severity.
-2. **Confirm from outside** (the public checks the G9 monitors use):
+2. **Confirm from outside** (the public checks the G9 and G29 monitors use):
 
    ```bash
    DOMAIN=<domain>
    curl -sS -w ' %{http_code} %{time_total}s\n' https://$DOMAIN/api/health   # liveness: 200 {"status":"ok"}
    curl -sS -w ' %{http_code} %{time_total}s\n' https://$DOMAIN/api/ready    # database: 200, or 503 {"status":"unavailable"}
+   curl -sS -w ' %{http_code} %{time_total}s\n' https://$DOMAIN/api/worker-health   # worker: 200, or 503 {"status":"unavailable"}
    curl -sS -o /dev/null -w '%{http_code}\n' https://$DOMAIN/ar               # pages render
    ```
 
    `/api/health` green and `/api/ready` red means the database (step 5).
-   Both red means the web service (step 3).
+   Both red means the web service (step 3). Only `/api/worker-health` red
+   means the worker is stopped or stuck (step 4).
 
 3. **Web service: save the logs, then read them** (Vercel). Vercel Hobby
    keeps runtime logs for **1 hour** only (Pro: 1 day), so save them before
@@ -102,6 +108,8 @@ Start a timeline note now (UTC times) and keep it for the postmortem.
    (`WhatsApp outbox sweep failed`, `Billing reconciliation failed`, `Baynun
 worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
    stuck means the worker is not sweeping, or not running.
+   `Worker loop stuck; heartbeat withheld` names a loop that hangs: restart
+   the worker.
 
 5. **Database** (Supabase dashboard → project `baynun`):
    - **Paused?** A free project stops after 7 days without activity and
@@ -129,11 +137,12 @@ worker loop crashed`, …). No `WhatsApp outbox swept` lines while sends are
    - On Hobby you can only go back **one** production deployment.
    - A rollback brings back that deployment's old environment variables. After
      rotating a secret, deploy again instead of rolling back.
-   - New deployments don't go live after a rollback until you run
-     `vercel promote <deployment URL>` for the fixed one.
+   - To go live again with the fix, use the release workflow
+     ([steps](supabase-vercel.md#8-release-and-roll-back)). Do not run
+     `vercel promote` by hand: it skips the approval and the migrations.
 
    Never run a destructive migration as a rollback. A bad migration or data
-   corruption follows step 3 of the go-live [Rollback
+   corruption follows step 4 of the go-live [Rollback
    plan](go-live.md#rollback-plan), and is a SEV1 decided by the incident lead
    and the owner. On the Supabase free plan there is no point-in-time recovery:
    the last `pg_dump` is all there is ([limits](supabase-vercel.md#7-free-plan-limits)).
@@ -203,8 +212,13 @@ backup. Always SEV1.
   whether it is a notifiable breach, with counsel. Engineers do not notify
   regulators or customers on their own.
 - **Contain first:** rotate the exposed secret (new value in Vercel and on the
-  worker host, then deploy both again), revoke the exposed link or key, close the faulty route or
+  worker host, then release again and restart the worker), revoke the exposed link or key, close the faulty route or
   roll back. Do not delete logs or data to "clean up".
+- **`SECRETS_ENCRYPTION_KEY` is the exception:** do not just replace it. There
+  is one key and no re-encryption, so every stored channel and tool secret
+  becomes unreadable. Revoke those tokens at their providers first; then change
+  the key and have each workspace connect again. Keep the old key in escrow:
+  audit rows and exports from before the change verify only with it.
 - **Evidence to keep** (in private storage, access limited to the incident
   team):
   - the timeline with UTC times, including **when Baynun became aware**;

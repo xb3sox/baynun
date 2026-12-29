@@ -13,6 +13,8 @@ type OpenGraphType = "article" | "website";
 
 interface SeoProps {
   readonly title?: TranslationKey | (string & Record<never, never>);
+  /** The title names the brand itself: the template adds nothing. */
+  readonly hasBrandInTitle?: boolean;
   readonly description?: TranslationKey | (string & Record<never, never>);
   /** App path (no locale). Indexable pages set it: canonical plus hreflang. */
   readonly canonical?: string;
@@ -54,6 +56,7 @@ export const getMetadata =
   (
     {
       title,
+      hasBrandInTitle = false,
       description = "marketing:product.description",
       canonical,
       type = "website",
@@ -72,7 +75,7 @@ export const getMetadata =
     const text = (value: string) =>
       isKey(value, i18n) ? (t(value) as string) : value;
 
-    return buildPageMetadata(seoOptions, {
+    const metadata = buildPageMetadata(seoOptions, {
       locale,
       siteName: t("marketing:product.title"),
       title: title && text(title),
@@ -83,6 +86,9 @@ export const getMetadata =
       robots,
       availableIn,
     });
+    return hasBrandInTitle && title
+      ? { ...metadata, title: { absolute: text(title) } }
+      : metadata;
   };
 
 /** Root metadata: the title template carries the localized brand name. */

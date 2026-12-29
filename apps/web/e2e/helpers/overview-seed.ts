@@ -31,3 +31,38 @@ export const seedConversations = async ({
     await sql.end();
   }
 };
+
+/**
+ * Seeds one conversation with an appointment request the agent took, for the
+ * same reason. Returns the request's id.
+ */
+export const seedAppointmentRequest = async ({
+  workspaceId,
+  agentId,
+  service,
+  requestedAt,
+}: {
+  workspaceId: string;
+  agentId: string;
+  service: string;
+  requestedAt: Date;
+}) => {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is required to seed E2E data");
+  const sql = postgres(url, { max: 1 });
+  const id = `e2e-${crypto.randomUUID()}`;
+  try {
+    await sql`
+      insert into conversation (id, workspace_id, agent_id, visitor_id,
+        channel, updated_at)
+      values (${id}, ${workspaceId}, ${agentId}, ${id}, 'widget', now())`;
+    await sql`
+      insert into appointment_request (id, workspace_id, agent_id,
+        conversation_id, service, requested_at, updated_at)
+      values (${id}, ${workspaceId}, ${agentId}, ${id}, ${service},
+        ${requestedAt.toISOString()}, now())`;
+    return id;
+  } finally {
+    await sql.end();
+  }
+};

@@ -56,7 +56,7 @@ export function HostedPreChatForm({
   };
 
   return (
-    <Card className="mx-auto w-full max-w-md">
+    <Card data-consent-pre-chat="" className="mx-auto w-full max-w-md">
       <CardHeader>
         <CardTitle>{t("agents.preChat.visitorTitle")}</CardTitle>
         <CardDescription>

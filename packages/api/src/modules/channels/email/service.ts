@@ -9,7 +9,8 @@
  * (`metadata.email.state = "draft"`). In `draft` mode staff approve it
  * (optionally edited) before it is sent; in `auto` mode it is sent right
  * away. A sent reply carries its own Message-ID, so the customer's answer
- * threads back into the same conversation.
+ * threads back into the same conversation. Staff replies and the send itself
+ * are in `outbound.ts`.
  */
 import { createHash, randomBytes } from "node:crypto";
 
@@ -22,52 +23,29 @@ import {
   message,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { sendRawEmail } from "@workspace/email/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
-import { generateId, HttpException } from "@workspace/shared/utils";
+import { HttpException } from "@workspace/shared/utils";
 
 import { checkAndConsumeRateLimits } from "../../abuse/rate-limiter";
 import { executeGroundedChatTurn } from "../../chat/service";
 import { recordVisitorMessage } from "../../escalation/handoff";
 import { assertNoReplyCollision } from "../../inbox/collision";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
-import { mailboxSenderFor } from "./mailbox/send";
-import { replySubject } from "./parse";
+import {
+  claimEmailReply,
+  emailProviderKey,
+  recordEmailReplySent,
+  replyEnvelope,
+  transmitEmailReply,
+} from "./outbound";
 
 import type { RateLimitBucketSpec } from "../../abuse/rate-limiter";
 import type { ReplyCollisionCheck } from "../../inbox/collision";
+import type { EmailSender } from "./outbound";
 import type { InboundEmail } from "./parse";
 
 export type EmailChannelRow = typeof emailChannel.$inferSelect;
-
-/** What a stored reply knows about its email (in `message.metadata.email`). */
-export interface EmailReplyMetadata {
-  state: "draft" | "sending" | "sent";
-  channelId: string;
-  to: string;
-  subject: string;
-  inReplyTo: string | null;
-  references: string[];
-  messageId?: string;
-  approvedBy?: string;
-  sentAt?: string;
-  lastError?: string;
-}
-
-export interface EmailSender {
-  (email: {
-    to: string;
-    subject: string;
-    text: string;
-    messageId: string;
-    inReplyTo?: string;
-    references?: string[];
-    replyTo: string;
-  }): Promise<void>;
-}
-
-const defaultSender: EmailSender = (email) => sendRawEmail(email);
 
 /** Auto replies one inbox, and one workspace, may send (issue #459). */
 export interface EmailEgressCaps {
@@ -154,17 +132,6 @@ export function hashInboundToken(token: string): string {
 
 export function generateInboundToken(): string {
   return randomBytes(24).toString("base64url");
-}
-
-/** Provider id of an email in one inbox: Message-IDs are not unique globally. */
-export function emailProviderKey(channelId: string, messageId: string): string {
-  return `email:${channelId}:${messageId}`;
-}
-
-/** A new Message-ID on the support address's domain. */
-export function newMessageId(supportAddress: string): string {
-  const domain = supportAddress.split("@")[1] ?? "localhost";
-  return `<${generateId()}@${domain}>`;
 }
 
 export async function findChannelByToken(
@@ -347,15 +314,7 @@ export async function draftPendingReplies(
   channel: EmailChannelRow,
   stored: StoredInboundEmail,
 ): Promise<string[]> {
-  const { email } = stored;
-  const draft: EmailReplyMetadata = {
-    state: "draft",
-    channelId: channel.id,
-    to: email.from,
-    subject: replySubject(email.subject),
-    inReplyTo: email.messageId,
-    references: [...email.references, email.messageId].slice(-50),
-  };
+  const draft = replyEnvelope(channel.id, stored.email);
   const rows = await db
     .update(message)
     .set({
@@ -465,120 +424,52 @@ export async function sendEmailReply(
   },
   deps: { send?: EmailSender } = {},
 ): Promise<{ messageId: string; emailMessageId: string }> {
-  const [row] = await db
-    .select({
-      id: message.id,
-      conversationId: message.conversationId,
-      content: message.content,
-      metadata: message.metadata,
-      channelAddress: emailChannel.address,
-      channelStatus: emailChannel.status,
-    })
-    .from(message)
-    .innerJoin(conversation, eq(conversation.id, message.conversationId))
-    .innerJoin(
-      emailChannel,
-      and(
-        eq(emailChannel.workspaceId, conversation.workspaceId),
-        sql`${emailChannel.id} = ${message.metadata} -> 'email' ->> 'channelId'`,
-      ),
-    )
-    .where(
-      and(
-        eq(message.id, input.messageId),
-        eq(conversation.workspaceId, input.workspaceId),
-        eq(message.senderType, "agent"),
-        eq(message.deliveryStatus, "pending"),
-      ),
-    )
-    .limit(1);
-  const meta = row?.metadata?.email as EmailReplyMetadata | undefined;
-  if (!row || !meta) throw draftNotFound();
-  if (row.channelStatus === "disabled") {
-    throw new HttpException(HttpStatusCode.CONFLICT, {
-      code: "email.channel_disabled",
-      message: "This email inbox is disabled",
-    });
-  }
-
-  const content = input.content?.trim() || row.content;
-  const emailMessageId = newMessageId(row.channelAddress);
-  const approvedBy = input.approvedBy;
-  const sending = sql`jsonb_set(${message.metadata}, '{email,state}', '"sending"'::jsonb)`;
-  const claimed = await db.transaction(async (tx) => {
-    // The inbox, held until the claim commits: a mailbox disconnect (which
-    // pauses the inbox) runs wholly before or after this, so the sender is
-    // never chosen from a half-disconnected inbox (#523).
-    const [channelNow] = await tx
-      .select({ status: emailChannel.status })
-      .from(emailChannel)
-      .where(eq(emailChannel.id, meta.channelId))
-      .for("share");
-    if (!channelNow || channelNow.status === "disabled") {
-      return { claimed: [], mailboxSender: null, isDisabled: true };
-    }
-    // A connected Gmail / Outlook mailbox sends as itself.
-    const mailboxSender = await mailboxSenderFor(meta.channelId, {}, tx);
-    if (approvedBy) {
-      // Same lock as a staff reply: of a reply and an approval, the second
-      // sees the first.
-      await tx
-        .select({ id: conversation.id })
-        .from(conversation)
-        .where(eq(conversation.id, row.conversationId))
-        .for("no key update");
-      await assertNoReplyCollision(
-        tx,
-        {
-          workspaceId: input.workspaceId,
-          conversationId: row.conversationId,
-          userId: approvedBy,
-        },
-        input.collision ?? {},
-      );
-    }
-    const rows = await tx
-      .update(message)
-      .set({
-        content,
-        metadata: approvedBy
-          ? sql`jsonb_set(${sending}, '{email,approvedBy}', ${JSON.stringify(approvedBy)}::jsonb)`
-          : sending,
-      })
-      .where(
-        and(
-          eq(message.id, row.id),
-          eq(message.deliveryStatus, "pending"),
-          sql`${message.metadata} -> 'email' ->> 'state' = 'draft'`,
-        ),
-      )
-      .returning({ id: message.id });
-    return { claimed: rows, mailboxSender, isDisabled: false };
+  const { approvedBy } = input;
+  const claimed = await claimEmailReply({
+    workspaceId: input.workspaceId,
+    messageId: input.messageId,
+    senderType: "agent",
+    content: input.content,
+    approvedBy,
+    beforeClaim: approvedBy
+      ? async (tx, conversationId) => {
+          // Same lock as a staff reply: of a reply and an approval, the
+          // second sees the first.
+          await tx
+            .select({ id: conversation.id })
+            .from(conversation)
+            .where(eq(conversation.id, conversationId))
+            .for("no key update");
+          await assertNoReplyCollision(
+            tx,
+            {
+              workspaceId: input.workspaceId,
+              conversationId,
+              userId: approvedBy,
+            },
+            input.collision ?? {},
+          );
+        }
+      : undefined,
   });
-  if (claimed.isDisabled) {
-    throw new HttpException(HttpStatusCode.CONFLICT, {
-      code: "email.channel_disabled",
-      message: "This email inbox is disabled",
-    });
-  }
-  if (claimed.claimed.length === 0) {
-    throw new HttpException(HttpStatusCode.CONFLICT, {
-      code: "email.draft_not_pending",
-      message: "This draft is already being sent or was sent",
-    });
+  if (!claimed.ok) {
+    if (claimed.reason === "not_found") throw draftNotFound();
+    throw new HttpException(
+      HttpStatusCode.CONFLICT,
+      claimed.reason === "channel_disabled"
+        ? {
+            code: "email.channel_disabled",
+            message: "This email inbox is disabled",
+          }
+        : {
+            code: "email.draft_not_pending",
+            message: "This draft is already being sent or was sent",
+          },
+    );
   }
 
   try {
-    const send = claimed.mailboxSender ?? deps.send ?? defaultSender;
-    await send({
-      to: meta.to,
-      subject: meta.subject,
-      text: content,
-      messageId: emailMessageId,
-      inReplyTo: meta.inReplyTo ?? undefined,
-      references: meta.references.length > 0 ? meta.references : undefined,
-      replyTo: row.channelAddress,
-    });
+    await transmitEmailReply(claimed, deps.send);
   } catch (error) {
     const lastError = (error as Error)?.name || "send_failed";
     await db
@@ -587,29 +478,13 @@ export async function sendEmailReply(
         // Back to an unapproved draft: no longer anyone's reply.
         metadata: sql`jsonb_set(jsonb_set(${message.metadata} #- '{email,approvedBy}', '{email,state}', '"draft"'::jsonb), '{email,lastError}', ${JSON.stringify(lastError)}::jsonb)`,
       })
-      .where(eq(message.id, row.id));
+      .where(eq(message.id, claimed.id));
     throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
       code: "email.send_failed",
       message: "The email could not be sent",
     });
   }
 
-  const sent: EmailReplyMetadata = {
-    ...meta,
-    state: "sent",
-    messageId: emailMessageId,
-    sentAt: new Date().toISOString(),
-    ...(input.approvedBy ? { approvedBy: input.approvedBy } : {}),
-  };
-  delete sent.lastError;
-  await db
-    .update(message)
-    .set({
-      deliveryStatus: "sent",
-      // The customer's answer threads back through this id.
-      providerMessageId: emailProviderKey(meta.channelId, emailMessageId),
-      metadata: sql`coalesce(${message.metadata}, '{}'::jsonb) || ${JSON.stringify({ email: sent })}::jsonb`,
-    })
-    .where(eq(message.id, row.id));
-  return { messageId: row.id, emailMessageId };
+  await recordEmailReplySent(claimed, approvedBy);
+  return { messageId: claimed.id, emailMessageId: claimed.emailMessageId };
 }

@@ -70,7 +70,7 @@ async function main() {
       systemPrompt:
         "You are a concise customer support assistant. Answer strictly from provided context.",
       modelProvider: "openai",
-      modelName: "gpt-4o-mini",
+      modelName: "gpt-6-luna",
       temperature: 0.2,
       maxTokens: 1000,
       refusalPhrase: "I could not verify that from the available sources.",

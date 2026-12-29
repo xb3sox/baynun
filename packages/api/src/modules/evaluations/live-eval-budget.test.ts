@@ -230,6 +230,20 @@ describe("claim judge run", () => {
     expect(report.summary.answers).toBe(2);
   });
 
+  it("lists the claims the judge found no source for", async () => {
+    const report = await runClaimJudge({
+      answers: answers.slice(0, 1),
+      gateway: fakeGateway(() => "UNSUPPORTED"),
+      model: "m",
+      budget: createEvalBudget(),
+    });
+    const claim = report.judged[0]?.claims[0]?.text;
+    expect(claim).toBeTruthy();
+    expect(formatClaimJudgeReport("t", report)).toContain(
+      `Unsupported: ${claim}`,
+    );
+  });
+
   it("skips an answer without a verdict and stops on the token cap", async () => {
     const noVerdict = await runClaimJudge({
       answers,

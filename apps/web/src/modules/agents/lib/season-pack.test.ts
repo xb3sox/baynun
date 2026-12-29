@@ -87,6 +87,10 @@ describe("Ramadan and Eid pack", () => {
     expect(
       hasSeasonPack(RAMADAN_EID_PACK, [source(RAMADAN_EID_PACK.name.en)]),
     ).toBe(true);
+    // Added before the pack was renamed.
+    expect(hasSeasonPack(RAMADAN_EID_PACK, [source("باقة رمضان والعيد")])).toBe(
+      true,
+    );
   });
 
   it("previews a blank as the name of the missing detail", () => {

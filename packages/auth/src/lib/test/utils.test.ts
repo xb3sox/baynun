@@ -17,50 +17,18 @@ import type { User } from "../../types";
 const BASE_URL = "http://localhost:3000";
 
 describe("getUrl", () => {
-  it("should use trusted x-url header if present", () => {
-    const request = new Request(BASE_URL, {
-      headers: { "x-url": "http://localhost:3000/path" },
+  it.each([
+    `${BASE_URL}/api/auth/magic-link/verify?token=other&callbackURL=/x`,
+    `${BASE_URL}?token=other`,
+    "https://evil.com/phish",
+    "baynun://setup/auth/join",
+  ])("never lets the request choose the link: %s", (passed) => {
+    const request = new Request(`${BASE_URL}/api/auth/sign-in/magic-link`, {
+      headers: { "x-url": passed, "expo-origin": "exp://192.168.1.1:8081" },
     });
-    const url = getUrl({ request });
-    expect(url.toString()).toBe("http://localhost:3000/path");
-  });
-
-  it("should merge params from passed url into x-url", () => {
-    const request = new Request(BASE_URL, {
-      headers: { "x-url": "http://localhost:3000?foo=bar" },
-    });
-    const url = getUrl({
-      request,
-      url: "https://ignored.com?baz=qux&foo=new",
-    });
-    expect(url.searchParams.get("foo")).toBe("bar");
-    expect(url.searchParams.get("baz")).toBe("qux");
-    expect(url.origin).toBe("http://localhost:3000");
-  });
-
-  it("should ignore untrusted x-url and fall back to request url", () => {
-    const request = new Request(BASE_URL, {
-      headers: { "x-url": "https://evil.com/phish" },
-    });
-    const url = getUrl({ request });
-    expect(url.origin).toBe(BASE_URL);
-    expect(url.hostname).toBe("localhost");
-  });
-
-  it("should ignore expo-origin and mobile-scheme x-url (mobile app removed)", () => {
-    const request = new Request(BASE_URL, {
-      headers: {
-        "expo-origin": "exp://192.168.1.1:8081",
-        "x-url": "baynun://setup/auth/join",
-      },
-    });
-    const url = getUrl({
-      request,
-      url: "http://localhost:3000/api/auth/magic-link/verify?token=abc",
-    });
-    expect(url.toString()).toBe(
-      "http://localhost:3000/api/auth/magic-link/verify?token=abc",
-    );
+    const link = `${BASE_URL}/api/auth/magic-link/verify?token=abc&callbackURL=%2Fhome`;
+    expect(getUrl({ request, url: link }).toString()).toBe(link);
+    expect(getUrl({ request }).toString()).toBe(request.url);
   });
 
   it("should fallback to request url for web", () => {

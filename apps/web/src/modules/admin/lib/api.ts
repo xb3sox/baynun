@@ -18,7 +18,7 @@ import { api } from "~/lib/api/client";
 import { authClient } from "~/lib/auth/client";
 
 import type { User } from "@workspace/auth";
-import type { InferRequestType } from "hono/client";
+import type { InferRequestType, InferResponseType } from "hono/client";
 
 const KEY = "admin";
 
@@ -118,6 +118,15 @@ const queries = {
           handle(api.admin.organizations[":id"].$get, {
             schema: getOrganizationResponseSchema,
           })({
+            param: { id },
+          }),
+      }),
+    /** The workspace's Founding-50 seat and the seats left (#1033). */
+    getFoundingSeat: ({ id }: { id: string }) =>
+      queryOptions({
+        queryKey: [...queries.organizations.get({ id }).queryKey, "founding"],
+        queryFn: () =>
+          handle(api.admin.organizations[":id"].founding.$get)({
             param: { id },
           }),
       }),
@@ -283,6 +292,18 @@ const mutations = {
       >["json"] & { id: string }) =>
         handle(api.admin.organizations[":id"].$patch)({ param: { id }, json }),
     }),
+    founding: {
+      grant: mutationOptions({
+        mutationKey: [KEY, "organizations", "founding", "grant"],
+        mutationFn: (param: { id: string }) =>
+          handle(api.admin.organizations[":id"].founding.$post)({ param }),
+      }),
+      withdraw: mutationOptions({
+        mutationKey: [KEY, "organizations", "founding", "withdraw"],
+        mutationFn: (param: { id: string }) =>
+          handle(api.admin.organizations[":id"].founding.$delete)({ param }),
+      }),
+    },
     members: {
       remove: mutationOptions({
         mutationKey: [KEY, "organizations", "members", "remove"],
@@ -332,3 +353,9 @@ export const admin = {
   queries,
   mutations,
 } as const;
+
+/** The founding seat as the admin API returns it. */
+export type FoundingSeatState = InferResponseType<
+  (typeof api.admin.organizations)[":id"]["founding"]["$get"],
+  200
+>;

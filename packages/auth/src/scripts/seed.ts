@@ -1,7 +1,7 @@
 import { eq } from "@workspace/db";
 import * as schema from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { NodeEnv } from "@workspace/shared/constants";
+import { CURRENT_AGREEMENT, NodeEnv } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 
 import { env } from "../env";
@@ -80,6 +80,14 @@ const seedUser = async ({
       };
 
       await tx.insert(schema.account).values(accountToInsert);
+    }
+
+    // Test people only: in production a person accepts it themselves (#1031).
+    if (CURRENT_AGREEMENT && !isProduction) {
+      await tx
+        .insert(schema.agreementAcceptance)
+        .values({ userId: user.id, version: CURRENT_AGREEMENT.version })
+        .onConflictDoNothing();
     }
 
     return user;

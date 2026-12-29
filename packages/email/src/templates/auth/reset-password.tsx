@@ -1,11 +1,11 @@
 import * as React from "react";
-import { Heading, Preview, Text } from "react-email";
 
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
 import { Button } from "../_components/button";
 import { Layout } from "../_components/layout/layout";
+import { CopyLink, Heading, Text } from "../_components/text";
 
 import type {
   EmailVariables,
@@ -21,25 +21,19 @@ export const ResetPassword = async ({ url, locale }: Props) => {
   const origin = getOrigin(url);
 
   return (
-    <Layout origin={origin} locale={locale}>
-      <Preview>{t("account.password.update.email.preview")}</Preview>
-      <Heading className="leading-tight tracking-tight">
-        {t("account.password.update.email.subject")}
-      </Heading>
+    <Layout
+      origin={origin}
+      locale={locale}
+      preview={t("account.password.update.email.preview")}
+    >
+      <Heading>{t("account.password.update.email.subject")}</Heading>
 
       <Text>{t("account.password.update.email.body")}</Text>
 
       <Button href={url}>{t("account.password.update.email.cta")}</Button>
+      <CopyLink url={url} label={t("account.password.update.email.or")} />
 
-      <Text>{t("account.password.update.email.or")}</Text>
-
-      <code className="border-border bg-muted inline-block rounded-md border border-solid px-5 py-3.5 font-mono text-xs">
-        {url}
-      </code>
-
-      <Text className="text-muted-foreground">
-        {t("account.password.update.email.disclaimer")}
-      </Text>
+      <Text muted>{t("account.password.update.email.disclaimer")}</Text>
     </Layout>
   );
 };

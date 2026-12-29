@@ -314,6 +314,12 @@ describe("grounding rules (live evals: clinic-ortho-english, clinic-emergency-sa
     );
   });
 
+  // #136: "Update it anytime in Settings" is right but unclear on its own.
+  it("asks for a first sentence that names what was asked", () => {
+    expect(prompt).toMatch(/first sentence make sense on its own/);
+    expect(prompt).toMatch(/name what they asked about/);
+  });
+
   // #922: golden q19/q20/q34 were refused on live runs once rule 1 told the
   // model to refuse when <context> lacked the exact detail asked for.
   describe.each(["q19", "q20", "q34"])(

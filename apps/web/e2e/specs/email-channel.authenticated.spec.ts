@@ -25,9 +25,9 @@ test("owner creates an email inbox, sees its inbound URL once, and approves a dr
     await form.getByLabel("Support email address").fill(support);
     await form.getByRole("combobox", { name: "Agent that answers" }).click();
     await page.getByRole("option").first().click();
-    await expect(form.getByRole("combobox", { name: "AI replies" })).toHaveText(
-      /Draft for approval/,
-    );
+    await expect(
+      form.getByRole("combobox", { name: "Automatic replies" }),
+    ).toHaveText(/Draft for approval/);
     await form.getByRole("button", { name: "Create inbox" }).click();
 
     // The inbound webhook URL (it embeds the token) is shown once.
@@ -48,7 +48,7 @@ test("owner creates an email inbox, sees its inbound URL once, and approves a dr
     const list = page.getByRole("list", { name: "Email inboxes" });
     await expect(list.getByText(support, { exact: true })).toBeVisible();
     await expect(
-      list.getByRole("combobox", { name: `AI replies for ${support}` }),
+      list.getByRole("combobox", { name: `Automatic replies for ${support}` }),
     ).toHaveText(/Draft for approval/);
 
     // A customer email arrives through that URL, signed as the inbound

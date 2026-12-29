@@ -14,9 +14,11 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { BillingProvider } from "../types";
-import { createInvoice } from "./api";
+import { cancelInvoice, createInvoice } from "./api";
 import {
+  RESERVATION_TTL_MS,
   bindFoundingReservation,
+  holdFoundingSeat,
   releaseFoundingReservation,
   reserveFoundingCheckout,
 } from "./founding";
@@ -29,7 +31,7 @@ export const MOYASAR_CURRENCY = "SAR";
 /** Moyasar's minimum invoice amount (1.00 SAR). */
 const MIN_AMOUNT = 100;
 /** An unpaid hosted invoice stops accepting payment after this long. */
-export const INVOICE_TTL_MS = 24 * 60 * 60 * 1000;
+export const INVOICE_TTL_MS = RESERVATION_TTL_MS;
 
 /**
  * The price comes from the server-side plan config only, before VAT; the
@@ -85,6 +87,7 @@ export const resolvePrice = (variantId: string) => {
 export const checkout = async ({
   referenceId,
   variant: { id },
+  shownTotal,
   discount,
   redirect,
 }: CheckoutPayload & { user: BillingUser }) => {
@@ -112,16 +115,23 @@ export const checkout = async ({
           })
         : null;
     const isFounding = !!quote?.isFounding && price.foundingAmount !== null;
+    const amount =
+      isFounding && price.foundingAmount !== null
+        ? price.foundingAmount
+        : price.amount;
+    // Never charge a price the customer was not shown (#1033).
+    if (shownTotal !== undefined && shownTotal !== amount) {
+      throw new HttpException(HttpStatusCode.CONFLICT, {
+        code: "billing:error.priceChanged",
+      });
+    }
     const [row] = await tx
       .insert(paymentAttempt)
       .values({
         provider: BillingProvider.MOYASAR,
         referenceId,
         variantId: price.variantId,
-        amount:
-          isFounding && price.foundingAmount !== null
-            ? price.foundingAmount
-            : price.amount,
+        amount,
         currency: MOYASAR_CURRENCY,
         interval: price.interval,
         founding: isFounding,
@@ -167,10 +177,22 @@ export const checkout = async ({
       throw new Error("invoice does not match the requested checkout");
     }
 
-    await db
-      .update(paymentAttempt)
-      .set({ providerInvoiceId: invoice.id })
-      .where(eq(paymentAttempt.id, attempt.id));
+    const hasSeat = await db.transaction(async (tx) => {
+      // Waits for a seat being taken back (#1033), then finds it gone.
+      const held =
+        !attempt.founding || (await holdFoundingSeat(tx, referenceId)) !== null;
+      await tx
+        .update(paymentAttempt)
+        .set({ providerInvoiceId: invoice.id })
+        .where(eq(paymentAttempt.id, attempt.id));
+      return held;
+    });
+    if (!hasSeat) {
+      await cancelInvoice(invoice.id);
+      throw new HttpException(HttpStatusCode.CONFLICT, {
+        code: "billing:error.priceChanged",
+      });
+    }
 
     logger.info(`[moyasar] checkout ${attempt.id} created`);
     return { url: invoice.url };

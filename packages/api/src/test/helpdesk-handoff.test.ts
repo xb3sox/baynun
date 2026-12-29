@@ -23,6 +23,7 @@ import {
   auditEvent,
   chatwootMapping,
   conversation,
+  emailChannel,
   helpdeskConnection,
   helpdeskTicket,
   message,
@@ -50,6 +51,14 @@ import type { FakeRoute } from "./fake-helpdesk-http";
 
 const spy = vi.hoisted(() => ({
   modelCalls: [] as StreamGenerationInput[],
+}));
+
+const mail = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("@workspace/email/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/email/server")>()),
+  sendRawEmail: async (email: Record<string, unknown>) => {
+    mail.push(email);
+  },
 }));
 
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
@@ -709,6 +718,32 @@ describe("Issue #524: helpdesk handoffs", () => {
           conversationId: conv!.id,
           externalTicketId: ticketId,
         });
+        const question = `<helpdesk-${RUN_ID}@mail.example.com>`;
+        if (channel === "email") {
+          const [inbox] = await db
+            .insert(emailChannel)
+            .values({
+              workspaceId: orgA,
+              agentId: agentA.id,
+              address: `helpdesk-${RUN_ID}@shop.example.com`,
+              inboundTokenHash: `helpdesk-${RUN_ID}`,
+            })
+            .returning();
+          await db.insert(message).values({
+            conversationId: conv!.id,
+            senderType: "visitor",
+            content: "Where is my order?",
+            metadata: {
+              email: {
+                channelId: inbox!.id,
+                from: `customer-${RUN_ID}@example.com`,
+                subject: "My order",
+                messageId: question,
+                references: [],
+              },
+            },
+          });
+        }
         const raw = zendeskEvent("zendesk-event-comment-added-staff", ticketId);
         await json(
           postWebhook(connectionA.id, raw, zendeskHeaders(ZD_SECRET_A, raw)),
@@ -724,8 +759,19 @@ describe("Issue #524: helpdesk handoffs", () => {
               eq(message.senderType, "human"),
             ),
           );
-        // Not `sent`: the channel's sender still has to deliver it.
-        expect(reply?.deliveryStatus).toBe("pending");
+        // WhatsApp's outbox still has to deliver it; the email went out.
+        expect(reply?.deliveryStatus).toBe(
+          channel === "whatsapp" ? "pending" : "sent",
+        );
+        expect(mail).toHaveLength(channel === "whatsapp" ? 0 : 1);
+        if (channel === "email") {
+          expect(mail[0]).toMatchObject({
+            to: `customer-${RUN_ID}@example.com`,
+            subject: "Re: My order",
+            text: reply!.content,
+            inReplyTo: question,
+          });
+        }
         const jobs = await db
           .select()
           .from(whatsappSendJob)

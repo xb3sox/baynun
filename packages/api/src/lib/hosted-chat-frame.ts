@@ -1,6 +1,12 @@
 import { and, eq } from "@workspace/db";
 import { agent, allowedDomain, organization } from "@workspace/db/schema";
-import { createDatabase, SESSION_DATABASE_URL } from "@workspace/db/server";
+import {
+  createTimedDatabase,
+  IS_TRANSACTION_POOLED,
+  withStatementTimeouts,
+} from "@workspace/db/server";
+
+import type { DatabaseTransaction } from "@workspace/db/server";
 
 /**
  * The agent a hosted chat page renders and its allowed domains, for the
@@ -16,20 +22,20 @@ import { createDatabase, SESSION_DATABASE_URL } from "@workspace/db/server";
  */
 
 const LOOKUP_TIMEOUT_MS = 2_000;
+const TIMEOUTS = { statementMs: LOOKUP_TIMEOUT_MS };
 
 const POOL_SIZE = 5;
 /** Lookups admitted at once, counting ones whose caller already timed out. */
 const MAX_IN_FLIGHT = 20;
 
-let pool: ReturnType<typeof createDatabase> | undefined;
+let pool: ReturnType<typeof createTimedDatabase> | undefined;
 // Bounded so a slow database cannot pile up work behind timed-out lookups:
 // connects and statements give up on their own shortly after the caller has,
 // and at most MAX_IN_FLIGHT lookups ever wait for the pool.
 const database = () =>
-  (pool ??= createDatabase(SESSION_DATABASE_URL, {
+  (pool ??= createTimedDatabase(TIMEOUTS, {
     max: POOL_SIZE,
     connect_timeout: 2,
-    connection: { statement_timeout: LOOKUP_TIMEOUT_MS },
   }));
 
 /**
@@ -64,13 +70,15 @@ interface HostedChatTarget {
   readonly workspaceSlug?: string;
 }
 
-const resolveAgentId = async ({
-  agentSlug,
-  workspaceSlug,
-}: HostedChatTarget) => {
+type Reader = Pick<DatabaseTransaction, "select">;
+
+const resolveAgentId = async (
+  reader: Reader,
+  { agentSlug, workspaceSlug }: HostedChatTarget,
+) => {
   // A bare slug is not unique across workspaces and never resolves (#47).
   if (workspaceSlug === undefined) return null;
-  const [match] = await database()
+  const [match] = await reader
     .select({ id: agent.id })
     .from(agent)
     .innerJoin(organization, eq(organization.id, agent.workspaceId))
@@ -85,15 +93,23 @@ const resolveAgentId = async ({
   return match?.id ?? null;
 };
 
-const lookup = async (target: HostedChatTarget): Promise<HostedChatFrame> => {
-  const agentId = await resolveAgentId(target);
+const read = async (
+  reader: Reader,
+  target: HostedChatTarget,
+): Promise<HostedChatFrame> => {
+  const agentId = await resolveAgentId(reader, target);
   if (!agentId) return NO_FRAME;
-  const rows = await database()
+  const rows = await reader
     .select({ domain: allowedDomain.domain })
     .from(allowedDomain)
     .where(eq(allowedDomain.agentId, agentId));
   return { agentId, domains: rows.map((row) => row.domain) };
 };
+
+const lookup = (target: HostedChatTarget) =>
+  IS_TRANSACTION_POOLED
+    ? withStatementTimeouts(database(), TIMEOUTS, (tx) => read(tx, target))
+    : read(database(), target);
 
 export const getHostedChatFrame = async (
   target: HostedChatTarget,

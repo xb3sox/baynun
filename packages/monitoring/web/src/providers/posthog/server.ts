@@ -1,5 +1,11 @@
 import { PostHog } from "posthog-node";
 
+import {
+  errorCodeOf,
+  scrubTelemetryEvent,
+  withoutErrorText,
+} from "@workspace/shared/telemetry";
+
 import { env } from "./env";
 
 import type { MonitoringProviderServerStrategy } from "../types";
@@ -12,6 +18,7 @@ export function getPostHogServer() {
   }
   posthogInstance ??= new PostHog(env.NEXT_PUBLIC_POSTHOG_KEY, {
     host: env.NEXT_PUBLIC_POSTHOG_HOST,
+    before_send: scrubTelemetryEvent,
     flushAt: 1,
     flushInterval: 0,
   });
@@ -24,7 +31,15 @@ export const strategy = {
     const posthog = getPostHogServer();
 
     const distinctId = typeof extra?.id === "string" ? extra.id : undefined;
-    posthog?.captureException(exception, distinctId, extra);
+    // The worker's errors are already sanitized, message included (#702).
+    if (extra?.service === "worker") {
+      posthog?.captureException(exception, distinctId, extra);
+      return;
+    }
+    posthog?.captureException(withoutErrorText(exception), distinctId, {
+      ...extra,
+      errorCode: errorCodeOf(exception),
+    });
   },
   flush: async (timeoutMs) => {
     // Waits for captureException's pending work, then sends the queue.
@@ -73,6 +88,8 @@ export const strategy = {
       }
     }
 
-    posthog.captureException(error, distinctId);
+    posthog.captureException(withoutErrorText(error), distinctId, {
+      errorCode: errorCodeOf(error),
+    });
   },
 } satisfies MonitoringProviderServerStrategy;

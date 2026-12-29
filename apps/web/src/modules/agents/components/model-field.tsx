@@ -59,6 +59,8 @@ export function ModelField({
     ...catalog.models.map((m) => ({ ...m, isLocked: false })),
     ...catalog.lockedModels.map((m) => ({ ...m, isLocked: true })),
   ];
+  // The hint compares models: with one there is nothing to compare.
+  const hasChoice = options.length > 1;
 
   return (
     <div className="flex flex-col gap-2">
@@ -67,7 +69,7 @@ export function ModelField({
       </span>
       <RadioGroup
         aria-labelledby={labelId}
-        aria-describedby={`${hintId} ${statusId}`}
+        aria-describedby={hasChoice ? `${hintId} ${statusId}` : statusId}
         value={value}
         onValueChange={(next) => {
           if (catalog.models.some((m) => m.model === next)) onChange(next);
@@ -141,9 +143,11 @@ export function ModelField({
           );
         })}
       </RadioGroup>
-      <FieldDescription id={hintId}>
-        {t("agents.create.settings.model.hint")}
-      </FieldDescription>
+      {hasChoice && (
+        <FieldDescription id={hintId}>
+          {t("agents.create.settings.model.hint")}
+        </FieldDescription>
+      )}
       <p id={statusId} className="text-sm" role="status">
         {answering.replaced
           ? t("agents.create.settings.model.replaced", {

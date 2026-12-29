@@ -9,6 +9,8 @@ import { config } from "@workspace/i18n";
 import { getTranslation } from "@workspace/i18n/server";
 import { logger } from "@workspace/shared/logger";
 
+import { appConfig } from "~/config/app";
+
 import env from "../../../../../env.config";
 import { contactFormSchema } from "../utils/schema";
 
@@ -39,7 +41,7 @@ export const sendContactForm = async (data: unknown, locale: unknown) => {
     await sendEmail({
       to: env.CONTACT_EMAIL,
       template: EmailTemplate.CONTACT_FORM,
-      variables: parsed.data,
+      variables: { ...parsed.data, url: appConfig.url },
     });
     return { error: null };
   } catch (error) {

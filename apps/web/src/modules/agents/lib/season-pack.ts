@@ -27,6 +27,8 @@ export interface SeasonPack {
   id: string;
   /** The source name, in the agent's language: what answers cite. */
   name: Localized;
+  /** Names it was added under before; stored sources keep them. */
+  formerNames: readonly string[];
   placeholders: readonly PackPlaceholder[];
   pairs: Record<AgentLanguage, readonly PackPair[]>;
 }
@@ -36,7 +38,8 @@ export const PACK_VALUE_MAX_CHARS = 300;
 
 export const RAMADAN_EID_PACK: SeasonPack = {
   id: "ramadan-eid",
-  name: { ar: "باقة رمضان والعيد", en: "Ramadan and Eid pack" },
+  name: { ar: "مجموعة إجابات رمضان والعيد", en: "Ramadan and Eid pack" },
+  formerNames: ["باقة رمضان والعيد"],
   placeholders: [
     {
       key: "ramadanHours",
@@ -107,7 +110,7 @@ export const RAMADAN_EID_PACK: SeasonPack = {
           "ليصلك طلبك قبل العيد اطلب قبل {eidOrderCutoff}. الطلبات بعد هذا الموعد قد تصل بعد العيد.",
       },
       {
-        question: "هل أقدر أرجع أو أستبدل مشتريات العيد؟",
+        question: "هل يمكنني إرجاع مشتريات العيد أو استبدالها؟",
         answer: "الإرجاع والاستبدال في رمضان والعيد: {returnPolicy}.",
       },
       {
@@ -161,16 +164,17 @@ export type PackFill =
   | { ok: false; reason: "tooLong" };
 
 /**
- * The pack is already one of the agent's sources (in either language), so
+ * The pack is already one of the agent's sources (in either language, or
+ * under a former name), so
  * coming back to the step never adds it twice.
  */
 export function hasSeasonPack(
   pack: SeasonPack,
   sources: readonly { name: string; type: string }[] | undefined,
 ): boolean {
-  const names = Object.values(pack.name);
+  const names = new Set([...Object.values(pack.name), ...pack.formerNames]);
   return (sources ?? []).some(
-    (source) => source.type === "qa" && names.includes(source.name),
+    (source) => source.type === "qa" && names.has(source.name),
   );
 }
 

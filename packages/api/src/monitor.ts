@@ -6,6 +6,7 @@ import { NodeEnv } from "@workspace/shared/constants";
 
 import { env } from "./env";
 import { enforceAdmin, enforceAuth } from "./middleware";
+import { assertWorkerHeartbeatFresh } from "./worker-heartbeat";
 
 import type { User } from "@workspace/auth";
 
@@ -80,6 +81,14 @@ export const createReadyRouter = (
   });
 
 export const readyRouter = createReadyRouter();
+
+/**
+ * `GET /api/worker-health`: the same public answer about the background
+ * worker (#1036): 200 while some worker instance beat in the last 5 minutes,
+ * else 503. Separate from `/api/ready`, so a stopped worker never reads as
+ * the web app being down.
+ */
+export const workerHealthRouter = createReadyRouter(assertWorkerHeartbeatFresh);
 
 /** `GET /api/health`: public liveness probe for load balancers and E2E. */
 export const healthRouter = new Hono().get("/", (c) =>

@@ -77,17 +77,15 @@ export const InviteMember = ({ organizationId }: InviteMemberProps) => {
   const onSubmit = async (data: z.infer<typeof schema>) => {
     // Enter can submit before the role loads; wait for a known permission.
     if (!permission.allowed) return;
-    const results = await Promise.allSettled(
-      data.invites.map((invite) =>
-        inviteMember.mutateAsync({ ...invite, organizationId }),
-      ),
-    );
-
-    const failedInvites = results
-      .map((result, idx) =>
-        result.status === "rejected" ? data.invites[idx] : null,
-      )
-      .filter(Boolean);
+    // One at a time: together they would all count against the member limit.
+    const failedInvites: typeof data.invites = [];
+    for (const invite of data.invites) {
+      try {
+        await inviteMember.mutateAsync({ ...invite, organizationId });
+      } catch {
+        failedInvites.push(invite);
+      }
+    }
 
     const successCount = data.invites.length - failedInvites.length;
     if (successCount > 0) {

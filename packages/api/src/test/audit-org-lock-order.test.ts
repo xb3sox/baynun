@@ -46,7 +46,7 @@ const SETTINGS_UPDATES: SettingsUpdate[] = [
   },
   {
     name: "retention",
-    run: (ws) => updateConversationRetentionDays({ ...ws, retentionDays: 90 }),
+    run: (ws) => updateConversationRetentionDays({ ...ws, retentionDays: 180 }),
   },
   {
     name: "inbox translation",

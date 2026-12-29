@@ -105,6 +105,7 @@ export interface RagasBenchmarkFixtureReport {
   id: string;
   type: "answerable" | "out_of_domain";
   question: string;
+  answer: string;
   refused: boolean;
   refusalCompliant: boolean;
   retrievedCount: number;
@@ -441,6 +442,7 @@ export async function runGoldenSetBenchmark(
           id: meta.id,
           type: meta.type,
           question: meta.question,
+          answer: meta.generatedAnswer,
           refused: meta.refused,
           refusalCompliant,
           retrievedCount: meta.retrievedCount,
@@ -910,6 +912,24 @@ export function formatRagasMarkdownReport(
 
   lines.push("");
   return lines.join("\n");
+}
+
+/**
+ * Every answer with its scores, so a low score can be read next to the
+ * words that got it. The set is synthetic: no customer text.
+ */
+export function formatFixtureAnswers(
+  fixtures: RagasBenchmarkFixtureReport[],
+): string {
+  return [
+    "## Answers",
+    "",
+    ...fixtures.flatMap((f) => [
+      `- **${f.id}** (faithfulness ${f.faithfulness.toFixed(4)}, relevance ${f.answerRelevance.toFixed(4)}) ${f.question}`,
+      `  - ${f.answer.replace(/\s+/g, " ").trim()}`,
+    ]),
+    "",
+  ].join("\n");
 }
 
 /**

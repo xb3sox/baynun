@@ -1,7 +1,11 @@
 export type Theme = "light" | "dark" | "auto";
 
-export const toTheme = (value?: string | null): Theme =>
-  value === "light" || value === "dark" ? value : "auto";
+const isTheme = (value: unknown): value is Theme =>
+  value === "light" || value === "dark" || value === "auto";
+
+/** The first valid choice (embed code, then saved appearance), else light. */
+export const toTheme = (...choices: unknown[]): Theme =>
+  choices.find(isTheme) ?? "light";
 
 const LIGHT_TEXT = "#ffffff";
 const DARK_TEXT = "#141416";
