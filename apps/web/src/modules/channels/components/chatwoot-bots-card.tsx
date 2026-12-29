@@ -39,6 +39,7 @@ import {
   validateChatwootCredentialsDraft,
 } from "../lib/chatwoot";
 import { useChannelsErrorText } from "../lib/use-channels-error";
+import { AgentNotLive } from "./agent-not-live";
 import { ConfirmAction } from "./confirm-action";
 import { StatusBadge } from "./connection-badges";
 import { SecretInput } from "./secret-input";
@@ -51,11 +52,7 @@ import type {
   ChatwootCredentialsDraft,
   ChatwootCredentialsErrors,
 } from "../lib/chatwoot";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 const EMPTY: ChatwootBotDraft = {
   agentId: "",
@@ -152,6 +149,7 @@ export function ChatwootBotsCard({
                     organizationId={organizationId}
                     bot={bot}
                     agentName={nameOf(bot.agentId)}
+                    agents={agents}
                     onWebhookToken={showWebhookUrl}
                   />
                 ))}
@@ -458,11 +456,13 @@ function BotRow({
   organizationId,
   bot,
   agentName,
+  agents,
   onWebhookToken,
 }: {
   organizationId: string;
   bot: ChatwootBot;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
   onWebhookToken: (webhookToken: string) => void;
 }) {
   const { t } = useTranslation("dashboard");
@@ -526,6 +526,7 @@ function BotRow({
                 : "channels.chatwoot.unsigned",
             )}
           </p>
+          <AgentNotLive agents={agents} agentId={bot.agentId} kind="messages" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button

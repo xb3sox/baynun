@@ -37,6 +37,7 @@ import {
   validateEmailInboxDraft,
 } from "../lib/email";
 import { useChannelsErrorText } from "../lib/use-channels-error";
+import { AgentNotLive } from "./agent-not-live";
 import { StatusBadge } from "./connection-badges";
 import { EmailMailboxesSection } from "./email-mailboxes-section";
 
@@ -46,11 +47,7 @@ import type {
   EmailInboxErrors,
   EmailReplyMode,
 } from "../lib/email";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 const EMPTY: EmailInboxDraft = { agentId: "", address: "" };
 
@@ -164,6 +161,7 @@ export function EmailInboxesCard({
                       organizationId={organizationId}
                       inbox={inbox}
                       agentName={nameOf(inbox.agentId)}
+                      agents={agents}
                     />
                   ))}
                 </ul>
@@ -456,10 +454,12 @@ function InboxRow({
   organizationId,
   inbox,
   agentName,
+  agents,
 }: {
   organizationId: string;
   inbox: EmailInbox;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -495,6 +495,7 @@ function InboxRow({
           {t("channels.whatsapp.routedTo")}{" "}
           <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
         </p>
+        <AgentNotLive agents={agents} agentId={inbox.agentId} kind="messages" />
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={selectId} className="sr-only">

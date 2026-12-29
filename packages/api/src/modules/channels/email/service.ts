@@ -29,7 +29,11 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { checkAndConsumeRateLimits } from "../../abuse/rate-limiter";
 import { executeGroundedChatTurn } from "../../chat/service";
-import { recordVisitorMessage } from "../../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../../escalation/handoff";
 import { assertNoReplyCollision } from "../../inbox/collision";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import {
@@ -359,7 +363,16 @@ export async function runEmailAiTurn(
       ),
     )
     .limit(1);
-  if (!foundAgent) return;
+  if (!foundAgent) {
+    await handOffUnanswered({
+      workspaceId: channel.workspaceId,
+      conversationId: stored.conversationId,
+      channel: "email",
+      recorded: stored.recorded,
+      reason: AGENT_NOT_LIVE_REASON,
+    });
+    return;
+  }
 
   const res = await executeGroundedChatTurn({
     foundAgent,

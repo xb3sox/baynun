@@ -3227,6 +3227,11 @@
     }
   },
   "channels": {
+    "agentNotLive": {
+      "messages": "This agent is not live. New messages wait for your team.",
+      "website": "This agent is not live, so its website chat is off.",
+      "calls": "This agent is not live, so calls are declined."
+    },
     "title": "Channels",
     "description": "Choose where messages arrive and which agent replies.",
     "cancel": "Cancel",

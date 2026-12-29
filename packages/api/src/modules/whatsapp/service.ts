@@ -35,7 +35,11 @@ import {
 import { matchButton, matchTappedChoice } from "../chat/flows";
 import { quickRepliesOf } from "../chat/quick-replies";
 import { executeGroundedChatTurn } from "../chat/service";
-import { recordVisitorMessage } from "../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../escalation/handoff";
 import { recordMissionReply } from "../missions/service";
 import {
   decryptWorkspaceSecret,
@@ -724,7 +728,16 @@ export async function runAiTurnForStoredMessage(
       ),
     )
     .limit(1);
-  if (!foundAgent) return;
+  if (!foundAgent) {
+    await handOffUnanswered({
+      workspaceId: conn.workspaceId,
+      conversationId: stored.conversationId,
+      channel: "whatsapp",
+      recorded: stored.recorded,
+      reason: AGENT_NOT_LIVE_REASON,
+    });
+    return;
+  }
 
   const res = await executeGroundedChatTurn({
     foundAgent,

@@ -74,6 +74,7 @@ describe("TelegramBotsCard", () => {
   const render = async (
     list: { bots: unknown[]; webhookConfigured: boolean },
     publicUrl = "https://app.baynun.test",
+    isLive = true,
   ) => {
     fetchMock.mockResolvedValue(Response.json(list));
     await act(async () =>
@@ -84,7 +85,7 @@ describe("TelegramBotsCard", () => {
             publicUrl={publicUrl}
             roleKnown
             canManage
-            agents={[{ id: "agent-1", name: "Support" }]}
+            agents={[{ id: "agent-1", name: "Support", isLive }]}
             agentsReady
             nameOf={() => "Support"}
           />
@@ -107,12 +108,20 @@ describe("TelegramBotsCard", () => {
     expect(link?.rel).toContain("noopener");
     expect(host.textContent).toContain("Support");
     expect(host.textContent).toContain("channels.status.connected");
+    expect(host.textContent).not.toContain("channels.agentNotLive");
     expect(host.textContent).not.toContain(
       "channels.telegram.unconfiguredTitle",
     );
     const [input] = fetchMock.mock.calls[0] ?? [];
     const url = input instanceof Request ? input.url : input?.toString();
     expect(url).toContain("/api/organizations/org-1/channels/telegram/bots");
+  });
+
+  it("warns when the bot's agent is not live (issue #1061)", async () => {
+    await render({ bots: [BOT], webhookConfigured: true }, undefined, false);
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain("channels.agentNotLive.messages"),
+    );
   });
 
   it("warns when Telegram cannot reach this deployment", async () => {

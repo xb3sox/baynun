@@ -57,7 +57,11 @@ import {
   assertAgentInWorkspace,
   executeGroundedChatTurn,
 } from "../../chat/service";
-import { recordVisitorMessage } from "../../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../../escalation/handoff";
 import { recordMissionReply } from "../../missions/service";
 import {
   decryptWorkspaceSecret,
@@ -1098,7 +1102,16 @@ export async function runMetaTurn(
         ),
       )
       .limit(1);
-    if (!foundAgent) return;
+    if (!foundAgent) {
+      await handOffUnanswered({
+        workspaceId: channel.workspaceId,
+        conversationId: stored.conversationId,
+        channel: event.platform,
+        recorded: stored.recorded,
+        reason: AGENT_NOT_LIVE_REASON,
+      });
+      return;
+    }
 
     const res = await executeGroundedChatTurn({
       foundAgent,

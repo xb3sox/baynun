@@ -36,6 +36,8 @@ import {
 } from "../../tools/secrets-vault";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
   HandoffTransitionError,
   recordVisitorMessage,
   transitionConversation,
@@ -476,7 +478,22 @@ export async function runChatwootAiTurn(
       ),
     )
     .limit(1);
-  if (!foundAgent) return;
+  if (!foundAgent) {
+    await handOffUnanswered({
+      workspaceId: conn.workspaceId,
+      conversationId: input.conversationId,
+      channel: "chatwoot",
+      recorded: input.recorded,
+      reason: AGENT_NOT_LIVE_REASON,
+    });
+    await syncModelHandoff(
+      conn,
+      input.conversationId,
+      input.chatwootConversationId,
+      deps,
+    );
+    return;
+  }
 
   const res = await executeGroundedChatTurn({
     foundAgent,

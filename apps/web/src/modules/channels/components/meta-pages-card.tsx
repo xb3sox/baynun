@@ -41,14 +41,11 @@ import {
   withoutMetaOutcome,
 } from "../lib/meta-pages";
 import { useChannelsErrorText } from "../lib/use-channels-error";
+import { AgentNotLive } from "./agent-not-live";
 import { ConfirmAction } from "./confirm-action";
 
 import type { MetaConnectOutcome, MetaPage, MetaSelection } from "../lib/api";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 type Platform = "messenger" | "instagram";
 
@@ -147,6 +144,7 @@ export function MetaPagesCard({
                       organizationId={organizationId}
                       page={page}
                       agentName={nameOf(page.agentId)}
+                      agents={agents}
                     />
                   ))}
                 </ul>
@@ -633,10 +631,12 @@ function PageRow({
   organizationId,
   page,
   agentName,
+  agents,
 }: {
   organizationId: string;
   page: MetaPage;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -731,6 +731,11 @@ function PageRow({
             {t("channels.whatsapp.routedTo")}{" "}
             <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
           </p>
+          <AgentNotLive
+            agents={agents}
+            agentId={page.agentId}
+            kind="messages"
+          />
           {reconnect ? (
             <p className="text-destructive text-sm">
               {t("channels.metaPages.reconnect.body")}

@@ -30,6 +30,7 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 
 import { channels } from "../lib/api";
 import { buildWebhookUrl, canManageChannels, whatsappView } from "../lib/state";
+import { AgentNotLive } from "./agent-not-live";
 import { CampaignsCard } from "./campaigns-card";
 import { ChatwootBotsCard } from "./chatwoot-bots-card";
 import { ConnectSheet } from "./connect-sheet";
@@ -45,6 +46,7 @@ import { TelegramBotsCard } from "./telegram-bots-card";
 import { VoiceNumbersCard } from "./voice-numbers-card";
 
 import type { Connection } from "../lib/api";
+import type { AgentOption } from "./agent-not-live";
 
 const WEBHOOK_URL = buildWebhookUrl(appConfig.url);
 
@@ -170,9 +172,16 @@ function Channels({
                   key={agent.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 ps-3"
                 >
-                  <span dir="auto" className="min-w-0 truncate font-medium">
-                    {agent.name}
-                  </span>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span dir="auto" className="truncate font-medium">
+                      {agent.name}
+                    </span>
+                    <AgentNotLive
+                      agents={agents}
+                      agentId={agent.id}
+                      kind="website"
+                    />
+                  </div>
                   <Link
                     href={routes.agents.deploy(agent.id)}
                     className={buttonVariants({
@@ -263,6 +272,7 @@ function Channels({
                     key={connection.id}
                     connection={connection}
                     agentName={nameOf(connection.agentId)}
+                    agents={agents}
                     agentHref={routes.agents.detail(connection.agentId)}
                     manageHref={manage.hrefFor(connection.id)}
                   />
@@ -428,11 +438,13 @@ function EmptyWhatsApp({ connectHref }: { connectHref: string }) {
 function ConnectionRow({
   connection,
   agentName,
+  agents,
   agentHref,
   manageHref,
 }: {
   connection: Connection;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
   agentHref: string;
   manageHref: string;
 }) {
@@ -462,6 +474,11 @@ function ConnectionRow({
             time: formatRelativeTime(connection.createdAt, i18n.language),
           })}
         </p>
+        <AgentNotLive
+          agents={agents}
+          agentId={connection.agentId}
+          kind="messages"
+        />
       </div>
       <Link
         href={manageHref}
