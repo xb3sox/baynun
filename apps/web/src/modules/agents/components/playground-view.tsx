@@ -3,7 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { useQuery } from "@tanstack/react-query";
 import { DefaultChatTransport } from "ai";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
@@ -117,7 +117,7 @@ export function PlaygroundView({
   const orgId = activeOrganization?.id ?? "";
   const [wantsDraft, setWantsDraft] = useTestDraft();
   const testsDraft = withPanel && wantsDraft;
-  // Each keeps its own conversation: one is never answered by two versions.
+  // Each has its own conversation: one is never answered by two versions.
   const liveKey = `baynun:playground:${orgId}:${agentId}`;
   const draftKey = `${liveKey}:draft`;
   const storageKey = testsDraft ? draftKey : liveKey;
@@ -142,17 +142,21 @@ export function PlaygroundView({
   const [turnSources, setTurnSources] = useState<CitationSource[][]>([]);
   const [selectedCitation, setSelectedCitation] =
     useState<CitationSource | null>(null);
+  // Counts the changes between live and draft: details asked for before one
+  // are dropped.
+  const switches = useRef(0);
 
   const fetchConversationDetails = useCallback(
     async (convId: string): Promise<UIMessage[]> => {
       if (!orgId) return [];
+      const startedAt = switches.current;
       const res = await fetch(
         `/api/organizations/${orgId}/agents/${agentId}/chat/conversations/${convId}`,
         { credentials: "include" },
       );
       if (!res.ok) return [];
       const parsed = conversationDetailSchema.safeParse(await res.json());
-      if (!parsed.success) return [];
+      if (!parsed.success || startedAt !== switches.current) return [];
 
       const byAssistantTurn: CitationSource[][] = [];
       const uiMsgs: UIMessage[] = parsed.data.messages.map((m) => {
@@ -200,7 +204,7 @@ export function PlaygroundView({
       }
       const res = await fetch(url, nextInit);
       const headerConvId = res.headers.get("X-Conversation-Id");
-      if (headerConvId) {
+      if (headerConvId && !init?.signal?.aborted) {
         setConversationId(headerConvId);
         if (typeof window !== "undefined") {
           window.sessionStorage.setItem(storageKey, headerConvId);
@@ -228,20 +232,54 @@ export function PlaygroundView({
     testsDraft,
   ]);
 
-  const { messages, setMessages, sendMessage, status, error, regenerate } =
-    useChat({
-      transport,
-      onFinish: () => {
-        const activeConvId =
-          conversationId ??
-          (typeof window !== "undefined"
-            ? window.sessionStorage.getItem(storageKey)
-            : null);
-        if (activeConvId) {
-          void fetchConversationDetails(activeConvId);
-        }
-      },
-    });
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    status,
+    error,
+    regenerate,
+    stop,
+  } = useChat({
+    // Another id is another chat: a running answer stays in the old one.
+    id: storageKey,
+    transport,
+    onFinish: ({ isAbort }) => {
+      if (isAbort) return;
+      const activeConvId =
+        conversationId ??
+        (typeof window !== "undefined"
+          ? window.sessionStorage.getItem(storageKey)
+          : null);
+      if (activeConvId) {
+        void fetchConversationDetails(activeConvId);
+      }
+    },
+  });
+
+  const resetConversation = () => {
+    setConversationId(null);
+    setMessages([]);
+    setTurnSources([]);
+    setSelectedCitation(null);
+    setFixIndex(null);
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(liveKey);
+      window.sessionStorage.removeItem(draftKey);
+    }
+  };
+
+  // The switch, a link, back or the address: each change starts a new
+  // conversation. Runs before the saved one is read below.
+  const lastRender = useRef({ testsDraft, stop });
+  useEffect(() => {
+    const last = lastRender.current;
+    lastRender.current = { testsDraft, stop };
+    if (last.testsDraft === testsDraft) return;
+    void last.stop();
+    switches.current += 1;
+    resetConversation();
+  });
 
   useEffect(() => {
     if (!orgId || typeof window === "undefined") return;
@@ -278,17 +316,6 @@ export function PlaygroundView({
     if (!value || isLoading) return;
     void sendMessage({ text: value });
     setInput("");
-  };
-
-  const resetConversation = () => {
-    setConversationId(null);
-    setMessages([]);
-    setTurnSources([]);
-    setSelectedCitation(null);
-    if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(liveKey);
-      window.sessionStorage.removeItem(draftKey);
-    }
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -343,10 +370,7 @@ export function PlaygroundView({
         id={id}
         checked={wantsDraft}
         disabled={isLoading}
-        onCheckedChange={(checked) => {
-          resetConversation();
-          void setWantsDraft(checked);
-        }}
+        onCheckedChange={(checked) => void setWantsDraft(checked)}
       />
     </div>
   );

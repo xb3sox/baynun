@@ -104,6 +104,21 @@ for (const locale of ["ar", "en"] as const) {
       expect(asked[1]).toMatchObject({ draft: true });
       expect.soft(await violations(page)).toEqual([]);
 
+      // The "Test chat" link goes back to live: a new conversation again.
+      await page
+        .getByRole("link", { name: t("agents.review.testChat"), exact: true })
+        .click();
+      await expect(draft).not.toBeChecked();
+      await expect(reply).toBeHidden();
+      await composer.fill("And now");
+      await send.click();
+      await expect(reply).toBeVisible();
+      expect(asked).toHaveLength(3);
+      expect(asked[2]).not.toHaveProperty("draft");
+      await page.goBack();
+      await expect(draft).toBeChecked();
+      await expect(reply).toBeHidden();
+
       await page.goto(localized(routes.agents.releases(agentId), locale));
       await page
         .getByRole("button", {
