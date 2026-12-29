@@ -306,6 +306,21 @@ describe("trial-ending email (#1065)", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("sends no second email when the end moves by hours, just past the 3 days", async () => {
+    const { id } = await workspace(new Date(NOW.getTime() + 71.5 * HOUR));
+    await pass();
+    await moveEnd(id, new Date(NOW.getTime() + 72.5 * HOUR));
+    for (const hours of [0, 1, 2]) {
+      await pass({ now: new Date(NOW.getTime() + hours * HOUR) });
+    }
+    // Two days later, still inside the last days.
+    await moveEnd(id, new Date(NOW.getTime() + 102 * HOUR));
+    for (const hours of [48, 49]) {
+      await pass({ now: new Date(NOW.getTime() + hours * HOUR) });
+    }
+    expect(sent).toHaveLength(1);
+  });
+
   it("reminds again when the trial was extended and nears its new end", async () => {
     const { id } = await workspace();
     await pass();
@@ -337,6 +352,25 @@ describe("trial-ending email (#1065)", () => {
     await Promise.all([pass(), pass()]);
     await pass();
     expect(sent.map(({ to }) => to)).toEqual([email, second]);
+  });
+
+  it("reaches new owners while a full pass of addresses is refused", async () => {
+    const { id } = await workspace(new Date(ENDS.getTime() - HOUR));
+    for (let i = 1; i < 50; i += 1) await addMember(id);
+    const { email } = await workspace();
+    const refuseOthers = async (mail: TrialEndingEmail) => {
+      if (mail.to !== email) throw refused();
+      sent.push(mail);
+    };
+    expect(await pass({ send: refuseOthers })).toMatchObject({ failed: 50 });
+    const later = (hours: number) => new Date(NOW.getTime() + hours * HOUR);
+    await pass({ now: later(1), send: refuseOthers });
+    expect(sent.map(({ to }) => to)).toEqual([email]);
+
+    // The refused ones still get theirs once the server takes them.
+    await pass({ now: later(2) });
+    await pass({ now: later(3) });
+    expect(sent).toHaveLength(51);
   });
 
   it("claims nothing while email is not set up", async () => {

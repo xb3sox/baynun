@@ -4,8 +4,8 @@
  * date and what changes on the Free plan. A workspace that ever had a plan
  * (paying now, canceled or refunded) gets none. Each email is claimed in
  * `quota_notice` before its send, so two workers never send it twice. The
- * claim is released for the next pass only when the mail server surely
- * refused that address, or when the trial was extended.
+ * claim is released only when the mail server surely refused that address,
+ * which then waits behind the others, or when the trial was extended.
  */
 import { config } from "@workspace/billing";
 import {
@@ -73,8 +73,13 @@ export interface TrialEndingPassResult {
   failed: number;
 }
 
-const WINDOW_HOURS = TRIAL_ENDING_DAYS * 24;
+const HOUR = 60 * 60 * 1000;
+const WINDOW = TRIAL_ENDING_DAYS * 24 * HOUR;
+/** An end this far outside the window is an extension, not a small move. */
+const EXTENDED = WINDOW + 24 * HOUR;
 const CLAIM_PREFIX = "trial:";
+/** `threshold` of the row that keeps when an address was last refused. */
+const REFUSED = 0;
 
 /** One claim per person and workspace, so a refused address is retried alone. */
 const claimPeriodOf = (userId: string) => `${CLAIM_PREFIX}${userId}`;
@@ -83,10 +88,7 @@ const claimPeriodOf = (userId: string) => `${CLAIM_PREFIX}${userId}`;
 const isDue = (now: Date) =>
   and(
     gt(organization.trialEndsAt, now),
-    lte(
-      organization.trialEndsAt,
-      new Date(now.getTime() + WINDOW_HOURS * 60 * 60 * 1000),
-    ),
+    lte(organization.trialEndsAt, new Date(now.getTime() + WINDOW)),
     ne(organization.id, DEMO_WORKSPACE_ID),
     notExists(
       db
@@ -125,7 +127,8 @@ const isDue = (now: Date) =>
 
 /**
  * Owners and admins of a due trial who can sign in, as for the handoff
- * emails, and were not emailed yet.
+ * emails, and were not emailed yet. Refused addresses come last, the one
+ * tried longest ago first, so they never hold up the others.
  */
 const listDue = (now: Date, only?: SQL) =>
   db
@@ -141,6 +144,14 @@ const listDue = (now: Date, only?: SQL) =>
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
     .innerJoin(user, eq(user.id, member.userId))
+    .leftJoin(
+      quotaNotice,
+      and(
+        eq(quotaNotice.workspaceId, organization.id),
+        eq(quotaNotice.period, sql`${CLAIM_PREFIX} || ${user.id}`),
+        eq(quotaNotice.threshold, REFUSED),
+      ),
+    )
     .where(
       and(
         isDue(now),
@@ -163,19 +174,20 @@ const listDue = (now: Date, only?: SQL) =>
         only,
       ),
     )
-    .orderBy(asc(organization.trialEndsAt))
+    .orderBy(
+      sql`${quotaNotice.createdAt} asc nulls first`,
+      asc(organization.trialEndsAt),
+    )
     .limit(BATCH_SIZE);
 
 /**
- * Forgets the emails of a trial that was since extended past the window it
- * was in: it is told again near its new end. An end that only moved inside
- * the window keeps its claims.
+ * Forgets the emails of a trial that was since extended: it is told again
+ * near its new end. An end that moved by hours keeps its claims.
  */
-const releaseExtended = (workspaceIds?: string[]) =>
+const releaseExtended = (now: Date, workspaceIds?: string[]) =>
   db.delete(quotaNotice).where(
     and(
       like(quotaNotice.period, `${CLAIM_PREFIX}%`),
-      eq(quotaNotice.threshold, TRIAL_ENDING_DAYS),
       exists(
         db
           .select({ id: organization.id })
@@ -183,10 +195,7 @@ const releaseExtended = (workspaceIds?: string[]) =>
           .where(
             and(
               eq(organization.id, quotaNotice.workspaceId),
-              gt(
-                organization.trialEndsAt,
-                sql`${quotaNotice.createdAt} + make_interval(hours => ${WINDOW_HOURS})`,
-              ),
+              gt(organization.trialEndsAt, new Date(now.getTime() + EXTENDED)),
             ),
           ),
       ),
@@ -209,7 +218,7 @@ export const runTrialEndingPass = async ({
     return result;
   }
 
-  await releaseExtended(workspaceIds);
+  await releaseExtended(now, workspaceIds);
   const due = await listDue(
     now,
     workspaceIds ? inArray(organization.id, workspaceIds) : undefined,
@@ -233,8 +242,6 @@ export const runTrialEndingPass = async ({
         workspaceId,
         period: claimPeriodOf(userId),
         threshold: TRIAL_ENDING_DAYS,
-        // The pass's clock, the one that found the trial due.
-        createdAt: now,
       })
       .onConflictDoNothing()
       .returning({ id: quotaNotice.id });
@@ -261,6 +268,22 @@ export const runTrialEndingPass = async ({
         "[billing] trial-ending email failed",
       );
       if (isRetried) {
+        await db
+          .insert(quotaNotice)
+          .values({
+            workspaceId,
+            period: claimPeriodOf(userId),
+            threshold: REFUSED,
+            createdAt: now,
+          })
+          .onConflictDoUpdate({
+            target: [
+              quotaNotice.workspaceId,
+              quotaNotice.period,
+              quotaNotice.threshold,
+            ],
+            set: { createdAt: now },
+          });
         await db.delete(quotaNotice).where(eq(quotaNotice.id, claimed.id));
       }
     }

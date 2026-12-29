@@ -311,7 +311,7 @@ Auth sends it (`packages/auth/src/lib/welcome-email.ts`, issue #1059), not the w
 The worker (`runTrialEndingLoop`, hourly, issue #1065) emails the owners and admins of a workspace in the last 3 days of its trial: the date and what changes on the Free plan.
 
 - **Who:** verified members who are not banned. Each gets it in their inbox language (Arabic or English), else their weekly report's, else the default. The date is in the workspace's time zone.
-- **Once:** each email is claimed in `quota_notice` (period `trial:<user id>`) before the send, so several workers, or a restart, never send it twice. An address the mail server refused is tried again every hour until the trial ends; the others are left alone.
-- **Extended trial:** an end that moves within the last 3 days sends nothing new. One moved further away is announced again 3 days before the new date.
+- **Once:** each email is claimed in `quota_notice` (period `trial:<user id>`) before the send, so several workers, or a restart, never send it twice. An address the mail server refused is tried again every hour until the trial ends, after the addresses that were not tried yet; the others are left alone.
+- **Extended trial:** an end that moves but leaves 4 days or less sends nothing new. If more than 4 days are left, it is announced again 3 days before the new date.
 - **Never:** a workspace that pays for a plan, canceled or was refunded (extra AI credits are not a plan), one whose trial already ended, and the demo workspace.
 - **Needs:** email configured and `URL` set on the worker. The log line `Trial-ending email pass` counts emails: `sent`, `failed` and `skipped` (paid or left while the pass ran).

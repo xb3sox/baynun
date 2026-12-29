@@ -285,7 +285,8 @@ export const messageCredit = pgTable(
  * that credits ran out ends in `:credits`. The unique
  * key makes each email at most once per period, even when turns race.
  * The trial-ending email (#1065) claims each email here too: the period is
- * `trial:<user id>`, the threshold the days before it (3).
+ * `trial:<user id>`, the threshold the days before it (3), or 0 for when the
+ * address was last refused.
  */
 export const quotaNotice = pgTable(
   "quota_notice",
