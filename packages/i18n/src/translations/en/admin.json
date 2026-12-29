@@ -329,6 +329,7 @@
     },
     "summary": "{{total}} on the list, {{confirmed}} confirmed, {{pending}} still to get the launch email.",
     "launch": {
+      "inviteOnly": "Sign-up is by invitation only, so people without an invitation could not sign up from this email. Open sign-up first (AUTH_INVITE_ONLY=false), then send it.",
       "cta": "Send launch email",
       "confirm": "Send to confirmed recipients who have not received a launch email? Up to {{batch}} in this batch.",
       "done": "Sent {{sent}}, failed {{failed}}, {{remaining}} left."

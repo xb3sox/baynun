@@ -1,6 +1,10 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 
-import { createInviteToken, INVITE_TOKEN_PARAM } from "@workspace/auth/server";
+import {
+  createInviteToken,
+  INVITE_TOKEN_PARAM,
+  isInviteOnlySignup,
+} from "@workspace/auth/server";
 import { and, count, desc, eq, isNotNull, isNull, lt, or } from "@workspace/db";
 import { waitlistEntry } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -294,6 +298,7 @@ export const listWaitlist = async () => {
     total: totals?.n ?? 0,
     confirmed: confirmed?.n ?? 0,
     launchPending: launchPending?.n ?? 0,
+    isInviteOnly: isInviteOnlySignup(),
   };
 };
 
@@ -354,6 +359,13 @@ export const inviteWaitlistEntry = async (id: string, now = new Date()) => {
  * fails, so a repeat request never emails anyone twice.
  */
 export const sendWaitlistLaunch = async (now = new Date()) => {
+  // The email says anyone can start, and it is not an invitation (#1141).
+  if (isInviteOnlySignup()) {
+    throw new HttpException(HttpStatusCode.CONFLICT, {
+      code: "waitlist.signup_invite_only",
+      message: "Sign-up is by invitation only. Open it first.",
+    });
+  }
   const base = waitlistBaseUrl();
   const batch = await db
     .select({ id: waitlistEntry.id })
