@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 
 import { agentModelsSchema } from "../lib/agent-models";
+import { flowAgentSchema } from "../lib/flow-agent";
 import { AgentSettingsSheet } from "./agent-settings-sheet";
 import { AnsweringModel } from "./answering-model";
 import { ModelField } from "./model-field";
 
-import type { FlowAgent } from "../lib/flow-agent";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
@@ -32,11 +32,22 @@ const catalog = {
   defaultModel: "gpt-5-mini",
 };
 
-const agent = {
-  agent: { id: "agent-1", name: "Shop", slug: "shop" },
-  latestVersion: { modelName: "gpt-4o-mini", systemPrompt: "Help." },
+const agent = flowAgentSchema.parse({
+  agent: {
+    id: "agent-1",
+    name: "Shop",
+    status: "active",
+    currentReleaseId: "release-1",
+    suggestedPrompts: null,
+  },
+  latestVersion: {
+    id: "version-1",
+    versionNumber: 1,
+    modelName: "gpt-4o-mini",
+    systemPrompt: "Help.",
+  },
   activeModelName: "gpt-4o-mini",
-} as unknown as FlowAgent;
+});
 
 /** Issue #1168: an agent stored with a model that is no longer offered. */
 describe("an agent with a retired model", () => {
@@ -64,7 +75,11 @@ describe("an agent with a retired model", () => {
   const render = async (node: ReactNode) => {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
           {node}
         </QueryClientProvider>,
       ),
@@ -75,6 +90,12 @@ describe("an agent with a retired model", () => {
   it("shows the model that answers, not the stored one", async () => {
     await render(<AnsweringModel orgId="org-1" stored="gpt-4o-mini" />);
     expect(host.textContent).toBe("gpt-5-mini");
+  });
+
+  it("says so when the models cannot be loaded", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await render(<AnsweringModel orgId="org-1" stored="gpt-4o-mini" />);
+    expect(host.textContent).toBe("agents.create.settings.model.loadError");
   });
 
   it("saves the answering model when the settings are saved", async () => {
