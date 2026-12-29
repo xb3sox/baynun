@@ -867,6 +867,66 @@ describe("Issue #522: Telegram channel", () => {
       expect(spy.modelCalls).toHaveLength(0);
     });
 
+    it.each([
+      { words: "مرحبا", agentLanguage: "en", notice: MEDIA_NOTICE.ar },
+      { words: "Hello", agentLanguage: "ar", notice: MEDIA_NOTICE.en },
+      { words: null, agentLanguage: "ar", notice: MEDIA_NOTICE.ar },
+      { words: null, agentLanguage: "en", notice: MEDIA_NOTICE.en },
+    ] as const)(
+      "a /start is not the customer's language: $words, agent $agentLanguage",
+      async ({ words, agentLanguage, notice }) => {
+        const chatId = nextChatId();
+        await db
+          .update(agent)
+          .set({ branding: { language: agentLanguage } })
+          .where(eq(agent.id, agentA));
+        try {
+          if (words) {
+            const text = recordedUpdate("update-text", { chatId });
+            (text.message as Json).text = words;
+            await postUpdate(botA.id, text, botA.secret);
+          }
+          const photo = recordedUpdate("update-photo", { chatId });
+          delete (photo.message as Json).caption;
+          for (const update of [
+            recordedUpdate("update-start", { chatId }),
+            photo,
+          ]) {
+            await postUpdate(botA.id, update, botA.secret);
+          }
+        } finally {
+          await db
+            .update(agent)
+            .set({ branding: null })
+            .where(eq(agent.id, agentA));
+        }
+        const thread = await telegramThread(orgA, chatId);
+        expect(await mediaNoticesOf(thread!.conversation.id)).toEqual([notice]);
+      },
+    );
+
+    it("an album with a caption is answered like one captioned photo", async () => {
+      const chatId = nextChatId();
+      const [question, second] = ["question", "second"].map((part) => {
+        const update = recordedUpdate("update-photo", { chatId });
+        const msg = update.message as Json;
+        msg.media_group_id = `album-${chatId}`;
+        if (part === "second") delete msg.caption;
+        return update;
+      });
+      await postUpdate(botA.id, question!, botA.secret);
+      await postUpdate(botA.id, second!, botA.secret);
+      const thread = await telegramThread(orgA, chatId);
+      const id = thread!.conversation.id;
+      expect(spy.modelCalls).toHaveLength(1);
+      expect(await mediaNoticesOf(id)).toEqual([]);
+      expect(await staffStateOf(id)).toEqual({
+        status: "active",
+        reason: null,
+        alerts: [],
+      });
+    });
+
     it("stores a photo with its caption and serves it to the workspace's staff only", async () => {
       const chatId = nextChatId();
       await postUpdate(

@@ -109,7 +109,8 @@ export async function handOffMediaOnly(input: {
         )
         .limit(1);
       if (!noticed) {
-        // The customer's last own words; `[image]` is our placeholder.
+        // The customer's last own words: not our `[image]` placeholder, nor
+        // a bot command such as `/start`.
         const [lastWords] = await tx
           .select({ content: message.content })
           .from(message)
@@ -117,7 +118,7 @@ export async function handOffMediaOnly(input: {
             and(
               eq(message.conversationId, conversationId),
               eq(message.senderType, "visitor"),
-              sql`${message.content} !~ '^\\['`,
+              sql`${message.content} !~ '^(\\[|/[a-zA-Z])'`,
             ),
           )
           .orderBy(desc(message.createdAt))

@@ -524,6 +524,25 @@ export async function storeTelegramUpdate(
   }
 }
 
+/** Whether another photo of this message's album came with a caption. */
+async function hasAlbumCaption(stored: StoredTelegramUpdate): Promise<boolean> {
+  const { albumId } = stored.update.details;
+  if (typeof albumId !== "string") return false;
+  const [captioned] = await db
+    .select({ id: message.id })
+    .from(message)
+    .where(
+      and(
+        eq(message.conversationId, stored.conversationId),
+        eq(message.senderType, "visitor"),
+        sql`${message.metadata}->'telegram'->>'albumId' = ${albumId}`,
+        sql`${message.content} !~ '^\\['`,
+      ),
+    )
+    .limit(1);
+  return captioned !== undefined;
+}
+
 /**
  * Post-ack work for a stored update: stops a pressed button's spinner,
  * greets `/start` (when the AI handles the chat), runs the AI on readable
@@ -591,6 +610,8 @@ export async function runTelegramTurn(
       return;
     }
     if (!update.aiText) {
+      // The album's caption is the question the AI answers.
+      if (await hasAlbumCaption(stored)) return;
       await handOffMediaOnly({
         workspaceId: channel.workspaceId,
         conversationId: stored.conversationId,

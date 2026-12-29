@@ -230,6 +230,7 @@ export function parseTelegramUpdate(
     const chatId = privateChatId(asRecord(msg.chat));
     if (!sender || !chatId) return null;
     const parsed = messageContent(msg);
+    const albumId = asString(msg.media_group_id, 64);
     const aiText = parsed.text
       ? sanitizeInboundText(parsed.text, MAX_TELEGRAM_TEXT_CHARS)
       : "";
@@ -244,7 +245,12 @@ export function parseTelegramUpdate(
       aiText: aiText.length > 0 ? aiText : null,
       callbackQueryId: null,
       sentAt: sentAtOf(msg.date),
-      details: { ...parsed.details, messageId: asId(msg.message_id) },
+      details: {
+        ...parsed.details,
+        messageId: asId(msg.message_id),
+        // The photos of one album arrive as separate messages.
+        ...(albumId ? { albumId } : {}),
+      },
     };
   }
 
