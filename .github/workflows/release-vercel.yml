@@ -149,11 +149,15 @@ jobs:
           for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
             [ -n "${!name}" ] || { echo "::error::$name is not set."; exit 1; }
           done
-          url=$(npx --yes vercel@56.3.1 deploy --prod --skip-domain --yes --meta "releaseSha=$SHA")
-          [[ "$url" =~ ^https://[a-z0-9.-]+\.vercel\.app$ ]] || {
-            echo "::error::Vercel did not return a deployment address."
+          # Its own line: a failed build must stop here, though the address is
+          # printed before the build starts. The CLI also prints other lines,
+          # such as a complaint about pnpm-lock.yaml, so take the address alone.
+          out=$(npx --yes vercel@56.3.1 deploy --prod --skip-domain --yes --meta "releaseSha=$SHA")
+          url=$(grep -E '^https://[a-z0-9.-]+\.vercel\.app$' <<<"$out" | tail -n 1)
+          if [ -z "$url" ]; then
+            echo "::error::Vercel did not return a deployment address. It printed: $(printf '%q' "$out")"
             exit 1
-          }
+          fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       # After the build, so a failed build changes nothing, and before customers
