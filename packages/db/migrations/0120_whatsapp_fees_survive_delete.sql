@@ -27,6 +27,15 @@ CREATE INDEX "deleted_template_send_period_idx" ON "deleted_template_send" USING
 CREATE FUNCTION "public"."keep_conversation_template_sends"()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+	-- A receipt being stored right now commits first, so the count sees it.
+	-- Send job, then message: the order the receipt handler locks in.
+	PERFORM 1 FROM "public"."whatsapp_send_job" j
+	JOIN "public"."message" m ON m."id" = j."message_id"
+	WHERE m."conversation_id" = OLD."id"
+	FOR UPDATE OF j;
+	PERFORM 1 FROM "public"."message" m
+	WHERE m."conversation_id" = OLD."id" AND m."metadata" ? 'whatsappTemplate'
+	FOR UPDATE;
 	INSERT INTO "public"."deleted_template_send"
 		("workspace_id", "period", "category", "count")
 	SELECT
