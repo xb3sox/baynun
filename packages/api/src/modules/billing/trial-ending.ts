@@ -58,7 +58,8 @@ export interface TrialEndingEmail {
 }
 
 export interface TrialEndingPassOptions {
-  now?: Date;
+  /** The current time, read again for each owner. */
+  clock?: () => Date;
   /** Defaults to the mail provider. */
   send?: (email: TrialEndingEmail) => Promise<unknown>;
   /** Defaults to `isEmailConfigured`. */
@@ -207,7 +208,7 @@ const sendTemplate = (email: TrialEndingEmail) => sendEmail(email);
 
 /** One pass. Nothing is claimed while email or the app URL is not set up. */
 export const runTrialEndingPass = async ({
-  now = new Date(),
+  clock = () => new Date(),
   send = sendTemplate,
   isConfigured = isEmailConfigured,
   workspaceIds,
@@ -218,14 +219,16 @@ export const runTrialEndingPass = async ({
     return result;
   }
 
-  await releaseExtended(now, workspaceIds);
+  const start = clock();
+  await releaseExtended(start, workspaceIds);
   const due = await listDue(
-    now,
+    start,
     workspaceIds ? inArray(organization.id, workspaceIds) : undefined,
   );
 
   for (const { workspaceId, userId } of due) {
     // Read again: the owner may have paid, or the trial ended, meanwhile.
+    const now = clock();
     const [recipient] = await listDue(
       now,
       and(eq(organization.id, workspaceId), eq(user.id, userId)),

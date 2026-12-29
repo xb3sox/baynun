@@ -42,9 +42,12 @@ const workspaceIds: string[] = [];
 const userIds: string[] = [];
 let sent: TrialEndingEmail[] = [];
 
-const pass = (options: Parameters<typeof runTrialEndingPass>[0] = {}) =>
+const pass = ({
+  now = NOW,
+  ...options
+}: Parameters<typeof runTrialEndingPass>[0] & { now?: Date } = {}) =>
   runTrialEndingPass({
-    now: NOW,
+    clock: () => now,
     workspaceIds,
     isConfigured: () => true,
     send: async (email) => {
@@ -233,6 +236,23 @@ describe("trial-ending email (#1065)", () => {
     await workspace(null);
     expect((await pass()).sent).toBe(0);
     expect((await pass({ now: new Date(NOW.getTime() + HOUR) })).sent).toBe(1);
+  });
+
+  it("does not send when the trial ends while the pass runs", async () => {
+    const first = await workspace(new Date(NOW.getTime() + HOUR));
+    await workspace(new Date(NOW.getTime() + 2 * HOUR));
+    const third = await workspace(new Date(NOW.getTime() + 4 * HOUR));
+    let time = NOW;
+    const result = await pass({
+      clock: () => time,
+      send: async (email) => {
+        sent.push(email);
+        // A slow mail server.
+        time = new Date(NOW.getTime() + 3 * HOUR);
+      },
+    });
+    expect(result).toEqual({ sent: 2, skipped: 1, failed: 0 });
+    expect(sent.map(({ to }) => to)).toEqual([first.email, third.email]);
   });
 
   it("does not send when the owner pays while the pass runs", async () => {
