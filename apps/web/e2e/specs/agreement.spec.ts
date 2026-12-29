@@ -84,7 +84,9 @@ for (const locale of ["ar", "en"] as const) {
 
       // Not asked again, until there is a version they have not accepted.
       const prompt = page.getByRole("dialog", { name: t("agreement.title") });
+      const answer = page.waitForResponse("**/api/user/agreement");
       await page.reload();
+      await expect((await answer).json()).resolves.toEqual({ accepted: true });
       await expect(page.locator("#main")).toBeVisible();
       await expect(prompt).toHaveCount(0);
       await forgetAgreement(email);
