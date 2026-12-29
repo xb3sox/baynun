@@ -117,7 +117,7 @@ A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's 
 **Set up once, before any production secret is added to Vercel (owner):**
 
 1. GitHub → Settings → Environments → `Production`: the owner is a required reviewer, and deployment branches are exactly `main`. The workflow refuses to run otherwise.
-2. In that environment, add the secrets `VERCEL_TOKEN` (scoped to this project's team) and `PRODUCTION_DATABASE_URL_UNPOOLED` (session pooler, port `5432`).
+2. In that environment, add the secrets `VERCEL_TOKEN` (scope **Full Account**, with an expiry date: the CLI asks Vercel who the user is, and a key limited to a team or project gets "User not found"; check a new one with `vercel whoami --token`) and `PRODUCTION_DATABASE_URL_UNPOOLED` (session pooler, port `5432`).
 3. Add the repository variables `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and, last, `PRODUCTION_VERCEL_URL` (for example `https://baynun.com`). Until that last one exists the workflow does nothing.
 4. In Vercel → Settings → Environments → Production → Branch Tracking, turn **Auto-assign Custom Production Domains** off. Without this, `vercel --prod` or a redeploy from the dashboard goes live at once. Check it again after a rollback: undoing one can switch it back on.
 5. In Vercel, tick only **Production** for every production value. Preview and Development must never hold one: a preview runs the code of any pushed branch. Check with `npx vercel env ls preview`: it lists no production value.
