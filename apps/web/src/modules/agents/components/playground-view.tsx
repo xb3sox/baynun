@@ -561,11 +561,11 @@ export function PlaygroundView({
   return (
     <div
       className={cn(
-        "grid w-full gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start",
+        "grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start",
         className,
       )}
     >
-      <div className="flex h-[calc(100svh-14rem)] min-w-0 flex-col gap-4">
+      <div className="flex h-full min-h-72 min-w-0 flex-col gap-4 *:data-[slot=input-group]:shrink-0">
         <div className="flex justify-end lg:hidden">
           <Button
             type="button"
