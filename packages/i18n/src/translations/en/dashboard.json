@@ -107,7 +107,7 @@
       "unansweredShare": "{{percent}} of the agent's replies",
       "aiReplies": "AI credits this month",
       "aiRepliesValue": "{{used}} of {{limit}}",
-      "aiRepliesNote": "Each reply uses at least one credit, including Playground replies. Larger models use more. Credits reset on the first of each month at midnight UTC.",
+      "aiRepliesNote": "Each reply uses at least one credit, including Playground replies. Credits reset on the first of each month at midnight UTC.",
       "uxCredits": "How credits work"
     },
     "chart": {
@@ -196,7 +196,7 @@
       "csatNone": "No ratings yet",
       "csatNote": "Share of ratings marked helpful: {{up}} helpful, {{down}} not helpful.",
       "costPerReply": "AI cost per reply",
-      "costPerReplyNote": "{{credits}} credits for {{replies}} completed AI replies; larger models use more credits. Static notices and interrupted replies are not included."
+      "costPerReplyNote": "{{credits}} credits for {{replies}} completed AI replies. Static notices and interrupted replies are not included."
     },
     "sla": {
       "title": "SLA targets",
