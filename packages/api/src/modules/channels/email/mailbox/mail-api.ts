@@ -7,6 +7,7 @@
  */
 import * as z from "zod";
 
+import { isDeliveryReport, parseBounce } from "../bounce";
 import { htmlToText, parseInboundEmail } from "../parse";
 import { mailboxProviderError } from "./providers";
 import { generateGraphClientState } from "./push-auth";
@@ -264,6 +265,8 @@ const gmailMessageSchema = z.object({
   payload: gmailPartSchema,
 });
 
+const gmailRawSchema = z.object({ raw: z.string() });
+
 const gmailSearchSchema = z.object({
   messages: z
     .array(z.object({ id: z.string(), threadId: z.string().max(128) }))
@@ -402,6 +405,18 @@ async function json<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) throw mailboxProviderError("bad_response");
   return parsed.data;
+}
+
+/** Adds what a delivery report says; its raw text is read only for one. */
+async function withBounce(
+  email: InboundEmail | null,
+  contentType: string | undefined,
+  readRaw: () => Promise<Buffer>,
+): Promise<InboundEmail | null> {
+  if (!email || !isDeliveryReport(contentType)) return email;
+  const raw = (await readRaw()).subarray(0, MAX_BODY_BYTES);
+  const bounce = parseBounce(raw.toString("utf8"));
+  return bounce ? { ...email, bounce } : email;
 }
 
 function assertMessageId(id: string): void {
@@ -551,7 +566,7 @@ export function createMailboxMailClient(
         const header = (name: string) => headerOf(message.payload, name);
         const from = header("from");
         if (!from) return null;
-        return parseInboundEmail(
+        const email = parseInboundEmail(
           {
             from: decodeEncodedWords(from),
             subject: decodeEncodedWords(header("subject") ?? ""),
@@ -563,6 +578,16 @@ export function createMailboxMailClient(
           },
           "json",
         );
+        return withBounce(email, header("content-type"), async () => {
+          const { raw } = await json(
+            await call(
+              `${GMAIL_API}/messages/${encodeURIComponent(id)}?format=raw`,
+              accessToken,
+            ),
+            gmailRawSchema,
+          );
+          return Buffer.from(raw, "base64url");
+        });
       },
       async sendMessage(accessToken, mime, options) {
         // Gmail threads a sent message only with its threadId (best effort:
@@ -704,7 +729,7 @@ export function createMailboxMailClient(
         message.internetMessageHeaders?.find(
           (h) => h.name.toLowerCase() === name,
         )?.value;
-      return parseInboundEmail(
+      const email = parseInboundEmail(
         {
           from: mailboxString(
             message.from.emailAddress.address,
@@ -719,6 +744,14 @@ export function createMailboxMailClient(
         },
         "json",
       );
+      return withBounce(email, header("content-type"), async () => {
+        const mime = await call(
+          `${GRAPH_API}/me/messages/${encodeURIComponent(id)}/$value`,
+          accessToken,
+        );
+        if (!mime.ok) throw mailboxProviderError("http_error", mime.status);
+        return Buffer.from(await mime.arrayBuffer());
+      });
     },
     async sendMessage(accessToken, mime) {
       // Graph takes MIME as base64 text; its JSON message only allows

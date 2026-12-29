@@ -385,6 +385,55 @@ describe("Outlook mail client", () => {
     );
   });
 
+  it("reads what a bounce notice says about the returned email (#1094)", async () => {
+    const mime = [
+      'Content-Type: multipart/report; report-type=delivery-status; boundary="b"',
+      "",
+      "--b",
+      "Content-Type: message/delivery-status",
+      "",
+      "Reporting-MTA: dns;contoso.example",
+      "",
+      "Final-Recipient: rfc822;Omar@Customer.example",
+      "Action: failed",
+      "Status: 5.1.10",
+      "",
+      "--b",
+      "Content-Type: message/rfc822",
+      "",
+      "Message-ID:",
+      " <ours@contoso.example>",
+      "",
+      "--b--",
+    ].join("\r\n");
+    const notice = {
+      isDraft: false,
+      subject: "Undeliverable: Refund",
+      from: { emailAddress: { address: "postmaster@contoso.example" } },
+      body: { contentType: "text", content: "Not delivered." },
+      internetMessageId: "<notice@contoso.example>",
+      internetMessageHeaders: [
+        {
+          name: "Content-Type",
+          value: 'multipart/report; boundary="b"; report-type=delivery-status',
+        },
+      ],
+    };
+    const client = createMailboxMailClient("outlook", {}, async (url) =>
+      url === `${GRAPH}/me/messages/AAMk/$value`
+        ? new Response(mime)
+        : new Response(JSON.stringify(notice)),
+    );
+    expect(await client.getMessage("tok", "AAMk")).toMatchObject({
+      messageId: "<notice@contoso.example>",
+      bounce: {
+        recipients: ["omar@customer.example"],
+        status: "5.1.10",
+        messageIds: ["<ours@contoso.example>"],
+      },
+    });
+  });
+
   it("lists INBOX changes by delta, from connect time, to the delta link", async () => {
     const delta = `${GRAPH}/me/mailFolders('inbox')/messages/delta`;
     const next = `${delta}?$skiptoken=abc`;

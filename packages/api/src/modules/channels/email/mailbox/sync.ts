@@ -10,6 +10,7 @@ import { emailChannel, emailMailbox } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
+import { recordEmailBounce } from "../outbound";
 import { runEmailAiTurn, storeInboundEmail } from "../service";
 import {
   accessTokenFor,
@@ -69,6 +70,9 @@ async function ingestOne(
     const email = await mail.getMessage(accessToken, id);
     // Unusable, a draft, our own sent mail, or the mailbox writing to itself.
     if (!email || email.from === channel.address) return "skipped";
+    const bounced = await recordEmailBounce(channel, email);
+    if (bounced === "recorded") return "skipped";
+    if (bounced === "sending") return "transient";
     saved = await storeInboundEmail(channel, email);
   } catch (error) {
     if (isTransient(error)) return "transient";

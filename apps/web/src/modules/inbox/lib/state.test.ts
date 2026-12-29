@@ -315,6 +315,9 @@ describe("WhatsApp composer and delivery rules", () => {
     expect(emailFailureReasonKey("channel_disconnected")).toBe("connection");
     expect(emailFailureReasonKey("no_recipient")).toBe("noRecipient");
     expect(emailFailureReasonKey("stale_pending")).toBe("stale");
+    expect(emailFailureReasonKey("bounced_address")).toBe("bouncedAddress");
+    expect(emailFailureReasonKey("bounced_blocked")).toBe("bouncedBlocked");
+    expect(emailFailureReasonKey("bounced")).toBe("bounced");
     expect(emailFailureReasonKey("toString")).toBe("generic");
     expect(emailFailureReasonKey(null)).toBe("generic");
   });

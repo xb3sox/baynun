@@ -485,6 +485,9 @@ const EMAIL_FAILURE_REASONS = {
   channel_disconnected: "connection",
   no_recipient: "noRecipient",
   stale_pending: "stale",
+  bounced_address: "bouncedAddress",
+  bounced_blocked: "bouncedBlocked",
+  bounced: "bounced",
 } as const;
 
 export type EmailFailureReasonKey =

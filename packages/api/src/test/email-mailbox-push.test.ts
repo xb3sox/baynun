@@ -50,7 +50,9 @@ import {
   withMailboxLock,
 } from "../modules/channels/email/mailbox/sync";
 import { encryptMailboxTokens } from "../modules/channels/email/mailbox/tokens";
+import { emailProviderKey } from "../modules/channels/email/outbound";
 import { sendEmailReply } from "../modules/channels/email/service";
+import { pushChannelReply, retryMessageSend } from "../modules/inbox/service";
 import { onError } from "../utils/on-error";
 
 import type { MailboxOAuthClient } from "../modules/channels/email/mailbox/config";
@@ -188,7 +190,10 @@ const fixtures = {
     messages: string[];
   }>,
   /** Extra Gmail messages by id: a status alone fails the fetch. */
-  gmailMessages: {} as Record<string, { status: number } | { text: string }>,
+  gmailMessages: {} as Record<
+    string,
+    { status: number } | { text: string } | { report: string }
+  >,
   /** Replies the mailboxes sent, as the MIME they carried. */
   sent: [] as Array<{
     provider: "gmail" | "outlook";
@@ -238,6 +243,76 @@ function gmailMessageBody(id: string, text: string) {
   };
 }
 
+/** A bounce notice as Gmail lists it: headers and the readable part only. */
+function gmailReportBody(id: string, report: string) {
+  const header = (name: string) => ({
+    name,
+    value: mimeHeader(report, name) ?? "",
+  });
+  return {
+    id,
+    labelIds: ["INBOX"],
+    payload: {
+      mimeType: "multipart/report",
+      headers: [
+        "From",
+        "Subject",
+        "Message-ID",
+        "In-Reply-To",
+        "Auto-Submitted",
+        "Content-Type",
+      ].map(header),
+      parts: [
+        {
+          mimeType: "text/plain",
+          body: { data: b64("Your message was not delivered.") },
+        },
+      ],
+    },
+  };
+}
+
+/** The notice a mail server sends about an email it could not deliver. */
+function bounceNotice(input: {
+  id: string;
+  messageId: string;
+  to: string;
+  status?: string;
+  action?: string;
+}) {
+  return [
+    "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>",
+    "Subject: Delivery Status Notification (Failure)",
+    `Message-ID: <${input.id}-${RUN_ID}@mx.google.example>`,
+    `In-Reply-To: ${input.messageId}`,
+    "Auto-Submitted: auto-replied",
+    'Content-Type: multipart/report; boundary="b1"; report-type=delivery-status',
+    "",
+    "--b1",
+    "Content-Type: text/plain; charset=UTF-8",
+    "",
+    "Your message was not delivered.",
+    "",
+    "--b1",
+    "Content-Type: message/delivery-status",
+    "",
+    "Reporting-MTA: dns; googlemail.com",
+    "",
+    `Final-Recipient: rfc822; ${input.to}`,
+    `Action: ${input.action ?? "failed"}`,
+    `Status: ${input.status ?? "5.1.1"}`,
+    "",
+    "--b1",
+    "Content-Type: message/rfc822",
+    "",
+    `Message-ID: ${input.messageId}`,
+    "",
+    "We open at 9.",
+    "--b1--",
+    "",
+  ].join("\r\n");
+}
+
 const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
   const method = init.method ?? "GET";
   fixtures.requests.push(`${method} ${url.split("?")[0]}`);
@@ -274,6 +349,13 @@ const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
     fixtures.gmailMessages[extra]
   ) {
     const fixture = fixtures.gmailMessages[extra];
+    if ("report" in fixture) {
+      return reply(
+        url.includes("format=raw")
+          ? { raw: b64(fixture.report) }
+          : gmailReportBody(extra, fixture.report),
+      );
+    }
     return "status" in fixture
       ? reply({ error: { code: fixture.status } }, fixture.status)
       : reply(gmailMessageBody(extra, fixture.text));
@@ -450,6 +532,11 @@ async function insertMailbox(input: {
     pushExpiresAt: new Date(Date.now() + 5 * 86_400_000),
   });
   return { inboxId: inbox!.id, mailboxId: id };
+}
+
+async function rowOf(id: string) {
+  const [row] = await db.select().from(message).where(eq(message.id, id));
+  return row!;
 }
 
 async function inboxMessages(inboxId: string) {
@@ -1103,6 +1190,196 @@ describe("Issue #523: mailbox push ingest", () => {
     expect(results).toEqual(Array.from({ length: 12 }, (_, i) => i));
     expect(peak).toBeLessThanOrEqual(2);
   }, 20_000);
+
+  describe("Issue #1094: a reply that bounced", () => {
+    const BOUNCED_TO = `nobody-${RUN_ID}@customer.example`;
+    const chats: string[] = [];
+
+    afterEach(async () => {
+      await db
+        .delete(conversation)
+        .where(inArray(conversation.id, chats.splice(0)));
+    });
+
+    /** A staff reply the mailbox sent, on its own conversation. */
+    async function sentReply(name: string, channelId = gmailInboxId) {
+      const messageId = `<${name}-${RUN_ID}@shop.example>`;
+      const [chat] = await db
+        .insert(conversation)
+        .values({
+          workspaceId: orgId,
+          agentId,
+          visitorId: `em-${name}-${RUN_ID}`,
+          channel: "email",
+          status: "human_handling",
+          handlingMode: "human",
+        })
+        .returning({ id: conversation.id });
+      chats.push(chat!.id);
+      const [row] = await db
+        .insert(message)
+        .values({
+          conversationId: chat!.id,
+          senderType: "human",
+          senderRef: ownerId,
+          content: "We open at 9.",
+          deliveryStatus: "sent",
+          providerMessageId: emailProviderKey(channelId, messageId),
+          metadata: {
+            email: {
+              state: "sent",
+              channelId,
+              to: BOUNCED_TO,
+              subject: "Re: Hours",
+              inReplyTo: null,
+              references: [],
+              messageId,
+            },
+          },
+        })
+        .returning({ id: message.id });
+      return { id: row!.id, conversationId: chat!.id, messageId };
+    }
+
+    /** The mailbox gets these notices, in one sync. */
+    async function receive(notices: Record<string, string>) {
+      fixtures.gmailHistory = [{ id: "900", messages: Object.keys(notices) }];
+      fixtures.gmailMessages = Object.fromEntries(
+        Object.entries(notices).map(([id, report]) => [id, { report }]),
+      );
+      await db
+        .update(emailMailbox)
+        .set({ syncCursor: "899", status: "connected" })
+        .where(eq(emailMailbox.id, gmailMailboxId));
+      await syncMailbox(gmailMailboxId, runtime);
+      await flush();
+    }
+
+    const noticesStored = async () =>
+      (await inboxMessages(gmailInboxId)).filter(
+        ({ content }) => content === "Your message was not delivered.",
+      ).length;
+
+    it.each([
+      ["5.1.1", "bounced_address"],
+      ["5.7.1", "bounced_blocked"],
+      ["5.2.2", "bounced"],
+    ])("status %s fails the reply as %s", async (status, code) => {
+      const reply = await sentReply(`b-${code}`);
+      const before = await noticesStored();
+      const id = `notice-${code}`;
+      await receive({
+        [id]: bounceNotice({ ...reply, id, to: BOUNCED_TO, status }),
+      });
+      expect(await rowOf(reply.id)).toMatchObject({
+        deliveryStatus: "failed",
+        metadata: { deliveryError: { code }, email: { state: "draft" } },
+      });
+      // The notice is not a customer writing in.
+      expect(await noticesStored()).toBe(before);
+    });
+
+    it("can be sent again, and the old notice does not fail that one", async () => {
+      const reply = await sentReply("again");
+      const notice = {
+        "notice-again": bounceNotice({
+          ...reply,
+          id: "notice-again",
+          to: BOUNCED_TO,
+        }),
+      };
+      await receive(notice);
+      const actor = { workspaceId: orgId, userId: ownerId };
+      const queued = await retryMessageSend(
+        actor,
+        reply.conversationId,
+        reply.id,
+      );
+      const sent = await pushChannelReply(actor, queued);
+      expect(sent.deliveryStatus).toBe("sent");
+      expect(fixtures.sent).toHaveLength(1);
+      // The mailbox replays it (a lost cursor).
+      await receive(notice);
+      expect((await rowOf(reply.id)).deliveryStatus).toBe("sent");
+      // The second one bounces too: another notice.
+      await receive({
+        "notice-later": bounceNotice({
+          ...reply,
+          id: "notice-later",
+          to: BOUNCED_TO,
+        }),
+      });
+      expect((await rowOf(reply.id)).deliveryStatus).toBe("failed");
+    });
+
+    it("waits for a reply that is still being recorded as sent", async () => {
+      const reply = await sentReply("early");
+      await db
+        .update(message)
+        .set({
+          deliveryStatus: "pending",
+          metadata: sql`jsonb_set(${message.metadata}, '{email,state}', '"sending"'::jsonb)`,
+        })
+        .where(eq(message.id, reply.id));
+      const notice = {
+        "notice-early": bounceNotice({
+          ...reply,
+          id: "notice-early",
+          to: BOUNCED_TO,
+        }),
+      };
+      await receive(notice);
+      expect((await rowOf(reply.id)).deliveryStatus).toBe("pending");
+      const [mailbox] = await db
+        .select({ cursor: emailMailbox.syncCursor })
+        .from(emailMailbox)
+        .where(eq(emailMailbox.id, gmailMailboxId));
+      // Held back: the next sync reads the notice again.
+      expect(mailbox?.cursor).toBe("899");
+      await db
+        .update(message)
+        .set({
+          deliveryStatus: "sent",
+          metadata: sql`jsonb_set(${message.metadata}, '{email,state}', '"sent"'::jsonb)`,
+        })
+        .where(eq(message.id, reply.id));
+      await receive(notice);
+      expect((await rowOf(reply.id)).deliveryStatus).toBe("failed");
+    });
+
+    it("leaves a reply alone that the notice does not say failed", async () => {
+      const [late, other, foreign] = await Promise.all([
+        sentReply("late"),
+        sentReply("other"),
+        sentReply("foreign", outlookInboxId),
+      ]);
+      await receive({
+        // Only a delay: the mail server still tries.
+        "notice-late": bounceNotice({
+          ...late,
+          id: "notice-late",
+          to: BOUNCED_TO,
+          action: "delayed",
+          status: "4.4.1",
+        }),
+        // Someone the customer forwards to.
+        "notice-other": bounceNotice({
+          ...other,
+          id: "notice-other",
+          to: `forwarded-${RUN_ID}@elsewhere.example`,
+        }),
+        // Another inbox's email.
+        "notice-foreign": bounceNotice({
+          ...foreign,
+          id: "notice-foreign",
+          to: BOUNCED_TO,
+        }),
+      });
+      for (const { id } of [late, other, foreign]) {
+        expect((await rowOf(id)).deliveryStatus).toBe("sent");
+      }
+    });
+  });
 
   it("gets past a Gmail history record holding more messages than the cap", async () => {
     await db
