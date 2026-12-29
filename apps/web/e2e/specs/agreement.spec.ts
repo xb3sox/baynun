@@ -70,7 +70,10 @@ for (const locale of ["ar", "en"] as const) {
       const submit = dialog.getByRole("button", { name: t("create.cta") });
       await dialog.getByRole("textbox").fill(`E2E Agreement ${locale}`);
       await submit.click();
-      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("alert")).toHaveText(
+        translator(locale, "common")("agreement.required"),
+      );
+      await expect(box).toBeFocused();
       await expect(agreementAcceptances(email)).resolves.toEqual([]);
 
       await box.click();
