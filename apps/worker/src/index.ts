@@ -1591,17 +1591,25 @@ export async function runEmailOutboxLoop(
  * within a day (and starts any that never started), then syncs a batch:
  * the durable retry for mail a failed or capped post-ack sync left behind. Idle while the feature
  * flag is off. Renewing twice is harmless, so several workers may run it.
+ *
+ * The replies a pass starts run beside the loop, so a slow one never delays
+ * the next pass; the loop ends only once they have (issue #1142).
  */
 export async function runMailboxPushLoop(
   options: WorkerLoopOptions,
 ): Promise<number> {
   if (options.mailboxPush === null) return 0;
   if (options.mailboxPush === undefined && options.workspaceId) return 0;
+  const replies = new Set<Promise<void>>();
+  const schedule = (task: () => Promise<void>) => {
+    const reply = task().finally(() => replies.delete(reply));
+    replies.add(reply);
+  };
   const pass =
     options.mailboxPush ??
     (async () =>
       isMailboxOAuthEnabled()
-        ? runMailboxMaintenance()
+        ? runMailboxMaintenance({}, { schedule, signal: options.signal })
         : { renewed: 0, failed: 0, synced: 0 });
   const intervalMs =
     options.mailboxPushIntervalMs ?? DEFAULT_MAILBOX_PUSH_INTERVAL_MS;
@@ -1630,6 +1638,7 @@ export async function runMailboxPushLoop(
     await waitForNextPass(intervalMs, options);
   }
 
+  await Promise.allSettled(replies);
   return renewed;
 }
 
