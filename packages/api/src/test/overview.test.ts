@@ -101,6 +101,12 @@ let outsider: Actor;
 let orgA: string;
 let orgB: string;
 
+/** Whether Home shows the change from the period before. */
+async function isCompared(workspaceId: string, days: 30 | 90, now: Date) {
+  const overview = await getWorkspaceOverview(workspaceId, days, now);
+  return overview.previousTotals !== null;
+}
+
 describe("Issue #89: workspace overview", () => {
   beforeAll(async () => {
     [owner, staff, outsider] = await Promise.all([
@@ -409,9 +415,6 @@ describe("Issue #89: workspace overview", () => {
 
   it("hides an earlier period deleted before retention was raised (#1221)", async () => {
     const other = await createOrg(owner, `overview-rb-${RUN_ID}`);
-    const comparable = async (workspaceId: string, days: 30 | 90, now: Date) =>
-      (await getWorkspaceOverview(workspaceId, days, now)).previousTotals !==
-      null;
     const raisedAt = new Date();
     const daysLater = (days: number) =>
       new Date(raisedAt.getTime() + days * 24 * 60 * 60_000);
@@ -426,11 +429,11 @@ describe("Issue #89: workspace overview", () => {
         actorId: owner.id,
         retentionDays: raised,
       });
-      expect(await comparable(workspaceId, 90, raisedAt)).toBe(false);
-      expect(await comparable(workspaceId, 30, raisedAt)).toBe(true);
+      expect(await isCompared(workspaceId, 90, raisedAt)).toBe(false);
+      expect(await isCompared(workspaceId, 30, raisedAt)).toBe(true);
       // Until every day of the earlier period was kept under the new setting.
-      expect(await comparable(workspaceId, 90, daysLater(80))).toBe(false);
-      expect(await comparable(workspaceId, 90, daysLater(100))).toBe(true);
+      expect(await isCompared(workspaceId, 90, daysLater(80))).toBe(false);
+      expect(await isCompared(workspaceId, 90, daysLater(100))).toBe(true);
     }
 
     // Another workspace that always kept its chats still compares.
@@ -438,7 +441,7 @@ describe("Issue #89: workspace overview", () => {
       .update(organization)
       .set({ conversationRetentionDays: null })
       .where(eq(organization.id, other));
-    expect(await comparable(other, 90, raisedAt)).toBe(true);
+    expect(await isCompared(other, 90, raisedAt)).toBe(true);
   }, 60_000);
 
   it("keeps comparing after the first limit on chats that were all kept (#1221)", async () => {
