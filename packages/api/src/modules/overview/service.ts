@@ -41,6 +41,7 @@ import { resolveTimeZone } from "@workspace/shared/utils";
 import { getMonthlyMessageQuota } from "../billing/entitlements";
 import { isKnowledgeRefusal } from "../chat/degraded";
 import { getSlaReport } from "../inbox/sla";
+import { getConversationRetentionDays } from "../privacy/retention";
 import { zonedDay } from "./performance";
 
 /**
@@ -509,15 +510,35 @@ export async function listAnalyzedConversations(
     .limit(EXPORT_CONVERSATIONS_LIMIT);
 }
 
+/**
+ * The numbers of the equal window before, or null when the workspace deletes
+ * chats that old (#1177): a count of what is left is not a comparison.
+ */
+async function getPreviousNumbers(
+  workspaceId: string,
+  { previousFrom, from }: ReturnType<typeof periodWindow>,
+  now: Date,
+  agentId?: string,
+) {
+  const retentionDays = await getConversationRetentionDays(workspaceId);
+  const isKept =
+    retentionDays === null ||
+    previousFrom.getTime() >= now.getTime() - retentionDays * DAY_MS;
+  return isKept
+    ? getPeriodNumbers(workspaceId, previousFrom, from, agentId)
+    : null;
+}
+
 async function getActivity(
   workspaceId: string,
   window: ReturnType<typeof periodWindow>,
+  now: Date,
   agentId?: string,
 ) {
-  const { from, until, keys, previousFrom } = window;
+  const { from, until, keys } = window;
   const [current, previous, csat, insights, sla] = await Promise.all([
     getPeriodNumbers(workspaceId, from, until, agentId),
-    getPeriodNumbers(workspaceId, previousFrom, from, agentId),
+    getPreviousNumbers(workspaceId, window, now, agentId),
     getCsat(workspaceId, from, until, agentId),
     getInsights(workspaceId, from, until, agentId),
     getSlaReport(workspaceId, from, until, agentId),
@@ -550,8 +571,9 @@ async function getActivity(
   return {
     series,
     totals: current.totals,
-    // The equal window right before this one, for deltas.
-    previousTotals: previous.totals,
+    // The equal window right before this one, for deltas; null when its chats
+    // are no longer kept.
+    previousTotals: previous?.totals ?? null,
     channels,
     csat,
     insights,
@@ -859,7 +881,7 @@ export async function getWorkspaceOverview(
   const window = periodWindow(days, now);
   const [setup, activity, attention, quota, agents] = await Promise.all([
     getSetup(workspaceId),
-    getActivity(workspaceId, window, agentId),
+    getActivity(workspaceId, window, now, agentId),
     getAttention(workspaceId, now),
     getMonthlyMessageQuota(workspaceId),
     listWorkspaceAgents(workspaceId),
