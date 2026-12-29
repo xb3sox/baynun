@@ -1613,6 +1613,7 @@ async function sendFollowUp(
                     templateId: template.id,
                     name: template.name,
                     languageCode: template.languageCode,
+                    category: template.category,
                     parameters: parent.parameters,
                   },
                 }

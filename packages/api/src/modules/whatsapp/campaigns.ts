@@ -900,6 +900,7 @@ async function queueRecipient(
               templateId: template.id,
               name: template.name,
               languageCode: template.languageCode,
+              category: template.category,
               parameters: campaign.parameters,
             },
             campaignId: campaign.id,
