@@ -2146,6 +2146,9 @@
           "refused": "Not sent: the mail server refused this email. Try again shortly.",
           "unconfirmed": "The mail server did not confirm this email. Check before sending again.",
           "connection": "Not sent: this email inbox is disabled or disconnected.",
+          "bouncedAddress": "Not delivered: the customer's address does not take email. Check it for a typo.",
+          "bouncedBlocked": "Not delivered: the customer's mail server blocked this email.",
+          "bounced": "Not delivered: the customer's mail server sent this email back.",
           "noRecipient": "Not sent: this conversation has no customer email to reply to.",
           "stale": "Not sent: this reply was saved but never emailed.",
           "generic": "This email could not be sent."
