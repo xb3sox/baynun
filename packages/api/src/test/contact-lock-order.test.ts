@@ -9,24 +9,34 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray } from "@workspace/db";
 import {
   agent,
+  channelConnection,
   contact,
+  contactMemory,
   conversation,
   lead,
   message,
   organization,
+  whatsappEventSend,
+  whatsappEventTemplate,
+  whatsappTemplate,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
+import { analyzeDueConversations } from "../modules/analysis/service";
 import { applyChatDirectives } from "../modules/chat/directive-actions";
 import { parseDirectives } from "../modules/chat/directives";
 import { executeConversationEscalation } from "../modules/chat/service";
+import { setContactMemoryEnabledForTest } from "../modules/contacts/memory";
 import { mergeContacts } from "../modules/contacts/service";
 import { withAiTurnGuard } from "../modules/escalation/handoff";
+import { createChildTicket } from "../modules/inbox/tickets";
 import { lockChatAfterContact } from "../modules/privacy/contact-links";
 import { eraseContact } from "../modules/privacy/service";
+import { dispatchWhatsAppEvent } from "../modules/whatsapp/event-templates";
 import { linkVerifiedIdentity } from "../modules/widget/identity";
 import { savePreChatDetails } from "../modules/widget/pre-chat";
+import { fakeAnalysisModel } from "./fake-analysis-model";
 
 vi.mock("@workspace/storage/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/storage/server")>()),
@@ -310,6 +320,211 @@ describe("Issue #1118: details saved while the contact is erased", () => {
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   }, 120_000);
+});
+
+describe("Issue #1220: a child ticket opened while staff merge or erase", () => {
+  const childrenOf = (chat: string) =>
+    db
+      .select({ contactId: conversation.contactId })
+      .from(conversation)
+      .where(
+        and(
+          eq(conversation.workspaceId, WS),
+          eq(conversation.parentConversationId, chat),
+        ),
+      );
+
+  it("keeps the merge and the ticket, on the kept contact", async () => {
+    for (let round = 0; round < ROUNDS * 2; round++) {
+      const at = await scene();
+      await Promise.all([
+        createChildTicket(ACTOR, at.chat, { title: "Refund" }),
+        merge(at),
+      ]);
+      expect(await childrenOf(at.chat)).toEqual([{ contactId: at.kept }]);
+    }
+  }, 120_000);
+
+  it("keeps the erase: the ticket goes with it, or is refused", async () => {
+    for (let round = 0; round < ROUNDS; round++) {
+      const at = await scene();
+      const [ticket] = await Promise.all([
+        createChildTicket(ACTOR, at.chat, { title: "Refund" }).catch(
+          (error: unknown) => error,
+        ),
+        erase(at),
+      ]);
+      if (typeof ticket !== "string") {
+        expect(ticket).toMatchObject({ status: 404 });
+      }
+      expect(await childrenOf(at.chat)).toEqual([]);
+    }
+  }, 120_000);
+});
+
+describe("Issue #1220: contact memory saved while staff merge", () => {
+  afterAll(() => setContactMemoryEnabledForTest(null));
+
+  it("keeps the merge and the analysis", async () => {
+    setContactMemoryEnabledForTest(true);
+    let remembered = 0;
+    for (let round = 0; round < ROUNDS * 2; round++) {
+      const at = await scene();
+      await db
+        .update(contact)
+        .set({ email: `memory-${round}@example.com`, emailTrusted: true })
+        .where(and(eq(contact.id, at.source), eq(contact.workspaceId, WS)));
+      const past = new Date(Date.now() - 60_000);
+      await db.insert(message).values([
+        { conversationId: at.chat, senderType: "visitor", content: "Hi" },
+        { conversationId: at.chat, senderType: "agent", content: "Hello" },
+      ]);
+      await db
+        .update(conversation)
+        .set({ lastMessageAt: past })
+        .where(
+          and(eq(conversation.id, at.chat), eq(conversation.workspaceId, WS)),
+        );
+      // The merge starts around when the model's answer is stored.
+      let merged: Promise<unknown> = Promise.resolve();
+      const model = fakeAnalysisModel(() => {
+        merged = new Promise((resolve) => {
+          setTimeout(resolve, round % 10);
+        }).then(() => merge(at));
+        // Awaited below, once the pass is done.
+        merged.catch(() => undefined);
+        return {
+          sentiment: "neutral",
+          intent: "hours",
+          topic: "hours",
+          needsFollowUp: false,
+          outcome: "resolved",
+          reflection: { happened: "Asked", why: "Hours", nextStep: "None" },
+        };
+      });
+      const pass = await analyzeDueConversations({
+        model,
+        modelName: "gpt-4o-mini",
+        workspaceId: WS,
+        idleMs: 0,
+        batchSize: 1,
+      });
+      await merged;
+      expect(pass).toMatchObject({ claimed: 1, analyzed: 1, failed: 0 });
+      const memories = await db
+        .select({ contactId: contactMemory.contactId })
+        .from(contactMemory)
+        .where(
+          and(
+            eq(contactMemory.workspaceId, WS),
+            eq(contactMemory.conversationId, at.chat),
+          ),
+        );
+      // Skipped when the chat changed hands before it was stored.
+      if (memories.length > 0) {
+        expect(memories).toEqual([{ contactId: at.kept }]);
+      }
+      remembered += memories.length;
+    }
+    expect(remembered).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+describe("Issue #1220: a WhatsApp event template sent while staff merge", () => {
+  let connectionId: string;
+  let phones = 0;
+
+  beforeAll(async () => {
+    const [connection] = await db
+      .insert(channelConnection)
+      .values({
+        workspaceId: WS,
+        agentId,
+        phoneNumberId: `lock-${RUN_ID}`,
+        status: "connected",
+        sandbox: true,
+      })
+      .returning({ id: channelConnection.id });
+    connectionId = connection!.id;
+    const [template] = await db
+      .insert(whatsappTemplate)
+      .values({
+        workspaceId: WS,
+        connectionId,
+        name: "order",
+        bodyText: "Order {{1}}",
+        variableCount: 1,
+        languageCode: "en",
+        category: "utility",
+        status: "approved",
+      })
+      .returning({ id: whatsappTemplate.id });
+    await db.insert(whatsappEventTemplate).values(
+      (["order_created", "appointment_booked"] as const).map((event) => ({
+        workspaceId: WS,
+        connectionId,
+        event,
+        templateId: template!.id,
+        variables: [event === "order_created" ? "order_number" : "service"],
+        enabled: true,
+      })),
+    );
+  });
+
+  it.each(["phone", "conversation"] as const)(
+    "sends it once, on the kept contact (found by its %s)",
+    async (by) => {
+      for (let round = 0; round < ROUNDS * 2; round++) {
+        const at = await scene();
+        phones += 1;
+        const phone = `+9665${String(phones).padStart(8, "0")}`;
+        await db
+          .update(contact)
+          .set({ phone })
+          .where(and(eq(contact.id, at.source), eq(contact.workspaceId, WS)));
+        await db
+          .update(conversation)
+          .set({
+            channel: "whatsapp",
+            visitorId: `wa:${connectionId}:${at.source}`,
+          })
+          .where(
+            and(eq(conversation.id, at.chat), eq(conversation.workspaceId, WS)),
+          );
+        await db.insert(message).values({
+          conversationId: at.chat,
+          senderType: "visitor",
+          content: "Hello",
+        });
+        const eventKey = `lock:${at.chat}`;
+        const [sent] = await Promise.all([
+          db.transaction((tx) =>
+            dispatchWhatsAppEvent(tx, {
+              workspaceId: WS,
+              event: by === "phone" ? "order_created" : "appointment_booked",
+              eventKey,
+              target: by === "phone" ? { phone } : { conversationId: at.chat },
+              language: "en",
+              values: () => ({ order_number: "7", service: "Haircut" }),
+            }),
+          ),
+          merge(at),
+        ]);
+        expect(sent).toMatchObject({ outcome: "queued" });
+        const logged = await db
+          .select({ contactId: whatsappEventSend.contactId })
+          .from(whatsappEventSend)
+          .where(
+            and(
+              eq(whatsappEventSend.workspaceId, WS),
+              eq(whatsappEventSend.eventKey, eventKey),
+            ),
+          );
+        expect(logged).toEqual([{ contactId: at.kept }]);
+      }
+    },
+    120_000,
+  );
 });
 
 describe("lockChatAfterContact", () => {

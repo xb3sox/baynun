@@ -111,7 +111,7 @@ Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DA
 
 ## 8. Release and roll back
 
-A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's own deploys of `main`. The only supported way to put a commit live is the **CD / Release (Vercel)** workflow (`.github/workflows/release-vercel.yml`).
+A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's own deploys of every branch. (Skipped branch builds also count towards the free plan's 100 deployments a day, which a release needs too.) The only supported way to put a commit live is the **CD / Release (Vercel)** workflow (`.github/workflows/release-vercel.yml`).
 
 **Set up once, before any production secret is added to Vercel (owner):**
 
