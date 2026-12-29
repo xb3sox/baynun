@@ -25,7 +25,9 @@ import {
   customer,
   dataSource,
   ingestionJob,
+  message,
   organization,
+  unresolvedInquiry,
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -36,7 +38,7 @@ import { issueVisitorToken } from "../modules/widget/visitor-token";
 type CallOptions = Parameters<MockLanguageModelV4["doStream"]>[0];
 
 /** Every prompt the fake model was asked to answer. */
-const model = vi.hoisted(() => ({ prompts: [] as string[] }));
+const model = vi.hoisted(() => ({ prompts: [] as string[], answer: "Okay." }));
 
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
@@ -53,7 +55,11 @@ vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
                 stream: simulateReadableStream({
                   chunks: [
                     { type: "text-start" as const, id: "t1" },
-                    { type: "text-delta" as const, id: "t1", delta: "Okay." },
+                    {
+                      type: "text-delta" as const,
+                      id: "t1",
+                      delta: model.answer,
+                    },
                     { type: "text-end" as const, id: "t1" },
                     {
                       type: "finish" as const,
@@ -189,6 +195,7 @@ describe("draft in the test chat (issue #1074)", () => {
 
   beforeEach(() => {
     model.prompts.length = 0;
+    model.answer = "Okay.";
   });
 
   afterAll(async () => {
@@ -240,6 +247,101 @@ describe("draft in the test chat (issue #1074)", () => {
     });
     expect(model.prompts.at(-1)).toContain(LIVE);
     expect(model.prompts.at(-1)).not.toContain(DRAFT);
+  }, 60_000);
+
+  it.each([{}, { draft: true }])(
+    "the test chat only continues test chats (%o)",
+    async (extra) => {
+      const visitorId = `vis_other_${crypto.randomUUID().slice(0, 8)}`;
+      const [conv] = await db
+        .insert(conversation)
+        .values({ workspaceId: orgId, agentId, visitorId, channel: "widget" })
+        .returning();
+      if (!conv) throw new Error("conversation insert failed");
+      const ask = (conversationId: string) =>
+        request("POST", `/${agentId}/chat/stream`, {
+          conversationId,
+          messages: [{ role: "user", content: "When do you open?" }],
+          ...extra,
+        });
+
+      // The same answer as for a conversation that does not exist.
+      const refused = await ask(conv.id);
+      const unknown = await ask("no-such-conversation");
+      expect(refused.status).toBe(404);
+      expect(unknown.status).toBe(404);
+      const errorSchema = z.object({ code: z.string(), message: z.string() });
+      expect(errorSchema.parse(await refused.json())).toEqual(
+        errorSchema.parse(await unknown.json()),
+      );
+      expect(model.prompts).toEqual([]);
+
+      // Nothing was stored, and the visitor's own feed stays empty.
+      const [after] = await db
+        .select()
+        .from(conversation)
+        .where(eq(conversation.id, conv.id));
+      expect(after).toEqual(conv);
+      expect(
+        await db
+          .select()
+          .from(message)
+          .where(eq(message.conversationId, conv.id)),
+      ).toEqual([]);
+      const feed = await appRouter.request(
+        `${ORIGIN}/api/widget/${agentId}/conversations/${conv.id}/messages`,
+        {
+          headers: {
+            origin: SITE,
+            "x-visitor-token": issueVisitorToken(
+              { workspaceId: orgId, agentId, conversationId: conv.id },
+              visitorId,
+            ),
+          },
+        },
+      );
+      expect(feed.status).toBe(200);
+      expect(await feed.json()).toMatchObject({ messages: [] });
+
+      // A test chat still continues.
+      const first = await request("POST", `/${agentId}/chat/stream`, {
+        messages: [{ role: "user", content: "When do you open?" }],
+        ...extra,
+      });
+      await first.text();
+      const testChatId = first.headers.get("x-conversation-id") ?? "";
+      const next = await ask(testChatId);
+      expect(next.status).toBe(200);
+      await next.text();
+      expect(next.headers.get("x-conversation-id")).toBe(testChatId);
+    },
+    60_000,
+  );
+
+  it("a refused draft answer opens no knowledge gap", async () => {
+    model.answer = (await latest()).refusalPhrase;
+    const gaps = () =>
+      db
+        .select({ id: unresolvedInquiry.id })
+        .from(unresolvedInquiry)
+        .where(eq(unresolvedInquiry.agentId, agentId));
+    await testChat({ draft: true });
+    // Written as the stream ends, like the reply itself.
+    await expect
+      .poll(async () => {
+        const rows = await db
+          .select({ isRefusal: message.isRefusal })
+          .from(message)
+          .innerJoin(conversation, eq(conversation.id, message.conversationId))
+          .where(eq(conversation.agentId, agentId));
+        return rows.some((row) => row.isRefusal);
+      })
+      .toBe(true);
+    expect(await gaps()).toEqual([]);
+
+    // The live version's refusals still count.
+    await testChat({});
+    await expect.poll(async () => (await gaps()).length).toBe(1);
   }, 60_000);
 
   it("restores every setting of an earlier version as a new draft", async () => {
