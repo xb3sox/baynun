@@ -16,6 +16,7 @@ import {
   organization,
   user,
   whatsappEventSend,
+  whatsappSendJob,
   whatsappTemplate,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -280,6 +281,54 @@ describe("Issue #1101: WhatsApp fees survive deletes", () => {
     await db.delete(conversation).where(eq(conversation.id, first));
     expect(await feesOf(ws.id)).toEqual(THREE_UTILITY);
     await db.delete(conversation).where(eq(conversation.id, second));
+    expect(await feesOf(ws.id)).toEqual(THREE_UTILITY);
+  });
+
+  it("keeps the fee of a receipt that is being stored while the chat goes", async () => {
+    const ws = await createWorkspace();
+    const chat = await createChat(ws);
+    await db
+      .insert(message)
+      .values([templateMessage(ws, chat), templateMessage(ws, chat)]);
+    const [sent] = await db
+      .insert(message)
+      .values(templateMessage(ws, chat, { deliveryStatus: "sent" }))
+      .returning({ id: message.id });
+    await db
+      .insert(whatsappSendJob)
+      .values({ workspaceId: ws.id, messageId: sent!.id, status: "done" });
+
+    let failure: Promise<unknown> = Promise.resolve();
+    await db.transaction(async (receipt) => {
+      // As the receipt handler does: its send job first, then the message.
+      await receipt
+        .select({ id: whatsappSendJob.id })
+        .from(whatsappSendJob)
+        .where(eq(whatsappSendJob.messageId, sent!.id))
+        .for("update");
+      const [self] = await receipt.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      );
+      failure = db
+        .delete(conversation)
+        .where(eq(conversation.id, chat))
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      // The delete has begun and waits for this receipt.
+      await vi.waitFor(async () => {
+        const waiting = await db.execute(
+          sql`select 1 from pg_stat_activity where ${self!.pid} = any(pg_blocking_pids(pid))`,
+        );
+        expect(waiting).toHaveLength(1);
+      }, 5000);
+      await receipt
+        .update(message)
+        .set({ deliveryStatus: "delivered" })
+        .where(eq(message.id, sent!.id));
+    });
+    expect(await failure).toBeNull();
     expect(await feesOf(ws.id)).toEqual(THREE_UTILITY);
   });
 
