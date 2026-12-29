@@ -1,12 +1,12 @@
 import { and, eq, gt, sql } from "@workspace/db";
-import { customer, subscription } from "@workspace/db/schema";
+import { customer, foundingSeat, subscription } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { DEMO_WORKSPACE_ID } from "../../demo/config";
 import { countDemoFunnel } from "../../demo/service";
 import { countCancellations } from "../cancellations/queries";
 import { marginConfigFromEnv } from "../margins/calc";
-import { monthlyRevenueSar, pricedVariant } from "./mrr";
+import { monthlyRevenueSar, paidVariant } from "./mrr";
 
 import type { GetFunnelInput } from "../../../schema";
 
@@ -178,9 +178,12 @@ const getRevenue = async () => {
     .selectDistinctOn([customer.referenceId], {
       referenceId: customer.referenceId,
       variantId: subscription.variantId,
+      periodEndsAt: subscription.periodEndsAt,
+      seat: foundingSeat,
     })
     .from(subscription)
     .innerJoin(customer, eq(customer.id, subscription.customerId))
+    .leftJoin(foundingSeat, eq(foundingSeat.workspaceId, customer.referenceId))
     .where(
       and(
         eq(subscription.status, "active"),
@@ -194,7 +197,11 @@ const getRevenue = async () => {
     payingWorkspaces: paid.length,
     mrr: paid.reduce(
       (sum, row) =>
-        sum + monthlyRevenueSar(pricedVariant(row.variantId), sarPerUsd),
+        sum +
+        monthlyRevenueSar(
+          paidVariant(row.variantId, row.seat, row.periodEndsAt),
+          sarPerUsd,
+        ),
       0,
     ),
   };

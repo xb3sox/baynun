@@ -1,9 +1,9 @@
 import { addInterval } from "@workspace/billing-web/moyasar";
 import { inArray, sql } from "@workspace/db";
-import { order, organization } from "@workspace/db/schema";
+import { foundingSeat, order, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { monthlyRevenue, pricedVariant } from "../funnel/mrr";
+import { monthlyRevenue, paidVariant, pricedVariant } from "../funnel/mrr";
 import { computeMarginReport, marginConfigFromEnv, monthBounds } from "./calc";
 
 import type {
@@ -247,9 +247,11 @@ async function getSubscriptionRates(
     variantId: string;
     activeFrom: Date | string;
     activeTo: Date | string;
+    periodEndsAt: Date | string;
   }>(sql`
     select cu.reference_id as "workspaceId",
       s.variant_id as "variantId",
+      s.period_ends_at as "periodEndsAt",
       greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) as "activeFrom",
       paid.until as "activeTo"
     from subscription s
@@ -270,8 +272,19 @@ async function getSubscriptionRates(
       and greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) < ${utc(end)}
       and paid.until > ${utc(start)}
   `);
+  // At most 50 rows. These stores pay the founding price (#1081).
+  const seats = new Map(
+    (await executor.select().from(foundingSeat)).map((seat) => [
+      seat.workspaceId,
+      seat,
+    ]),
+  );
   return rows.flatMap((row) => {
-    const priced = pricedVariant(row.variantId);
+    const priced = paidVariant(
+      row.variantId,
+      seats.get(row.workspaceId) ?? null,
+      fromUtc(row.periodEndsAt),
+    );
     const monthlyMinor = monthlyRevenue(priced);
     if (!priced || monthlyMinor <= 0) return [];
     return [

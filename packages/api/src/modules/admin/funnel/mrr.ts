@@ -1,4 +1,14 @@
-import { RecurringInterval, findVariantById } from "@workspace/billing";
+import {
+  RecurringInterval,
+  findVariantById,
+  foundingPrice,
+} from "@workspace/billing";
+import {
+  isFoundingPeriod,
+  planOfVariant,
+} from "@workspace/billing-web/moyasar";
+
+import type { SelectFoundingSeat } from "@workspace/db/schema";
 
 interface PricedVariant {
   cost?: number;
@@ -38,6 +48,23 @@ export const pricedVariant = (variantId: string) => {
     interval: "interval" in variant ? variant.interval : undefined,
     currency: variant.currency.toLowerCase(),
   };
+};
+
+/**
+ * What a store pays for a period of a variant ending at `periodEndsAt`: the
+ * Founding-50 price while billing's own rule gives it (a paid seat, the same
+ * plan, inside the window), else the list price (#1081).
+ */
+export const paidVariant = (
+  variantId: string,
+  seat: SelectFoundingSeat | null,
+  periodEndsAt: Date,
+) => {
+  const priced = pricedVariant(variantId);
+  return priced &&
+    isFoundingPeriod(seat, planOfVariant(variantId), periodEndsAt)
+    ? { ...priced, cost: foundingPrice(priced.cost) }
+    : priced;
 };
 
 /**
