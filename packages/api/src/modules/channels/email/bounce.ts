@@ -9,16 +9,15 @@ export interface EmailBounce {
   recipients: string[];
   /** RFC 3463 status, such as `5.1.1`; null when missing. */
   status: string | null;
-  /** Message-IDs the notice gives for the returned email. */
-  messageIds: string[];
+  /** Message-ID of the returned email; null when the notice names none. */
+  messageId: string | null;
 }
 
 const STATUS_PART =
   /^content-type:[ \t]*message\/(?:global-)?delivery-status\b/im;
-const RETURNED_ID = /^message-id:\s*(<[^<>\s]{1,996}>)/gim;
+const RETURNED_ID = /^message-id:\s*(<[^<>\s]{1,996}>)/im;
 const RECIPIENT = /^(?:final|original)-recipient:[^;\n]*;\s*<?([^\s<>]+)>?/gim;
 const STATUS = /^status:\s*(\d\.\d{1,3}\.\d{1,3})/im;
-const MAX_RETURNED_IDS = 5;
 
 export function isDeliveryReport(contentType: string | undefined): boolean {
   const type = contentType?.trim().toLowerCase() ?? "";
@@ -50,10 +49,8 @@ export function parseBounce(raw: string): EmailBounce | null {
   return {
     recipients: [...new Set(recipients)],
     status: STATUS.exec(failed[0] ?? "")?.[1] ?? null,
-    // The returned email, or its headers, comes after the status.
-    messageIds: Array.from(
-      text.slice(end).matchAll(RETURNED_ID),
-      (match) => match[1] ?? "",
-    ).slice(0, MAX_RETURNED_IDS),
+    // The returned email, or its headers, comes after the status. A later id
+    // belongs to an email inside it.
+    messageId: RETURNED_ID.exec(text.slice(end))?.[1] ?? null,
   };
 }

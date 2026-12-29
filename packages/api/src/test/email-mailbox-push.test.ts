@@ -21,6 +21,7 @@ import { auth } from "@workspace/auth/server";
 import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
+  contact,
   conversation,
   emailChannel,
   emailMailbox,
@@ -51,7 +52,10 @@ import {
 } from "../modules/channels/email/mailbox/sync";
 import { encryptMailboxTokens } from "../modules/channels/email/mailbox/tokens";
 import { emailProviderKey } from "../modules/channels/email/outbound";
-import { sendEmailReply } from "../modules/channels/email/service";
+import {
+  findThreadConversation,
+  sendEmailReply,
+} from "../modules/channels/email/service";
 import { pushChannelReply, retryMessageSend } from "../modules/inbox/service";
 import { onError } from "../utils/on-error";
 
@@ -204,6 +208,8 @@ const fixtures = {
   }>,
   /** The status the mailbox answers a send with; null: it sends. */
   sendFails: null as number | null,
+  /** Runs while a Gmail send is on its way. */
+  duringSend: null as ((mime: string) => Promise<void>) | null,
 };
 
 /** A promise and the function that settles it. */
@@ -262,6 +268,7 @@ function gmailReportBody(id: string, report: string) {
         "Subject",
         "Message-ID",
         "In-Reply-To",
+        "References",
         "Auto-Submitted",
         "Content-Type",
       ].map(header),
@@ -282,12 +289,20 @@ function bounceNotice(input: {
   to: string;
   status?: string;
   action?: string;
+  /** Its own In-Reply-To (the returned email by default); null: none. */
+  inReplyTo?: string | null;
+  references?: string[];
+  /** The returned email's headers, instead of its Message-ID. */
+  returned?: string[];
 }) {
+  const inReplyTo =
+    input.inReplyTo === undefined ? input.messageId : input.inReplyTo;
   return [
     "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>",
     "Subject: Delivery Status Notification (Failure)",
     `Message-ID: <${input.id}-${RUN_ID}@mx.google.example>`,
-    `In-Reply-To: ${input.messageId}`,
+    ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`] : []),
+    ...(input.references ? [`References: ${input.references.join(" ")}`] : []),
     "Auto-Submitted: auto-replied",
     'Content-Type: multipart/report; boundary="b1"; report-type=delivery-status',
     "",
@@ -308,7 +323,7 @@ function bounceNotice(input: {
     "--b1",
     "Content-Type: message/rfc822",
     "",
-    `Message-ID: ${input.messageId}`,
+    ...(input.returned ?? [`Message-ID: ${input.messageId}`]),
     "",
     "We open at 9.",
     "--b1--",
@@ -386,11 +401,9 @@ const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
       raw: string;
       threadId?: string;
     };
-    fixtures.sent.push({
-      provider: "gmail",
-      threadId,
-      mime: Buffer.from(raw, "base64url").toString("utf8"),
-    });
+    const mime = Buffer.from(raw, "base64url").toString("utf8");
+    await fixtures.duringSend?.(mime);
+    fixtures.sent.push({ provider: "gmail", threadId, mime });
     return reply({ id: "sent-1", threadId: "t1" });
   }
   if (
@@ -650,6 +663,7 @@ describe("Issue #523: mailbox push ingest", () => {
     fixtures.gmailMessages = {};
     fixtures.sent = [];
     fixtures.sendFails = null;
+    fixtures.duringSend = null;
     spy.sent.length = 0;
   });
 
@@ -1483,6 +1497,206 @@ describe("Issue #523: mailbox push ingest", () => {
         expect((await rowOf(reply.id)).deliveryStatus).toBe("failed");
       },
     );
+
+    describe("with several replies to one customer", () => {
+      const statuses = (replies: ReadonlyArray<{ id: string }>) =>
+        Promise.all(
+          replies.map(async ({ id }) => (await rowOf(id)).deliveryStatus),
+        );
+      /** Three replies of one thread, oldest first. */
+      async function thread(name: string) {
+        const oldest = await sentReply(`${name}-1`);
+        const older = await sentReply(`${name}-2`);
+        const newest = await sentReply(`${name}-3`);
+        return [oldest, older, newest] as const;
+      }
+
+      it("fails the returned one, not the ones it answers", async () => {
+        const replies = await thread("named");
+        const [oldest, older, newest] = replies;
+        await receive({
+          "notice-named": bounceNotice({
+            id: "notice-named",
+            messageId: newest.messageId,
+            to: BOUNCED_TO,
+            inReplyTo: older.messageId,
+            references: [oldest.messageId, older.messageId],
+            // An email quoted in the returned one is not the returned one.
+            returned: [
+              `Message-ID: ${newest.messageId}`,
+              "",
+              `Message-ID: ${oldest.messageId}`,
+            ],
+          }),
+        });
+        expect(await statuses(replies)).toEqual(["sent", "sent", "failed"]);
+      });
+
+      it("fails none when the returned one is unknown", async () => {
+        const replies = await thread("unknown");
+        const [oldest, older] = replies;
+        const before = await noticesStored();
+        await receive({
+          "notice-unknown": bounceNotice({
+            id: "notice-unknown",
+            messageId: `<elsewhere-${RUN_ID}@shop.example>`,
+            to: BOUNCED_TO,
+            inReplyTo: older.messageId,
+            references: [oldest.messageId, older.messageId],
+            returned: [
+              `Message-ID: <elsewhere-${RUN_ID}@shop.example>`,
+              "",
+              `Message-ID: ${oldest.messageId}`,
+            ],
+          }),
+        });
+        expect(await statuses(replies)).toEqual(["sent", "sent", "sent"]);
+        // Staff can still read it.
+        expect(await noticesStored()).toBe(before + 1);
+      });
+
+      it("takes In-Reply-To when no returned one is named", async () => {
+        const replies = await thread("answered");
+        const [oldest, older, newest] = replies;
+        await receive({
+          "notice-answered": bounceNotice({
+            id: "notice-answered",
+            messageId: newest.messageId,
+            to: BOUNCED_TO,
+            references: [oldest.messageId, older.messageId],
+            returned: ["Subject: Re: Hours"],
+          }),
+        });
+        expect(await statuses(replies)).toEqual(["sent", "sent", "failed"]);
+      });
+
+      it("takes the newest reference when nothing else is named", async () => {
+        const replies = await thread("referenced");
+        await receive({
+          "notice-referenced": bounceNotice({
+            id: "notice-referenced",
+            messageId: replies[2].messageId,
+            to: BOUNCED_TO,
+            inReplyTo: null,
+            references: replies.map(({ messageId }) => messageId),
+            returned: ["Subject: Re: Hours"],
+          }),
+        });
+        expect(await statuses(replies)).toEqual(["sent", "sent", "failed"]);
+      });
+    });
+
+    describe("of the AI", () => {
+      /** An AI reply not sent yet: it has no Message-ID. */
+      async function aiDraft(name: string) {
+        const { id, conversationId } = await sentReply(name);
+        await db
+          .update(message)
+          .set({
+            senderType: "agent",
+            senderRef: null,
+            deliveryStatus: "pending",
+            providerMessageId: null,
+            metadata: sql`jsonb_set(${message.metadata} #- '{email,messageId}', '{email,state}', '"draft"'::jsonb)`,
+          })
+          .where(eq(message.id, id));
+        return { id, conversationId };
+      }
+      const approve = (messageId: string) =>
+        sendEmailReply(
+          { workspaceId: orgId, messageId, approvedBy: ownerId },
+          { send: runtime.send },
+        );
+
+      it("waits when the notice comes during the send", async () => {
+        const reply = await aiDraft("ai-early");
+        const before = await noticesStored();
+        let notice: Record<string, string> = {};
+        fixtures.duringSend = async (mime) => {
+          notice = {
+            "notice-ai": bounceNotice({
+              id: "notice-ai",
+              messageId: mimeHeader(mime, "Message-ID") ?? "",
+              to: BOUNCED_TO,
+            }),
+          };
+          await receive(notice);
+        };
+        await approve(reply.id);
+        expect((await rowOf(reply.id)).deliveryStatus).toBe("sent");
+        expect(await noticesStored()).toBe(before);
+        await receive(notice);
+        expect(await rowOf(reply.id)).toMatchObject({
+          deliveryStatus: "failed",
+          metadata: { deliveryError: { code: "bounced_address" } },
+        });
+        expect(await noticesStored()).toBe(before);
+      });
+
+      it("keeps one Message-ID when freed and sent again, so answers find the thread", async () => {
+        const reply = await aiDraft("ai-again");
+        const [customer] = await db
+          .insert(contact)
+          .values({ workspaceId: orgId, email: BOUNCED_TO })
+          .returning({ id: contact.id });
+        await db
+          .update(conversation)
+          .set({ contactId: customer!.id })
+          .where(eq(conversation.id, reply.conversationId));
+        // Refused: a draft again.
+        fixtures.sendFails = 403;
+        await expect(approve(reply.id)).rejects.toMatchObject({ status: 502 });
+        const { providerMessageId } = await rowOf(reply.id);
+        expect(providerMessageId).toEqual(expect.any(String));
+        // No answer: it may have arrived.
+        fixtures.sendFails = 503;
+        await expect(approve(reply.id)).rejects.toMatchObject({ status: 502 });
+        expect(await rowOf(reply.id)).toMatchObject({
+          deliveryStatus: "failed",
+          metadata: { deliveryError: { code: "delivery_unconfirmed" } },
+          providerMessageId,
+        });
+        // It did not: the notice says so.
+        fixtures.sendFails = null;
+        const messageId = providerMessageId!.slice(
+          emailProviderKey(gmailInboxId, "").length,
+        );
+        await receive({
+          "notice-ai-again": bounceNotice({
+            id: "notice-ai-again",
+            messageId,
+            to: BOUNCED_TO,
+          }),
+        });
+        expect((await rowOf(reply.id)).metadata).toMatchObject({
+          deliveryError: { code: "bounced_address" },
+        });
+        const actor = { workspaceId: orgId, userId: ownerId };
+        await pushChannelReply(
+          actor,
+          await retryMessageSend(actor, reply.conversationId, reply.id),
+        );
+        expect(await rowOf(reply.id)).toMatchObject({
+          deliveryStatus: "sent",
+          providerMessageId,
+        });
+        expect(fixtures.sent).toHaveLength(1);
+        expect(mimeHeader(fixtures.sent[0]!.mime, "Message-ID")).toBe(
+          messageId,
+        );
+        const [inbox] = await db
+          .select()
+          .from(emailChannel)
+          .where(eq(emailChannel.id, gmailInboxId));
+        expect(
+          await findThreadConversation(
+            inbox!,
+            { inReplyTo: messageId, references: [] },
+            customer!.id,
+          ),
+        ).toBe(reply.conversationId);
+      });
+    });
 
     it("keeps a notice it cannot read as an ordinary email", async () => {
       const reply = await sentReply("unread");

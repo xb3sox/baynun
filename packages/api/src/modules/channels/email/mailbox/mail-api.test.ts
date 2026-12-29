@@ -429,7 +429,7 @@ describe("Outlook mail client", () => {
       bounce: {
         recipients: ["omar@customer.example"],
         status: "5.1.10",
-        messageIds: ["<ours@contoso.example>"],
+        messageId: "<ours@contoso.example>",
       },
     });
   });

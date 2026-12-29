@@ -416,11 +416,10 @@ export async function recordEmailBounce(
 ): Promise<"recorded" | "sending" | null> {
   const { bounce } = email;
   if (!bounce) return null;
-  const ids = [
-    ...bounce.messageIds,
-    ...(email.inReplyTo ? [email.inReplyTo] : []),
-    ...email.references,
-  ];
+  // One id only: the others are older replies, which may have arrived.
+  const returnedId =
+    bounce.messageId ?? email.inReplyTo ?? email.references.at(-1);
+  if (!returnedId) return null;
   const [reply] = await db
     .select({
       id: message.id,
@@ -434,10 +433,7 @@ export async function recordEmailBounce(
     .where(
       and(
         eq(conversation.workspaceId, channel.workspaceId),
-        inArray(
-          message.providerMessageId,
-          ids.map((id) => emailProviderKey(channel.id, id)),
-        ),
+        eq(message.providerMessageId, emailProviderKey(channel.id, returnedId)),
         inArray(message.senderType, ["agent", "human"]),
         inArray(
           sql`lower(${message.metadata} -> 'email' ->> 'to')`,
