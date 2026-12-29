@@ -41,6 +41,7 @@ import {
   handOffUnanswered,
   recordVisitorMessage,
 } from "../../escalation/handoff";
+import { handOffMediaOnly } from "../../escalation/notice";
 import { recordMissionReply } from "../../missions/service";
 import { encryptWorkspaceSecret } from "../../tools/secrets-vault";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
@@ -565,7 +566,7 @@ export async function runTelegramTurn(
       )
       .limit(1);
     if (!foundAgent) {
-      if (!update.aiText || update.type === "start") return;
+      if (update.type === "start") return;
       await handOffUnanswered({
         workspaceId: channel.workspaceId,
         conversationId: stored.conversationId,
@@ -589,7 +590,16 @@ export async function runTelegramTurn(
       }
       return;
     }
-    if (!update.aiText) return;
+    if (!update.aiText) {
+      await handOffMediaOnly({
+        workspaceId: channel.workspaceId,
+        conversationId: stored.conversationId,
+        channel: "telegram",
+        recorded: stored.recorded,
+        agentLanguage: foundAgent.branding?.language,
+      });
+      return;
+    }
 
     const res = await executeGroundedChatTurn({
       foundAgent,

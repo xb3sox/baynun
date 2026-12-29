@@ -58,7 +58,13 @@ import {
 } from "../modules/inbox/automation-worker";
 import { decryptWorkspaceSecret } from "../modules/tools/secrets-vault";
 import { onError } from "../utils/on-error";
-import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
+import {
+  handedOff,
+  MEDIA_NOTICE,
+  mediaNoticesOf,
+  staffStateOf,
+  withAgentStatus,
+} from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -837,6 +843,27 @@ describe("Issue #522: Telegram channel", () => {
       expect(await staffStateOf(thread!.conversation.id)).toEqual(
         handedOff("agent_not_live"),
       );
+      expect(spy.modelCalls).toHaveLength(0);
+    });
+
+    it("answers a photo without a caption once and hands it to staff (issue #1062)", async () => {
+      const chatId = nextChatId();
+      const photo = () => {
+        const update = recordedUpdate("update-photo", { chatId });
+        delete (update.message as Json).caption;
+        return update;
+      };
+      const first = photo();
+      const sendsBefore = requestsOf("sendMessage").length;
+      // The photo, its redelivery and a second photo.
+      for (const update of [first, first, photo()]) {
+        await postUpdate(botA.id, update, botA.secret);
+      }
+      const thread = await telegramThread(orgA, chatId);
+      const id = thread!.conversation.id;
+      expect(await mediaNoticesOf(id)).toEqual([MEDIA_NOTICE.ar]);
+      expect(await staffStateOf(id)).toEqual(handedOff("media_only"));
+      expect(requestsOf("sendMessage").slice(sendsBefore)).toHaveLength(1);
       expect(spy.modelCalls).toHaveLength(0);
     });
 

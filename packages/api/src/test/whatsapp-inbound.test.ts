@@ -53,7 +53,13 @@ import {
 import { createWhatsAppWebhookRouter } from "../modules/whatsapp/webhook";
 import { getWhatsAppThreadState } from "../modules/whatsapp/window";
 import { onError } from "../utils/on-error";
-import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
+import {
+  handedOff,
+  MEDIA_NOTICE,
+  mediaNoticesOf,
+  staffStateOf,
+  withAgentStatus,
+} from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -1283,6 +1289,100 @@ describe("Issue #65: WhatsApp inbound webhook", () => {
         status: "active",
         reason: null,
         alerts: [],
+      });
+    });
+
+    describe("messages without text (issue #1062)", () => {
+      const post = (from: string, message: Omit<WaMessageInput, "from">) =>
+        postSigned(
+          payload(change(connA.phoneNumberId, [{ from, ...message }])),
+          SECRET_A,
+        );
+      const image = {
+        type: "image",
+        extra: { image: { id: "media-9", mime_type: "image/jpeg" } },
+      };
+      const resume = (conversationId: string) =>
+        transitionConversation({
+          workspaceId: orgA,
+          conversationId,
+          event: "resume_ai",
+          actor: { type: "user", id: ownerA.id },
+        });
+
+      it("a photo gets one notice and goes to staff, also when redelivered", async () => {
+        const from = "966500001071";
+        const first = { ...image, id: wamid() };
+        for (const message of [first, first, image]) await post(from, message);
+        const { conversation: conv } = await threadFor(orgA, `+${from}`);
+        expect(await mediaNoticesOf(conv.id)).toEqual([MEDIA_NOTICE.ar]);
+        expect(await staffStateOf(conv.id)).toEqual(handedOff("media_only"));
+        expect(spy.modelCalls).toHaveLength(0);
+      });
+
+      it("the notice is in the customer's language", async () => {
+        const from = "966500001072";
+        await post(from, { body: "Do you have this in blue?" });
+        await post(from, {
+          type: "audio",
+          extra: { audio: { id: "voice-1", mime_type: "audio/ogg" } },
+        });
+        const { conversation: conv } = await threadFor(orgA, `+${from}`);
+        expect(await mediaNoticesOf(conv.id)).toEqual([MEDIA_NOTICE.en]);
+      });
+
+      it("two photos at the same moment get one notice and one alert", async () => {
+        const from = "966500001076";
+        await post(from, { body: "Hello" });
+        await Promise.all([post(from, image), post(from, image)]);
+        const { conversation: conv } = await threadFor(orgA, `+${from}`);
+        expect(await mediaNoticesOf(conv.id)).toHaveLength(1);
+        expect(await staffStateOf(conv.id)).toEqual(handedOff("media_only"));
+      });
+
+      it("the notice is sent once a day, and staff are alerted each time", async () => {
+        const from = "966500001073";
+        await post(from, image);
+        const { conversation: conv } = await threadFor(orgA, `+${from}`);
+        await resume(conv.id);
+        await post(from, image);
+        expect(await mediaNoticesOf(conv.id)).toHaveLength(1);
+        expect((await staffStateOf(conv.id)).alerts).toHaveLength(2);
+
+        await db
+          .update(message)
+          .set({ createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
+          .where(
+            and(
+              eq(message.conversationId, conv.id),
+              eq(message.senderType, "agent"),
+            ),
+          );
+        await resume(conv.id);
+        await post(from, image);
+        expect(await mediaNoticesOf(conv.id)).toHaveLength(2);
+      });
+
+      it("a reaction or an opt-out keyword is not one", async () => {
+        const from = "966500001074";
+        await post(from, {
+          type: "reaction",
+          extra: { reaction: { emoji: "👍", message_id: "wamid.x" } },
+        });
+        await post(from, { body: "STOP" });
+        const { conversation: conv } = await threadFor(orgA, `+${from}`);
+        expect(await mediaNoticesOf(conv.id)).toEqual([]);
+        expect((await staffStateOf(conv.id)).alerts).toEqual([]);
+      });
+
+      it("an agent that is not live sends no notice, staff still get it", async () => {
+        const from = "966500001075";
+        await withAgentStatus(agentA, "paused", () => post(from, image));
+        const { conversation: conv } = await threadFor(orgA, `+${from}`);
+        expect(await mediaNoticesOf(conv.id)).toEqual([]);
+        expect(await staffStateOf(conv.id)).toEqual(
+          handedOff("agent_not_live"),
+        );
       });
     });
 

@@ -1,5 +1,10 @@
-import { asc, eq } from "@workspace/db";
-import { agent, conversation, notification } from "@workspace/db/schema";
+import { and, asc, eq, sql } from "@workspace/db";
+import {
+  agent,
+  conversation,
+  message,
+  notification,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 /** Runs `send` while the agent has `status`, then sets it live again. */
@@ -42,3 +47,24 @@ export const handedOff = (reason: string, status = "waiting") => ({
   reason,
   alerts: ["A conversation needs a person"],
 });
+
+export const MEDIA_NOTICE = {
+  en: "Thanks. A teammate will reply here.",
+  ar: "شكرًا لك. سيرد عليك أحد أعضاء فريقنا هنا.",
+} as const;
+
+/** The "a teammate will reply" notices to messages without text (#1062). */
+export async function mediaNoticesOf(conversationId: string) {
+  const rows = await db
+    .select({ content: message.content })
+    .from(message)
+    .where(
+      and(
+        eq(message.conversationId, conversationId),
+        eq(message.senderType, "agent"),
+        sql`${message.metadata}->>'mediaNotice' = 'true'`,
+      ),
+    )
+    .orderBy(asc(message.createdAt));
+  return rows.map((row) => row.content);
+}

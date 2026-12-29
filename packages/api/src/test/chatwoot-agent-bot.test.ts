@@ -42,7 +42,13 @@ import {
   redactChatwootBotToken,
 } from "../modules/escalation/chatwoot-bot/router";
 import { onError } from "../utils/on-error";
-import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
+import {
+  handedOff,
+  MEDIA_NOTICE,
+  mediaNoticesOf,
+  staffStateOf,
+  withAgentStatus,
+} from "./staff-alerts";
 
 import type {
   ChatwootHttpRequest,
@@ -683,6 +689,23 @@ describe("Issue #525: Chatwoot Agent Bot bridge", () => {
     expect(await staffStateOf(conv!.id)).toEqual(
       handedOff("agent_not_live", "escalated"),
     );
+    expect(toggles()).toHaveLength(1);
+    expect(spy.modelCalls).toBe(0);
+  });
+
+  it("answers a photo without text once and opens it for the Chatwoot agents (issue #1062)", async () => {
+    const photo = {
+      ...incoming({ id: 1063, content: "", conversationId: 62 }),
+      attachments: [{ file_type: "image" }],
+    };
+    await json(deliver(token, photo), 200);
+    await json(deliver(token, photo), 200);
+    const conv = await chatwootConversation(bot.id, 62);
+    expect(await mediaNoticesOf(conv!.id)).toEqual([MEDIA_NOTICE.ar]);
+    expect(await staffStateOf(conv!.id)).toEqual(
+      handedOff("media_only", "escalated"),
+    );
+    expect(sends()).toHaveLength(1);
     expect(toggles()).toHaveLength(1);
     expect(spy.modelCalls).toBe(0);
   });
