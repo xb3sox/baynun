@@ -1,10 +1,5 @@
 import { and, eq, ne, sql } from "@workspace/db";
-import {
-  contact,
-  conversation,
-  message,
-  notification,
-} from "@workspace/db/schema";
+import { contact, conversation, message } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
@@ -304,12 +299,5 @@ async function handOff(
     },
     tx,
   );
-  await tx.insert(notification).values({
-    workspaceId,
-    type: "escalation",
-    title: "A conversation needs a person",
-    body: `Reason: ${reason}`,
-    resourceRef: conversationId,
-  });
   return true;
 }

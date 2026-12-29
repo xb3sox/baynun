@@ -2449,12 +2449,14 @@
         "sendFailed": "A WhatsApp message could not be sent",
         "slaAtRisk": "A conversation is close to missing its SLA",
         "slaBreached": "A conversation missed its SLA",
+        "assigned": "A conversation was assigned to you",
+        "customerReplied": "A customer is waiting for your reply",
         "system": "System notice"
       },
       "markOne": "Mark as read",
       "alerts": {
         "label": "Sound and desktop alerts",
-        "description": "When a conversation needs a person. Only in this browser.",
+        "description": "When a conversation needs you. Only in this browser.",
         "body": "Open the inbox to take over the conversation."
       }
     },

@@ -1,9 +1,18 @@
 /**
  * Opt-in alerts (sound + browser notification) when a conversation asks for a
- * teammate. The setting is per browser; the rules here are pure so they test
+ * teammate, is assigned to this one, or its customer wrote to them. The setting is per browser; the rules here are pure so they test
  * without a DOM.
  */
-import type { NotificationType } from "./notifications";
+import { notificationKind } from "./notifications";
+
+import type { NotificationKind, NotificationType } from "./notifications";
+
+/** What a person is waiting on, so what rings. */
+const RINGING = new Set<NotificationKind>([
+  "escalation",
+  "assigned",
+  "customerReplied",
+]);
 
 export const HANDOFF_ALERTS_KEY = "baynun:inbox:handoff-alerts";
 
@@ -15,7 +24,12 @@ export const parseAlertsSetting = (raw: string | null): boolean => raw === "on";
  * is null) nothing is fresh: the first load must not ring for old handoffs.
  */
 export function freshHandoffs<
-  T extends { id: string; type: NotificationType; readAt: string | null },
+  T extends {
+    id: string;
+    type: NotificationType;
+    title: string;
+    readAt: string | null;
+  },
 >(
   seen: ReadonlySet<string> | null,
   items: T[],
@@ -25,7 +39,9 @@ export function freshHandoffs<
   for (const item of items) {
     if (next.has(item.id)) continue;
     next.add(item.id);
-    if (seen && item.type === "escalation" && !item.readAt) fresh.push(item);
+    if (seen && RINGING.has(notificationKind(item)) && !item.readAt) {
+      fresh.push(item);
+    }
   }
   return { fresh, seen: next };
 }

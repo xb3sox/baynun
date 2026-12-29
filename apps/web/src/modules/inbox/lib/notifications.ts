@@ -9,6 +9,8 @@ export type NotificationKind =
   | "sendFailed"
   | "slaAtRisk"
   | "slaBreached"
+  | "assigned"
+  | "customerReplied"
   | "system";
 
 /** English titles the API stores for `system` notices, by kind. */
@@ -17,6 +19,9 @@ const SYSTEM_TITLES = new Map<string, NotificationKind>([
   // Inbox SLA alerts (issue #521); the body is the policy name.
   ["SLA at risk", "slaAtRisk"],
   ["SLA breached", "slaBreached"],
+  // A conversation on this teammate (issue #1061).
+  ["A conversation was assigned to you", "assigned"],
+  ["A customer wrote in a conversation you handle", "customerReplied"],
 ]);
 
 export function notificationKind(item: {

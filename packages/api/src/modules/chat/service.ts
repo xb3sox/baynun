@@ -16,7 +16,6 @@ import {
   messageAttachment,
   messageFeedback,
   messageSource,
-  notification,
   organization,
   unresolvedInquiry,
 } from "@workspace/db/schema";
@@ -3699,13 +3698,6 @@ export async function executeConversationEscalation(input: {
       );
       await storeEscalationNotice(tx, conv, input.workspaceId, statusText);
       await captureHandoffLead(tx, conv, input);
-      await tx.insert(notification).values({
-        workspaceId: input.workspaceId,
-        type: "escalation",
-        title: "A conversation needs a person",
-        body: `Reason: ${input.reason}`,
-        resourceRef: conv.id,
-      });
     });
     return {
       conversationId: conv.id,

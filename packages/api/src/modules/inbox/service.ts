@@ -57,6 +57,11 @@ import {
 } from "../whatsapp/outbox";
 import { findTemplate, renderTemplateBody } from "../whatsapp/templates";
 import { getWhatsAppThreadState } from "../whatsapp/window";
+import {
+  alertAssignment,
+  readConversationAlerts,
+  visibleAlerts,
+} from "./alerts";
 import { autoAssignInTeam, openConversationCount } from "./assignment";
 import { assertNoReplyCollision } from "./collision";
 import { toExportCsv, toExportJson } from "./export-format";
@@ -1022,6 +1027,11 @@ export async function markConversationRead(
       )
       .limit(1);
     if (!through) throw notFound("Message");
+    await readConversationAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
 
     const [after] = await tx
       .select({ count: sql<number>`count(*)::int` })
@@ -1150,6 +1160,14 @@ export async function saveAssignment(
       { from: row.assignedUserId, to: assigneeId },
       tx,
     );
+    if (assigneeId) {
+      await alertAssignment(tx, {
+        workspaceId: actor.workspaceId,
+        conversationId,
+        assigneeId,
+        actorId: actor.userId,
+      });
+    }
   });
 }
 
@@ -1205,12 +1223,20 @@ export async function saveConversationTeam(
       );
     }
     if (teamId && !row.assignedUserId && ROUTABLE_STATUSES.has(row.status)) {
-      await autoAssignInTeam(tx, {
+      const assigneeId = await autoAssignInTeam(tx, {
         workspaceId: actor.workspaceId,
         conversationId,
         teamId,
         actor: { type: "user", id: actor.userId },
       });
+      if (assigneeId) {
+        await alertAssignment(tx, {
+          workspaceId: actor.workspaceId,
+          conversationId,
+          assigneeId,
+          actorId: actor.userId,
+        });
+      }
     }
   });
 }
@@ -1726,6 +1752,11 @@ export async function sendStaffReply(
       // The window closed since the check above: refuse, store nothing.
       if (!queued.queued) throw policyConflict(queued.code);
     }
+    await readConversationAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
 
     await tx
       .update(conversation)
@@ -2323,6 +2354,7 @@ export function listNotifications(input: {
     .where(
       and(
         eq(notification.workspaceId, input.workspaceId),
+        visibleAlerts(input.userId),
         input.unreadOnly
           ? and(
               isNull(notification.readAt),
@@ -2352,6 +2384,7 @@ export function markNotificationsRead(
           and(
             eq(notification.workspaceId, actor.workspaceId),
             eq(notification.id, notificationId),
+            visibleAlerts(actor.userId),
           ),
         )
         .limit(1);
@@ -2363,6 +2396,7 @@ export function markNotificationsRead(
       from ${notification}
       where ${notification.workspaceId} = ${actor.workspaceId}
         and ${notification.readAt} is null
+        and ${visibleAlerts(actor.userId)}
         ${notificationId ? sql`and ${notification.id} = ${notificationId}` : sql``}
       on conflict do nothing
       returning "notification_id" as id`);

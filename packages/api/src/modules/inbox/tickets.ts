@@ -12,6 +12,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
 import { transitionConversation } from "../escalation/handoff";
+import { alertAssignment } from "./alerts";
 import { autoAssignInTeam } from "./assignment";
 import { assertAssignableMember, assertTeam } from "./guards";
 
@@ -418,12 +419,22 @@ export async function createChildTicket(
         tx,
       );
     }
-    if (teamId && !input.assigneeId) {
-      await autoAssignInTeam(tx, {
+    const assigneeId =
+      input.assigneeId ??
+      (teamId
+        ? await autoAssignInTeam(tx, {
+            workspaceId,
+            conversationId: child.id,
+            teamId,
+            actor: { type: "user", id: actor.userId },
+          })
+        : null);
+    if (assigneeId) {
+      await alertAssignment(tx, {
         workspaceId,
         conversationId: child.id,
-        teamId,
-        actor: { type: "user", id: actor.userId },
+        assigneeId,
+        actorId: actor.userId,
       });
     }
     return child.id;
