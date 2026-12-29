@@ -207,6 +207,44 @@ describe("true claims are not marked unsupported (#1175)", () => {
     expect(await held(others)).toEqual([]);
   });
 
+  it("reads a number with an attached Arabic prefix or currency offline", async () => {
+    const offline = createLexicalClaimVerifier();
+    const held = async (list: string[][]) => {
+      const verdicts = await Promise.all(
+        list.map(([claim, source]) =>
+          offline.verify({ claim: claim!, sources: [source!] }),
+        ),
+      );
+      return list.filter((_, i) => verdicts[i]!.supported);
+    };
+    const price = "سعر التنظيف 250 ريالاً";
+    const same = [
+      ..."بـ250 ب250 لـ250 ل250 و250 ف250 ك250 وب250 وبـ250 فل250 الـ250 بـ٢٥٠ وب٢٥٠٫٠٠"
+        .split(" ")
+        .flatMap((number) => [
+          [`سعر التنظيف ${number} ريالاً`, price],
+          [price, `سعر التنظيف ${number} ريالاً`],
+        ]),
+      ["سعر التنظيف بـ250ريالاً", price],
+      ["سعر التنظيف بـ1,200 ريال", "سعر التنظيف ١٬٢٠٠ ريال"],
+      ["الخصم بـ20% على التنظيف", "الخصم 20 % على التنظيف"],
+      ["الخصم بـ٢٠٪ على التنظيف", "الخصم 20% على التنظيف"],
+      ["Cleaning costs SAR250", "Cleaning costs 250 SAR"],
+      ["Cleaning costs $250", "Cleaning costs 250 $"],
+    ];
+    const different = [
+      ["سعر التنظيف بـ350 ريالاً", price],
+      ["سعر التنظيف بـ25 ريالاً", price],
+      ["سعر طابعة المكتب A250", "سعر طابعة المكتب 250"],
+      ["سعر طابعة المكتب 250", "سعر طابعة المكتب A250"],
+      ["سعر طابعة المكتب A250", "سعر طابعة المكتب B250"],
+      ["سعر جهاز iPhone 15 الجديد", "سعر جهاز iPhone 16 الجديد"],
+      ["سعر جهاز iPhone15 الجديد", "سعر جهاز iPhone16 الجديد"],
+    ];
+    expect(await held(same)).toEqual(same);
+    expect(await held(different)).toEqual([]);
+  });
+
   it("still marks an invented price or time unsupported", async () => {
     const answer =
       "الكشف والاستشارة 175 ريال [2]. The maximum PDF upload size is 50 MB [3]. We are open Saturday to Thursday from 9 to 11 [3].";

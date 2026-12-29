@@ -172,9 +172,17 @@ function wordsOf(text: string): string[] {
   );
 }
 
+/** Written onto a number: بـ250, وب250, الـ250. */
+const NUMBER_PREFIX =
+  /(?<![\p{L}\p{N}])(?:[وف]?(?:لل|[بك]?ال|[بلك])|[وف])(?=\d)/gu;
+/** Written onto a number: SAR250. Other letters are a code, as in A250. */
+const NUMBER_CURRENCY = /(?<![\p{L}\p{N}])(sar|usd|aed|ر[يی]ال|ر\.س)(?=\d)/gu;
+
 /** One spelling per number: ١٬٢٠٠ and 1,200 are 1200, 12.50 is 12.5, 09:00 is 9. */
 function plainNumbers(text: string): string {
   return normalizeArabicText(text)
+    .replace(NUMBER_PREFIX, " ")
+    .replace(NUMBER_CURRENCY, "$1 ")
     .replace(/(?<=\d)٬(?=\d{3})/g, ",")
     .replace(/(?<=\d)٫(?=\d)/g, ".")
     .replace(/\d+(?:[.,:]\d+)*/g, (number) =>
