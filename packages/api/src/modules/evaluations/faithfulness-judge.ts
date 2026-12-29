@@ -197,6 +197,11 @@ function plainNumbers(text: string): string {
     );
 }
 
+/** `lexicalSupport` skips one-character words, so 9 is scored as 09. */
+function scorable(text: string): string {
+  return plainNumbers(text).replace(/(?<!\d)\d(?!\d)/g, "0$&");
+}
+
 /** Whether the sources hold every number of the claim. */
 function hasItsNumbers(claim: string, sources: string[]): boolean {
   const known = new Set(sources.flatMap(wordsOf));
@@ -217,10 +222,8 @@ export function createLexicalClaimVerifier(
       return {
         supported:
           hasItsNumbers(claim, sources) &&
-          lexicalSupport(
-            plainNumbers(claim),
-            plainNumbers(sources.join(" ")),
-          ) >= threshold,
+          lexicalSupport(scorable(claim), scorable(sources.join(" "))) >=
+            threshold,
       };
     },
   };

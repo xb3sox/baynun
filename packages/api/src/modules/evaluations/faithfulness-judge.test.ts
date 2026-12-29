@@ -207,6 +207,18 @@ describe("true claims are not marked unsupported (#1175)", () => {
     expect(await held(others)).toEqual([]);
   });
 
+  it("supports offline an answer that is only a time or a small number", async () => {
+    const offline = createLexicalClaimVerifier();
+    const verdict = async (claim: string, source: string) =>
+      (await offline.verify({ claim, sources: [source] })).supported;
+    expect(await verdict("09:00", "Opening time: 09:00.")).toBe(true);
+    expect(await verdict("09:00–05:00", "Open 09:00–05:00 daily.")).toBe(true);
+    expect(await verdict("٩ ص", "نفتح الساعة ٩ ص")).toBe(true);
+    expect(await verdict("5", "Returns within 5 days.")).toBe(true);
+    expect(await verdict("08:00", "Opening time: 09:00.")).toBe(false);
+    expect(await verdict("5", "Returns within 15 days.")).toBe(false);
+  });
+
   it("reads a number with an attached Arabic prefix or currency offline", async () => {
     const offline = createLexicalClaimVerifier();
     const held = async (list: string[][]) => {
