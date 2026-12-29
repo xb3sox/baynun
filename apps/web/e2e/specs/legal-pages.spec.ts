@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { pathsConfig } from "~/config/paths";
 
@@ -9,7 +10,7 @@ import { localized } from "../constants";
 /** Only published legal pages are served and linked (#910). */
 
 const contentDir = path.resolve(
-  __dirname,
+  path.dirname(fileURLToPath(import.meta.url)),
   "../../../../packages/cms/src/collections/legal/content",
 );
 const slugs = readdirSync(contentDir);

@@ -175,15 +175,15 @@ Follow section 3 before replying.
 
 ### 14. Where is my data stored, and is it used to train AI? (`privacy-and-data`)
 
-- **EN:** We don't offer data hosting inside Saudi Arabia today, and we
-  haven't published where customer data is hosted yet. Some providers process
-  data outside the Kingdom; they are listed on our sub-processors page. Under
+- **EN:** Your data is hosted in Ireland with Vercel and Supabase, not in
+  Saudi Arabia. Messages are also sent to OpenAI in the United States. Our
+  beta agreement (`/legal/beta-agreement`) lists the other providers. Under
   our agreement with OpenAI, our default AI provider, the questions and
   knowledge excerpts we send are not used to train its models. Guide:
   `<link>`
-- **AR:** لا نوفر استضافة البيانات داخل السعودية اليوم، ولم ننشر بعد مكان
-  استضافة بيانات العملاء. بعض المزودين يعالجون البيانات خارج المملكة، وهم
-  مذكورون في صفحة المعالجين الفرعيين. وبموجب اتفاقنا مع OpenAI، مزود الذكاء
+- **AR:** تُستضاف بياناتك في أيرلندا لدى Vercel وSupabase. وهي ليست داخل
+  السعودية. وتُرسل الرسائل أيضًا إلى OpenAI في الولايات المتحدة. وتذكر اتفاقية
+  النسخة التجريبية (`/legal/beta-agreement`) بقية المزودين. وبموجب اتفاقنا مع OpenAI، مزود الذكاء
   الاصطناعي الافتراضي، لا تُستخدم الأسئلة ومقتطفات المعرفة التي نرسلها
   لتدريب نماذجها. الدليل: `<link>`
 

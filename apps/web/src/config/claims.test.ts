@@ -299,6 +299,9 @@ it.each([
   "Your data is hosted in Saudi Arabia.",
   "The app is hosted in Ireland. Backups are stored in Saudi Arabia.",
   "Your data is hosted in Germany.",
+  "Your data is hosted in Ireland and Saudi Arabia.",
+  "Your data is hosted in Ireland or Germany.",
+  "تُستضاف بياناتك في السعودية، والنسخ في أيرلندا.",
   "تُستضاف بياناتك في أيرلندا. وتُحفظ النسخ داخل المملكة.",
 ])("still fails a hosting claim the owner did not approve: %s", (line) => {
   expect(withoutApprovedHosting(line)).toMatch(CLAIM_PATTERNS.dataResidency);
@@ -325,8 +328,9 @@ it.each(["ar", "en"])("says where data is hosted (%s)", (locale) => {
 
 /** The hosting-location claims in a Markdown text, wrapped lines joined. */
 const hostingClaims = (text: string) =>
-  text
-    .replace(/\r?\n(?!\s*(?:\r?\n|[-*]\s|[#|>]|\d+\.))\s*/g, " ")
+  withoutApprovedHosting(
+    text.replace(/\r?\n(?!\s*(?:\r?\n|[-*]\s|[#|>]|\d+\.))\s*/g, " "),
+  )
     // Google's own name for the staging region, not a claim to customers.
     .replaceAll("me-central2 (Dammam)", "me-central2")
     .split("\n")
