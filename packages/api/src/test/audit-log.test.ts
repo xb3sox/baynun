@@ -333,6 +333,24 @@ describe("audit log (#1076)", () => {
     }
   });
 
+  it("never takes the support mark from the details of an event", async () => {
+    const org = await workspace(stranger);
+    await recordAuditEvent({
+      workspaceId: org,
+      actorId: stranger.id,
+      action: "agent.update",
+      resourceType: "agent",
+      resourceId: "agent-1",
+      diff: { isSupport: true, onBehalfOf: owner.id, name: "Bot" },
+    });
+    const { entries } = await ok<AuditLogPage>(await readLog(stranger, org));
+    expect(entries[0]?.actor).toEqual({
+      kind: "person",
+      name: stranger.name,
+      onBehalfOf: null,
+    });
+  });
+
   it("gives Baynun's own admins the full entries, and nobody else", async () => {
     const path = `/admin/organizations/${orgA}/audit`;
     for (const { cookie } of [owner, admin, plain, stranger]) {
@@ -505,6 +523,12 @@ describe("audit log (#1076)", () => {
       null,
       null,
     ]);
+    const verified = await call("GET", `/organizations/${org}/audit/verify`, {
+      cookie: stranger.cookie,
+    });
+    expect(await verified.json()).toMatchObject({
+      verification: { valid: true },
+    });
   });
 
   it("records the leave of a member who deletes their account", async () => {

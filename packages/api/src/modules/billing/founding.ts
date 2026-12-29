@@ -13,11 +13,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
-import {
-  acquireWorkspaceAuditLock,
-  recordAuditEvent,
-  supportDiff,
-} from "../audit/service";
+import { acquireWorkspaceAuditLock, recordAuditEvent } from "../audit/service";
 
 import type { PrivacyActor } from "../privacy/service";
 import type { GrantSeatResult } from "@workspace/billing-web/server";
@@ -143,7 +139,7 @@ const recordFoundingAudit = (
       action: `billing.founding_seat.${change}`,
       resourceType: "founding_seat",
       resourceId: workspaceId,
-      diff: supportDiff(),
+      support: {},
     },
     tx,
   );

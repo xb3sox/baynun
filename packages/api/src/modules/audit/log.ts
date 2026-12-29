@@ -50,7 +50,7 @@ export interface AuditLogPage {
 }
 
 const teamDiffSchema = z.object({ role: z.enum(MemberRole) });
-/** What `supportDiff` stores. */
+/** What `support` of an audit event is stored as. */
 const supportDiffSchema = z.object({
   isSupport: z.literal(true),
   onBehalfOf: z.string().optional(),

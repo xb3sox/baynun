@@ -11,7 +11,6 @@ import {
   acquireWorkspaceAuditLock,
   purgeWorkspaceAuditEvents,
   recordAuditEvent,
-  supportDiff,
 } from "../../audit/service";
 import { eraseWorkspace } from "../../privacy/service";
 
@@ -107,7 +106,7 @@ const auditTeamChange = (
   recordAuditEvent(
     {
       ...event,
-      diff: { ...event.diff, ...supportDiff() },
+      support: {},
       workspaceId: organizationId,
       actorId: actor.userId,
       ipAddress: actor.ipAddress,
