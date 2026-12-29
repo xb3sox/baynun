@@ -138,4 +138,5 @@ while `dataResidency` is off.
 
 The `/security` sub-processor section reads `SUB_PROCESSORS` in the same
 config file. It is empty until legal approves the list; the page shows a
-placeholder and links to the draft `legal/sub-processors` page.
+placeholder and links to the beta agreement until the `legal/sub-processors`
+page is published.

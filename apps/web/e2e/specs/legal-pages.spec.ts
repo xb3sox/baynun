@@ -27,7 +27,6 @@ const pages = [
   pathsConfig.marketing.docs.index,
   pathsConfig.marketing.docs.article("privacy-and-data"),
   pathsConfig.marketing.docs.article("customer-data"),
-  pathsConfig.marketing.blog.post("chatbase-vs-baynun"),
   pathsConfig.marketing.legal("beta-agreement"),
 ];
 
