@@ -50,21 +50,70 @@ export const pricedVariant = (variantId: string) => {
   };
 };
 
+/** What billing knows about a subscription's Founding-50 price. */
+export interface FoundingPeriod {
+  seat: SelectFoundingSeat | null;
+  /** End of the subscription's current period. */
+  periodEndsAt: Date;
+  store: string;
+}
+
 /**
- * What a store pays for a period of a variant ending at `periodEndsAt`: the
- * Founding-50 price while billing's own rule gives it (a paid seat, the same
- * plan, inside the window), else the list price (#1081).
+ * The time, `[from, to)`, in which a subscription of `variantId` pays the
+ * Founding-50 price: from its paid seat's start to the window's end, on the
+ * seat's plan. Null: never (#1081).
  */
+const foundingSpan = (
+  variantId: string,
+  { seat, periodEndsAt, store }: FoundingPeriod,
+) => {
+  const planId = planOfVariant(variantId);
+  if (!seat?.startsAt || !seat.endsAt || seat.planId !== planId) return null;
+  const fits = isFoundingPeriod(seat, planId, periodEndsAt);
+  // Moyasar charges list for a whole period reaching past the window; Stripe
+  // bills back only the time after it.
+  if (store === "moyasar" && !fits) return null;
+  // A month-end period billing still calls founding runs to its own end.
+  return {
+    from: seat.startsAt,
+    to: fits && periodEndsAt > seat.endsAt ? periodEndsAt : seat.endsAt,
+  };
+};
+
+const atFoundingPrice = (priced: ReturnType<typeof pricedVariant>) =>
+  priced && { ...priced, cost: foundingPrice(priced.cost) };
+
+/** What a store pays for `variantId` at the moment `at`. */
 export const paidVariant = (
   variantId: string,
-  seat: SelectFoundingSeat | null,
-  periodEndsAt: Date,
+  period: FoundingPeriod,
+  at: Date,
 ) => {
   const priced = pricedVariant(variantId);
-  return priced &&
-    isFoundingPeriod(seat, planOfVariant(variantId), periodEndsAt)
-    ? { ...priced, cost: foundingPrice(priced.cost) }
+  const span = foundingSpan(variantId, period);
+  return span && span.from <= at && at < span.to
+    ? atFoundingPrice(priced)
     : priced;
+};
+
+/** `[from, to)` cut where the price changes, each part with its own price. */
+export const paidSegments = (
+  variantId: string,
+  period: FoundingPeriod,
+  { from, to }: { from: Date; to: Date },
+) => {
+  const list = pricedVariant(variantId);
+  const span = foundingSpan(variantId, period);
+  if (!span) return [{ priced: list, from, to }];
+  const clamp = (at: Date) =>
+    new Date(Math.min(Math.max(at.getTime(), from.getTime()), to.getTime()));
+  const start = clamp(span.from);
+  const end = clamp(span.to);
+  return [
+    { priced: list, from, to: start },
+    { priced: atFoundingPrice(list), from: start, to: end },
+    { priced: list, from: end, to },
+  ].filter((part) => part.from < part.to);
 };
 
 /**

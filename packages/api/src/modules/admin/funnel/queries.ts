@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from "@workspace/db";
+import { and, eq, gt, inArray, sql } from "@workspace/db";
 import { customer, foundingSeat, subscription } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
@@ -173,12 +173,15 @@ const getSplit = async (
 };
 
 /** Paying workspaces and MRR (SAR halalas) across all workspaces, not the cohort. */
-const getRevenue = async () => {
+export const getRevenue = async ({
+  workspaceIds,
+}: { workspaceIds?: string[] } = {}) => {
   const paid = await db
     .selectDistinctOn([customer.referenceId], {
       referenceId: customer.referenceId,
       variantId: subscription.variantId,
       periodEndsAt: subscription.periodEndsAt,
+      store: subscription.store,
       seat: foundingSeat,
     })
     .from(subscription)
@@ -188,20 +191,19 @@ const getRevenue = async () => {
       and(
         eq(subscription.status, "active"),
         gt(subscription.periodEndsAt, sql`now()`),
+        workspaceIds ? inArray(customer.referenceId, workspaceIds) : undefined,
       ),
     );
 
   // USD plans (#902) count at the margin report's SAR rate.
   const { sarPerUsd } = marginConfigFromEnv();
+  const now = new Date();
   return {
     payingWorkspaces: paid.length,
     mrr: paid.reduce(
       (sum, row) =>
         sum +
-        monthlyRevenueSar(
-          paidVariant(row.variantId, row.seat, row.periodEndsAt),
-          sarPerUsd,
-        ),
+        monthlyRevenueSar(paidVariant(row.variantId, row, now), sarPerUsd),
       0,
     ),
   };

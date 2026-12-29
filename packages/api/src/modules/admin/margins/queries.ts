@@ -3,7 +3,7 @@ import { inArray, sql } from "@workspace/db";
 import { foundingSeat, order, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { monthlyRevenue, paidVariant, pricedVariant } from "../funnel/mrr";
+import { monthlyRevenue, paidSegments, pricedVariant } from "../funnel/mrr";
 import { computeMarginReport, marginConfigFromEnv, monthBounds } from "./calc";
 
 import type {
@@ -248,10 +248,12 @@ async function getSubscriptionRates(
     activeFrom: Date | string;
     activeTo: Date | string;
     periodEndsAt: Date | string;
+    store: string;
   }>(sql`
     select cu.reference_id as "workspaceId",
       s.variant_id as "variantId",
       s.period_ends_at as "periodEndsAt",
+      s.store,
       greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) as "activeFrom",
       paid.until as "activeTo"
     from subscription s
@@ -279,24 +281,29 @@ async function getSubscriptionRates(
       seat,
     ]),
   );
-  return rows.flatMap((row) => {
-    const priced = paidVariant(
+  return rows.flatMap((row) =>
+    paidSegments(
       row.variantId,
-      seats.get(row.workspaceId) ?? null,
-      fromUtc(row.periodEndsAt),
-    );
-    const monthlyMinor = monthlyRevenue(priced);
-    if (!priced || monthlyMinor <= 0) return [];
-    return [
       {
-        workspaceId: row.workspaceId,
-        monthlyMinor,
-        currency: priced.currency,
-        activeFrom: fromUtc(row.activeFrom),
-        activeTo: fromUtc(row.activeTo),
+        seat: seats.get(row.workspaceId) ?? null,
+        periodEndsAt: fromUtc(row.periodEndsAt),
+        store: row.store,
       },
-    ];
-  });
+      { from: fromUtc(row.activeFrom), to: fromUtc(row.activeTo) },
+    ).flatMap(({ priced, from, to }) => {
+      const monthlyMinor = monthlyRevenue(priced);
+      if (!priced || monthlyMinor <= 0) return [];
+      return [
+        {
+          workspaceId: row.workspaceId,
+          monthlyMinor,
+          currency: priced.currency,
+          activeFrom: from,
+          activeTo: to,
+        },
+      ];
+    }),
+  );
 }
 
 /** Other stores' succeeded one-time orders in the month, at config price. */
