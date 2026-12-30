@@ -4,6 +4,8 @@ import { cn } from "@workspace/ui";
 
 import { getLocale, getTranslation } from "~/lib/i18n";
 
+import styles from "./product-shot.module.css";
+
 const SHOTS = [
   { theme: "light", className: "dark:hidden" },
   { theme: "dark", className: "hidden dark:block" },
@@ -17,7 +19,12 @@ export const ProductShot = async () => {
   ]);
   return (
     <div className="mx-auto mt-14 w-full max-w-360 px-3 sm:px-6">
-      <div className="product-stage relative isolate overflow-hidden rounded-2xl px-3 pt-8 sm:rounded-4xl sm:px-14 sm:pt-16">
+      <div
+        className={cn(
+          styles.stage,
+          "relative isolate overflow-hidden rounded-2xl px-3 pt-8 sm:rounded-4xl sm:px-14 sm:pt-16",
+        )}
+      >
         {SHOTS.map(({ theme, className }) => (
           <Image
             key={theme}
@@ -28,7 +35,8 @@ export const ProductShot = async () => {
             priority={theme === "light"}
             unoptimized
             className={cn(
-              "product-shot h-auto w-full rounded-t-xl max-sm:w-[190%] max-sm:max-w-none",
+              styles.shot,
+              "h-auto w-full rounded-t-xl max-sm:w-[190%] max-sm:max-w-none",
               className,
             )}
           />

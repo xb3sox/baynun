@@ -23,7 +23,7 @@ describe("type scale", () => {
     ["text-h2", "3.25rem"],
     ["text-h2-phone", "2.125rem"],
     ["leading-h1", "1.1"],
-    ["leading-text", "1.6"],
+    ["leading-text", "1.5"],
     ["heading-weight", "600"],
   ])("--%s is %s", (name, value) => {
     expect(token(brandCss, name)).toBe(value);
@@ -32,6 +32,8 @@ describe("type scale", () => {
   it("gives Arabic headings weight 700 and open lines", () => {
     const arabic = /\[lang="ar"\] \{([^}]*)\}/.exec(brandCss)?.[1] ?? "";
     expect(token(arabic, "heading-weight")).toBe("700");
+    expect(token(arabic, "leading-text")).toBe("1.65");
+    expect(token(arabic, "text-sm")).toBe("0.9375rem");
     expect(token(arabic, "leading-h1")).toBe("1.42");
     expect(token(arabic, "leading-h1-phone")).toBe("1.22");
     expect(token(arabic, "leading-h2")).toBe("1.32");
@@ -73,21 +75,25 @@ it("keeps the message size below the utilities, so text-sm wins on a bubble", ()
 });
 
 describe("corners", () => {
-  it("are 6 px by default, also after the theme provider mounts", () => {
-    expect(token(globalsCss, "radius")).toBe("0.375rem");
-    expect(THEME_RADIUS_VALUES[ThemeRadius.MEDIUM]).toBe("0.375rem");
+  it("are 8 px by default, also after the theme provider mounts", () => {
+    expect(token(globalsCss, "radius")).toBe("0.5rem");
+    expect(THEME_RADIUS_VALUES[ThemeRadius.MEDIUM]).toBe("0.5rem");
   });
 
-  it.each(["md", "lg", "xl", "2xl", "3xl", "4xl"])(
-    "rounded-%s is the one radius",
-    (size) => {
-      expect(token(globalsCss, `radius-${size}`)).toBe("var(--radius)");
-    },
-  );
+  it.each([
+    ["md", "0.5rem"],
+    ["lg", "0.625rem"],
+    ["xl", "0.875rem"],
+    ["2xl", "1.125rem"],
+    ["3xl", "1.5rem"],
+    ["4xl", "2rem"],
+  ])("rounded-%s is %s: bigger surfaces, bigger corners", (size, value) => {
+    expect(token(globalsCss, `radius-${size}`)).toBe(value);
+  });
 
-  it("are 4 px on tags and 14 / 3 px on chat bubbles", () => {
+  it("are 4 px on menu items and 16 / 4 px on chat bubbles", () => {
     expect(token(globalsCss, "radius-sm")).toBe("min(var(--radius), 4px)");
-    expect(token(globalsCss, "radius-bubble")).toBe("14px");
-    expect(token(globalsCss, "radius-bubble-corner")).toBe("3px");
+    expect(token(globalsCss, "radius-bubble")).toBe("16px");
+    expect(token(globalsCss, "radius-bubble-corner")).toBe("4px");
   });
 });

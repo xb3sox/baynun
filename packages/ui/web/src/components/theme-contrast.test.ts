@@ -110,8 +110,8 @@ const cases = Object.entries(themes).flatMap(([name, theme]) =>
 describe("control boundary contrast", () => {
   it("matches the ratios BRAND.md lists", () => {
     const { light } = themes.baynun;
-    expect(contrast(light.foreground, light.background)).toBeCloseTo(16.89, 1);
-    expect(contrast(light.primary, light.background)).toBeCloseTo(11.02, 1);
+    expect(contrast(light.foreground, light.background)).toBeCloseTo(17.42, 1);
+    expect(contrast(light.primary, light.background)).toBeCloseTo(8.42, 1);
   });
 
   it.each(cases)(
@@ -127,23 +127,23 @@ describe("control boundary contrast", () => {
 /** The mixed tokens and the pairs BRAND.md §4.1 and §4.5 list. */
 describe("mixed token contrast", () => {
   it.each([
-    ["warning-tint", ThemeMode.LIGHT, "#ece6db"],
-    ["warning-tint", ThemeMode.DARK, "#29241f"],
-    ["panel-edge", ThemeMode.LIGHT, "#b3afa7"],
-    ["panel-edge", ThemeMode.DARK, "#515157"],
-    ["primary-hover", ThemeMode.LIGHT, "#3f3c92"],
-    ["primary-hover", ThemeMode.DARK, "#abaafe"],
+    ["warning-tint", ThemeMode.LIGHT, "#fbf2e3"],
+    ["warning-tint", ThemeMode.DARK, "#2c2316"],
+    ["panel-edge", ThemeMode.LIGHT, "#d7d7dc"],
+    ["panel-edge", ThemeMode.DARK, "#303036"],
+    ["primary-hover", ThemeMode.LIGHT, "#4e48c6"],
+    ["primary-hover", ThemeMode.DARK, "#a4a1ff"],
   ] as const)("%s %s is %s", (token, mode, hex) => {
     expect(toHex(mixedToken(token, mode))).toBe(hex);
   });
 
   it.each([
-    ["warning", "warning-tint", ThemeMode.LIGHT, 4.75],
-    ["warning", "warning-tint", ThemeMode.DARK, 8.1],
-    ["foreground", "warning-tint", ThemeMode.LIGHT, 14.81],
-    ["foreground", "warning-tint", ThemeMode.DARK, 14.11],
-    ["primary-foreground", "primary-hover", ThemeMode.LIGHT, 8.48],
-    ["primary-foreground", "primary-hover", ThemeMode.DARK, 8.09],
+    ["warning", "warning-tint", ThemeMode.LIGHT, 5.27],
+    ["warning", "warning-tint", ThemeMode.DARK, 8.58],
+    ["foreground", "warning-tint", ThemeMode.LIGHT, 16.08],
+    ["foreground", "warning-tint", ThemeMode.DARK, 13.83],
+    ["primary-foreground", "primary-hover", ThemeMode.LIGHT, 6.85],
+    ["primary-foreground", "primary-hover", ThemeMode.DARK, 7.94],
   ] as const)("%s on %s %s is %s:1", (text, surface, mode, ratio) => {
     const measured = contrast8(
       toSrgb8(themes.baynun[mode][text]),

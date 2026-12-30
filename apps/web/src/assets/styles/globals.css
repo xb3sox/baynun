@@ -4,7 +4,7 @@
 @source "../../../../../node_modules/streamdown/dist/*.js";
 
 /* Brand type stack (fonts load in modules/common/layout/base.tsx).
-   One stack for both languages (BRAND §4.2): Commissioner is Latin only, so
+   One stack for both languages (BRAND §4.2): Geist has no Arabic, so
    it draws Latin text and every number, and Arabic letters fall through to
    IBM Plex Sans Arabic.
 
@@ -16,7 +16,7 @@
    variables stay after the names as the metric-adjusted fallbacks. */
 html {
   --font-sans:
-    "Commissioner", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
+    "Geist", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
     var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 /* Arabic text on any page, first visit included. Plex loads
