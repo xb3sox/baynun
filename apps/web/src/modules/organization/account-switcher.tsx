@@ -134,10 +134,11 @@ export const AccountSwitcher = memo<AccountSwitcherProps>(
               {/* Mobile wraps to two lines so the full name shows (#287);
                   bdi keeps a Latin name's ellipsis on its own end in RTL. */}
               <span
+                dir="auto"
                 className={cn(
                   "font-medium",
                   isTopbar
-                    ? "line-clamp-2 [overflow-wrap:anywhere] whitespace-normal sm:line-clamp-1"
+                    ? "line-clamp-2 [overflow-wrap:anywhere] whitespace-normal sm:block sm:max-w-56 sm:truncate"
                     : "truncate",
                 )}
               >

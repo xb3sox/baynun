@@ -43,7 +43,7 @@ export function FilterSelect({
           onChange(!next || next === ANY ? undefined : next)
         }
       >
-        <SelectTrigger id={id} className="w-full sm:w-44">
+        <SelectTrigger id={id} className="w-full sm:w-36">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="start">

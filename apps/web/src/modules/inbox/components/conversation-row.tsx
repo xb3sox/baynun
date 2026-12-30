@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
 import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Count } from "@workspace/ui-web/count";
 
@@ -11,6 +10,7 @@ import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { formatRelativeTime } from "../lib/format";
 import { labelDotClass } from "../lib/labels";
 import { contactLabel, handlingStateOf } from "../lib/state";
+import { ContactInitial } from "./contact-initial";
 import { ChannelIcon, HandlingStatus } from "./conversation-meta";
 import { LabelChip } from "./label-chip";
 import { RowPresence } from "./presence-indicator";
@@ -71,7 +71,7 @@ export function ConversationRow({
   const overflow = Math.max(0, labels.length - MAX_ROW_DOTS);
 
   return (
-    <li ref={rowRef} data-row={conversation.id} className="flex border-b">
+    <li ref={rowRef} data-row={conversation.id} className="flex px-2">
       {onCheckedChange ? (
         // Beside the link, never inside it: one control per element.
         <span className="flex items-center ps-3">
@@ -91,13 +91,12 @@ export function ConversationRow({
           // Rows (BRAND §4.5): a hairline between them. A waiting customer has
           // the amber tint and a 4 px amber bar; the open row the accent fill.
           // Every row reserves the bar, so names line up.
-          "group/row hover:bg-secondary focus-visible:outline-ring flex min-h-22 min-w-0 flex-1 items-center gap-3 border-s-4 border-s-transparent py-3 ps-3 pe-4 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid",
-          waiting && "border-s-warning bg-warning-tint",
+          "group/row hover:bg-muted focus-visible:outline-ring flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2.5 py-2.5 transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid",
           selected && "bg-accent hover:bg-accent",
         )}
       >
         <ContactInitial name={name} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* Line 1: name and time. */}
           <div className="flex items-baseline gap-2">
             {/* The text takes its own direction, so it truncates at its own
@@ -107,9 +106,9 @@ export function ConversationRow({
             <span
               dir="auto"
               className={cn(
-                "min-w-0 truncate text-base leading-normal",
+                "min-w-0 truncate text-sm leading-normal",
                 waiting
-                  ? "font-bold"
+                  ? "font-semibold"
                   : unread > 0
                     ? "font-semibold"
                     : "font-medium",
@@ -136,7 +135,7 @@ export function ConversationRow({
             dir="auto"
             className={cn(
               "max-w-full self-start text-sm",
-              waiting ? "line-clamp-2" : "truncate",
+              "truncate",
               waiting || unread > 0
                 ? "text-foreground"
                 : "text-muted-foreground",
@@ -205,25 +204,5 @@ export function ConversationRow({
         </div>
       </Link>
     </li>
-  );
-}
-
-/** The contact's initial on a square-ish indigo tile (Mirsal #271), shared by
- * the list rows and the contact panel. */
-export function ContactInitial({
-  name,
-  className,
-}: {
-  name: string;
-  className?: string;
-}) {
-  return (
-    <Avatar className={cn("size-9 rounded-lg", className)}>
-      {/* On the open (indigo-tinted) row the tile turns to card so it stays
-          visible. */}
-      <AvatarFallback className="bg-accent text-accent-foreground group-aria-[current=page]/row:bg-card rounded-lg border-0 font-semibold">
-        {Array.from(name)[0]?.toUpperCase()}
-      </AvatarFallback>
-    </Avatar>
   );
 }

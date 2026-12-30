@@ -258,7 +258,7 @@ export function ThreadHeader({
             focusableWhenDisabled
             className={cn(
               disabledStyle,
-              index === 0 ? "max-xl:hidden" : "max-[90rem]:hidden",
+              index === 0 ? "max-xl:hidden" : "hidden",
             )}
             disabled={busy}
             onClick={actionItems[key].run}
@@ -316,7 +316,7 @@ export function ThreadHeader({
             {layout.visible.map((key, index) => (
               <DropdownMenuItem
                 key={key}
-                className={index === 0 ? "xl:hidden" : "min-[90rem]:hidden"}
+                className={index === 0 ? "xl:hidden" : undefined}
                 disabled={busy}
                 onClick={actionItems[key].run}
               >

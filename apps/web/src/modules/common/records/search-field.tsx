@@ -34,7 +34,7 @@ export function SearchField({
     input.current?.focus();
   };
   return (
-    <InputGroup className={cn("min-h-11 min-w-0", className)}>
+    <InputGroup className={cn("min-h-11 min-w-0 md:min-h-9", className)}>
       <InputGroupAddon>
         <Icons.Search aria-hidden />
       </InputGroupAddon>

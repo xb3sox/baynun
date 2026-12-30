@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./themes/variables.css";
 @import "./themes/brand.css";
+@import "./themes/looks.css";
 
 @custom-variant light (&:is(.light, .light *));
 @custom-variant dark (&:is(.dark, .dark *));
@@ -70,14 +71,6 @@
   --color-warning-tint: var(--warning-tint);
   --color-panel-edge: var(--panel-edge);
 
-  /* Every size is the one radius. */
-  --radius-md: var(--radius);
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
-  --radius-2xl: var(--radius);
-  --radius-3xl: var(--radius);
-  --radius-4xl: var(--radius);
-
   /* Two shadow levels only, ink-tinted: sm for raised cards, lg for popovers
      and the widget. Borders do most of the separation. */
   --shadow-sm: var(--elevation-sm);
@@ -94,6 +87,12 @@
 /* Values of their own, not `inline`: the token-drift gate reads the scale from
    :root. */
 @theme {
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.5rem;
+  --radius-4xl: 2rem;
   /* Tags and menu items. */
   --radius-sm: min(var(--radius), 4px);
   /* Chat bubbles: 14 px, 3 px at the top on the speaker's side. */

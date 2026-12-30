@@ -1,0 +1,218 @@
+/*
+ * Redesign trial (local only): two looks on the same layouts, picked with
+ * `data-look` on <html>. "day" = white surfaces, soft depth, brand indigo.
+ * "ink" = the same, with a deep ink frame and ink buttons.
+ */
+:root[data-look] {
+  --radius: 0.5rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+  --radius-bubble: 1rem;
+  --elevation-sm:
+    0 1px 2px 0 rgb(20 20 43 / 0.05), 0 1px 1px -1px rgb(20 20 43 / 0.06);
+  --elevation-lg:
+    0 0 0 1px rgb(20 20 43 / 0.06), 0 12px 32px -8px rgb(20 20 43 / 0.18),
+    0 4px 10px -4px rgb(20 20 43 / 0.08);
+  --text-message: 0.9375rem;
+  --text-title: 1rem;
+  --leading-text: 1.5;
+  --heading-face: "Geist", "IBM Plex Sans Arabic", var(--font-sans);
+  --font-sans:
+    "Geist", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
+    var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+
+  --background: #fcfcfd;
+  --foreground: #17171c;
+  --card: #ffffff;
+  --card-foreground: #17171c;
+  --popover: #ffffff;
+  --popover-foreground: #17171c;
+  --primary: #3a34c0;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f1f4;
+  --secondary-foreground: #17171c;
+  --muted: #f4f4f7;
+  --muted-foreground: #5f606c;
+  --accent: #eeeefd;
+  --accent-foreground: #312ba6;
+  --ai: #eeeefd;
+  --ai-foreground: #28238c;
+  --success: #17734a;
+  --success-foreground: #ffffff;
+  --warning: #97540a;
+  --warning-foreground: #ffffff;
+  --warning-tint: #fdf3e3;
+  --destructive: #c0232c;
+  --destructive-foreground: #ffffff;
+  --info: #3a34c0;
+  --border: #e6e6eb;
+  --input: #8c8d99;
+  --panel-edge: #dcdce3;
+  --ring: #4a44d6;
+  --chart-1: #4a44d6;
+  --chart-2: #1d8a5a;
+  --chart-3: #c9781a;
+  --chart-4: #c0232c;
+  --chart-5: #8c8d99;
+  --sidebar: #f3f3f6;
+  --sidebar-foreground: #4b4c57;
+  --sidebar-primary: #3a34c0;
+  --sidebar-accent: #e7e7ec;
+  --sidebar-accent-foreground: #17171c;
+  --sidebar-border: #e2e2e8;
+  --sidebar-ring: #4a44d6;
+  --brand-highlight: #3a34c0;
+  --stage-indigo: #26217f;
+}
+
+/* Arabic letters read smaller than Latin at the same size. */
+:root[data-look][lang="ar"] {
+  --text-sm: 0.9375rem;
+  --text-message: 1.0625rem;
+  --text-title: 1.0625rem;
+  --leading-text: 1.65;
+}
+
+:root[data-look].dark {
+  --elevation-sm: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+  --elevation-lg:
+    0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  --background: #111114;
+  --foreground: #f2f2f5;
+  --card: #19191e;
+  --card-foreground: #f2f2f5;
+  --popover: #202026;
+  --popover-foreground: #f2f2f5;
+  --primary: #9a97ff;
+  --primary-foreground: #100c40;
+  --secondary: #26262d;
+  --secondary-foreground: #f2f2f5;
+  --muted: #1d1d23;
+  --muted-foreground: #a4a5b1;
+  --accent: #25244a;
+  --accent-foreground: #cfcdff;
+  --ai: #25244a;
+  --ai-foreground: #dcdbff;
+  --success: #6fd3a2;
+  --success-foreground: #08251a;
+  --warning: #f0b765;
+  --warning-foreground: #2b1c04;
+  --warning-tint: #2c2418;
+  --destructive: #ff9d97;
+  --destructive-foreground: #3b0d0c;
+  --info: #9a97ff;
+  --border: #2a2a32;
+  --input: #777885;
+  --panel-edge: #34343d;
+  --ring: #9a97ff;
+  --chart-1: #9a97ff;
+  --chart-2: #6fd3a2;
+  --chart-3: #f0b765;
+  --chart-4: #ff9d97;
+  --chart-5: #a4a5b1;
+  --sidebar: #0b0b0d;
+  --sidebar-foreground: #b3b4c0;
+  --sidebar-primary: #9a97ff;
+  --sidebar-accent: #1f1f25;
+  --sidebar-accent-foreground: #f2f2f5;
+  --sidebar-border: #232329;
+  --sidebar-ring: #9a97ff;
+  --brand-highlight: #9a97ff;
+  --stage-indigo: #1d1a5a;
+}
+
+:root[data-look="ink"]:not(.dark) {
+  --primary: #17171f;
+  --accent: #ececfb;
+  --info: #3a34c0;
+  --sidebar: #14131f;
+  --sidebar-foreground: #b4b4c6;
+  --sidebar-primary: #a3a2ff;
+  --sidebar-accent: #272639;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #2a293a;
+  --sidebar-ring: #a3a2ff;
+}
+
+/* Soft, readable colours for people without a photo. */
+.tone-0 {
+  background: #e4e3fd;
+  color: #332da8;
+}
+.tone-1 {
+  background: #d9f1e5;
+  color: #125c3b;
+}
+.tone-2 {
+  background: #fdeacb;
+  color: #7e4608;
+}
+.tone-3 {
+  background: #fbe0e3;
+  color: #982031;
+}
+.tone-4 {
+  background: #d8edf8;
+  color: #10557a;
+}
+.tone-5 {
+  background: #ecdff7;
+  color: #672a96;
+}
+.dark .tone-0 {
+  background: #2f2d63;
+  color: #cfcdff;
+}
+.dark .tone-1 {
+  background: #183d2d;
+  color: #9be3c0;
+}
+.dark .tone-2 {
+  background: #46331a;
+  color: #f7cd90;
+}
+.dark .tone-3 {
+  background: #4a2228;
+  color: #ffb9bf;
+}
+.dark .tone-4 {
+  background: #17394b;
+  color: #a3d8f4;
+}
+.dark .tone-5 {
+  background: #3d2751;
+  color: #dfbdf9;
+}
+
+/* The product picture on the public site: a flat tint and the logo's own shape. */
+.product-stage {
+  background: #e6e5fb;
+}
+.product-stage-mark {
+  color: #d6d4f8;
+  --primary: #cbc8f6;
+}
+.product-shot {
+  box-shadow:
+    0 0 0 1px rgb(38 33 127 / 0.1),
+    0 32px 64px -24px rgb(38 33 127 / 0.35);
+}
+.dark .product-stage {
+  background: #1b1940;
+}
+.dark .product-stage-mark {
+  color: #24215a;
+  --primary: #2d2970;
+}
+.dark .product-shot {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 32px 64px -24px rgb(0 0 0 / 0.7);
+}
+:root[data-look="ink"]:not(.dark) [data-slot="sidebar"] {
+  --foreground: #ffffff;
+  --primary: #a3a2ff;
+  --primary-foreground: #14131f;
+}

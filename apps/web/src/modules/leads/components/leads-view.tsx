@@ -37,8 +37,8 @@ import {
   useMembers,
 } from "~/modules/common/records/use-workspace-lookups";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
+import { ContactInitial } from "~/modules/inbox/components/contact-initial";
 import { ChannelIcon } from "~/modules/inbox/components/conversation-meta";
-import { ContactInitial } from "~/modules/inbox/components/conversation-row";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 

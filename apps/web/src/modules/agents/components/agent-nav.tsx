@@ -180,7 +180,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
       className="min-w-0"
       leading={
         <span className="bg-accent text-accent-foreground grid size-11 shrink-0 place-items-center rounded-lg">
-          <Icons.Brain aria-hidden className="size-5" />
+          <Icons.Bot aria-hidden className="size-5" />
         </span>
       }
       title={tabs[selected].label}
@@ -318,7 +318,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
       }
     >
       <nav aria-label={t("agents.navLabel")} className="grid min-w-0 gap-2">
-        <div className="bg-muted flex grid-cols-4 flex-wrap gap-1 rounded-xl p-1 min-[390px]:grid">
+        <div className="bg-muted flex grid-cols-4 flex-wrap gap-0.5 rounded-lg p-0.5 min-[390px]:grid sm:w-fit">
           {groups.map(({ label, main, sections: children }) => (
             <Link
               key={main}
@@ -326,7 +326,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
               aria-current={
                 children.includes(selected) ? "location" : undefined
               }
-              className="text-muted-foreground hover:text-foreground aria-[current]:text-primary aria-[current]:bg-background flex min-h-11 flex-auto items-center justify-center rounded-lg px-1 text-center text-sm font-medium wrap-anywhere aria-[current]:shadow-xs"
+              className="text-muted-foreground hover:text-foreground aria-[current]:text-foreground aria-[current]:bg-card flex min-h-8 flex-auto items-center justify-center rounded-md px-4 text-center text-sm font-medium wrap-anywhere aria-[current]:shadow-sm max-md:min-h-11 max-md:px-1"
             >
               {label}
             </Link>
@@ -340,9 +340,9 @@ export function AgentNav({ agentId }: { agentId: string }) {
                 href={tabs[key].href}
                 aria-current={key === selected ? "page" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center border-b-2 px-1 text-sm",
+                  "flex min-h-10 items-center border-b-2 px-1 text-sm max-md:min-h-11",
                   key === selected
-                    ? "text-primary border-primary font-semibold"
+                    ? "text-foreground border-primary font-medium"
                     : "text-muted-foreground hover:text-foreground border-transparent",
                 )}
               >

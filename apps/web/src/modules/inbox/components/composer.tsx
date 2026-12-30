@@ -365,8 +365,8 @@ export function Composer({
           variant="ghost"
           className={cn(
             // Grows with the text; both keep their full label.
-            "h-auto min-h-8 max-w-full px-3 py-1 text-sm whitespace-normal",
-            mode === target && "bg-background text-primary shadow-xs",
+            "h-auto min-h-7 max-w-full rounded-md px-2.5 py-1 text-xs whitespace-normal",
+            mode === target && "bg-card text-foreground shadow-sm",
             note && target === "note" && "text-warning",
           )}
           aria-pressed={mode === target}
@@ -410,7 +410,7 @@ export function Composer({
               }
         }
         className={cn(
-          "flex shrink-0 flex-col gap-2 border-t px-3 pt-2 pb-3 lg:px-6 lg:pt-3 lg:pb-4",
+          "flex shrink-0 flex-col gap-2 px-3 pt-1 pb-3 lg:px-5 lg:pb-5",
         )}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -419,7 +419,7 @@ export function Composer({
             <p
               id={hintId}
               className={cn(
-                "min-w-0 text-sm sm:flex-1 sm:basis-64",
+                "min-w-0 text-xs sm:flex-1 sm:basis-64",
                 (blocked || windowClosed) && !note
                   ? "text-foreground"
                   : "text-muted-foreground",
@@ -484,7 +484,7 @@ export function Composer({
                 It grows with the text; narrow screens wrap the extras. */}
             <InputGroup
               className={cn(
-                "flex-wrap items-end gap-1 rounded-lg p-1",
+                "bg-card border-panel-edge h-auto flex-wrap items-end gap-1 rounded-xl p-2 shadow-sm",
                 note && "border-warning bg-warning-tint border-dashed",
               )}
             >
@@ -531,7 +531,7 @@ export function Composer({
                     : t("inbox.composer.replyPlaceholder")
                 }
                 rows={1}
-                className="max-h-40 min-h-10 min-w-0 basis-40 px-2 max-md:min-h-11"
+                className="order-first max-h-40 min-h-14 min-w-0 basis-full px-2 text-sm max-md:min-h-11 max-md:text-base"
               />
               {canTranslate && !note ? (
                 <Button

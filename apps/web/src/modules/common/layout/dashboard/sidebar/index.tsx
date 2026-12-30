@@ -10,9 +10,6 @@ import {
   SidebarGroupLabel,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarRail,
   useSidebar,
 } from "@workspace/ui-web/sidebar";
@@ -70,6 +67,40 @@ const NavMenuItem = ({
   );
 };
 
+interface Section {
+  readonly label?: string;
+  readonly items: readonly Item[];
+}
+
+/**
+ * Every page is one press away: an item with pages below it becomes a labelled
+ * section instead of a tree, and Settings sits at the foot.
+ */
+const toSections = (menu: Menu): Section[] => {
+  const sections: Section[] = [];
+  for (const group of menu) {
+    let open: Item[] = [];
+    const close = () => {
+      if (open.length > 0) sections.push({ label: group.label, items: open });
+      open = [];
+    };
+    for (const item of group.items) {
+      const children = item.menu?.flatMap((sub) => sub.items);
+      if (children) {
+        close();
+        sections.push({ label: item.title, items: children });
+      } else if (item.title === "settings") {
+        close();
+        sections.push({ items: [item] });
+      } else {
+        open.push(item);
+      }
+    }
+    close();
+  }
+  return sections;
+};
+
 interface DashboardSidebarProps {
   readonly header?: React.ReactNode;
   readonly menu: Menu;
@@ -107,64 +138,33 @@ export const DashboardSidebar = memo<DashboardSidebarProps>(
         <SidebarHeader>{header ?? <SidebarLogo />}</SidebarHeader>
 
         <SidebarContent>
-          {menu.map((group, index) => (
-            <SidebarGroup key={index}>
-              {group.label && (
-                <SidebarGroupLabel className="uppercase">
-                  {label(group.label)}
-                </SidebarGroupLabel>
+          {toSections(menu).map((section, index, all) => (
+            <SidebarGroup
+              key={section.label ?? index}
+              className={cn(
+                "px-2 py-1.5",
+                index > 0 && index === all.length - 1 && "mt-auto",
               )}
-              <SidebarMenu>
-                {group.items.map((item) => {
-                  const title = label(item.title);
+            >
+              {section.label && (
+                <SidebarGroupLabel>{label(section.label)}</SidebarGroupLabel>
+              )}
+              <SidebarMenu className="gap-0.5">
+                {section.items.map((item) => {
                   const active = isActive(item);
-                  const children = item.menu?.flatMap((sub) => sub.items);
-
                   return (
                     <NavMenuItem
                       key={item.href}
                       item={item}
-                      title={title}
+                      title={label(item.title)}
                       organizationId={organization?.id}
                       buttonProps={{
-                        tooltip: title,
-                        // A parent with its page listed below is only marked
-                        // while collapsed to icons, when the list is hidden.
-                        className: cn(
-                          "max-md:h-11 pointer-coarse:h-11",
-                          active &&
-                            children &&
-                            "group-data-[collapsible=icon]:bg-sidebar-accent group-data-[collapsible=icon]:text-sidebar-accent-foreground",
-                        ),
-                        // A parent opens its first page; only a leaf is current.
-                        onClick: onNavigate(active && !children),
-                        isActive: active && !children,
+                        tooltip: label(item.title),
+                        className: "max-md:h-11 pointer-coarse:h-11",
+                        onClick: onNavigate(active),
+                        isActive: active,
                       }}
-                    >
-                      {children && (
-                        <SidebarMenuSub>
-                          {children.map((child) => {
-                            const childActive = isActive(child);
-                            return (
-                              <SidebarMenuSubItem key={child.href}>
-                                <SidebarMenuSubButton
-                                  isActive={childActive}
-                                  aria-current={
-                                    childActive ? "page" : undefined
-                                  }
-                                  className="max-md:h-10 pointer-coarse:h-10"
-                                  onClick={onNavigate(childActive)}
-                                  render={<TurboLink href={child.href} />}
-                                >
-                                  {child.icon}
-                                  <span>{label(child.title)}</span>
-                                </SidebarMenuSubButton>
-                              </SidebarMenuSubItem>
-                            );
-                          })}
-                        </SidebarMenuSub>
-                      )}
-                    </NavMenuItem>
+                    />
                   );
                 })}
               </SidebarMenu>

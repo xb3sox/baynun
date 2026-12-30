@@ -79,8 +79,9 @@ export function HandlingStatus({
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-center gap-1 text-sm font-semibold",
+        "inline-flex min-w-0 items-center gap-1 text-xs font-medium",
         color,
+        state === "waiting" && "bg-warning-tint rounded-full px-2 py-0.5",
         className,
       )}
     >

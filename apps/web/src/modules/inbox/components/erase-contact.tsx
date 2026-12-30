@@ -92,9 +92,9 @@ export function EraseContact({
       }}
       trigger={
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="text-destructive hover:text-destructive"
+          className="text-destructive hover:text-destructive w-full justify-start px-2"
         >
           <Icons.Trash aria-hidden />
           {t("inbox.contact.erase.open")}

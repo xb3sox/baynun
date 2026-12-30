@@ -219,10 +219,11 @@ export function ConversationTickets({
       ) : null}
 
       {canBranch ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
+            className="w-full justify-start px-2"
             onClick={() => setChildOpen(true)}
           >
             <Icons.Plus aria-hidden />
@@ -230,8 +231,9 @@ export function ConversationTickets({
           </Button>
           {canMerge ? (
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="w-full justify-start px-2"
               onClick={() => setMergeOpen(true)}
             >
               <Icons.Link2 aria-hidden />

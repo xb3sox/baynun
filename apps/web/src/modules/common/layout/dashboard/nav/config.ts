@@ -119,7 +119,7 @@ export const NAV: readonly NavEntry[] = [
   {
     id: "agents",
     label: "agents",
-    icon: "Brain",
+    icon: "Bot",
     minRole: "member",
     href: (p) => p.agents.index,
     exact: false,

@@ -1,6 +1,7 @@
 import {
   Albert_Sans,
   Commissioner,
+  Geist,
   IBM_Plex_Sans_Arabic,
   Source_Code_Pro,
 } from "next/font/google";
@@ -55,6 +56,13 @@ const display = Albert_Sans({
   preload: false,
 });
 
+const geist = Geist({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-geist",
+  preload: false,
+});
+
 interface BaseLayoutProps {
   readonly locale: string;
   readonly children: React.ReactNode;
@@ -70,8 +78,10 @@ export const BaseLayout = ({ children, locale }: BaseLayoutProps) => {
         latin.variable,
         mono.variable,
         display.variable,
+        geist.variable,
       )}
       data-scroll-behavior="smooth"
+      data-look={process.env.RD_LOOK ?? "day"}
       data-theme={appConfig.theme.color}
       suppressHydrationWarning
     >

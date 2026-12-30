@@ -2,16 +2,15 @@ import { cookies } from "next/headers";
 
 import { Flag, isFlagEnabled } from "@workspace/flags";
 import { cn } from "@workspace/ui";
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from "@workspace/ui-web/accordion";
 import { Button } from "@workspace/ui-web/button";
 import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
 import { Count } from "@workspace/ui-web/count";
 import { Icons } from "@workspace/ui-web/icons";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui-web/popover";
 import { Progress } from "@workspace/ui-web/progress";
 
 import { pathsConfig } from "~/config/paths";
@@ -25,6 +24,7 @@ import {
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { isolate } from "~/modules/common/records/format";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { ContactInitial } from "~/modules/inbox/components/contact-initial";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 
 import { formatCount, OVERVIEW_PERIODS } from "../lib/format";
@@ -132,7 +132,7 @@ export async function HomeView({
     <Metrics t={t} overview={overview} locale={locale} period={period} />
   );
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-5">
       <PageHeader
         title={t("home.heading")}
         description={t("home.description")}
@@ -149,39 +149,35 @@ export async function HomeView({
         }
       />
 
-      {hasAgent && (
-        <NeedsYou
-          t={t}
-          overview={overview}
-          paths={paths}
-          locale={locale}
-          isWide
-        />
-      )}
       {!hasAgent ? (
         <div className="max-w-3xl">{setup}</div>
-      ) : isSetupDone || setupHidden ? (
+      ) : (
         <>
           {metrics}
-          {setup}
-          {isSetupDone && (
-            <SetupDone
-              label={t("home.setup.complete")}
-              action={{
-                href: paths.agents.index,
-                label: t("home.setup.completeAction"),
-              }}
-            />
-          )}
+          <div
+            className={cn(
+              "grid items-start gap-5",
+              !isSetupDone && !setupHidden && "xl:grid-cols-[1fr_22rem]",
+            )}
+          >
+            <NeedsYou t={t} overview={overview} paths={paths} locale={locale} />
+            <div className="min-w-0">
+              {setup}
+              {isSetupDone && (
+                <SetupDone
+                  label={t("home.setup.complete")}
+                  action={{
+                    href: paths.agents.index,
+                    label: t("home.setup.completeAction"),
+                  }}
+                />
+              )}
+            </div>
+          </div>
         </>
-      ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-5">
-          <div className="min-w-0 lg:col-span-2">{setup}</div>
-          <div className="min-w-0 lg:col-span-3">{metrics}</div>
-        </div>
       )}
       {hasAgent && canAskAssistant && (
-        <details className="rounded-xl border p-4">
+        <details className="bg-card rounded-xl border px-5 py-3 shadow-sm">
           <summary className="cursor-pointer py-2 font-medium">
             {t("home.assistant.title")}
           </summary>
@@ -374,7 +370,7 @@ function SetupCard({
     <Card data-testid="home-setup">
       <CardHeader className="gap-1 space-y-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t("home.setup.title")}</h2>
+          <h2 className="text-base font-semibold">{t("home.setup.title")}</h2>
           <div className="flex items-center gap-2">
             <p className="text-muted-foreground text-sm tabular-nums">
               {progressLabel}
@@ -410,10 +406,10 @@ function SetupCard({
                   aria-hidden
                   className={
                     step.done
-                      ? "bg-primary text-primary-foreground flex size-7 flex-none items-center justify-center rounded-full"
+                      ? "bg-success/12 text-success flex size-6 flex-none items-center justify-center rounded-full"
                       : step.optional
-                        ? "text-muted-foreground flex size-7 flex-none items-center justify-center rounded-full border border-dashed"
-                        : "text-muted-foreground flex size-7 flex-none items-center justify-center rounded-full border text-sm font-medium tabular-nums"
+                        ? "text-muted-foreground flex size-6 flex-none items-center justify-center rounded-full border border-dashed"
+                        : "text-muted-foreground flex size-6 flex-none items-center justify-center rounded-full border text-sm font-medium tabular-nums"
                   }
                 >
                   {step.done ? (
@@ -522,7 +518,7 @@ function Metrics({
       </h2>
       <dl
         data-testid="home-metrics"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+        className="grid grid-cols-2 gap-4 sm:grid-cols-3"
       >
         <Metric
           label={t("home.metrics.leads")}
@@ -538,6 +534,25 @@ function Metrics({
         />
         <Metric
           label={t("home.metrics.aiReplies")}
+          hint={
+            <Popover>
+              <PopoverTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    className="text-muted-foreground -my-1.5"
+                    aria-label={t("home.metrics.uxCredits")}
+                  />
+                }
+              >
+                <Icons.Info aria-hidden className="size-3.5" />
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-72 text-sm">
+                {t("home.metrics.aiRepliesNote")}
+              </PopoverContent>
+            </Popover>
+          }
           value={t("home.metrics.aiRepliesValue", {
             used: formatCount(aiReplyQuota.used, locale),
             limit: formatCount(aiReplyQuota.limit, locale),
@@ -556,23 +571,19 @@ function Metrics({
               }
             />
           </dd>
-          <dd>
-            <Accordion>
-              <AccordionItem>
-                <AccordionTrigger className="min-h-11 py-2 text-sm">
-                  {t("home.metrics.uxCredits")}
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground text-sm motion-reduce:transition-none">
-                  {t("home.metrics.aiRepliesNote")}
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
-          </dd>
         </Metric>
       </dl>
     </section>
   );
 }
+
+/** Groups whose rows are customers, so a row shows who it is. */
+const PEOPLE = new Set([
+  "waiting",
+  "appointments",
+  "appointmentRequests",
+  "leads",
+]);
 
 interface NeedsYouItem {
   key: string;
@@ -604,14 +615,11 @@ function NeedsYou({
   overview,
   paths,
   locale,
-  isWide = false,
 }: {
   t: T;
   overview: Overview;
   paths: Paths;
   locale: string;
-  /** Full width: the groups flow into two columns. */
-  isWide?: boolean;
 }) {
   const {
     waiting,
@@ -634,6 +642,11 @@ function NeedsYou({
       items: waiting.items.map((item) => ({
         key: item.id,
         label: item.contactName ?? item.title ?? visitor,
+        meta: item.contactName ? item.title : null,
+        time: {
+          iso: item.lastMessageAt,
+          text: formatRelativeTime(item.lastMessageAt, locale),
+        },
         href: paths.inbox.conversation(item.id),
       })),
       more: { href: paths.inbox.index, label: t("home.attention.openInbox") },
@@ -741,10 +754,10 @@ function NeedsYou({
   return (
     <Card
       data-testid="home-needs-you"
-      className="flex flex-col gap-4 p-4 sm:p-5"
+      className="flex flex-col overflow-hidden"
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-heading text-lg font-semibold">
+      <div className="flex items-center justify-between gap-2 px-5 py-4">
+        <h2 className="font-heading text-base font-semibold">
           {t("home.attention.title")}
         </h2>
         {total > 0 && (
@@ -754,18 +767,13 @@ function NeedsYou({
       {open.length === 0 ? (
         <p
           data-testid="home-needs-you-empty"
-          className="text-muted-foreground flex items-center gap-2 text-sm"
+          className="text-muted-foreground flex items-center gap-2 px-5 pb-5 text-sm"
         >
           <Icons.CircleCheck aria-hidden className="text-success size-4" />
           {t("home.attention.empty")}
         </p>
       ) : (
-        <div
-          className={cn(
-            "grid gap-x-6 gap-y-5",
-            isWide && open.length > 1 && "md:grid-cols-2",
-          )}
-        >
+        <div className="flex flex-col">
           {open.map((group) => (
             <NeedsYouSection
               key={group.id}
@@ -794,66 +802,69 @@ function NeedsYouSection({
     <section
       data-group={group.id}
       aria-labelledby={`needs-you-${group.id}`}
-      className="flex min-w-0 flex-col gap-1"
+      className="flex min-w-0 flex-col border-t"
     >
-      <h3
-        id={`needs-you-${group.id}`}
-        className="flex items-center gap-2 text-sm font-medium"
-      >
-        {group.icon}
-        <span className="min-w-0">{group.title}</span>
-        <Count tone="secondary">{formatCount(group.count, locale)}</Count>
-      </h3>
-      <ul className="-mx-2 flex flex-col">
+      <div className="bg-muted/60 flex min-h-10 items-center gap-2 px-5">
+        <h3
+          id={`needs-you-${group.id}`}
+          className="flex min-w-0 items-center gap-2 text-sm font-medium"
+        >
+          {group.icon}
+          <span className="min-w-0 truncate">{group.title}</span>
+          <span className="text-muted-foreground tabular-nums">
+            {formatCount(group.count, locale)}
+          </span>
+        </h3>
+        {group.more && (
+          <TurboLink
+            href={group.more.href}
+            className="text-muted-foreground hover:text-foreground ms-auto flex min-h-9 flex-none items-center gap-1 text-xs font-medium max-md:min-h-11"
+          >
+            {group.more.label}
+            <Icons.ChevronRight
+              aria-hidden
+              className="size-3.5 rtl:-scale-x-100"
+            />
+          </TurboLink>
+        )}
+      </div>
+      <ul className="flex flex-col p-2">
         {group.items.map((item) => (
           <li key={item.key}>
             <TurboLink
               href={item.href}
-              className="hover:bg-muted focus-visible:outline-ring flex min-h-9 min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
+              className="hover:bg-muted focus-visible:outline-ring flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-3 py-1.5 text-sm transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
             >
+              {PEOPLE.has(group.id) ? (
+                <ContactInitial name={item.label} className="size-7" />
+              ) : null}
+              {/* On the clipped box itself: a Latin name on an Arabic page
+                  clips at its own end, not its start. */}
+              <bdi dir="auto" className="min-w-0 truncate font-medium">
+                {item.label}
+              </bdi>
+              {item.meta && (
+                <span className="text-muted-foreground max-w-[40%] flex-none truncate text-sm">
+                  <bdi dir="auto">{item.meta}</bdi>
+                </span>
+              )}
               {item.time && (
                 <time
                   dateTime={item.time.iso}
-                  className="text-muted-foreground flex-none tabular-nums"
+                  className="text-muted-foreground ms-auto flex-none tabular-nums"
                 >
                   {item.time.text}
                 </time>
               )}
-              {/* On the clipped box itself: a Latin name on an Arabic page
-                  clips at its own end, not its start. */}
-              <bdi dir="auto" className="min-w-0 truncate">
-                {item.label}
-              </bdi>
-              {item.meta && (
-                <span className="text-muted-foreground max-w-[40%] flex-none truncate text-xs">
-                  <bdi dir="auto">{item.meta}</bdi>
-                </span>
-              )}
             </TurboLink>
           </li>
         ))}
+        {hidden > 0 && (
+          <li className="text-muted-foreground px-3 py-1.5 text-xs">
+            {t("home.attention.more", { n: formatCount(hidden, locale) })}
+          </li>
+        )}
       </ul>
-      {(hidden > 0 || group.more) && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {hidden > 0 && (
-            <span className="text-muted-foreground">
-              {t("home.attention.more", { n: formatCount(hidden, locale) })}
-            </span>
-          )}
-          {group.more && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="-ms-2"
-              nativeButton={false}
-              render={<TurboLink href={group.more.href} />}
-            >
-              {group.more.label}
-              <Icons.ArrowRight className="rtl:-scale-x-100" />
-            </Button>
-          )}
-        </div>
-      )}
     </section>
   );
 }

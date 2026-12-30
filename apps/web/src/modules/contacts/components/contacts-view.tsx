@@ -11,7 +11,6 @@ import { useId, useMemo, useState } from "react";
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
-import { Card } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
@@ -39,6 +38,7 @@ import { formatDateTime } from "~/modules/common/records/format";
 import { SearchField } from "~/modules/common/records/search-field";
 import { useDebouncedValue } from "~/modules/common/records/use-debounced-value";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
+import { ContactInitial } from "~/modules/inbox/components/contact-initial";
 import { ChannelIcon } from "~/modules/inbox/components/conversation-meta";
 import { inbox } from "~/modules/inbox/lib/api";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
@@ -200,22 +200,8 @@ function Contacts({
           ) : null
         }
       />
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span
-          aria-current="page"
-          className="bg-muted rounded-lg p-3 font-medium"
-        >
-          {t("contacts.title")}
-        </span>
-        <Link
-          href={paths.leads}
-          className="text-primary inline-flex min-h-11 items-center px-3 underline underline-offset-4"
-        >
-          {t("leads.title")}
-        </Link>
-      </div>{" "}
-      <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-end">
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
           <SearchField
             maxLength={120}
             className="flex-1 sm:max-w-xs"
@@ -394,7 +380,7 @@ function Contacts({
             </Button>
           ) : null}
         </div>
-      </Card>
+      </div>
       {query.isError ? (
         <AgentEmptyState
           icon={<Icons.TriangleAlert />}
@@ -482,7 +468,7 @@ interface RowsProps {
 function ContactsTable({ rows, hrefFor }: RowsProps) {
   const { t, i18n } = useTranslation("dashboard");
   return (
-    <div className="bg-card hidden overflow-hidden rounded-lg border lg:block">
+    <div className="bg-card hidden overflow-hidden rounded-xl border shadow-sm lg:block">
       <Table>
         <TableCaption className="sr-only">
           {t("contacts.tableLabel")}
@@ -502,9 +488,15 @@ function ContactsTable({ rows, hrefFor }: RowsProps) {
               <TableCell className="max-w-56">
                 <Link
                   href={hrefFor(row.id)}
-                  className="focus-visible:outline-ring block min-h-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+                  className="focus-visible:outline-ring flex min-h-6 items-center gap-3 truncate rounded-md font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
                 >
-                  <bdi dir="auto">{contactLabel(row, t("contacts.guest"))}</bdi>
+                  <ContactInitial
+                    name={contactLabel(row, t("contacts.guest"))}
+                    className="size-8"
+                  />
+                  <bdi dir="auto" className="min-w-0 truncate">
+                    {contactLabel(row, t("contacts.guest"))}
+                  </bdi>
                 </Link>
               </TableCell>
               <TableCell>

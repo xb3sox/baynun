@@ -15,7 +15,6 @@ import { FAQ_ITEMS, faqAnswerKey } from "~/modules/marketing/home/faq-items";
 import { Gaps } from "~/modules/marketing/home/gaps";
 import { HashScroll } from "~/modules/marketing/home/hash-scroll";
 import { Hero } from "~/modules/marketing/home/hero";
-import { InboxPicture } from "~/modules/marketing/home/inbox-picture";
 import { Pricing } from "~/modules/marketing/home/pricing";
 import { Deferred } from "~/modules/marketing/home/primitives";
 import { Steps } from "~/modules/marketing/home/steps";
@@ -84,9 +83,6 @@ export default function HomePage() {
       <JsonLd />
       <Hero />
       <HashScroll />
-      <Deferred className="[contain-intrinsic-size:auto_65rem] sm:[contain-intrinsic-size:auto_71rem] lg:[contain-intrinsic-size:auto_71rem]">
-        <InboxPicture />
-      </Deferred>
       <Deferred className="[contain-intrinsic-size:auto_59rem] sm:[contain-intrinsic-size:auto_46rem] lg:[contain-intrinsic-size:auto_41rem]">
         <Answers />
       </Deferred>

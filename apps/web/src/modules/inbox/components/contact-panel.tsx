@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
@@ -24,8 +25,8 @@ import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { inbox } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { contactLabel } from "../lib/state";
+import { ContactInitial } from "./contact-initial";
 import { ContactLeadStatus } from "./contact-lead-status";
-import { ContactInitial } from "./conversation-row";
 import { ConversationTeam } from "./conversation-team";
 import {
   ConversationCustomStatus,
@@ -107,10 +108,10 @@ function ContactDetails({
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-3">
-        <ContactInitial name={name} className="size-10" />
+        <ContactInitial name={name} className="size-11" />
         <p
           dir="auto"
-          className="font-heading min-w-0 flex-1 text-base leading-normal font-bold break-words"
+          className="font-heading max-w-max min-w-0 flex-1 text-base leading-normal font-semibold break-words"
         >
           {name}
         </p>
@@ -169,7 +170,7 @@ function ContactDetails({
         conversationId={conversationId}
       />
 
-      <dl className="flex flex-col gap-3 text-sm">
+      <dl className="flex flex-col gap-2.5 border-t pt-4 text-sm">
         <Field label={t("inbox.contact.name")}>
           {contact?.name ? <span dir="auto">{contact.name}</span> : missing}
         </Field>
@@ -238,44 +239,54 @@ function ContactDetails({
         </Field>
       </dl>
 
-      <ConversationTickets
-        organizationId={organizationId}
-        organizationSlug={organizationSlug}
-        conversation={conversation}
-      />
-
-      {contact?.id ? (
-        <Link
-          href={pathsConfig.dashboard
-            .organization(organizationSlug)
-            .contacts.contact(contact.id)}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          <Icons.UserRound aria-hidden />
-          {t("contacts.detail.open")}
-        </Link>
-      ) : null}
-      <Button variant="outline" size="sm" onClick={() => setExportOpen(true)}>
-        <Icons.Download aria-hidden />
-        {t("inbox.export.open")}
-      </Button>
-      <ExportDialog
-        organizationId={organizationId}
-        conversationId={conversationId}
-        open={exportOpen}
-        onOpenChange={setExportOpen}
-      />
-      {contact?.id ? (
-        <EraseContact
+      <div className="-mx-2 flex flex-col border-t pt-3">
+        <ConversationTickets
           organizationId={organizationId}
-          contact={{
-            id: contact.id,
-            name: contact.name,
-            phone: contact.phone,
-            email: contact.email,
-          }}
+          organizationSlug={organizationSlug}
+          conversation={conversation}
         />
-      ) : null}
+
+        {contact?.id ? (
+          <Link
+            href={pathsConfig.dashboard
+              .organization(organizationSlug)
+              .contacts.contact(contact.id)}
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "sm" }),
+              "w-full justify-start px-2",
+            )}
+          >
+            <Icons.UserRound aria-hidden />
+            {t("contacts.detail.open")}
+          </Link>
+        ) : null}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full justify-start px-2"
+          onClick={() => setExportOpen(true)}
+        >
+          <Icons.Download aria-hidden />
+          {t("inbox.export.open")}
+        </Button>
+        <ExportDialog
+          organizationId={organizationId}
+          conversationId={conversationId}
+          open={exportOpen}
+          onOpenChange={setExportOpen}
+        />
+        {contact?.id ? (
+          <EraseContact
+            organizationId={organizationId}
+            contact={{
+              id: contact.id,
+              name: contact.name,
+              phone: contact.phone,
+              email: contact.email,
+            }}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -288,8 +299,8 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-3">
+      <dt className="text-muted-foreground text-sm">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );
@@ -320,7 +331,7 @@ export function ContactPanel(props: ContactDetailsProps) {
     <aside
       id={CONTACT_PANEL_ID}
       aria-label={t("inbox.contact.title")}
-      className="hidden w-79 shrink-0 flex-col overflow-y-auto border-s min-[90rem]:flex"
+      className="hidden w-84 shrink-0 flex-col overflow-y-auto border-s min-[90rem]:flex"
     >
       <ContactDetails {...props} />
     </aside>

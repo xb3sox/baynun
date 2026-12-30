@@ -24,6 +24,11 @@ import {
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui-web/popover";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -33,7 +38,6 @@ import {
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
-import { FilterChip } from "~/modules/common/layout/dashboard/filter-bar";
 
 import { inbox } from "../lib/api";
 import { selectionState, shownSelection, toggleSelected } from "../lib/bulk";
@@ -88,7 +92,7 @@ const ALL_LABELS = "all";
 const ALL_TEAMS = "all";
 const ALL_STATUSES = "all";
 /** Filter selects share one row and wrap two-up on a phone. */
-const FILTER_SELECT = "min-w-0 flex-1 basis-36";
+const FILTER_SELECT = "w-full min-w-0";
 
 export function ConversationList({
   organizationId,
@@ -229,6 +233,16 @@ export function ConversationList({
   const isLoading = query.isPending || typed !== search;
   const isEmpty = rows.length === 0;
 
+  const activeFilters = [activeTeamId, activeStatusId, activeLabelId].filter(
+    Boolean,
+  ).length;
+  const viewLabel = (id: InboxView) => {
+    const count = counts?.[id];
+    return count === undefined
+      ? t(`inbox.views.${id}`)
+      : t(`inbox.viewCounts.${id}`, { count: viewCountLabel(count) });
+  };
+
   const clearFiltersButton = (
     <Button
       variant="outline"
@@ -248,11 +262,44 @@ export function ConversationList({
       {/* List header (#288, Mirsal #271): the h1 with one settings menu,
           then search, view chips and one row of filters. Admin tools live
           in the menu so the rows start high on a phone. */}
-      <div className="flex flex-col gap-3 border-b p-3">
-        <div className="flex items-center gap-2 px-1">
-          <h1 className="font-heading min-w-0 flex-1 truncate text-2xl leading-normal font-bold">
+      <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
+        <div className="flex items-center gap-1 ps-1">
+          <h1 className="font-heading min-w-0 flex-1 truncate text-lg leading-normal font-semibold tracking-tight">
             {t("common:inbox")}
           </h1>
+          <Button
+            variant={selecting ? "secondary" : "ghost"}
+            size="icon-sm"
+            aria-pressed={selecting}
+            aria-label={t("inbox.bulk.select")}
+            title={t("inbox.bulk.selectLabel")}
+            onClick={() => {
+              setSelecting((on) => !on);
+              setSelected(new Set());
+            }}
+          >
+            <Icons.CheckSquare aria-hidden />
+          </Button>
+          <Popover>
+            <PopoverTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("inbox.translation.languageLabel")}
+                  title={t("inbox.translation.languageLabel")}
+                >
+                  <Icons.Languages aria-hidden />
+                </Button>
+              }
+            />
+            <PopoverContent align="end" className="w-72">
+              <TranslationSettings
+                organizationId={organizationId}
+                canManage={canManage}
+              />
+            </PopoverContent>
+          </Popover>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -307,149 +354,148 @@ export function ConversationList({
               maxLength={120}
             />
           </div>
-          <Button
-            variant={selecting ? "secondary" : "outline"}
-            aria-pressed={selecting}
-            title={t("inbox.bulk.selectLabel")}
-            onClick={() => {
-              setSelecting((on) => !on);
-              setSelected(new Set());
-            }}
+        </div>
+        <div className="flex items-center gap-2">
+          <Select
+            items={INBOX_VIEWS.map((id) => ({
+              value: id,
+              label: viewLabel(id),
+            }))}
+            value={view}
+            onValueChange={(next) => setView(next ?? "open")}
           >
-            <Icons.CheckSquare aria-hidden />
-            {t("inbox.bulk.select")}
-          </Button>
+            <SelectTrigger
+              size="sm"
+              className="min-w-0 flex-1 font-medium"
+              aria-label={t("inbox.viewsLabel")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              {INBOX_VIEWS.map((id) => (
+                <SelectItem key={id} value={id}>
+                  {viewLabel(id)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {teams.length + statuses.length + labels.length > 0 ? (
+            <Popover>
+              <PopoverTrigger
+                render={
+                  <Button
+                    variant={activeFilters > 0 ? "secondary" : "outline"}
+                    size="icon-sm"
+                    aria-label={t("inbox.labels.filterLabel")}
+                  >
+                    <Icons.ListFilter aria-hidden />
+                  </Button>
+                }
+              />
+              <PopoverContent align="end" className="flex w-64 flex-col gap-2">
+                {teams.length > 0 ? (
+                  <Select
+                    items={[
+                      { value: ALL_TEAMS, label: t("inbox.teams.filterAll") },
+                      ...teams.map((team) => ({
+                        value: team.id,
+                        label: team.name,
+                      })),
+                    ]}
+                    value={activeTeamId ?? ALL_TEAMS}
+                    onValueChange={(next) => setTeamId(next ?? ALL_TEAMS)}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className={FILTER_SELECT}
+                      aria-label={t("inbox.teams.filterLabel")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="start">
+                      <SelectItem value={ALL_TEAMS}>
+                        {t("inbox.teams.filterAll")}
+                      </SelectItem>
+                      {teams.map((team) => (
+                        <SelectItem key={team.id} value={team.id}>
+                          <span dir="auto">{team.name}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+                {statuses.length > 0 ? (
+                  <Select
+                    items={[
+                      {
+                        value: ALL_STATUSES,
+                        label: t("inbox.tickets.statusFilterAll"),
+                      },
+                      ...statuses.map((row) => ({
+                        value: row.id,
+                        label: row.name,
+                      })),
+                    ]}
+                    value={activeStatusId ?? ALL_STATUSES}
+                    onValueChange={(next) => setStatusId(next ?? ALL_STATUSES)}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className={FILTER_SELECT}
+                      aria-label={t("inbox.tickets.statusFilterLabel")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="start">
+                      <SelectItem value={ALL_STATUSES}>
+                        {t("inbox.tickets.statusFilterAll")}
+                      </SelectItem>
+                      {statuses.map((row) => (
+                        <SelectItem key={row.id} value={row.id}>
+                          <LabelChip name={row.name} color={row.color} />
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+                {labels.length > 0 ? (
+                  <Select
+                    items={[
+                      { value: ALL_LABELS, label: t("inbox.labels.filterAll") },
+                      ...labels.map((label) => ({
+                        value: label.id,
+                        label: label.name,
+                      })),
+                    ]}
+                    value={activeLabelId ?? ALL_LABELS}
+                    onValueChange={(next) => setLabelId(next ?? ALL_LABELS)}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className={FILTER_SELECT}
+                      aria-label={t("inbox.labels.filterLabel")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="start">
+                      <SelectItem value={ALL_LABELS}>
+                        {t("inbox.labels.filterAll")}
+                      </SelectItem>
+                      {labels.map((label) => (
+                        <SelectItem key={label.id} value={label.id}>
+                          <LabelChip name={label.name} color={label.color} />
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+              </PopoverContent>
+            </Popover>
+          ) : null}
         </div>
-        {/* Keep waiting and open in view in both writing directions. */}
-        <div
-          role="toolbar"
-          aria-label={t("inbox.viewsLabel")}
-          className="flex flex-wrap items-center gap-1.5 py-1"
-        >
-          {INBOX_VIEWS.map((id) => {
-            const count = counts?.[id];
-            return (
-              <FilterChip
-                key={id}
-                active={view === id}
-                onClick={() => setView(id)}
-              >
-                {count === undefined
-                  ? t(`inbox.views.${id}`)
-                  : t(`inbox.viewCounts.${id}`, {
-                      count: viewCountLabel(count),
-                    })}
-              </FilterChip>
-            );
-          })}
-        </div>
-        {teams.length + statuses.length + labels.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {teams.length > 0 ? (
-              <Select
-                items={[
-                  { value: ALL_TEAMS, label: t("inbox.teams.filterAll") },
-                  ...teams.map((team) => ({
-                    value: team.id,
-                    label: team.name,
-                  })),
-                ]}
-                value={activeTeamId ?? ALL_TEAMS}
-                onValueChange={(next) => setTeamId(next ?? ALL_TEAMS)}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className={FILTER_SELECT}
-                  aria-label={t("inbox.teams.filterLabel")}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectItem value={ALL_TEAMS}>
-                    {t("inbox.teams.filterAll")}
-                  </SelectItem>
-                  {teams.map((team) => (
-                    <SelectItem key={team.id} value={team.id}>
-                      <span dir="auto">{team.name}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            {statuses.length > 0 ? (
-              <Select
-                items={[
-                  {
-                    value: ALL_STATUSES,
-                    label: t("inbox.tickets.statusFilterAll"),
-                  },
-                  ...statuses.map((row) => ({
-                    value: row.id,
-                    label: row.name,
-                  })),
-                ]}
-                value={activeStatusId ?? ALL_STATUSES}
-                onValueChange={(next) => setStatusId(next ?? ALL_STATUSES)}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className={FILTER_SELECT}
-                  aria-label={t("inbox.tickets.statusFilterLabel")}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectItem value={ALL_STATUSES}>
-                    {t("inbox.tickets.statusFilterAll")}
-                  </SelectItem>
-                  {statuses.map((row) => (
-                    <SelectItem key={row.id} value={row.id}>
-                      <LabelChip name={row.name} color={row.color} />
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            {labels.length > 0 ? (
-              <Select
-                items={[
-                  { value: ALL_LABELS, label: t("inbox.labels.filterAll") },
-                  ...labels.map((label) => ({
-                    value: label.id,
-                    label: label.name,
-                  })),
-                ]}
-                value={activeLabelId ?? ALL_LABELS}
-                onValueChange={(next) => setLabelId(next ?? ALL_LABELS)}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className={FILTER_SELECT}
-                  aria-label={t("inbox.labels.filterLabel")}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectItem value={ALL_LABELS}>
-                    {t("inbox.labels.filterAll")}
-                  </SelectItem>
-                  {labels.map((label) => (
-                    <SelectItem key={label.id} value={label.id}>
-                      <LabelChip name={label.name} color={label.color} />
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-          </div>
-        ) : null}
         <AvailabilityToggle
           organizationId={organizationId}
           currentUserId={currentUserId}
-        />
-        <TranslationSettings
-          organizationId={organizationId}
-          canManage={canManage}
         />
       </div>
 

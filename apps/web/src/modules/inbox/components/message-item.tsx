@@ -124,7 +124,7 @@ export function MessageItem({
                 {transferEvent.summary}
               </span>
             ) : null}
-            <span className="ms-2 whitespace-nowrap tabular-nums">{time}</span>
+            <bdi className="mx-2 whitespace-nowrap tabular-nums">{time}</bdi>
           </MarkerContent>
         </Marker>
         {callEvent ? <CallRecording attachments={message.attachments} /> : null}
