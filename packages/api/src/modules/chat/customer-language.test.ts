@@ -18,6 +18,7 @@ describe("detectCustomerLanguage (issue #1250)", () => {
     ["كم سعر Galaxy Book 4؟", "ar"],
     ["عندكم Best Burger؟", "ar"],
     ["متوفر Call of Duty؟", "ar"],
+    ["Do you sell زيت الزيتون البكر الممتاز?", "en"],
     ["Refund policy?", "en"],
     ["Opening hours?", "en"],
     ["Track order", "en"],
