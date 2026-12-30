@@ -113,7 +113,12 @@ import {
   weakTurnOverride,
 } from "./clarify";
 import { deterministicClarify } from "./clarify-options";
-import { customerLanguage, refusalPhraseFor } from "./customer-language";
+import {
+  customerLanguage,
+  isThankYouMessage,
+  thankYouLanguage,
+  refusalPhraseFor,
+} from "./customer-language";
 import { degradedMetadata } from "./degraded";
 import { applyChatDirectives, createReplyResolver } from "./directive-actions";
 import {
@@ -189,6 +194,7 @@ import { createTurnTaint } from "./tool-call-policy";
 import { shapeAttachmentSummary } from "./untrusted-data";
 import { buildWebToolSet, citedWebSources, webReplyFooter } from "./web-tools";
 
+import type { AgentLanguage } from "../agents/defaults";
 import type { AuditTx } from "../audit/service";
 import type { PromptMemory } from "../contacts/memory";
 import type { VectorSearchResult } from "../core/contracts";
@@ -373,6 +379,12 @@ async function turnErrorTexts(
     timeoutMessage: t("chatTurn.timedOut"),
     errorMessage: t("error.general"),
   };
+}
+
+/** The reply to a bare thank-you, in the customer's language. */
+async function youreWelcomeText(language: AgentLanguage): Promise<string> {
+  const { t } = await getTranslation({ locale: language, ns: "common" });
+  return t("chatTurn.youreWelcome");
 }
 
 /**
@@ -2486,8 +2498,20 @@ async function runGroundedChatTurn(
           return null;
         })
       : null;
-  if (fixedClarify) {
-    const question = fixedClarify.question;
+  // A bare thank-you has no knowledge answer, so it could be refused: it gets
+  // a fixed reply (issue #1256). A procedure step or a file
+  // sent with it still goes to the agent.
+  const thankYouReply =
+    isThankYouMessage(
+      latestUserMessage.content,
+      [...priorHistory].reverse().find((m) => m.role === "assistant")?.content,
+    ) &&
+    matchedAttachments.length === 0 &&
+    procedureTracker.view().active === null
+      ? await youreWelcomeText(thankYouLanguage(latestUserMessage.content))
+      : null;
+  const fixedReply = thankYouReply ?? fixedClarify?.question;
+  if (fixedReply) {
     const totalDurationMs = Date.now() - start;
     const stored = await withAiTurnGuard(aiTurn, async (tx) => {
       const [saved] = await tx
@@ -2498,10 +2522,10 @@ async function runGroundedChatTurn(
           metadata: {
             ...replyMetadata,
             ...degradedMetadata(retrieval),
-            [CLARIFY_METADATA_KEY]: true,
+            ...(thankYouReply ? {} : { [CLARIFY_METADATA_KEY]: true }),
           },
           deliveryStatus: agentReplyDelivery,
-          content: question,
+          content: fixedReply,
           isRefusal: false,
           latencyMs: totalDurationMs,
         })
@@ -2516,12 +2540,14 @@ async function runGroundedChatTurn(
       spanName: "chat.request",
       agentId: input.foundAgent.id,
       input: { conversationId: convId, query: latestUserMessage.content },
-      output: { clarified: true, options: fixedClarify.options.length },
+      output: thankYouReply
+        ? { thanked: true }
+        : { clarified: true, options: fixedClarify?.options.length ?? 0 },
       durationMs: totalDurationMs,
     });
-    // The question is the whole reply, sent once it is stored.
+    // The fixed text is the whole reply, sent once it is stored.
     emitReplyBudget(Date.now() - start);
-    const res = createStaticStreamResponse(question);
+    const res = createStaticStreamResponse(fixedReply);
     res.headers.set("X-Conversation-Id", convId);
     res.headers.set("X-Visitor-Token", visitorToken);
     return res;

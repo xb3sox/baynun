@@ -1,6 +1,7 @@
 /**
- * Issue #1250: a refusal the code writes is in the customer's language. Mock
- * model and mocked retrieval, as in chat-clarify.test.ts.
+ * Issues #1250 and #1256: what the code answers without the model. A refusal
+ * is in the customer's language, and a bare thank-you is never refused.
+ * Mock model and mocked retrieval, as in chat-clarify.test.ts.
  */
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -142,7 +143,7 @@ async function inquiries(conversationId: string) {
     .where(eq(unresolvedInquiry.lastConversationId, conversationId));
 }
 
-describe("fixed replies (issue #1250)", () => {
+describe("fixed replies (issues #1250, #1256)", () => {
   let found: typeof agent.$inferSelect;
   let orgId = "";
 
@@ -259,6 +260,42 @@ describe("fixed replies (issue #1250)", () => {
       expect(reply?.content).toBe(expected);
       expect(reply?.isRefusal).toBe(true);
       expect(await inquiries(conv.id)).toEqual([{ question }]);
+    },
+  );
+
+  it.each([
+    ["شكرًا", "العفو"],
+    ["شكرا", "العفو"],
+    ["thanks!", "You're welcome"],
+    ["thx", "You're welcome"],
+    ["shukran", "العفو"],
+  ])(
+    "answers %s politely, first and later in a chat",
+    async (thanks, reply) => {
+      await setPhrase(AR_PHRASE);
+      state.score = null;
+      state.reply = AR_PHRASE;
+      const conv = await newConversation(
+        `vis_fx_${crypto.randomUUID().slice(0, 8)}`,
+      );
+      await sendTurn(conv, thanks);
+      await sendTurn(conv, "Do you fix cars?");
+      await sendTurn(conv, thanks);
+      // Sources alone would let the model refuse it: still the fixed reply.
+      state.score = 0.9;
+      await sendTurn(conv, thanks);
+      const replies = await agentReplies(conv.id);
+      expect(replies.map((r) => r.isRefusal)).toEqual([
+        false,
+        true,
+        false,
+        false,
+      ]);
+      for (const i of [0, 2, 3]) expect(replies[i]?.content).toContain(reply);
+      expect(replies[0]?.metadata).not.toHaveProperty("clarify");
+      expect(await inquiries(conv.id)).toEqual([
+        { question: "Do you fix cars?" },
+      ]);
     },
   );
 
