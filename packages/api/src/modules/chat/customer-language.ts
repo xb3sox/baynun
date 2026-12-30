@@ -1,6 +1,7 @@
 /**
  * The language a customer writes in, for the replies the code writes itself
- * (issue #1250). Cheap and deterministic, no model call.
+ * (issue #1250): a refusal decided without the model, or a thank-you. Cheap
+ * and deterministic, no model call.
  */
 import {
   getAgentLanguageDefaults,
@@ -73,4 +74,52 @@ export async function refusalPhraseFor(
     return configured;
   }
   return (await getAgentLanguageDefaults(language)).refusalPhrase;
+}
+
+/** Words that thank, after the spelling folding of `isThankYouMessage`. */
+const THANK_WORDS = new Set(
+  "شكرا مشكور مشكوره مشكورين تسلم تسلمي تسلمون يسلمو thanks thank thx ty shukran shokran mashkoor mashkour".split(
+    " ",
+  ),
+);
+/** Words that may surround a thank-you without asking anything. */
+const THANK_FILLER_WORDS = new Set(
+  "جزيلا لك لكم الك كثير كتير جدا مره الف والف يا اخي اختي لا you u so very much a lot many no jazeelan ktheer".split(
+    " ",
+  ),
+);
+/** Fillers that say yes when the agent has just asked something. */
+const YES_WORDS = new Set(
+  "تمام طيب اوك اوكي حلو ممتاز ok okay great perfect".split(" "),
+);
+const MAX_THANK_WORDS = 7;
+
+/**
+ * Whether the whole message only thanks ("شكرًا", "ok thanks a lot!").
+ * Anything else in it, or a question mark, leaves it to the agent; so does
+ * "ok thanks" after the agent's question, which may be a yes.
+ */
+export function isThankYouMessage(text: string, previousReply = ""): boolean {
+  if (/[?؟]/.test(text)) return false;
+  const words =
+    text
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+      .replace(/[أإآ]/g, "ا")
+      .replace(/ة/g, "ه")
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (words.length > MAX_THANK_WORDS) return false;
+  if (/[?؟]/.test(previousReply) && words.some((w) => YES_WORDS.has(w))) {
+    return false;
+  }
+  return (
+    words.some((word) => THANK_WORDS.has(word)) &&
+    words.every(
+      (word) =>
+        THANK_WORDS.has(word) ||
+        THANK_FILLER_WORDS.has(word) ||
+        YES_WORDS.has(word),
+    )
+  );
 }

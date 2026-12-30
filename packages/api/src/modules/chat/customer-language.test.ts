@@ -4,6 +4,7 @@ import { getAgentLanguageDefaults } from "../agents/defaults";
 import {
   customerLanguage,
   detectCustomerLanguage,
+  isThankYouMessage,
   refusalPhraseFor,
 } from "./customer-language";
 import { DEFAULT_REFUSAL_PHRASE, isRefusalReply } from "./refusal-guard";
@@ -64,5 +65,39 @@ describe("refusalPhraseFor (issue #1250)", () => {
     expect(await refusalPhraseFor("ar", en)).toBe(ar);
     expect(isRefusalReply(ar, en)).toBe(true);
     expect(isRefusalReply(en, ar)).toBe(true);
+  });
+});
+
+describe("isThankYouMessage (issue #1256)", () => {
+  it.each([
+    "شكرًا",
+    "شكرا",
+    "شكراً جزيلاً",
+    "مشكور",
+    "thanks!",
+    "Thank you so much 🌹",
+    "ok thanks",
+  ])("%s", (text) => {
+    expect(isThankYouMessage(text)).toBe(true);
+  });
+
+  it("leaves a possible yes to the agent's question to the agent", () => {
+    const asked = "Shall I book Tuesday at 4?";
+    expect(isThankYouMessage("ok thanks", asked)).toBe(false);
+    expect(isThankYouMessage("تمام شكرا", "أحجز لك الثلاثاء؟")).toBe(false);
+    expect(isThankYouMessage("شكرًا", asked)).toBe(true);
+    expect(isThankYouMessage("ok thanks", "Delivery is free.")).toBe(true);
+  });
+
+  it.each([
+    "شكرا، كم التوصيل؟",
+    "شكرا كم سعر الورد",
+    "thanks, do you ship to London",
+    "تسلم الطلب متى",
+    "تسلم؟",
+    "ok",
+    "",
+  ])("not: %s", (text) => {
+    expect(isThankYouMessage(text)).toBe(false);
   });
 });
