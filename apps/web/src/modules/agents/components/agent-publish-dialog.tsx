@@ -61,6 +61,13 @@ export function AgentPublishDialog({
     activeOrganization?.slug ?? "",
   ).agents;
 
+  // Every opening is a new review: reopened while it still fades out, the
+  // window would otherwise keep the versions of the last one.
+  const [opening, setOpening] = useState({ isOpen, count: 0 });
+  if (opening.isOpen !== isOpen) {
+    setOpening({ isOpen, count: opening.count + (isOpen ? 1 : 0) });
+  }
+
   const publish = useMutation({
     mutationFn: async (reviewed: ReviewedVersion) => {
       const res = await fetch(
@@ -120,6 +127,7 @@ export function AgentPublishDialog({
     >
       <ModalContent className="max-h-[90dvh] wrap-anywhere md:max-w-120">
         <PublishReview
+          key={opening.count}
           orgId={orgId}
           agentId={agentId}
           testsHref={routes.evals(agentId)}

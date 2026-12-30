@@ -694,9 +694,14 @@ test("mobile review identifies live and draft versions and rejects a concurrent 
     await expect(dialog).toContainText(
       t("agents.review.version", { number: 2 }),
     );
-    await expect(dialog).toContainText(
-      t("agents.review.changes", { fields: t("agents.review.instructions") }),
-    );
+    // The instructions are the only thing that changed: one row, and it opens.
+    const changes = dialog.getByRole("list", {
+      name: t("agents.review.changedSince", { number: 1 }),
+    });
+    await expect(changes.getByRole("listitem")).toHaveCount(1);
+    await expect(
+      changes.getByRole("button", { name: t("agents.review.instructions") }),
+    ).toBeVisible();
     const publish = dialog.getByRole("button", { name: t("agents.publish") });
     await expect(publish).toBeEnabled();
     await expect
