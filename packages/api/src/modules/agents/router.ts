@@ -75,6 +75,10 @@ import {
   assertWorkspaceStorageQuota,
   resolveWorkspaceEntitlements,
 } from "../billing/entitlements";
+import {
+  detectCustomerLanguage,
+  refusalPhraseFor,
+} from "../chat/customer-language";
 import { isKnowledgeRefusal } from "../chat/degraded";
 import { screenRetrievedChunks } from "../chat/injection-guard";
 import { createDefaultModelGateway } from "../chat/model-gateway";
@@ -662,7 +666,10 @@ export const agentsRouter = new Hono()
         const refusal = createGroundingRefusalGuard().evaluate({
           query: body.testQuestion,
           chunks: retrieval.chunks,
-          refusalPhrase: firstVersion.refusalPhrase,
+          refusalPhrase: await refusalPhraseFor(
+            detectCustomerLanguage(body.testQuestion),
+            firstVersion.refusalPhrase,
+          ),
         });
 
         grounded = !refusal.shouldRefuse && retrieval.chunks.length > 0;
