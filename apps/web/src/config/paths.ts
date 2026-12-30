@@ -2,6 +2,7 @@ const ADMIN_PREFIX = "/admin";
 const AUTH_PREFIX = "/auth";
 const BLOG_PREFIX = "/blog";
 const DASHBOARD_PREFIX = "/dashboard";
+const SETUP_PREFIX = "/setup";
 const DOCS_PREFIX = "/docs";
 const CHANGELOG_PREFIX = "/changelog";
 const LEGAL_PREFIX = "/legal";
@@ -78,6 +79,11 @@ const pathsConfig = {
     forgotPassword: `${AUTH_PREFIX}/password/forgot`,
     updatePassword: `${AUTH_PREFIX}/password/update`,
     error: `${AUTH_PREFIX}/error`,
+  },
+  /** First run and new agents, outside the dashboard shell. */
+  setup: {
+    index: SETUP_PREFIX,
+    organization: (slug: string) => `${SETUP_PREFIX}/${slug}`,
   },
   /** Printable tax invoice (outside the dashboard shell, for printing). */
   invoice: (organizationSlug: string, invoiceId: string) =>
