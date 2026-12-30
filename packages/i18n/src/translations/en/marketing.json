@@ -102,7 +102,7 @@
           "name": "Visitor",
           "message": "<kept>Do you gift-wrap?</kept>",
           "relation": "The agent found no answer, so the question shows in the dashboard:",
-          "kind": "Questions your agent could not answer",
+          "kind": "Unanswered questions",
           "record": "<kept>Do you gift-wrap?</kept>"
         },
         "appointment": {

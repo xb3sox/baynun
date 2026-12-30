@@ -76,10 +76,11 @@ export function formatDayLabel(
       (DAY * 1000),
   );
   if (days === 0 || days === -1) {
-    return new Intl.RelativeTimeFormat(locale, {
+    const word = new Intl.RelativeTimeFormat(locale, {
       ...LATN,
       numeric: "auto",
     }).format(days, "day");
+    return word.charAt(0).toLocaleUpperCase(locale) + word.slice(1);
   }
   return new Intl.DateTimeFormat(locale, {
     ...LATN,

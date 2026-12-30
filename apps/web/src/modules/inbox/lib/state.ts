@@ -1,3 +1,5 @@
+import { formatPhone } from "~/modules/common/records/format";
+
 /**
  * Pure inbox UI rules. The action table mirrors the handoff state machine in
  * `packages/api/src/modules/escalation/handoff.ts` (plus the inbox-only
@@ -12,8 +14,8 @@ export type ConversationStatus =
   | "closed";
 
 export const INBOX_VIEWS = [
-  "waiting",
   "open",
+  "waiting",
   "mine",
   "unassigned",
   "closed",
@@ -83,8 +85,6 @@ export type ThreadAction =
 export interface ThreadActionLayout {
   /** The one button in the header. Filled only for `takeover`. */
   primary: ThreadAction | null;
-  /** More buttons beside it: none today. */
-  visible: ThreadAction[];
   /** Everything else, in the "..." menu. */
   overflow: ThreadAction[];
 }
@@ -114,7 +114,7 @@ export function threadActionLayout(
   )
     .filter(([action, applies]) => applies && action !== primary)
     .map(([action]) => action);
-  return { primary, visible: [], overflow: menu };
+  return { primary, overflow: menu };
 }
 
 export type StatusSentence =
@@ -197,7 +197,7 @@ export function replyAccessFor(
   }
 }
 
-/** Contact name, then email, phone, thread title, and finally a fallback. */
+/** Contact name, then email, phone, thread title, and finally a fallback. For the eye: a phone comes in groups. */
 export function contactLabel(
   conversation: {
     contact: {
@@ -213,7 +213,7 @@ export function contactLabel(
   return (
     c?.name?.trim() ||
     c?.email?.trim() ||
-    c?.phone?.trim() ||
+    formatPhone(c?.phone?.trim() ?? "") ||
     conversation.title?.trim() ||
     fallback
   );
@@ -589,43 +589,6 @@ export function retryActionFor(
   return deliveryErrorCode(message.metadata) === "delivery_unconfirmed"
     ? "confirm"
     : "retry";
-}
-
-/**
- * A staff reply the visitor's chat has not loaded yet (issue #1025). Known on
- * the website widget and the hosted chat only, and not for an appointment
- * notice that went out by email. A later message from the visitor means the
- * chat was open, also for replies sent before this was recorded.
- */
-export function isUnseenByVisitor(
-  message: {
-    id: string;
-    conversationId: string;
-    senderType: string;
-    deliveryStatus: string;
-    metadata: unknown;
-  },
-  conversation: { id: string; channel: string },
-  thread: readonly {
-    id: string;
-    conversationId: string;
-    senderType: string;
-  }[],
-): boolean {
-  const { id, channel } = conversation;
-  if (channel !== "widget" && channel !== "hosted") return false;
-  // The thread also holds conversations merged into this one: the visitor's
-  // chat loads only its own.
-  if (message.conversationId !== id) return false;
-  if (message.senderType !== "human" || message.deliveryStatus !== "sent")
-    return false;
-  const notice = (
-    message.metadata as { appointmentNotice?: { channel?: unknown } } | null
-  )?.appointmentNotice;
-  if (notice?.channel === "email") return false;
-  const own = thread.filter((item) => item.conversationId === id);
-  const index = own.findIndex((item) => item.id === message.id);
-  return !own.slice(index + 1).some((item) => item.senderType === "visitor");
 }
 
 /** Template preview: filled values replace `{{n}}`, empty ones stay visible. */

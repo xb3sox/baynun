@@ -6,8 +6,8 @@ import { getSession } from "~/lib/auth/server";
 import { getConfiguredSocialProviders } from "~/lib/auth/social-providers";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
+import { SettingsForm } from "~/modules/common/layout/dashboard/settings-card";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
-import { EditEmail } from "~/modules/user/settings/general/edit-email";
 import { Accounts } from "~/modules/user/settings/security/accounts";
 import { EditPassword } from "~/modules/user/settings/security/edit-password";
 import { Passkeys } from "~/modules/user/settings/security/passkeys";
@@ -28,7 +28,6 @@ export default async function SettingsPage() {
     return redirect(pathsConfig.auth.login);
   }
 
-  const { user } = session;
   const { t } = await getTranslation({ ns: "auth" });
 
   return (
@@ -37,17 +36,18 @@ export default async function SettingsPage() {
         title={t("account.settings.security.title")}
         description={t("account.settings.security.description")}
       />
-      <EditEmail user={user} />
-      <EditPassword />
-      <Accounts
-        connectable={getConfiguredSocialProviders(
-          authConfig.providers.oAuth,
-          env,
-        )}
-      />
-      {authConfig.providers.passkey && <Passkeys />}
-      <TwoFactorAuthentication />
-      <Sessions />
+      <SettingsForm>
+        <EditPassword />
+        <TwoFactorAuthentication />
+        {authConfig.providers.passkey && <Passkeys />}
+        <Accounts
+          connectable={getConfiguredSocialProviders(
+            authConfig.providers.oAuth,
+            env,
+          )}
+        />
+        <Sessions />
+      </SettingsForm>
     </>
   );
 }

@@ -23,7 +23,7 @@ function FocusCard({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="focus-card"
       className={cn(
-        "bg-card text-card-foreground flex w-full max-w-100 flex-col gap-6 sm:rounded-xl sm:border sm:p-8 sm:shadow-sm",
+        "bg-card text-card-foreground flex w-full max-w-100 flex-col gap-6 sm:rounded-xl sm:border sm:p-8",
         className,
       )}
       {...props}

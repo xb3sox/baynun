@@ -66,7 +66,7 @@ export default async function DashboardLayout({
 /** Home and Inbox, the customer pages, agents and analytics, settings. */
 const MENU_SHAPE = [
   { items: 2 },
-  { items: 3, hasLabel: true },
+  { items: 4 },
   { items: 2 },
   { items: 1, isFoot: true },
 ] as const;

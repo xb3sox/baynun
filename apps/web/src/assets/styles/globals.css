@@ -107,10 +107,8 @@ html:root[data-theme] {
   --legal-links-text-decoration: underline;
   --legal-links-text-decoration-hover: none;
 
-  /* Space reserved above small auth forms for the consent card. */
-  --consent-auth-reserve: 19rem;
-  /* The same at lg+, where the card is wider and shorter. */
-  --consent-auth-reserve-lg: 17rem;
+  /* Space reserved above the auth and setup cards for the consent card. */
+  --consent-auth-reserve: 17.5rem;
   /* Under the hosted chat's header, above its content. */
   --consent-chat-reserve: 17.75rem;
   /* Above the demo page, and below every other public page. */
@@ -120,6 +118,7 @@ html:root[data-theme] {
 @media (width >= 40rem) {
   /* From 40rem the card has one fixed width and is shorter. */
   html:root[data-theme] {
+    --consent-auth-reserve: 15.5rem;
     --consent-chat-reserve: 14.75rem;
     --consent-page-reserve: 17rem;
   }
@@ -139,37 +138,43 @@ html:root[data-theme] {
   visibility: hidden;
 }
 
-/* Auth pages (#92): keep the first-visit consent card off the sign-in form. */
-@media (width >= 64rem) {
-  /* The form is the inline-start column: while the card is shown, put it at
-     the top of the inline-end panel and push the chat example below it. It
-     scrolls with the page, so it never covers either column at any height. */
-  html:has([data-consent-placement="auth"])
-    [data-testid="consent-banner-root"][data-variant="floating"] {
-    position: absolute;
-    inset-block: 0 auto;
-    inset-inline: auto 0;
+/* Auth pages (#92) and setup: one 400 px card in the middle of the page. The
+   first-visit consent card never sits over a field or the main button. */
+@media (width >= 75rem) {
+  /* It fits beside the card: float it at the bottom of the inline-end side,
+     no wider than the space there. */
+  html:root[data-theme]:has([data-consent-placement="auth"]) {
+    --consent-banner-max-width: min(27.5rem, 50vw - 15rem);
   }
 
-  html:has([data-testid="consent-banner-root"][data-variant="floating"])
-    [data-consent-placement="auth"]
-    > aside {
-    padding-block-start: var(--consent-auth-reserve-lg);
+  html:has([data-consent-placement="auth"])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-inline: auto 0;
   }
 }
 
-@media (width < 64rem) {
-  /* The form fills the viewport: while the card is shown, put it in space
-     reserved above the form and let it scroll with the page, so it never
-     sits over a field or the submit button. */
-  html:has([data-consent-placement="auth"])
+/* The sign-up example starts at 80rem. In a low window it gives way while the
+   consent card is over its place. */
+@media (width >= 80rem) and (height < 50rem) {
+  html:has([data-testid="consent-banner-root"][data-variant="floating"])
+    [data-testid="auth-chat-vignette"] {
+    visibility: hidden;
+  }
+}
+
+@media (width < 75rem) {
+  /* No room beside it: put it in space reserved above and let it scroll with
+     the page. */
+  html:has([data-consent-placement="auth"], [data-consent-placement="setup"])
     [data-testid="consent-banner-root"][data-variant="floating"] {
     position: absolute;
     inset-block: 0 auto;
+    inset-inline: 0;
+    margin-inline: auto;
   }
 
   html:has([data-testid="consent-banner-root"][data-variant="floating"])
-    [data-consent-placement="auth"] {
+    :is([data-consent-placement="auth"], [data-consent-placement="setup"]) {
     padding-block-start: var(--consent-auth-reserve);
   }
 }

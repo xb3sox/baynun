@@ -12,12 +12,16 @@ export default async function AccountSettingsLayout({
   children: React.ReactNode;
 }) {
   const [{ t }, locale] = await Promise.all([
-    getTranslation({ ns: "common" }),
+    getTranslation({ ns: ["common", "auth"] }),
     getLocale(),
   ]);
   const { settings } = pathsConfig.dashboard.user;
   const sections = [
-    { id: "general", label: t("general"), path: settings.index },
+    {
+      id: "general",
+      label: t("auth:account.settings.profile"),
+      path: settings.index,
+    },
     { id: "security", label: t("security"), path: settings.security },
     { id: "billing", label: t("billing"), path: settings.billing },
   ].map(({ id, label, path }) => ({

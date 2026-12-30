@@ -168,19 +168,24 @@ function FieldSeparator({
       data-slot="field-separator"
       data-content={!!children}
       className={cn(
-        "relative h-5 text-sm group-data-[variant=outline]/field-group:-mb-2",
+        // A line on each side of the words, so it needs no colour of its own
+        // to hide a line behind them.
+        "flex h-5 items-center gap-2 text-sm group-data-[variant=outline]/field-group:-mb-2",
         className,
       )}
       {...props}
     >
-      <Separator className="absolute inset-0 top-1/2" />
+      <Separator className="w-auto! flex-1" />
       {children && (
-        <span
-          className="bg-background text-muted-foreground relative mx-auto block w-fit px-2"
-          data-slot="field-separator-content"
-        >
-          {children}
-        </span>
+        <>
+          <span
+            className="text-muted-foreground"
+            data-slot="field-separator-content"
+          >
+            {children}
+          </span>
+          <Separator className="w-auto! flex-1" />
+        </>
       )}
     </div>
   );

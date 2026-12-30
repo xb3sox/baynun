@@ -10,7 +10,11 @@ import { NOTIFICATION_PAGE } from "./notifications";
 
 import type { SlaPolicyFields } from "./sla";
 import type { InboxView } from "./state";
-import type { ConversationListFilters, TranslationLanguage } from "./types";
+import type {
+  ConversationFlags,
+  ConversationListFilters,
+  TranslationLanguage,
+} from "./types";
 import type { InferRequestType } from "hono/client";
 import type { TelegramExtras } from "~/modules/channels/lib/telegram";
 
@@ -81,6 +85,41 @@ const conversationParam = (id: string, conversationId: string) => ({
   conversationId,
 });
 
+/**
+ * A refusal ("no access", "not found") is an answer: the screen says so at
+ * once. Everything else is tried three more times.
+ */
+export function shouldRetryRead(failures: number, error: Error): boolean {
+  if (
+    error instanceof InboxApiError &&
+    (error.status === 403 || error.status === 404)
+  ) {
+    return false;
+  }
+  return failures < 3;
+}
+
+/**
+ * The pace of a live read. It stops after a refusal: the next read would be
+ * refused too, and it would blink the screen that says so.
+ */
+export const pollEvery =
+  (ms: number) =>
+  (query: { state: { error: Error | null } }): number | false =>
+    query.state.error && !shouldRetryRead(0, query.state.error) ? false : ms;
+
+/**
+ * True from a failed first load until data comes. `isError` alone is not
+ * enough: each new poll without data turns the query back to "pending", and
+ * the screen would jump between the error and its skeleton.
+ */
+export function neverLoaded(query: {
+  data: unknown;
+  errorUpdateCount: number;
+}): boolean {
+  return query.data === undefined && query.errorUpdateCount > 0;
+}
+
 const queries = {
   conversations: ({
     organizationId,
@@ -131,7 +170,8 @@ const queries = {
           }),
         ),
       getNextPageParam: (last) => last.nextCursor ?? undefined,
-      refetchInterval: 20_000,
+      refetchInterval: pollEvery(20_000),
+      retry: shouldRetryRead,
     }),
   conversation: (organizationId: string, conversationId: string) =>
     queryOptions({
@@ -142,7 +182,8 @@ const queries = {
             param: conversationParam(organizationId, conversationId),
           }),
         ),
-      refetchInterval: 10_000,
+      refetchInterval: pollEvery(10_000),
+      retry: shouldRetryRead,
     }),
   messages: (organizationId: string, conversationId: string) =>
     infiniteQueryOptions({
@@ -161,7 +202,8 @@ const queries = {
           }),
         ),
       getNextPageParam: (last) => last.nextCursor ?? undefined,
-      refetchInterval: 5_000,
+      refetchInterval: pollEvery(5_000),
+      retry: shouldRetryRead,
     }),
   /**
    * Queue counts for the nav badge. Refreshed on a modest poll that TanStack
@@ -178,6 +220,7 @@ const queries = {
           }),
         ),
       refetchInterval: 30_000,
+      retry: shouldRetryRead,
       staleTime: 10_000,
     }),
   labels: (organizationId: string) =>
@@ -798,6 +841,24 @@ const manageMutations = {
         api.organizations[":id"].inbox.conversations[":conversationId"].$patch({
           param: conversationParam(organizationId, conversationId),
           json: { ownerRating },
+        }),
+      ),
+  }),
+  /** Pin to the top of the list, or set how urgent it is. */
+  flagConversation: mutationOptions({
+    mutationKey: [KEY, "flag"],
+    mutationFn: ({
+      organizationId,
+      conversationId,
+      ...flags
+    }: {
+      organizationId: string;
+      conversationId: string;
+    } & ConversationFlags) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations[":conversationId"].$patch({
+          param: conversationParam(organizationId, conversationId),
+          json: flags,
         }),
       ),
   }),

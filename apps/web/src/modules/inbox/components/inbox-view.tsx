@@ -1,22 +1,25 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import { Skeleton } from "@workspace/ui-web/skeleton";
+import { PermissionDenied } from "@workspace/ui-web/permission-denied";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
+import { SegmentLoading } from "~/modules/common/states/segment-loading";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
+import { inbox, InboxApiError } from "../lib/api";
 import { canManageInbox } from "../lib/labels";
 import { contactPanelCookieString } from "../lib/panel-state";
 import { PresenceProvider } from "../lib/use-presence";
 import { ContactPanel, ContactSheet } from "./contact-panel";
 import { ConversationList } from "./conversation-list";
-import { Notice } from "./notice";
+import { InboxIdle } from "./inbox-idle";
 import {
   AnnouncerProvider,
   ShortcutsDialog,
@@ -32,7 +35,7 @@ import { Thread } from "./thread";
  * it is deep-linkable and back/forward move between threads. Below `lg` only
  * one pane shows at a time (list, or thread with a back control), and the
  * contact details open in a sheet. A phone gives an open thread the whole
- * screen: the dashboard's top bar steps aside (`data-inbox-thread`).
+ * screen, and the dashboard's top bar steps aside (`data-inbox-thread`).
  */
 export function InboxView({
   defaultPanelOpen,
@@ -141,8 +144,21 @@ function InboxShell({
     help: () => setHelpOpen(true),
   });
 
-  if (!activeOrganization) {
-    return <Skeleton className="h-[32rem] w-full" />;
+  const organizationId = activeOrganization?.id;
+  const { error } = useQuery({
+    ...inbox.queries.counts(organizationId ?? ""),
+    enabled: organizationId !== undefined,
+  });
+
+  if (!activeOrganization) return <SegmentLoading shape="inbox" />;
+  if (error instanceof InboxApiError && error.status === 403) {
+    return (
+      <PermissionDenied
+        title={t("inbox.noAccessTitle")}
+        description={t("inbox.noAccessDescription")}
+        className="py-24"
+      />
+    );
   }
 
   const paths = pathsConfig.dashboard.organization(activeOrganization.slug);
@@ -157,7 +173,7 @@ function InboxShell({
       <aside
         aria-label={t("inbox.listLabel")}
         className={cn(
-          "min-w-0 flex-col lg:flex lg:w-80 lg:shrink-0 lg:border-e xl:w-86",
+          "min-w-0 flex-col lg:flex lg:w-80 lg:shrink-0 lg:border-e min-[90rem]:w-86",
           selectedId ? "hidden" : "flex w-full",
         )}
       >
@@ -196,6 +212,7 @@ function InboxShell({
                   <ContactPanel
                     organizationId={activeOrganization.id}
                     conversationId={selectedId}
+                    currentUserId={session.data?.user.id}
                     canManage={canManage}
                   />
                 ) : null
@@ -204,9 +221,10 @@ function InboxShell({
           </>
         ) : (
           <div className="flex flex-1 items-center justify-center">
-            <Notice
-              title={t("inbox.selectTitle")}
-              description={t("inbox.selectDescription")}
+            <InboxIdle
+              organizationId={activeOrganization.id}
+              hrefOf={paths.inbox.conversation}
+              agentsHref={paths.agents.index}
             />
           </div>
         )}
@@ -215,6 +233,7 @@ function InboxShell({
         <ContactSheet
           organizationId={activeOrganization.id}
           conversationId={selectedId}
+          currentUserId={session.data?.user.id}
           canManage={canManage}
           open={sheetOpen}
           onOpenChange={setSheetOpen}

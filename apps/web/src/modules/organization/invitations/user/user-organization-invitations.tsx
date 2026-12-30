@@ -2,18 +2,16 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import duration from "dayjs/plugin/duration";
-import relativeTime from "dayjs/plugin/relativeTime";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { handle } from "@workspace/api/utils";
 import { InvitationStatus } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Modal,
+  ModalBody,
   ModalContent,
   ModalDescription,
   ModalHeader,
@@ -26,15 +24,15 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { api } from "~/lib/api/client";
 import { authClient } from "~/lib/auth/client";
+import { WorkspaceLogo } from "~/modules/common/records/workspace-logo";
 import { organization } from "~/modules/organization/lib/api";
 import { user } from "~/modules/user/lib/api";
 
-import { InvitationSummaryCard } from "../invitation-summary-card";
+import { InvitationTerms } from "../invitation-terms";
 
 import type { Invitation } from "@workspace/auth";
 
-dayjs.extend(duration);
-dayjs.extend(relativeTime);
+const BANNER_TITLE_ID = "pending-invitations-title";
 
 export const UserOrganizationInvitationsBanner = () => {
   const { t } = useTranslation(["organization", "common"]);
@@ -56,34 +54,28 @@ export const UserOrganizationInvitationsBanner = () => {
   }
 
   return (
-    <UserOrganizationInvitationsListModal
-      invitations={pendingInvitations}
-      render={
-        <button
-          type="button"
-          aria-label={t("invitations.user.banner.title", {
+    <section
+      aria-labelledby={BANNER_TITLE_ID}
+      className="bg-card flex w-full flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-4"
+    >
+      <Icons.Mail aria-hidden className="text-muted-foreground size-5" />
+      <div className="min-w-0 flex-1 text-sm">
+        <h2 id={BANNER_TITLE_ID} className="font-medium">
+          {t("invitations.user.banner.title", {
             count: pendingInvitations.length,
           })}
-          className="ring-offset-background focus-visible:ring-ring w-full cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-        >
-          <Alert
-            variant="primary"
-            className="hover:bg-primary/10 flex flex-wrap items-center justify-between gap-4 transition-colors"
-          >
-            <div className="flex flex-col items-start gap-y-0.5">
-              <AlertTitle>
-                {t("invitations.user.banner.title", {
-                  count: pendingInvitations.length,
-                })}
-              </AlertTitle>
-              <AlertDescription>
-                {t("invitations.user.banner.description")}
-              </AlertDescription>
-            </div>
-          </Alert>
-        </button>
-      }
-    />
+        </h2>
+        <p className="text-muted-foreground">
+          {t("invitations.user.banner.description")}
+        </p>
+      </div>
+      <UserOrganizationInvitationsListModal
+        invitations={pendingInvitations}
+        render={
+          <Button variant="outline">{t("invitations.user.banner.cta")}</Button>
+        }
+      />
+    </section>
   );
 };
 
@@ -95,6 +87,7 @@ const UserOrganizationInvitationsListModalItem = ({
   onSuccess?: () => void;
 }) => {
   const { t } = useTranslation(["common", "organization"]);
+  const nameId = useId();
   const queryClient = useQueryClient();
   const { refetch } = authClient.useListOrganizations();
   const { data: session } = authClient.useSession();
@@ -116,7 +109,7 @@ const UserOrganizationInvitationsListModalItem = ({
         user.queries.invitations.getAll(userId),
       );
       toast.add({
-        title: t("invitations.accept.success", "", {
+        title: t("organization:invitations.accept.success", {
           organization: data?.organization?.name ?? "",
         }),
         type: "success",
@@ -132,7 +125,7 @@ const UserOrganizationInvitationsListModalItem = ({
         user.queries.invitations.getAll(userId),
       );
       toast.add({
-        title: t("invitations.reject.success", "", {
+        title: t("organization:invitations.reject.success", {
           organization: data?.organization?.name ?? "",
         }),
         type: "success",
@@ -142,42 +135,55 @@ const UserOrganizationInvitationsListModalItem = ({
   });
 
   if (isLoading) {
-    return <Skeleton className="h-19 w-full" />;
+    return (
+      <li>
+        <Skeleton className="h-16 w-full" />
+      </li>
+    );
   }
 
   if (!data?.organization) {
     return null;
   }
 
-  return (
-    <li className="flex items-stretch gap-2">
-      <InvitationSummaryCard
-        invitation={invitation}
-        organization={data.organization}
-      />
+  const isBusy = rejectInvitation.isPending || acceptInvitation.isPending;
 
-      <div className="flex flex-col gap-1">
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+      <WorkspaceLogo
+        name={data.organization.name}
+        logo={data.organization.logo}
+      />
+      <div className="min-w-0 flex-1 basis-44 text-sm">
+        <p id={nameId} className="flex font-medium">
+          <bdi className="min-w-0 truncate">{data.organization.name}</bdi>
+        </p>
+        <InvitationTerms invitation={invitation} />
+      </div>
+      <div className="flex gap-2 max-sm:w-full max-sm:*:flex-1">
         <Button
           variant="outline"
           size="sm"
-          onClick={() =>
-            rejectInvitation.mutate({ invitationId: invitation.id })
-          }
-          disabled={rejectInvitation.isPending || acceptInvitation.isPending}
-        >
-          {rejectInvitation.isPending ? <Spinner /> : <Icons.X />}
-          {t("reject")}
-        </Button>
-
-        <Button
-          size="sm"
+          aria-describedby={nameId}
+          disabled={isBusy}
           onClick={() =>
             acceptInvitation.mutate({ invitationId: invitation.id })
           }
-          disabled={rejectInvitation.isPending || acceptInvitation.isPending}
         >
-          {acceptInvitation.isPending ? <Spinner /> : <Icons.Check />}
-          {t("accept")}
+          {acceptInvitation.isPending ? <Spinner /> : null}
+          {t("organization:invitations.invitation.accept")}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-describedby={nameId}
+          disabled={isBusy}
+          onClick={() =>
+            rejectInvitation.mutate({ invitationId: invitation.id })
+          }
+        >
+          {rejectInvitation.isPending ? <Spinner /> : null}
+          {t("organization:invitations.invitation.decline")}
         </Button>
       </div>
     </li>
@@ -209,17 +215,19 @@ export const UserOrganizationInvitationsListModal = ({
           </ModalDescription>
         </ModalHeader>
 
-        <ul className="flex flex-col gap-4">
-          {invitations.map((invitation) => (
-            <UserOrganizationInvitationsListModalItem
-              key={invitation.id}
-              invitation={invitation}
-              {...(invitations.length === 1
-                ? { onSuccess: () => setOpen(false) }
-                : {})}
-            />
-          ))}
-        </ul>
+        <ModalBody className="min-w-0 max-md:pb-6">
+          <ul className="divide-border flex flex-col divide-y">
+            {invitations.map((invitation) => (
+              <UserOrganizationInvitationsListModalItem
+                key={invitation.id}
+                invitation={invitation}
+                {...(invitations.length === 1
+                  ? { onSuccess: () => setOpen(false) }
+                  : {})}
+              />
+            ))}
+          </ul>
+        </ModalBody>
       </ModalContent>
     </Modal>
   );

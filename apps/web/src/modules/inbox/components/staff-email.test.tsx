@@ -29,7 +29,7 @@ const COPY = {
     sent: "Emailed to huda@example.com",
     failed: "Not delivered",
     refused: "the mail server refused this email",
-    retry: "Retry",
+    retry: "Try again",
     unconfirmed: "The mail server did not confirm this email",
     approve: "Approve & send",
     draft: "Email draft",

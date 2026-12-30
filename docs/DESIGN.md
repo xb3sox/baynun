@@ -216,7 +216,8 @@ and pattern surfaces are gone (#1057); do not bring them back.
 Button, input, select, tabs and switch show the
 [brand focus outline](./BRAND.md#45-components) on `:focus-visible`
 (`focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`).
-No translucent focus rings. Inputs and selects also turn their border to `--ring`.
+No translucent focus rings. On a field (input, textarea, select, code box) the same
+outline lies on the border, which turns to `--ring` (`-outline-offset-1`): one frame, not two.
 
 ## Direction
 

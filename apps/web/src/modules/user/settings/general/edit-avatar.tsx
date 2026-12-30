@@ -2,9 +2,10 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { memo } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
+import { buttonVariants } from "@workspace/ui-web/button";
 import { toast } from "@workspace/ui-web/toast";
 
 import {
@@ -14,75 +15,71 @@ import {
   AvatarFormPreview,
   AvatarFormRemoveButton,
 } from "~/modules/common/avatar-form";
-import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsCardDescription,
-  SettingsCardFooter,
-  SettingsCardHeader,
-  SettingsCardTitle,
-} from "~/modules/common/layout/dashboard/settings-card";
+import { PersonAvatar } from "~/modules/common/records/person-avatar";
 
-import { user } from "../../lib/api";
+import { user as userApi } from "../../lib/api";
 
 import type { User } from "@workspace/auth";
 
-interface EditAvatarProps {
-  readonly user: User;
-}
-
-export const EditAvatar = memo<EditAvatarProps>((props) => {
+/** The person's picture. It saves as soon as one is chosen or removed. */
+export const EditAvatar = ({ user }: { readonly user: User }) => {
   const { t } = useTranslation(["common", "auth"]);
-
   const router = useRouter();
+  const updateUser = useMutation({
+    ...userApi.mutations.update,
+    // The picture form shows the error.
+    onError: () => undefined,
+  });
 
-  const updateUser = useMutation(user.mutations.update);
+  const handleSaved = (title: string) => {
+    toast.add({ title, type: "success" });
+    router.refresh();
+  };
 
   return (
-    <SettingsCard>
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("avatar")}</SettingsCardTitle>
-        <SettingsCardDescription className="whitespace-pre-line">
-          {t("account.avatar.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-      <SettingsCardContent>
-        <AvatarForm
-          id={props.user.id}
-          scope="user"
-          image={props.user.image}
-          update={(image) => updateUser.mutateAsync({ image })}
-        >
-          <div className="relative w-fit">
-            <AvatarFormInput
-              onUpload={() => {
-                toast.add({
-                  title: t("account.avatar.update.success"),
-                  type: "success",
-                });
-                router.refresh();
-              }}
-            >
-              <AvatarFormPreview />
-            </AvatarFormInput>
-
-            <AvatarFormRemoveButton
-              onRemove={() => {
-                toast.add({
-                  title: t("account.avatar.remove.success"),
-                  type: "success",
-                });
-                router.refresh();
-              }}
+    <AvatarForm
+      id={user.id}
+      scope="user"
+      image={user.image}
+      update={(image) => updateUser.mutateAsync({ image })}
+    >
+      <div className="flex items-start gap-4">
+        <AvatarFormPreview
+          className="size-14"
+          fallback={
+            <PersonAvatar
+              name={user.name || user.email}
+              className="size-14 text-xl"
             />
+          }
+        />
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <AvatarFormInput
+              aria-label={t("account.avatar.change")}
+              onUpload={() => handleSaved(t("account.avatar.update.success"))}
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "has-focus-visible:outline-ring relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid",
+              )}
+            >
+              {t("account.avatar.change")}
+            </AvatarFormInput>
+            <AvatarFormRemoveButton
+              variant="ghost"
+              size="default"
+              aria-label={t("account.avatar.removeLabel")}
+              onRemove={() => handleSaved(t("account.avatar.remove.success"))}
+            >
+              {t("remove")}
+            </AvatarFormRemoveButton>
           </div>
-          <AvatarFormErrorMessage className="mt-1" />
-        </AvatarForm>
-      </SettingsCardContent>
-
-      <SettingsCardFooter>{t("account.avatar.info")}</SettingsCardFooter>
-    </SettingsCard>
+          <p className="text-muted-foreground text-sm">
+            {t("account.avatar.info")}
+          </p>
+          <AvatarFormErrorMessage />
+        </div>
+      </div>
+    </AvatarForm>
   );
-});
-
-EditAvatar.displayName = "EditAvatar";
+};

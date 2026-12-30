@@ -15,6 +15,34 @@ export const LABEL_COLORS = [
 ] as const;
 export type LabelColor = (typeof LABEL_COLORS)[number];
 
+/**
+ * The colours to choose from. The theme draws chart-1 to chart-4 like the
+ * first four, so offering those too would show the same dot twice. A label
+ * saved with one keeps it, and the form marks its look-alike as chosen.
+ */
+export const LABEL_SWATCHES = [
+  "primary",
+  "success",
+  "warning",
+  "destructive",
+  "chart-5",
+] as const satisfies readonly LabelColor[];
+export type LabelSwatch = (typeof LABEL_SWATCHES)[number];
+
+const SWATCH_OF: Record<LabelColor, LabelSwatch> = {
+  primary: "primary",
+  success: "success",
+  warning: "warning",
+  destructive: "destructive",
+  "chart-1": "primary",
+  "chart-2": "success",
+  "chart-3": "warning",
+  "chart-4": "destructive",
+  "chart-5": "chart-5",
+};
+
+export const labelSwatch = (color: LabelColor): LabelSwatch => SWATCH_OF[color];
+
 const DOT_CLASS: Record<LabelColor, string> = {
   primary: "bg-primary",
   success: "bg-success",

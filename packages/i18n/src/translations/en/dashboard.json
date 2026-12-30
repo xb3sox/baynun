@@ -14,7 +14,7 @@
     }
   },
   "home": {
-    "heading": "Overview",
+    "heading": "Home",
     "description": "Conversations and requests that need your attention.",
     "periodLabel": "Period",
     "period": {
@@ -41,7 +41,7 @@
       }
     },
     "setup": {
-      "title": "Get your agent live",
+      "title": "Finish setting up your agent",
       "description": "Get ready for your first customer conversation.",
       "progress": "{{done}} of {{total}} done",
       "hide": "Hide",
@@ -52,7 +52,7 @@
       "optional": "Optional",
       "create": {
         "title": "Create your agent",
-        "todo": "Choose your business type, agent name and tone.",
+        "todo": "It answers customers from your own information.",
         "done": "{{name}} is created.",
         "action": "Create your agent"
       },
@@ -67,23 +67,25 @@
       "preview": {
         "title": "Check the answers",
         "todo": "Ask a common customer question and check the answer.",
-        "done": "You tested the agent in the Playground.",
-        "action": "Open the playground"
+        "done": "You tested the agent.",
+        "action": "Open test chat"
       },
       "live": {
         "title": "Publish your agent",
-        "todo": "Publish the agent, then add the website widget.",
+        "todo": "Customers can reach it once you publish.",
         "waiting": "Your agent is live. Add the embed code and open your site to check that chat appears.",
         "done": "The website widget is live on {{host}}.",
         "doneVisitor": "Last chat on your website {{when}}.",
         "action": "Publish",
-        "embedAction": "View embed code"
+        "embedAction": "View embed code",
+        "doneLink": "Published. Customers can use the chat link."
       },
       "conversation": {
         "title": "First customer conversation",
         "todo": "This step completes when your first customer writes in.",
-        "waiting": "Waiting for a customer message on a connected channel.",
-        "done": "First customer conversation {{when}}."
+        "waiting": "Send customers your chat link, or add the chat to your website.",
+        "done": "First customer conversation {{when}}.",
+        "action": "Get the link and code"
       },
       "whatsapp": {
         "title": "Connect WhatsApp",
@@ -93,7 +95,12 @@
         "action": "Connect WhatsApp"
       },
       "complete": "Setup complete: your agent is live.",
-      "completeAction": "Manage agents"
+      "completeAction": "Manage agents",
+      "askAdmin": "Ask an admin to do this step.",
+      "ownerPublishes": "Only the owner can publish.",
+      "noAgent": "Create an agent to start answering customers.",
+      "resume": "Continue setup",
+      "finished": "Finished steps"
     },
     "metrics": {
       "title": "Activity",
@@ -118,21 +125,22 @@
       "title": "Needs your attention",
       "empty": "Nothing needs your attention right now.",
       "waiting": "Waiting for a teammate",
-      "failedWhatsApp": "WhatsApp messages that failed to send (last 30 days)",
-      "failedSources": "Knowledge sources that failed to process",
-      "visitor": "Visitor",
+      "failedWhatsApp": "WhatsApp messages not sent, last 30 days",
+      "failedSources": "Sources that failed to process",
+      "visitor": "Customer",
       "openInbox": "Open the inbox",
       "more": "and {{n}} more",
-      "unanswered": "Questions your agent could not answer",
+      "unanswered": "Unanswered questions",
       "newLeads": "New leads to contact",
       "openLeads": "Open leads",
       "todayAppointments": "Today's appointments",
       "appointmentRequests": "New appointment requests",
       "appointment": "Appointment",
-      "openAppointments": "Open appointments"
+      "openAppointments": "Open appointments",
+      "seeAll": "See all {{n}}"
     },
     "error": {
-      "title": "The overview did not load",
+      "title": "Couldn't load Home",
       "description": "Your data is safe. Check your connection, then try again.",
       "retry": "Try again"
     },
@@ -140,7 +148,7 @@
       "title": "Ask about your workspace",
       "description": "Answers come from your workspace's conversations. Baynun only reads the data, and any change it suggests needs your approval.",
       "label": "Your question",
-      "placeholder": "For example: what were the top unanswered questions this week?",
+      "placeholder": "Ask about your conversations",
       "send": "Ask",
       "thinking": "Reading your workspace…",
       "startOver": "Start over",
@@ -176,8 +184,41 @@
         "notConfigured": "This is not available yet.",
         "rateLimited": "You’ve reached the limit for this minute. Try again shortly.",
         "spendCap": "Your workspace reached its AI spending limit for now."
+      },
+      "open": "Ask a question"
+    },
+    "summary_one": "{{formatted}} thing needs you",
+    "summary_other": "{{formatted}} things need you",
+    "periodShort": {
+      "7": "7 days",
+      "30": "30 days"
+    },
+    "numbers": {
+      "title": "Numbers",
+      "ofLimit": "of {{limit}}",
+      "creditsUsed": "AI credits used",
+      "thisMonth": "This month",
+      "same": "No change",
+      "up": "Up {{n}}",
+      "down": "Down {{n}}",
+      "upFrom": {
+        "7": "Up {{n}} from the previous 7 days",
+        "30": "Up {{n}} from the previous 30 days",
+        "90": "Up {{n}} from the previous 90 days"
+      },
+      "downFrom": {
+        "7": "Down {{n}} from the previous 7 days",
+        "30": "Down {{n}} from the previous 30 days",
+        "90": "Down {{n}} from the previous 90 days"
       }
-    }
+    },
+    "credits": {
+      "high": "You've used {{percent}} of this month's AI credits.",
+      "used": "This month's AI credits are used up.",
+      "cta": "See usage"
+    },
+    "setupByOthers": "Setup by the owner or an admin",
+    "noAgentYet": "No agent yet"
   },
   "loadError": {
     "fix": "Your data is safe. Check your connection, then try again."
@@ -331,7 +372,7 @@
   "agents": {
     "retry": "Retry",
     "loadError": "Unable to load agents",
-    "nameLabel": "Agent Name",
+    "nameLabel": "Agent name",
     "promptLabel": "System Instructions",
     "emptyTitle": "No agents yet",
     "emptyDescription": "Give your agent business details to answer customer questions.",
@@ -1114,7 +1155,7 @@
       "steps": {
         "label": "Setup steps",
         "start": "Your business",
-        "preview": "Test",
+        "preview": "Try it",
         "live": "Go live",
         "goTo": "Go to step {{index}}:",
         "number": "Step {{index}}:",
@@ -1126,7 +1167,7 @@
         "restart": "Start a new agent"
       },
       "start": {
-        "title": "Tell us about your business",
+        "title": "Check the details",
         "description": "Choose a business type for suggested instructions and questions. You can edit them later.",
         "templateLabel": "Type of business",
         "questionsLabel": "Questions your customers will see first",
@@ -1139,14 +1180,14 @@
           "formalHint": "Polite and professional"
         },
         "createdTitle": "Your agent is created",
-        "createdBody": "Continue setting up {{name}} or create another agent.",
+        "createdBody": "Continue with {{name}}, or create another agent.",
         "continue": "Continue",
         "another": "Create a different agent",
         "nameError": "Enter a name for the agent.",
         "namePlaceholder": "Customer support",
         "nameHint": "Customers see this name in chat.",
         "creating": "Creating...",
-        "submit": "Create agent"
+        "submit": "Create my agent"
       },
       "language": {
         "label": "Agent language",
@@ -1156,13 +1197,13 @@
       },
       "preview": {
         "title": "Try your agent",
-        "description": "Ask about a product or policy and check the answer before publishing.",
+        "description": "Private test. Customers can't see it yet.",
         "loadError": "Couldn't load the agent",
         "offlineTitle": "Preview without an AI model",
         "offlineBody": "This preview quotes the closest matching passage or says it couldn’t verify an answer. It doesn’t generate a new reply.",
         "notConfiguredTitle": "The agent isn't connected to an AI model",
         "notConfiguredBody": "Chat is unavailable to customers. Ask your platform administrator to connect an AI model.",
-        "next": "Continue to go live"
+        "next": "Go live"
       },
       "website": {
         "doneTitle": "Pages read from {{host}}: {{pages}}",
@@ -1170,20 +1211,20 @@
         "failedTitle": "Couldn't read {{host}}",
         "retry": "Try again",
         "unknownTitle": "Still checking {{host}}",
-        "unknownBody": "We couldn't confirm that reading the site finished. If you just refreshed, it may still be running; we check again every few seconds. If nothing arrives within a few minutes, you can read the site again.",
+        "unknownBody": "The reading may still be running. We check every few seconds.",
         "checkAgain": "Check now",
         "readAgain": "Read the site again",
         "readingTitle": "Reading {{host}}",
         "queuedTitle": "Getting ready to read {{host}}",
         "checkingTitle": "Checking {{host}}",
         "checkFailedTitle": "Couldn't check {{host}}",
-        "readingBody": "This usually takes under a minute. You can start testing now; answers improve once it's done.",
-        "slowBody": "Still reading. Large sites can take a few minutes. Keep testing; this updates when it's done.",
-        "manageSources": "Manage sources in Knowledge"
+        "readingBody": "Usually under a minute.",
+        "slowBody": "Large sites can take a few minutes. You can keep testing.",
+        "manageSources": "See sources"
       },
       "live": {
-        "title": "Go live",
-        "description": "Publishing updates the agent on your website and chat link. Later edits stay private until you publish again.",
+        "title": "Put your agent to work",
+        "description": "Customers can reach it once you publish. Later edits stay private until you publish again.",
         "published": "{{name}} is published.",
         "draft": "{{name}} is a draft. Customers can't reach it until you publish.",
         "publishAgain": "Publish again",
@@ -1192,13 +1233,13 @@
         "snippetBody": "The widget is the chat icon on your website. Paste the code before the closing body tag on each page where you want it.",
         "domainsTitle": "Allow your website first",
         "domainsBody": "Add your site address in Deploy so chat can load on your site.",
-        "domainsAction": "Allow my site address",
+        "domainsAction": "Allow address",
         "domainsSiteBody": "Allow this website to display chat.",
         "domainAllowed": "Allowed",
         "allowingDomain": "Allowing...",
-        "domainsExactHint": "This covers this exact address only. Add www or other subdomains in Deploy.",
+        "domainsExactHint": "Only this exact address. Add www or other subdomains in Deploy.",
         "domainsManage": "Manage addresses",
-        "whatsappBody": "Prefer WhatsApp? Connect a number so the agent answers there too.",
+        "whatsappBody": "Connect a number so your agent answers there too.",
         "whatsappAction": "Connect WhatsApp",
         "openOverview": "Go to agent overview"
       },
@@ -1265,11 +1306,11 @@
         "evalGateFailed": "Publishing is blocked: the newest version needs a passing test run. Run the tests in the Simulations tab."
       },
       "knowledge": {
-        "title": "Add what your agent knows",
-        "description": "Add your website or paste your business details. You can add more sources later.",
+        "title": "Tell your agent the basics",
+        "description": "Hours, location, services, prices. A few lines are enough.",
         "tabsLabel": "How to add knowledge",
         "websiteTab": "Website",
-        "textTab": "Paste text",
+        "textTab": "Write or paste",
         "packTab": "Ramadan & Eid",
         "urlLabel": "Website address",
         "urlPlaceholder": "example.com",
@@ -1280,8 +1321,8 @@
         },
         "read": "Read my website",
         "reading": "Reading your website...",
-        "next": "Continue to test",
-        "skip": "Skip for now and test",
+        "next": "Continue",
+        "skip": "Skip for now",
         "summary": {
           "noneTitle": "No knowledge yet",
           "noneBody": "Your agent needs a source to verify answers.",
@@ -1302,7 +1343,8 @@
         "added": "Pack added",
         "addedBody": "Saved as “{{name}}”. Edit it in Knowledge.",
         "failed": "Couldn't add the pack",
-        "tooLong": "These details are too long for the pack. Shorten them and try again."
+        "tooLong": "These details are too long for the pack. Shorten them and try again.",
+        "preview": "What your agent will answer"
       }
     },
     "sources": {
@@ -2018,11 +2060,11 @@
     "searchPlaceholder": "Search inbox",
     "viewsLabel": "Conversation views",
     "views": {
-      "open": "All open",
+      "open": "Open",
       "mine": "Mine",
       "unassigned": "Unassigned",
-      "waiting": "Waiting for a teammate",
-      "closed": "Closed"
+      "waiting": "Waiting",
+      "closed": "Resolved"
     },
     "viewCounts": {
       "open": "All open ({{count}})",
@@ -2033,12 +2075,12 @@
     },
     "listLabel": "Conversations",
     "listError": "Unable to load conversations",
-    "retry": "Retry",
+    "retry": "Try again",
     "loadMore": "Load more",
     "loadingMore": "Loading...",
     "emptyTitle": "No conversations here",
     "empty": {
-      "open": "New customer conversations will appear here.",
+      "open": "Customer conversations will show up here.",
       "mine": "Conversations assigned to you will appear here.",
       "unassigned": "Every open conversation has an owner.",
       "waiting": "Conversations appear here when a customer asks for a person.",
@@ -2046,8 +2088,8 @@
     },
     "emptySearchTitle": "No results",
     "emptySearchDescription": "No matches for “{{query}}”. Try another name or keyword.",
-    "selectTitle": "Select a conversation",
-    "selectDescription": "Choose a conversation from the list to read it and reply.",
+    "selectTitle": "Choose a conversation",
+    "selectDescription": "Press J and K to move through the list, ? for all shortcuts.",
     "back": "Back to conversations",
     "guest": "Guest",
     "unread": "{{unread}} unread",
@@ -2076,7 +2118,7 @@
     },
     "senders": {
       "visitor": "Customer",
-      "agent": "AI agent",
+      "agent": "Agent",
       "staff": "Team",
       "you": "You",
       "note": "Internal note",
@@ -2096,7 +2138,10 @@
       "resumeAi": "The agent is replying again",
       "resolve": "Conversation resolved",
       "reopen": "Conversation reopened",
-      "assignMe": "Conversation assigned to you"
+      "assignMe": "Conversation assigned to you",
+      "pin": "Conversation pinned to the top",
+      "unpin": "Conversation unpinned",
+      "priority": "Priority: {{priority}}"
     },
     "externalHint": "This conversation is handled in the external support inbox, so it cannot be changed here.",
     "chatwootHint": "This conversation comes from Chatwoot. To reply or take it over, open it in Chatwoot.",
@@ -2115,31 +2160,33 @@
       "replyLabel": "Reply to customer",
       "noteLabel": "Internal note",
       "noteToggle": "Internal note",
-      "replyPlaceholder": "Write a reply",
+      "replyPlaceholder": "Write a reply, or / for saved replies",
       "notePlaceholder": "Write a note for your team",
       "send": "Send reply",
       "addNote": "Save note",
-      "takeoverHint": "Sending takes over the conversation and pauses automatic replies.",
+      "takeoverHint": "Sending takes over the conversation and pauses the agent.",
       "noteHint": "Only your team can see this note.",
-      "blockedAi": "The agent is answering this conversation. Take over to reply.",
+      "blockedAi": "The agent is answering. Take over to reply.",
       "blockedClosed": "Reopen this conversation to reply.",
       "blockedExternal": "This conversation is handled in the external support inbox.",
-      "blockedChild": "This is a child ticket. Reply to the customer from its parent conversation.",
+      "blockedChild": "This is an internal ticket. Reply from the customer's conversation.",
       "blockedChatwoot": "This conversation comes from Chatwoot. Reply or take it over in Chatwoot.",
       "blockedNoteOnly": "You can still leave an internal note.",
       "metaWindowClosed": "Meta's 24-hour reply window has closed. The customer has to message again before you can reply.",
       "noteAdded": "Note added",
-      "optedOut": "This customer opted out of WhatsApp messages from your business. You can still reply while they message you, but templates will not be sent."
+      "optedOut": "This customer opted out of WhatsApp messages from your business. You can still reply while they message you, but templates will not be sent.",
+      "replyTab": "Reply",
+      "noteTab": "Note"
     },
     "systemEvents": {
-      "handoff": "Person requested: waiting for a teammate. Automatic replies paused.",
+      "handoff": "The conversation is waiting for a teammate. Automatic replies are paused.",
       "external": "Moved to the external support inbox. Automatic replies paused.",
       "takeover": "A teammate took over the conversation. Automatic replies paused.",
       "resumeAi": "The agent is replying again.",
       "resolve": "Conversation resolved.",
       "reopen": "Conversation reopened by a new customer message. The agent is replying again.",
       "reopenStaff": "Conversation reopened by a teammate. The agent is replying again.",
-      "reopenMerged": "Merged conversation reopened by a new customer message: waiting for a teammate. Automatic replies paused."
+      "reopenMerged": "Merged conversation reopened by a new customer message. It is waiting for a teammate. Automatic replies are paused."
     },
     "errorForbidden": "You do not have permission to do that. Verify your email or ask a workspace admin.",
     "errorConflict": "The conversation changed in the meantime. It has been refreshed, try again.",
@@ -2149,7 +2196,7 @@
     "errorInvalidAssignee": "That person cannot be assigned to this conversation.",
     "errorGeneric": "Something went wrong. Please try again.",
     "failure": {
-      "retry": "Retry",
+      "retry": "Try again",
       "retried": "Queued for delivery again",
       "confirmTitle": "Send this message again?",
       "confirmDescription": "WhatsApp never confirmed this message, so the customer may already have it. Sending again could deliver it twice.",
@@ -2253,15 +2300,15 @@
     "errorEmailUnconfirmed": "This email may have been sent. Check with the customer before sending it again.",
     "errorTemplate": "This template cannot be sent. Check it is approved and every value is filled.",
     "errorLabelConflict": "A label with this name already exists.",
-    "errorCannedConflict": "A canned reply with this title already exists. Choose a different title.",
-    "errorSlaConflict": "An SLA policy with this name already exists.",
+    "errorCannedConflict": "A saved reply with this title already exists. Choose a different title.",
+    "errorSlaConflict": "A rule with this name already exists.",
     "errorExportTooLarge": "This conversation is too large to export. Only conversations up to 5,000 messages and 5 MB of text can be exported.",
     "errorMergeContact": "Only conversations with the same customer can be merged.",
     "errorAlreadyMerged": "This conversation was already merged.",
-    "errorMergeChild": "Child tickets cannot be merged.",
+    "errorMergeChild": "Internal tickets cannot be merged.",
     "errorMergeEscalated": "A conversation handled in the external support inbox cannot be merged.",
-    "errorChildOfChild": "A child ticket cannot have child tickets of its own.",
-    "errorChildTicketReply": "This is a child ticket. Reply to the customer from its parent conversation.",
+    "errorChildOfChild": "An internal ticket cannot have tickets of its own.",
+    "errorChildTicketReply": "This is an internal ticket. Reply from the customer's conversation.",
     "errorStatusConflict": "A status with this name already exists.",
     "errorStatusLimit": "This workspace has reached the limit of 50 statuses.",
     "errorTranslationOff": "Auto-translate is off for this workspace.",
@@ -2280,12 +2327,12 @@
       "phone": "Phone",
       "email": "Email",
       "channel": "Channel",
-      "agent": "AI agent",
+      "agent": "Agent",
       "assignee": "Assigned to",
-      "started": "Conversation started",
+      "started": "Started",
       "lastActivity": "Last activity",
       "notProvided": "Not provided",
-      "phoneFromVisitor": "Shared by the visitor, not verified",
+      "phoneFromVisitor": "Shared by the customer, not verified",
       "noDetails": "This customer has not shared any contact details yet.",
       "optedOutTitle": "Opted out of WhatsApp",
       "optedOutDescription": "This customer asked not to receive WhatsApp messages from your business. Templates will not be sent to them.",
@@ -2327,7 +2374,7 @@
       "emptyMemberHint": "Ask a workspace admin to create labels.",
       "manage": "Manage labels",
       "manageTitle": "Manage labels",
-      "manageDescription": "Labels are shared by your whole team. Deleting one removes it from every conversation.",
+      "manageDescription": "Shared by your whole team.",
       "name": "Label name",
       "namePlaceholder": "For example: VIP",
       "color": "Colour",
@@ -2340,7 +2387,7 @@
       "updated": "Label updated",
       "deleted": "Label deleted",
       "colors": {
-        "primary": "Brand",
+        "primary": "Indigo",
         "success": "Green",
         "warning": "Amber",
         "destructive": "Red",
@@ -2348,33 +2395,34 @@
         "chart-2": "Colour 2",
         "chart-3": "Colour 3",
         "chart-4": "Colour 4",
-        "chart-5": "Colour 5"
+        "chart-5": "Grey"
       },
       "emptyFiltered": "No conversations in this view have this label.",
-      "more": "+{{count}} more labels"
+      "more": "+{{count}} more labels",
+      "deleteHint": "It is removed from every conversation."
     },
     "sla": {
-      "manage": "SLA policies",
-      "manageTitle": "SLA policies",
-      "manageDescription": "Response and resolution targets for conversations waiting on your team. Time counts only during the agent's business hours unless you turn that off. When a conversation reaches your team, the first matching policy applies, lowest order first.",
-      "add": "Add policy",
-      "empty": "No SLA policies yet.",
-      "loadError": "Unable to load SLA policies",
-      "name": "Policy name",
+      "manage": "Response times",
+      "manageTitle": "Response times",
+      "manageDescription": "How fast your team should reply once a conversation reaches it. The first rule that matches is used.",
+      "add": "Add a rule",
+      "empty": "No response times set yet.",
+      "loadError": "Unable to load response times",
+      "name": "Name",
       "namePlaceholder": "For example: VIP customers",
-      "targetsLegend": "Targets, in minutes of business time",
+      "targetsLegend": "Targets",
       "targetsHint": "Leave a target empty to skip it.",
       "notTracked": "Not tracked",
       "targets": {
-        "first_response": "First response",
-        "next_response": "Next response",
-        "resolution": "Resolution"
+        "first_response": "First reply",
+        "next_response": "Next reply",
+        "resolution": "Solved"
       },
       "businessHoursOnly": "Count business hours only",
       "businessHoursHint": "Uses the agent's business hours and time zone. The clock pauses while you are closed.",
       "businessHoursShort": "Business hours",
       "allHoursShort": "Around the clock",
-      "rulesLegend": "Applies to",
+      "rulesLegend": "Only for",
       "rulesHint": "Leave a group empty to match any value.",
       "priority": "Priority",
       "priorities": {
@@ -2388,17 +2436,17 @@
       "deletedLabel": "Deleted label",
       "position": "Order",
       "positionHint": "Lower numbers are checked first.",
-      "enabled": "Enabled",
+      "enabled": "Use this rule",
       "disabled": "Off",
       "anyConversation": "Every conversation that reaches your team",
-      "create": "Add policy",
+      "create": "Add a rule",
       "save": "Save",
       "edit": "Edit",
       "delete": "Delete",
       "confirmDelete": "Delete “{{name}}”? Clocks already running keep their targets.",
-      "created": "SLA policy created",
-      "updated": "SLA policy updated",
-      "deleted": "SLA policy deleted",
+      "created": "Response time saved",
+      "updated": "Response time updated",
+      "deleted": "Response time deleted",
       "errors": {
         "name": "Enter a name of up to 80 characters.",
         "minutes": "Targets must be whole minutes from 1 to 43,200 (30 days).",
@@ -2410,19 +2458,26 @@
       "status": "{{target}}: {{time}}",
       "atRisk": "Due soon",
       "paused": "Paused outside business hours",
-      "policy": "Policy: {{name}}"
+      "policy": "Rule: {{name}}",
+      "minutes": "minutes",
+      "on": "On",
+      "back": "Back to all rules",
+      "editTitle": "Edit rule",
+      "everyConversation": "Every conversation",
+      "deleteTitle": "Delete “{{name}}”?",
+      "deleteHint": "Deadlines already running stay as they are."
     },
     "canned": {
-      "open": "Canned replies",
-      "listLabel": "Canned replies",
+      "open": "Saved replies",
+      "listLabel": "Saved replies",
       "hint": "Type / then a word to search. Use the arrow keys, Enter to insert, Esc to close.",
-      "empty": "No canned replies yet.",
+      "empty": "No saved replies yet.",
       "emptyAdminHint": "Create one to answer common questions faster.",
       "emptyMemberHint": "Ask a workspace admin to create some.",
       "noMatch": "No reply matches “{{query}}”.",
-      "loadError": "Unable to load canned replies",
+      "loadError": "Unable to load saved replies",
       "manage": "Manage replies",
-      "manageTitle": "Manage canned replies",
+      "manageTitle": "Manage saved replies",
       "manageDescription": "Saved answers your team can insert into a reply by typing /.",
       "titleLabel": "Title",
       "bodyLabel": "Reply text",
@@ -2431,9 +2486,9 @@
       "edit": "Edit",
       "delete": "Delete",
       "confirmDelete": "Delete “{{title}}”?",
-      "created": "Canned reply created",
-      "updated": "Canned reply updated",
-      "deleted": "Canned reply deleted",
+      "created": "Saved reply created",
+      "updated": "Saved reply updated",
+      "deleted": "Saved reply deleted",
       "tooLong": "That reply would make your draft longer than 4,000 characters. Shorten the draft first.",
       "defaults": {
         "greetingTitle": "Greeting",
@@ -2444,7 +2499,8 @@
         "followUpBody": "Thanks for your patience. We are looking into your request and will reply to you.",
         "thanksTitle": "Thanks for reaching out",
         "thanksBody": "Thank you for contacting us. We are always happy to help."
-      }
+      },
+      "deleteHint": "Your team can no longer add it to a reply."
     },
     "shortcuts": {
       "open": "Keyboard shortcuts",
@@ -2456,7 +2512,7 @@
       "assignMe": "Assign to me",
       "reply": "Write a reply",
       "note": "Write an internal note",
-      "canned": "Canned replies (in the reply box)",
+      "canned": "Saved replies (in the reply box)",
       "help": "Show this list",
       "escape": "Close a picker or dialog",
       "announceMoved": "Conversation {{position}} of {{total}}: {{name}}",
@@ -2487,7 +2543,7 @@
       "empty": "You are all caught up",
       "emptyDescription": "Requests for a person, new leads, appointment requests and failed messages will show up here.",
       "loadError": "Unable to load notifications",
-      "retry": "Retry",
+      "retry": "Try again",
       "markAll": "Mark all as read",
       "markedAll": "All notifications marked as read",
       "unread": "Unread",
@@ -2501,8 +2557,8 @@
         "lead": "New lead captured",
         "appointment": "New appointment request",
         "sendFailed": "A WhatsApp message could not be sent",
-        "slaAtRisk": "A conversation is close to missing its SLA",
-        "slaBreached": "A conversation missed its SLA",
+        "slaAtRisk": "A conversation is close to its deadline",
+        "slaBreached": "A conversation is past its deadline",
         "system": "System notice"
       },
       "markOne": "Mark as read",
@@ -2529,11 +2585,13 @@
       "cleared": "Removed from its team",
       "available": "Available for new conversations",
       "availableOn": "You are available: new conversations in your teams can be assigned to you.",
-      "availableOff": "You are away: no new conversations are assigned to you."
+      "availableOff": "You are away: no new conversations are assigned to you.",
+      "on": "Available",
+      "off": "Away"
     },
     "tickets": {
       "heading": "Tickets",
-      "status": "Workflow status",
+      "status": "Status",
       "statusNone": "No status",
       "statusSet": "Status updated",
       "statusFilterLabel": "Filter by status",
@@ -2542,7 +2600,7 @@
       "statusLoadError": "Unable to load statuses",
       "manageStatuses": "Manage statuses",
       "manageTitle": "Manage statuses",
-      "manageDescription": "Statuses are shared by your whole team. Deleting one clears it from every conversation.",
+      "manageDescription": "Your own steps for a conversation, shared by your whole team.",
       "statusName": "Status name",
       "statusNamePlaceholder": "For example: Awaiting parts",
       "createStatus": "Add status",
@@ -2550,27 +2608,29 @@
       "statusCreated": "Status created",
       "statusUpdated": "Status updated",
       "statusDeleted": "Status deleted",
-      "parent": "This is a child ticket of another conversation.",
+      "parent": "This is an internal ticket of another conversation.",
       "openParent": "Open the parent conversation",
       "mergedInto": "This conversation was merged into another one.",
       "openMergedInto": "Open that conversation",
-      "children": "Child tickets",
+      "children": "Internal tickets",
       "untitled": "Untitled ticket",
       "mergedFrom": "Merged conversations",
-      "newChild": "New child ticket",
-      "childDescription": "A child ticket tracks internal work for this conversation. Your team keeps replying to the customer from this conversation.",
+      "newChild": "New internal ticket",
+      "childDescription": "Track work for your team here. You keep replying to the customer from this conversation.",
       "childName": "Title",
       "childNamePlaceholder": "For example: Refund the duplicate charge",
       "childNote": "Note (optional)",
       "childCreate": "Create ticket",
-      "childCreated": "Child ticket created",
+      "childCreated": "Internal ticket created",
       "merge": "Merge a conversation",
       "mergeDescription": "Pick another conversation with the same customer. Its messages appear in this conversation and it is closed. Its channel keeps working as before.",
       "mergeCandidates": "Conversations with this customer",
       "mergeEmpty": "No other conversation with this customer can be merged.",
       "mergeConfirm": "Merge",
       "merged": "Conversations merged",
-      "candidatesError": "Unable to load conversations"
+      "candidatesError": "Unable to load conversations",
+      "statusEmpty": "Create your first status to show where a conversation stands.",
+      "deleteStatusHint": "It is cleared from every conversation."
     },
     "procedure": {
       "label": "Procedure",
@@ -2639,12 +2699,12 @@
       "bad": "Mark as handled badly",
       "csatUp": "Customer: satisfied",
       "csatDown": "Customer: not satisfied",
-      "saveCase": "Save as test",
-      "saveTitle": "Save as a test case",
+      "saveCase": "Save as test customer",
+      "saveTitle": "Save as test customer",
       "saveDescription": "The customer's messages are replayed against the draft before each release. Names, emails, phone numbers and links are removed.",
       "outcomeLabel": "What the agent should do",
-      "saveSubmit": "Save test",
-      "saved": "Saved as a test case"
+      "saveSubmit": "Save",
+      "saved": "Saved as a test customer"
     },
     "waitingSince": "Started waiting",
     "waitingSentence": "Waiting for a teammate",
@@ -2655,6 +2715,89 @@
       "waiting": "A customer is waiting. Show now",
       "waitingChanged": "A customer is waiting. The list will show them in a moment.",
       "left": "Moved from here"
+    },
+    "menu": {
+      "select": "Select conversations",
+      "translation": "Translation",
+      "labels": "Labels",
+      "statuses": "Statuses",
+      "savedReplies": "Saved replies"
+    },
+    "search": {
+      "close": "Close search"
+    },
+    "filter": {
+      "assignee": "Assigned to",
+      "anyone": "Anyone",
+      "channel": "Channel",
+      "agent": "Agent",
+      "team": "Team",
+      "status": "Status",
+      "label": "Label",
+      "unread": "Unread only",
+      "unreadChip": "Unread",
+      "empty": "No conversations match these filters."
+    },
+    "preview": {
+      "agent": "Agent:",
+      "team": "Team:",
+      "you": "You:",
+      "note": "Note:"
+    },
+    "idle": {
+      "waiting": "Waiting for your team now: {{count}}",
+      "openLongest": "Open the longest wait",
+      "goToAgents": "Go to agents"
+    },
+    "status": {
+      "ai": "The agent is answering",
+      "mine": "You are answering",
+      "other": "{{name}} is answering",
+      "external": "Handled in the external inbox"
+    },
+    "reason": {
+      "user_request": "The customer asked for a person. Automatic replies are paused.",
+      "frustration_detected": "The customer seemed frustrated. Automatic replies are paused.",
+      "unsupported_query": "The agent had no answer. Automatic replies are paused."
+    },
+    "attachment": {
+      "download": "Download {{name}}",
+      "image": "Image from the chat",
+      "open": "Open {{name}}"
+    },
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pinned": "Pinned",
+    "priority": "Priority",
+    "noAccessTitle": "You cannot open this inbox",
+    "noAccessDescription": "Ask a workspace admin for access.",
+    "assign": {
+      "nobody": "Nobody",
+      "you": "{{name}} (you)",
+      "online": "Available now"
+    },
+    "details": {
+      "conversation": "This conversation",
+      "saved": "Saved from this chat",
+      "related": "Related conversations",
+      "about": "About this chat",
+      "more": "Other actions",
+      "replyDue": "Reply due",
+      "resolveDue": "Resolve by",
+      "websiteId": "User ID on your website",
+      "rating": "Customer rating",
+      "ratingUp": "Satisfied",
+      "ratingDown": "Not satisfied"
+    },
+    "saved": {
+      "lead": "Lead",
+      "openLead": "Open lead",
+      "openAppointment": "Open appointment",
+      "timeFromAgent": "The agent read this time from the chat. Check it with the customer.",
+      "error": "Unable to load what was saved",
+      "loading": "Loading what was saved",
+      "more": "Show more",
+      "less": "Show less"
     }
   },
   "records": {
@@ -4667,6 +4810,83 @@
       "enabled": "After saving, this rule runs on matching events",
       "disabled": "This rule will be off after saving",
       "all": "All matches, with no extra conditions"
+    }
+  },
+  "setup": {
+    "progress": "Step {{index}} of {{total}}: {{name}}",
+    "later": "Finish later",
+    "site": {
+      "title": "What's your website?",
+      "description": "Your agent learns from its public pages, up to 50.",
+      "continue": "Continue",
+      "none": "I don't have a website"
+    },
+    "details": {
+      "noSite": "No website",
+      "changeSite": "Change",
+      "changeSiteLabel": "Change website address",
+      "businessName": "Business name",
+      "businessNameHint": "Your agent uses this name with customers.",
+      "businessNameError": "Use 2 to 32 characters.",
+      "firstQuestions": "First questions",
+      "agent": "Your agent"
+    },
+    "creating": {
+      "workspace": "Creating your workspace",
+      "agent": "Creating your agent"
+    },
+    "error": {
+      "plans": "See plans",
+      "reload": "Reload page"
+    },
+    "guest": {
+      "title": "Create an account to build your agent",
+      "description": "A guest account can't own a workspace.",
+      "action": "Create an account"
+    },
+    "verify": {
+      "title": "Confirm your email first",
+      "body": "Then you can create your agent. We'll send a link to",
+      "send": "Send link"
+    },
+    "denied": {
+      "title": "Only owners and admins can set up an agent",
+      "description": "Ask one of them to create it."
+    },
+    "basics": {
+      "save": "Save and try it",
+      "files": "Add files in Knowledge",
+      "name": "About us",
+      "placeholder": "We open 9 am to 10 pm, Saturday to Thursday. We deliver in Riyadh."
+    },
+    "try": {
+      "early": "Your agent is still reading. Early answers may be incomplete.",
+      "askAgain": "Your agent has finished reading. Ask again for a fuller answer.",
+      "nothing": "Your agent has nothing to answer from yet.",
+      "add": "Add information",
+      "edit": "Edit agent",
+      "changeAddress": "Change address",
+      "writeBasics": "Write the basics",
+      "skipped": "Pages skipped: {{count}}",
+      "details": "Details"
+    },
+    "live": {
+      "what": "What will go live",
+      "done": "Your agent is live",
+      "where": "Choose where customers find it.",
+      "link": "Chat link",
+      "linkNote": "Works now. Send it to customers or add it to your social pages.",
+      "website": "Website",
+      "allow": "Allow your website",
+      "noSite": "Add your website address so chat can load there.",
+      "addAddress": "Add address",
+      "copyCode": "Copy the code into your website",
+      "allowFirst": "Allow the address first.",
+      "showCode": "Show code",
+      "guides": "Guides for WordPress, Shopify and Salla",
+      "whatsapp": "WhatsApp",
+      "home": "Go to Home",
+      "copyPage": "Copy page link"
     }
   }
 }

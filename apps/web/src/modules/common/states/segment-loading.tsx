@@ -202,20 +202,16 @@ function InboxShape() {
       aria-hidden
       className="flex h-[calc(100dvh-var(--shell-top,0px))] min-h-80 w-full overflow-hidden md:h-[calc(100dvh-1rem-var(--shell-top,0px))]"
     >
-      <div className="flex w-full flex-col lg:w-80 lg:border-e xl:w-86">
-        <div className="flex flex-col px-3 pb-1">
-          <div className="flex h-12 items-center justify-between">
+      <div className="flex w-full flex-col lg:w-80 lg:border-e min-[90rem]:w-86">
+        <div className="flex flex-col border-b px-3 pb-2">
+          <div className="flex h-12 items-center justify-between max-md:h-11">
             <Bone className="h-4 w-20 rounded-full" />
             <Bone className="size-6 rounded-md" />
           </div>
-          <div className="flex h-11 items-center gap-2 max-md:h-13">
+          <Bone className="mb-2 h-9 rounded-md max-md:hidden" />
+          <div className="flex items-center gap-2">
             <Bone className="h-9 flex-1 rounded-md max-md:h-11" />
-            <Bone className="h-9 w-20 rounded-md max-md:h-11" />
-          </div>
-          <div className="flex h-10 items-center gap-5 px-1">
-            <Bone className="h-3 w-12 rounded-full" />
-            <Bone className="h-3 w-16 rounded-full" />
-            <Bone className="h-3 w-10 rounded-full" />
+            <Bone className="size-9 rounded-md max-md:size-11" />
           </div>
         </div>
         <ConversationsSkeleton rows={9} />

@@ -1,6 +1,7 @@
 "use client";
 
 import { isKey, useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -75,58 +76,73 @@ export const DashboardActionBar = ({
     // then search, notifications and the user menu at the end. Phones drop
     // the breadcrumb, and the whole bar while an inbox conversation is open
     // (#1058): its back button leads to the list.
-    <header className="bg-background sticky top-(--shell-banners,0px) z-10 flex h-14 w-full shrink-0 items-center gap-2 border-b px-2 max-md:gap-0 max-md:in-[body:has([data-inbox-thread])]:hidden md:rounded-t-xl md:px-4">
-      <SidebarTrigger className="size-9 max-md:size-11 pointer-coarse:size-11" />
-      {switcher ? (
-        <AccountSwitcher organization={organization} variant="topbar" />
-      ) : area ? (
-        // Without a workspace, the name of the area stands in its place.
-        <span className="truncate px-2 text-sm font-medium">{label(area)}</span>
-      ) : null}
-      <div className="flex min-w-0 flex-1 items-center gap-2 max-md:hidden">
-        {trail ? (
-          <>
-            {switcher ? (
-              <span aria-hidden className="text-muted-foreground text-sm">
-                /
-              </span>
-            ) : null}
-            <Breadcrumb aria-label={t("breadcrumbLabel")} className="min-w-0">
-              <BreadcrumbList className="flex-nowrap whitespace-nowrap">
-                <BreadcrumbItem>
-                  <BreadcrumbLink
-                    render={
-                      <TurboLink href={trail.parent.href}>
-                        {label(trail.parent.title)}
-                      </TurboLink>
-                    }
-                  />
-                </BreadcrumbItem>
-                <BreadcrumbSeparator>/</BreadcrumbSeparator>
-                <BreadcrumbItem className="min-w-0">
-                  <BreadcrumbPage className="truncate">
-                    {label(trail.page.title)}
-                  </BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-          </>
+    //
+    // From md the page is a rounded frame. The bar carries the top of that
+    // frame with it: 7 px of the canvas colour, then its edge and corners, so
+    // the frame stands still while the page scrolls under it.
+    <header className="md:bg-sidebar sticky top-(--shell-banners,0px) z-10 shrink-0 max-md:in-[body:has([data-inbox-thread])]:hidden md:-mx-px md:-mt-2 md:pt-[7px]">
+      <div className="bg-background flex h-14 items-center gap-2 border-b px-2 max-md:gap-0 md:h-[calc(3.5rem+1px)] md:rounded-t-xl md:border-x md:border-t md:px-4">
+        <SidebarTrigger className="size-9 max-md:size-11 pointer-coarse:size-11" />
+        {switcher ? (
+          <AccountSwitcher organization={organization} variant="topbar" />
+        ) : area ? (
+          // Without a workspace, the name of the area stands in its place.
+          <span className="truncate px-2 text-sm font-medium">
+            {label(area)}
+          </span>
         ) : null}
-      </div>
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-md:hidden">
+          {trail ? (
+            <>
+              {switcher ? (
+                <span aria-hidden className="text-muted-foreground text-sm">
+                  /
+                </span>
+              ) : null}
+              <Breadcrumb aria-label={t("breadcrumbLabel")} className="min-w-0">
+                <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+                  <BreadcrumbItem>
+                    <BreadcrumbLink
+                      render={
+                        <TurboLink href={trail.parent.href}>
+                          {label(trail.parent.title)}
+                        </TurboLink>
+                      }
+                    />
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage className="truncate">
+                      {label(trail.page.title)}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+            </>
+          ) : null}
+        </div>
 
-      <div className="ms-auto flex shrink-0 items-center gap-1 max-md:gap-0">
-        <CommandPalette menu={menu} organization={organization} role={role} />
-        {organization ? (
-          <NotificationBell
-            organizationId={organization.id}
-            organizationSlug={organization.slug}
+        <div
+          className={cn(
+            "ms-auto flex shrink-0 items-center gap-1 max-md:gap-0",
+            // The bell's own room parts the search from the picture; without it
+            // they need some.
+            !organization && "md:gap-3",
+          )}
+        >
+          <CommandPalette menu={menu} organization={organization} role={role} />
+          {organization ? (
+            <NotificationBell
+              organizationId={organization.id}
+              organizationSlug={organization.slug}
+            />
+          ) : null}
+          <UserNavigation
+            user={user}
+            variant="topbar"
+            latestChangelogAt={latestChangelogAt}
           />
-        ) : null}
-        <UserNavigation
-          user={user}
-          variant="topbar"
-          latestChangelogAt={latestChangelogAt}
-        />
+        </div>
       </div>
     </header>
   );

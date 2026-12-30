@@ -2,42 +2,48 @@
 
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation } from "@tanstack/react-query";
-import { memo } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 import { emailSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
-import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
 import { Spinner } from "@workspace/ui-web/spinner";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { auth } from "~/modules/auth/lib/api";
+import { shownInForm, useFormProblem } from "~/modules/auth/lib/form-problem";
 import {
   SettingsCard,
-  SettingsCardTitle,
-  SettingsCardHeader,
-  SettingsCardDescription,
-  SettingsCardFooter,
   SettingsCardContent,
+  SettingsCardDescription,
+  SettingsCardHeader,
+  SettingsCardTitle,
 } from "~/modules/common/layout/dashboard/settings-card";
+import { onPromise } from "~/utils";
 
 import type { User } from "@workspace/auth";
 
-interface EditEmailProps {
-  readonly user: User;
-}
+const HINT_ID = "user-edit-email-hint";
 
-export const EditEmail = memo<EditEmailProps>((props) => {
+/**
+ * The address the person signs in with. It has its own button, not the page's
+ * Save: nothing changes until the new address is confirmed.
+ */
+export const EditEmail = ({ user }: { readonly user: User }) => {
   const { t } = useTranslation(["common", "auth"]);
   const form = useForm({
     resolver: standardSchemaResolver(emailSchema),
-    defaultValues: {
-      email: props.user.email,
-    },
+    values: { email: user.email },
+    resetOptions: { keepDirtyValues: true },
   });
 
   const sendVerification = useMutation({
@@ -53,41 +59,29 @@ export const EditEmail = memo<EditEmailProps>((props) => {
   const changeEmail = useMutation({
     ...auth.mutations.email.change,
     onSuccess: () => {
-      toast.add({ title: t("account.email.change.success"), type: "success" });
+      // The old address still counts until the new one is confirmed.
+      form.reset({ email: user.email }, { keepDirtyValues: false });
     },
+    ...shownInForm,
   });
+  const problem = useFormProblem(changeEmail.error);
+  const { isDirty } = form.formState;
+  const isAsked = changeEmail.isSuccess && !isDirty;
 
   return (
     <SettingsCard>
       <SettingsCardHeader>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-3">
           <SettingsCardTitle>{t("email")}</SettingsCardTitle>
-          <Badge variant={props.user.emailVerified ? "success" : "destructive"}>
-            {props.user.emailVerified ? t("verified") : t("unverified")}
-          </Badge>
-          {!props.user.emailVerified && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                sendVerification.mutate({
-                  email: props.user.email,
-                  callbackURL: pathsConfig.dashboard.user.settings.index,
-                })
-              }
-              disabled={sendVerification.isPending}
-              type="button"
-              className="h-auto min-h-6 px-3 py-1 text-xs"
-            >
-              {sendVerification.isPending
-                ? t("account.email.confirm.loading")
-                : t("account.email.confirm.cta")}
-            </Button>
-          )}
+          <StatusDot
+            tone={user.emailVerified ? "success" : "warning"}
+            className="text-muted-foreground"
+          >
+            {user.emailVerified ? t("verified") : t("unverified")}
+          </StatusDot>
         </div>
-
         <SettingsCardDescription>
-          {t("account.email.change.description")}
+          {t("account.email.signInWith")}
         </SettingsCardDescription>
       </SettingsCardHeader>
 
@@ -95,58 +89,93 @@ export const EditEmail = memo<EditEmailProps>((props) => {
         <form
           method="post"
           id="user-edit-email-form"
-          onSubmit={form.handleSubmit((data) =>
-            changeEmail.mutateAsync({
-              newEmail: data.email,
-              callbackURL: pathsConfig.dashboard.user.settings.index,
+          noValidate
+          className="flex max-w-md flex-col items-start gap-3"
+          onSubmit={onPromise(
+            form.handleSubmit(({ email }) => {
+              if (!isDirty) return;
+              changeEmail.mutate({
+                newEmail: email,
+                callbackURL: pathsConfig.dashboard.user.settings.index,
+              });
             }),
           )}
         >
           <Controller
             name="email"
             control={form.control}
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor="user-edit-email">{t("email")}</FieldLabel>
-                <Input
-                  {...field}
-                  id="user-edit-email"
-                  type="email"
-                  inputMode="email"
-                  spellCheck={false}
-                  required
-                  className="max-w-xs"
-                  placeholder="john@doe.com"
-                  disabled={form.formState.isSubmitting}
-                  autoComplete="email"
-                  aria-invalid={fieldState.invalid}
-                />
-                {fieldState.invalid && (
-                  <FieldError errors={[fieldState.error]} />
-                )}
-              </Field>
-            )}
+            render={({ field, fieldState }) => {
+              const error = fieldState.invalid
+                ? t("account.email.change.invalid")
+                : problem?.message;
+              return (
+                <Field data-invalid={!!error} className="w-full">
+                  {/* The section's title already says it. */}
+                  <FieldLabel htmlFor="user-edit-email" className="sr-only">
+                    {t("email")}
+                  </FieldLabel>
+                  <Input
+                    {...field}
+                    onChange={(event) => {
+                      if (!changeEmail.isIdle) changeEmail.reset();
+                      field.onChange(event);
+                    }}
+                    id="user-edit-email"
+                    type="email"
+                    inputMode="email"
+                    // An address reads left to right on an Arabic page too.
+                    dir="ltr"
+                    spellCheck={false}
+                    required
+                    className="rtl:text-right"
+                    readOnly={changeEmail.isPending}
+                    autoComplete="email"
+                    aria-invalid={!!error}
+                    aria-describedby={HINT_ID}
+                  />
+                  {error ? (
+                    <FieldError id={HINT_ID}>{error}</FieldError>
+                  ) : isAsked || isDirty ? (
+                    <FieldDescription id={HINT_ID} role="status">
+                      {isAsked
+                        ? t("account.email.change.success")
+                        : t("account.email.change.info")}
+                    </FieldDescription>
+                  ) : null}
+                </Field>
+              );
+            }}
           />
+          {isDirty ? (
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={changeEmail.isPending}
+            >
+              {changeEmail.isPending ? <Spinner /> : null}
+              {t("account.email.change.cta")}
+            </Button>
+          ) : null}
+          {!user.emailVerified && !isDirty ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={sendVerification.isPending}
+              onClick={() =>
+                sendVerification.mutate({
+                  email: user.email,
+                  callbackURL: pathsConfig.dashboard.user.settings.index,
+                })
+              }
+            >
+              {sendVerification.isPending ? <Spinner /> : null}
+              {sendVerification.isPending
+                ? t("account.email.confirm.loading")
+                : t("account.email.confirm.cta")}
+            </Button>
+          ) : null}
         </form>
       </SettingsCardContent>
-
-      <SettingsCardFooter>
-        {t("account.email.change.info")}
-        <Button
-          form="user-edit-email-form"
-          type="submit"
-          size="sm"
-          disabled={form.formState.isSubmitting}
-        >
-          {form.formState.isSubmitting ? (
-            <Spinner className="size-4" />
-          ) : (
-            t("save")
-          )}
-        </Button>
-      </SettingsCardFooter>
     </SettingsCard>
   );
-});
-
-EditEmail.displayName = "EditEmail";
+};

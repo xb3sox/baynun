@@ -39,7 +39,7 @@ function Disclosure({
         </span>
         <Icons.ChevronDown
           aria-hidden
-          className="text-muted-foreground size-4 shrink-0 transition-transform duration-(--duration-micro) group-data-panel-open/disclosure:rotate-180 motion-reduce:transition-none"
+          className="text-muted-foreground -me-0.5 size-4 shrink-0 transition-transform duration-(--duration-micro) group-data-panel-open/disclosure:rotate-180 motion-reduce:transition-none"
         />
       </Collapsible.Trigger>
       {/* The space is inside: on the panel it would show while closed. */}

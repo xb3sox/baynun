@@ -4,22 +4,36 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import { Checkbox } from "@workspace/ui-web/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui-web/dialog";
+import { Disclosure } from "@workspace/ui-web/disclosure";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
+import { ErrorRetry } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@workspace/ui-web/input-group";
 import { Label } from "@workspace/ui-web/label";
+import { SettingRow } from "@workspace/ui-web/setting-row";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/ui-web/sheet";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+import { StatusDot } from "@workspace/ui-web/status-dot";
+import { Switch } from "@workspace/ui-web/switch";
 
-import { LoadErrorRow } from "~/modules/common/states/load-error-row";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { isolate } from "~/modules/common/records/format";
+import { RowMenu } from "~/modules/common/records/row-menu";
 
 import { inbox } from "../lib/api";
 import {
@@ -35,7 +49,8 @@ import {
   toggleIn,
 } from "../lib/sla";
 import { useErrorMessage, useInboxMutations } from "../lib/use-inbox-mutations";
-import { LabelChip } from "./label-chip";
+import { LabelName } from "./label-form";
+import { NEW, useManageForm } from "./manage-list-dialog";
 
 import type {
   SlaDraft,
@@ -45,6 +60,7 @@ import type {
   SlaTarget,
   SlaTargetField,
 } from "../lib/sla";
+import type { LabelRow } from "./label-form";
 
 const TARGET_OF = {
   firstResponse: "first_response",
@@ -62,16 +78,10 @@ interface PolicyRow extends SlaPolicyRow {
   id: string;
 }
 
-interface LabelOption {
-  id: string;
-  name: string;
-  color: string;
-}
-
 /**
- * Inbox SLA policies (issue #521), for admins and owners: response and
- * resolution targets in business minutes, and the priority, channel and
- * label rules that pick a policy when a conversation reaches the team.
+ * Response times (issue #521), for admins and owners: how fast the team
+ * should reply and close, in business minutes, and which conversations each
+ * rule is for. The rules come first; one opens in place of the list.
  */
 export function ManageSlaDialog({
   organizationId,
@@ -82,289 +92,296 @@ export function ManageSlaDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { t } = useTranslation("dashboard");
-  const query = useQuery({
-    ...inbox.queries.slaPolicies(organizationId),
-    enabled: open,
-  });
-  const labelsQuery = useQuery({
-    ...inbox.queries.labels(organizationId),
-    enabled: open,
-  });
-  const labels = labelsQuery.data?.labels ?? [];
-  // Until the labels load, a policy's label ids cannot be told from deleted ones.
-  const labelsLoaded = labelsQuery.isSuccess;
-  const { createSlaPolicy } = useInboxMutations(organizationId);
-  const message = useErrorMessage();
-  const [adding, setAdding] = useState(false);
-  const policies = query.data?.policies ?? [];
-
+  const form = useManageForm();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{t("inbox.sla.manageTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("inbox.sla.manageDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        {adding ? (
-          <PolicyForm
-            labels={labels}
-            labelsLoaded={labelsLoaded}
-            submitLabel={t("inbox.sla.create")}
-            pending={createSlaPolicy.isPending}
-            apiError={
-              createSlaPolicy.error ? message(createSlaPolicy.error) : null
-            }
-            onChange={() => createSlaPolicy.reset()}
-            onCancel={() => setAdding(false)}
-            onSubmit={(policy) =>
-              createSlaPolicy.mutate(
-                { organizationId, ...policy },
-                { onSuccess: () => setAdding(false) },
-              )
-            }
-          />
-        ) : (
-          <Button
-            size="sm"
-            variant="outline"
-            className="self-start"
-            onClick={() => setAdding(true)}
-          >
-            <Icons.Plus aria-hidden />
-            {t("inbox.sla.add")}
-          </Button>
-        )}
-        {query.isPending ? (
-          <Skeleton className="h-9 w-full" />
-        ) : query.isError ? (
-          <LoadErrorRow
-            title={t("inbox.sla.loadError")}
-            retryLabel={t("inbox.retry")}
-            onRetry={() => void query.refetch()}
-          />
-        ) : policies.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t("inbox.sla.empty")}
-          </p>
-        ) : (
-          <ul className="flex flex-col divide-y">
-            {policies.map((policy) => (
-              <PolicyItem
-                key={policy.id}
-                organizationId={organizationId}
-                policy={policy}
-                labels={labels}
-                labelsLoaded={labelsLoaded}
-              />
-            ))}
-          </ul>
-        )}
-      </DialogContent>
-    </Dialog>
+    <Sheet open={open} {...form.windowProps(onOpenChange)}>
+      <SheetContent size="sm">
+        <div ref={form.root} className="flex min-h-0 flex-1 flex-col">
+          <ResponseTimes organizationId={organizationId} form={form} />
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
-function PolicyItem({
+type ManageForm = ReturnType<typeof useManageForm>;
+
+function ResponseTimes({
   organizationId,
-  policy,
-  labels,
-  labelsLoaded,
+  form,
 }: {
   organizationId: string;
-  policy: PolicyRow;
-  labels: LabelOption[];
-  labelsLoaded: boolean;
+  form: ManageForm;
 }) {
-  const { t, i18n } = useTranslation("dashboard");
-  const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
-  const { updateSlaPolicy, deleteSlaPolicy } =
-    useInboxMutations(organizationId);
-  const message = useErrorMessage();
+  const { t } = useTranslation("dashboard");
+  const query = useQuery(inbox.queries.slaPolicies(organizationId));
+  const labelsQuery = useQuery(inbox.queries.labels(organizationId));
+  // Until the labels load, a rule's label ids cannot be told from deleted ones.
+  const labels = labelsQuery.data?.labels;
+  const policies = query.data?.policies;
+  const policy = policies?.find(({ id }) => id === form.editing);
 
-  if (mode === "edit") {
+  if (policy || form.editing === NEW) {
     return (
-      <li className="py-3">
-        <PolicyForm
-          initial={slaDraftOf(policy)}
-          labels={labels}
-          labelsLoaded={labelsLoaded}
-          submitLabel={t("inbox.sla.save")}
-          pending={updateSlaPolicy.isPending}
-          apiError={
-            updateSlaPolicy.error ? message(updateSlaPolicy.error) : null
-          }
-          onChange={() => updateSlaPolicy.reset()}
-          onCancel={() => setMode("view")}
-          onSubmit={(values) =>
-            updateSlaPolicy.mutate(
-              { organizationId, policyId: policy.id, ...values },
-              { onSuccess: () => setMode("view") },
-            )
-          }
-        />
-      </li>
+      <PolicyForm
+        organizationId={organizationId}
+        policy={policy}
+        labels={labels}
+        onClose={form.close}
+      />
     );
   }
 
-  const list = (items: string[]) =>
-    new Intl.ListFormat(i18n.language, { type: "unit", style: "short" }).format(
-      items,
-    );
-  const targets = SLA_TARGETS.flatMap((field) => {
-    const minutes = policy[MINUTES_OF[field]];
-    return typeof minutes === "number"
-      ? [
-          `${t(`inbox.sla.targets.${TARGET_OF[field]}`)} ${formatSlaDuration(
-            minutes * 60_000,
-            i18n.language,
-          )}`,
-        ]
-      : [];
-  });
-  // A label deleted since still narrows the policy (it never matches).
-  const labelNames = labelsLoaded
-    ? policy.labelIds.map(
-        (labelId) =>
-          labels.find((label) => label.id === labelId)?.name ??
-          t("inbox.sla.deletedLabel"),
-      )
-    : [];
-  const priorities = policy.priorities.map((priority) =>
-    t(`inbox.sla.priorities.${priority}`),
-  );
-  const channels = policy.channels
-    .filter(isSlaChannel)
-    .map((channel) => t(`inbox.channels.${channel}`));
-  const rules = [
-    priorities.length > 0
-      ? `${t("inbox.sla.priority")}: ${list(priorities)}`
-      : null,
-    channels.length > 0 ? `${t("inbox.sla.channel")}: ${list(channels)}` : null,
-    labelNames.length > 0
-      ? `${t("inbox.sla.labels")}: ${list(labelNames)}`
-      : null,
-  ].filter((rule): rule is string => rule !== null);
-  const hasRules =
-    policy.priorities.length > 0 ||
-    policy.channels.length > 0 ||
-    policy.labelIds.length > 0;
-
   return (
-    <li className="flex flex-col gap-2 py-3">
-      {mode === "delete" ? (
-        <>
-          <span dir="auto" className="text-sm">
-            {t("inbox.sla.confirmDelete", { name: policy.name })}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={deleteSlaPolicy.isPending}
-              onClick={() =>
-                deleteSlaPolicy.mutate({ organizationId, policyId: policy.id })
-              }
-            >
-              {t("inbox.sla.delete")}
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setMode("view")}>
-              {t("inbox.cancel")}
-            </Button>
-          </div>
-          {deleteSlaPolicy.error ? (
-            <p role="alert" className="text-destructive text-sm">
-              {message(deleteSlaPolicy.error)}
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span dir="auto" className="text-sm font-medium">
-                {policy.name}
-              </span>
-              {policy.enabled ? null : (
-                <Badge variant="outline">{t("inbox.sla.disabled")}</Badge>
-              )}
+    <>
+      <SheetHeader className="pe-14">
+        <SheetTitle>{t("inbox.sla.manageTitle")}</SheetTitle>
+        <SheetDescription>{t("inbox.sla.manageDescription")}</SheetDescription>
+      </SheetHeader>
+      <SheetBody className="gap-3 pb-6">
+        {policies ? (
+          <>
+            {policies.length === 0 ? (
+              <p className="text-muted-foreground">{t("inbox.sla.empty")}</p>
+            ) : (
+              <PolicyList
+                organizationId={organizationId}
+                policies={policies}
+                labels={labels}
+                form={form}
+              />
+            )}
+            <div data-manage={NEW}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => form.open(NEW)}
+              >
+                <Icons.Plus aria-hidden />
+                {t("inbox.sla.add")}
+              </Button>
             </div>
-            <p className="text-muted-foreground text-xs">
-              {[
-                ...targets,
-                t(
-                  policy.businessHoursOnly
-                    ? "inbox.sla.businessHoursShort"
-                    : "inbox.sla.allHoursShort",
-                ),
-              ].join(" · ")}
-            </p>
-            <p dir="auto" className="text-muted-foreground text-xs">
-              {hasRules ? rules.join(" · ") : t("inbox.sla.anyConversation")}
-            </p>
+          </>
+        ) : query.isError ? (
+          <ErrorRetry
+            title={t("inbox.sla.loadError")}
+            description={t("loadError.fix")}
+            retryLabel={t("inbox.retry")}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <div role="status" aria-label={t("records.loading")}>
+            {[36, 48].map((width) => (
+              <div key={width} className="flex flex-col gap-2 py-3">
+                <Skeleton className="h-4" style={{ width: `${width}%` }} />
+                <Skeleton className="h-3 w-3/4" />
+              </div>
+            ))}
           </div>
-          <div className="flex shrink-0 gap-1">
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`${t("inbox.sla.edit")}: ${policy.name}`}
-              onClick={() => setMode("edit")}
-            >
-              <Icons.Pencil aria-hidden />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`${t("inbox.sla.delete")}: ${policy.name}`}
-              onClick={() => setMode("delete")}
-            >
-              <Icons.Trash aria-hidden />
-            </Button>
-          </div>
-        </div>
-      )}
-    </li>
+        )}
+      </SheetBody>
+    </>
   );
 }
 
-function PolicyForm({
-  initial = EMPTY_SLA_DRAFT,
+function PolicyList({
+  organizationId,
+  policies,
   labels,
-  labelsLoaded,
-  submitLabel,
-  pending,
-  apiError,
-  onChange,
-  onCancel,
-  onSubmit,
+  form,
 }: {
-  initial?: SlaDraft;
-  labels: LabelOption[];
-  labelsLoaded: boolean;
-  submitLabel: string;
-  pending: boolean;
-  apiError: string | null;
-  onChange: () => void;
-  onCancel: () => void;
-  onSubmit: (policy: SlaPolicyFields) => void;
+  organizationId: string;
+  policies: readonly PolicyRow[];
+  labels: readonly LabelRow[] | undefined;
+  form: ManageForm;
+}) {
+  const { t } = useTranslation(["dashboard", "common"]);
+  const { deleteSlaPolicy } = useInboxMutations(organizationId);
+  const message = useErrorMessage();
+  const [deleting, setDeleting] = useState<PolicyRow | null>(null);
+
+  return (
+    <>
+      <ul
+        aria-label={t("inbox.sla.manageTitle")}
+        className="divide-border/70 -mt-2 divide-y"
+      >
+        {policies.map((policy) => (
+          <li key={policy.id} data-manage={policy.id} className="py-3">
+            <div className="flex items-center gap-3">
+              <span className="flex min-w-0 flex-1">
+                <bdi
+                  title={policy.name}
+                  className="min-w-0 truncate font-medium"
+                >
+                  {policy.name}
+                </bdi>
+              </span>
+              <StatusDot
+                tone={policy.enabled ? "success" : "neutral"}
+                className="text-[0.8125rem]"
+              >
+                {t(policy.enabled ? "inbox.sla.on" : "inbox.sla.disabled")}
+              </StatusDot>
+              <div className="-my-1.5 max-md:-my-3">
+                <RowMenu name={policy.name}>
+                  <DropdownMenuItem onClick={() => form.open(policy.id)}>
+                    <Icons.Pencil aria-hidden />
+                    {t("common:edit")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => {
+                      deleteSlaPolicy.reset();
+                      setDeleting(policy);
+                    }}
+                  >
+                    <Icons.Trash aria-hidden />
+                    {t("common:delete")}
+                  </DropdownMenuItem>
+                </RowMenu>
+              </div>
+            </div>
+            <PolicySummary policy={policy} labels={labels} />
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(next) => {
+          if (!next) setDeleting(null);
+        }}
+        title={t("inbox.sla.deleteTitle", { name: deleting?.name ?? "" })}
+        description={t("inbox.sla.deleteHint")}
+        confirmLabel={t("common:delete")}
+        destructive
+        keepOpen
+        pending={deleteSlaPolicy.isPending}
+        error={deleteSlaPolicy.error ? message(deleteSlaPolicy.error) : null}
+        onConfirm={() => {
+          if (!deleting) return;
+          deleteSlaPolicy.mutate(
+            { organizationId, policyId: deleting.id },
+            {
+              onSuccess: () => {
+                setDeleting(null);
+                form.removed();
+              },
+            },
+          );
+        }}
+      />
+    </>
+  );
+}
+
+/** How fast a rule is, and for whom. */
+function PolicySummary({
+  policy,
+  labels,
+}: {
+  policy: PolicyRow;
+  labels: readonly LabelRow[] | undefined;
+}) {
+  const { t, i18n } = useTranslation("dashboard");
+  const onlyFor = useOnlyFor(labels)(policy);
+  const targets = SLA_TARGETS.flatMap((field) => {
+    const minutes = policy[MINUTES_OF[field]];
+    if (minutes === null) return [];
+    const time = formatSlaDuration(minutes * 60_000, i18n.language);
+    return [
+      t("inbox.sla.status", {
+        target: t(`inbox.sla.targets.${TARGET_OF[field]}`),
+        time: isolate(time),
+      }),
+    ];
+  });
+  // Business hours are the usual case, so only the other one is said.
+  if (!policy.businessHoursOnly) targets.push(t("inbox.sla.allHoursShort"));
+
+  return (
+    <div className="text-muted-foreground flex flex-col gap-0.5 pt-0.5 text-[0.8125rem]">
+      <p>{targets.join(" · ")}</p>
+      <p>
+        {onlyFor
+          ? `${t("inbox.sla.rulesLegend")}: ${onlyFor}`
+          : t("inbox.sla.anyConversation")}
+      </p>
+    </div>
+  );
+}
+
+/** "Urgent, High · WhatsApp": which conversations a rule is for, if not all. */
+function useOnlyFor(labels: readonly LabelRow[] | undefined) {
+  const { t, i18n } = useTranslation("dashboard");
+  const list = new Intl.ListFormat(i18n.language, {
+    type: "unit",
+    style: "short",
+  });
+  return (rule: {
+    priorities: SlaPolicyFields["priorities"];
+    channels: readonly string[];
+    labelIds: readonly string[];
+  }): string | null => {
+    const groups = [
+      rule.priorities.map((priority) => t(`inbox.sla.priorities.${priority}`)),
+      rule.channels
+        .filter(isSlaChannel)
+        .map((channel) => t(`inbox.channels.${channel}`)),
+      // A label deleted since still narrows the rule (it never matches).
+      labels
+        ? rule.labelIds.map((id) =>
+            isolate(
+              labels.find((label) => label.id === id)?.name ??
+                t("inbox.sla.deletedLabel"),
+            ),
+          )
+        : rule.labelIds.slice(0, 1).map(() => t("inbox.sla.labels")),
+    ].filter((group) => group.length > 0);
+    return groups.length > 0
+      ? groups.map((group) => list.format(group)).join(" · ")
+      : null;
+  };
+}
+
+function PolicyForm({
+  organizationId,
+  policy,
+  labels,
+  onClose,
+}: {
+  organizationId: string;
+  /** Missing for a new one. */
+  policy: PolicyRow | undefined;
+  labels: readonly LabelRow[] | undefined;
+  onClose: () => void;
 }) {
   const { t } = useTranslation("dashboard");
   const id = useId();
   const errorId = `${id}-error`;
-  const [draft, setDraft] = useState<SlaDraft>(initial);
+  const { createSlaPolicy, updateSlaPolicy } =
+    useInboxMutations(organizationId);
+  const message = useErrorMessage();
+  const onlyFor = useOnlyFor(labels);
+  const [draft, setDraft] = useState<SlaDraft>(
+    policy ? slaDraftOf(policy) : EMPTY_SLA_DRAFT,
+  );
   const [draftError, setDraftError] = useState<SlaDraftError | null>(null);
-  const error = draftError ? t(`inbox.sla.errors.${draftError}`) : apiError;
-  // Labels deleted since the policy was saved stay listed, so they can be
+  const save = policy ? updateSlaPolicy : createSlaPolicy;
+  const error = draftError
+    ? t(`inbox.sla.errors.${draftError}`)
+    : save.error
+      ? message(save.error)
+      : null;
+  // Labels deleted since the rule was saved stay listed, so they can be
   // unticked.
-  const labelOptions = labelsLoaded
+  const labelOptions = labels
     ? [
         ...labels.map((label) => ({
           value: label.id,
-          label: <LabelChip name={label.name} color={label.color} />,
+          label: <LabelName name={label.name} color={label.color} />,
         })),
-        ...initial.labelIds
+        ...(policy?.labelIds ?? [])
           .filter((labelId) => !labels.some((label) => label.id === labelId))
           .map((labelId) => ({
             value: labelId,
@@ -376,177 +393,220 @@ function PolicyForm({
   const update = (patch: Partial<SlaDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
     setDraftError(null);
-    onChange();
+    save.reset();
   };
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-lg border p-3"
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
       aria-describedby={error ? errorId : undefined}
       onSubmit={(e) => {
         e.preventDefault();
-        if (pending) return;
+        if (save.isPending) return;
         const result = slaPolicyFromDraft(draft);
         if (!result.ok) {
           setDraftError(result.error);
           return;
         }
-        onSubmit(result.policy);
+        const done = { onSuccess: onClose };
+        if (policy) {
+          updateSlaPolicy.mutate(
+            { organizationId, policyId: policy.id, ...result.policy },
+            done,
+          );
+        } else {
+          createSlaPolicy.mutate({ organizationId, ...result.policy }, done);
+        }
       }}
     >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-name`}>{t("inbox.sla.name")}</Label>
-        <Input
-          id={`${id}-name`}
-          dir="auto"
-          value={draft.name}
-          maxLength={80}
-          placeholder={t("inbox.sla.namePlaceholder")}
-          aria-invalid={draftError === "name" ? true : undefined}
-          onChange={(e) => update({ name: e.target.value })}
-        />
-      </div>
+      <SheetHeader className="flex-row items-center gap-2 pe-14">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="-ms-1.5 max-md:-my-2.5 max-md:-ms-3 max-md:size-11"
+          aria-label={t("inbox.sla.back")}
+          onClick={onClose}
+        >
+          <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />
+        </Button>
+        <SheetTitle>
+          {t(policy ? "inbox.sla.editTitle" : "inbox.sla.add")}
+        </SheetTitle>
+      </SheetHeader>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm leading-none font-medium">
-          {t("inbox.sla.targetsLegend")}
-        </legend>
-        <p className="text-muted-foreground pt-1 text-xs">
-          {t("inbox.sla.targetsHint")}
-        </p>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {SLA_TARGETS.map((field) => (
-            <div key={field} className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-${field}`}>
-                {t(`inbox.sla.targets.${TARGET_OF[field]}`)}
-              </Label>
-              <Input
-                id={`${id}-${field}`}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={SLA_MAX_MINUTES}
-                step={1}
-                value={draft[field]}
-                placeholder={t("inbox.sla.notTracked")}
-                aria-invalid={
-                  draftError === "minutes" || draftError === "noTarget"
-                    ? true
-                    : undefined
-                }
-                onChange={(e) => update({ [field]: e.target.value })}
-              />
-            </div>
-          ))}
-        </div>
-      </fieldset>
-
-      <div className="flex items-start gap-2">
-        <Checkbox
-          id={`${id}-hours`}
-          checked={draft.businessHoursOnly}
-          onCheckedChange={(checked) => update({ businessHoursOnly: checked })}
-          aria-describedby={`${id}-hours-hint`}
-        />
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-hours`}>
-            {t("inbox.sla.businessHoursOnly")}
-          </Label>
-          <p id={`${id}-hours-hint`} className="text-muted-foreground text-xs">
-            {t("inbox.sla.businessHoursHint")}
-          </p>
-        </div>
-      </div>
-
-      <fieldset className="flex flex-col gap-3">
-        <legend className="text-sm leading-none font-medium">
-          {t("inbox.sla.rulesLegend")}
-        </legend>
-        <p className="text-muted-foreground pt-1 text-xs">
-          {t("inbox.sla.rulesHint")}
-        </p>
-        <CheckboxGroup
-          id={`${id}-priority`}
-          legend={t("inbox.sla.priority")}
-          options={SLA_PRIORITIES.map((priority) => ({
-            value: priority,
-            label: t(`inbox.sla.priorities.${priority}`),
-          }))}
-          selected={draft.priorities}
-          onToggle={(priority) =>
-            update({ priorities: toggleIn(draft.priorities, priority) })
-          }
-        />
-        <CheckboxGroup
-          id={`${id}-channel`}
-          legend={t("inbox.sla.channel")}
-          options={SLA_CHANNELS.map((channel) => ({
-            value: channel,
-            label: t(`inbox.channels.${channel}`),
-          }))}
-          selected={draft.channels}
-          onToggle={(channel) =>
-            update({ channels: toggleIn(draft.channels, channel) })
-          }
-        />
-        {labelOptions.length > 0 ? (
-          <CheckboxGroup
-            id={`${id}-label`}
-            legend={t("inbox.sla.labels")}
-            options={labelOptions}
-            selected={draft.labelIds}
-            onToggle={(labelId) =>
-              update({ labelIds: toggleIn(draft.labelIds, labelId) })
-            }
-          />
-        ) : null}
-      </fieldset>
-
-      <div className="grid gap-3 sm:grid-cols-2">
+      <SheetBody className="gap-6 pb-6">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-position`}>{t("inbox.sla.position")}</Label>
+          <Label htmlFor={`${id}-name`}>{t("inbox.sla.name")}</Label>
           <Input
-            id={`${id}-position`}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={1000}
-            step={1}
-            value={draft.position}
-            aria-describedby={`${id}-position-hint`}
-            aria-invalid={draftError === "position" ? true : undefined}
-            onChange={(e) => update({ position: e.target.value })}
+            id={`${id}-name`}
+            dir="auto"
+            autoComplete="off"
+            value={draft.name}
+            maxLength={80}
+            placeholder={t("inbox.sla.namePlaceholder")}
+            aria-invalid={draftError === "name" ? true : undefined}
+            onChange={(e) => update({ name: e.target.value })}
           />
-          <p
-            id={`${id}-position-hint`}
-            className="text-muted-foreground text-xs"
-          >
-            {t("inbox.sla.positionHint")}
-          </p>
         </div>
-        <div className="flex items-center gap-2 sm:pt-6">
-          <Checkbox
-            id={`${id}-enabled`}
-            checked={draft.enabled}
-            onCheckedChange={(checked) => update({ enabled: checked })}
-          />
-          <Label htmlFor={`${id}-enabled`}>{t("inbox.sla.enabled")}</Label>
-        </div>
-      </div>
 
-      {error ? (
-        <p id={errorId} role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      ) : null}
-      <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={pending}>
-          {submitLabel}
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={onCancel}>
-          {t("inbox.cancel")}
-        </Button>
-      </div>
+        <fieldset aria-describedby={`${id}-targets-hint`}>
+          <legend className="leading-none font-medium">
+            {t("inbox.sla.targetsLegend")}
+          </legend>
+          <p
+            id={`${id}-targets-hint`}
+            className="text-muted-foreground pt-1.5 text-[0.8125rem]"
+          >
+            {t("inbox.sla.targetsHint")}
+          </p>
+          <div className="flex flex-col gap-2 pt-3">
+            {SLA_TARGETS.map((field) => (
+              <div
+                key={field}
+                className="flex items-center justify-between gap-3"
+              >
+                <Label htmlFor={`${id}-${field}`} className="font-normal">
+                  {t(`inbox.sla.targets.${TARGET_OF[field]}`)}
+                </Label>
+                <InputGroup className="w-40 shrink-0">
+                  <InputGroupInput
+                    id={`${id}-${field}`}
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={SLA_MAX_MINUTES}
+                    step={1}
+                    value={draft[field]}
+                    aria-describedby={`${id}-minutes`}
+                    aria-invalid={
+                      draftError === "minutes" || draftError === "noTarget"
+                        ? true
+                        : undefined
+                    }
+                    onChange={(e) => update({ [field]: e.target.value })}
+                  />
+                  <InputGroupAddon align="inline-end">
+                    {t("inbox.sla.minutes")}
+                  </InputGroupAddon>
+                </InputGroup>
+              </div>
+            ))}
+            <span id={`${id}-minutes`} hidden>
+              {t("inbox.sla.minutes")}
+            </span>
+          </div>
+        </fieldset>
+
+        <div>
+          <SettingRow
+            className="border-t"
+            label={t("inbox.sla.businessHoursOnly")}
+            description={t("inbox.sla.businessHoursHint")}
+            htmlFor={`${id}-hours`}
+            descriptionId={`${id}-hours-hint`}
+          >
+            <Switch
+              id={`${id}-hours`}
+              checked={draft.businessHoursOnly}
+              onCheckedChange={(checked) =>
+                update({ businessHoursOnly: checked })
+              }
+              aria-describedby={`${id}-hours-hint`}
+            />
+          </SettingRow>
+          <Disclosure
+            label={t("inbox.sla.rulesLegend")}
+            summary={onlyFor(draft) ?? t("inbox.sla.everyConversation")}
+            className="border-b py-1.5"
+            contentClassName="flex flex-col gap-5"
+          >
+            <p className="text-muted-foreground text-[0.8125rem]">
+              {t("inbox.sla.rulesHint")}
+            </p>
+            <CheckboxGroup
+              id={`${id}-priority`}
+              legend={t("inbox.sla.priority")}
+              options={SLA_PRIORITIES.map((priority) => ({
+                value: priority,
+                label: t(`inbox.sla.priorities.${priority}`),
+              }))}
+              selected={draft.priorities}
+              onToggle={(priority) =>
+                update({ priorities: toggleIn(draft.priorities, priority) })
+              }
+            />
+            <CheckboxGroup
+              id={`${id}-channel`}
+              legend={t("inbox.sla.channel")}
+              options={SLA_CHANNELS.map((channel) => ({
+                value: channel,
+                label: t(`inbox.channels.${channel}`),
+              }))}
+              selected={draft.channels}
+              onToggle={(channel) =>
+                update({ channels: toggleIn(draft.channels, channel) })
+              }
+            />
+            {labelOptions.length > 0 ? (
+              <CheckboxGroup
+                id={`${id}-label`}
+                legend={t("inbox.sla.labels")}
+                options={labelOptions}
+                selected={draft.labelIds}
+                onToggle={(labelId) =>
+                  update({ labelIds: toggleIn(draft.labelIds, labelId) })
+                }
+              />
+            ) : null}
+          </Disclosure>
+
+          <SettingRow
+            label={t("inbox.sla.position")}
+            description={t("inbox.sla.positionHint")}
+            htmlFor={`${id}-position`}
+            descriptionId={`${id}-position-hint`}
+          >
+            <Input
+              id={`${id}-position`}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={1000}
+              step={1}
+              className="w-20"
+              value={draft.position}
+              aria-describedby={`${id}-position-hint`}
+              aria-invalid={draftError === "position" ? true : undefined}
+              onChange={(e) => update({ position: e.target.value })}
+            />
+          </SettingRow>
+          <SettingRow label={t("inbox.sla.enabled")} htmlFor={`${id}-enabled`}>
+            <Switch
+              id={`${id}-enabled`}
+              checked={draft.enabled}
+              onCheckedChange={(checked) => update({ enabled: checked })}
+            />
+          </SettingRow>
+        </div>
+      </SheetBody>
+
+      <SheetFooter className="gap-3 border-t">
+        {error ? (
+          <p id={errorId} role="alert" className="text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex gap-2">
+          <Button type="submit" disabled={save.isPending}>
+            {t(policy ? "inbox.sla.save" : "inbox.sla.create")}
+          </Button>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {t("inbox.cancel")}
+          </Button>
+        </div>
+      </SheetFooter>
     </form>
   );
 }
@@ -566,22 +626,22 @@ function CheckboxGroup<V extends string>({
   onToggle: (value: V) => void;
 }) {
   return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="text-muted-foreground text-xs font-medium">
-        {legend}
-      </legend>
-      <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1">
+    <fieldset>
+      <legend className="leading-none font-medium">{legend}</legend>
+      <div className="grid grid-cols-2 gap-x-4 pt-1.5">
         {options.map((option) => (
-          <div key={option.value} className="flex items-center gap-2">
+          <Label
+            key={option.value}
+            htmlFor={`${id}-${option.value}`}
+            className="min-h-9 min-w-0 cursor-pointer gap-2.5 font-normal max-md:min-h-11"
+          >
             <Checkbox
               id={`${id}-${option.value}`}
               checked={selected.includes(option.value)}
               onCheckedChange={() => onToggle(option.value)}
             />
-            <Label htmlFor={`${id}-${option.value}`} className="font-normal">
-              {option.label}
-            </Label>
-          </div>
+            <span className="min-w-0">{option.label}</span>
+          </Label>
         ))}
       </div>
     </fieldset>

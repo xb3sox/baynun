@@ -9,6 +9,12 @@ export type ConversationSummary = InferResponseType<
   200
 >["conversations"][number];
 
+/** What a teammate can set on a conversation for the whole team. */
+export interface ConversationFlags {
+  pinned?: boolean;
+  priority?: ConversationSummary["priority"];
+}
+
 /** What narrows a view of the list. Each one is a filter the API has. */
 export interface ConversationListFilters {
   labelId?: string;

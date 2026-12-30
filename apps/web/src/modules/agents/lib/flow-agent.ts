@@ -13,6 +13,8 @@ export const flowAgentSchema = z.object({
   agent: z.object({
     id: z.string(),
     name: z.string(),
+    /** Its address in the chat link. */
+    slug: z.string(),
     status: z.string(),
     currentReleaseId: z.string().nullable(),
     suggestedPrompts: z.array(z.string()).nullable(),
@@ -27,6 +29,8 @@ export const flowAgentSchema = z.object({
       modelName: z.string().optional(),
     })
     .nullable(),
+  /** The version customers get now; null before the first release. */
+  publishedVersionNumber: z.number().nullable().optional(),
   /**
    * The model of the version chat answers with: the current release's, so a
    * model saved on a published agent waits for the next release.
@@ -40,3 +44,10 @@ export const flowAgentSchema = z.object({
 });
 
 export type FlowAgent = z.infer<typeof flowAgentSchema>;
+
+/** Customers already get the newest version: there is nothing to publish. */
+export const isUpToDate = ({
+  latestVersion,
+  publishedVersionNumber,
+}: Pick<FlowAgent, "latestVersion" | "publishedVersionNumber">) =>
+  !!latestVersion && latestVersion.versionNumber === publishedVersionNumber;

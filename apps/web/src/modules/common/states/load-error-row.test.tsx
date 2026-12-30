@@ -83,7 +83,16 @@ const LOAD_ERROR_TITLES = [
   "agents.behaviour.loadError",
 ];
 
-const FIX_SOURCES = ["<LoadErrorRow", '"loadError.fix"'];
+/** Windows that get only the title and add the fix sentence themselves. */
+const FRAMES = [
+  { tag: "<ManageListDialog", file: "manage-list-dialog.tsx" },
+] as const;
+
+const FIX_SOURCES = [
+  "<LoadErrorRow",
+  '"loadError.fix"',
+  ...FRAMES.map(({ tag }) => tag),
+];
 
 const sources = (dir: string): { path: string; text: string }[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -136,6 +145,11 @@ describe("load errors outside onboarding (#128)", () => {
       .filter(({ text }) => !FIX_SOURCES.some((fix) => text.includes(fix)))
       .map(({ path }) => path.slice(MODULES.length + 1));
     expect(withoutFix).toEqual([]);
+  });
+
+  it.each(FRAMES)("$file adds the fix sentence itself", ({ file }) => {
+    const frame = files.find(({ path }) => path.endsWith(file));
+    expect(frame?.text).toContain('"loadError.fix"');
   });
 });
 

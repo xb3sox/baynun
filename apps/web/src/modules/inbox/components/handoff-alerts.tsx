@@ -77,16 +77,18 @@ export function HandoffAlertsToggle() {
   };
 
   return (
-    <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
-      <Label htmlFor={id} className="flex flex-col items-start gap-0.5">
+    <div className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-3">
+      <Label
+        htmlFor={id}
+        className="flex min-w-0 flex-col items-start gap-0.5 font-normal"
+      >
         <span className="text-sm">{t("inbox.notifications.alerts.label")}</span>
-        <span className="text-muted-foreground text-xs font-normal">
+        <span className="text-muted-foreground text-[0.8125rem] leading-snug">
           {t("inbox.notifications.alerts.description")}
         </span>
       </Label>
       <Switch
         id={id}
-        size="sm"
         checked={enabled}
         onCheckedChange={(next) => void onChange(next)}
       />

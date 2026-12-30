@@ -1,4 +1,5 @@
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Badge } from "@workspace/ui-web/badge";
 import { Icons } from "@workspace/ui-web/icons";
 
@@ -15,9 +16,12 @@ import type { ConversationSummary } from "../lib/types";
 export function SlaBadge({
   sla,
   detailed = false,
+  isPlain = false,
 }: {
   sla: ConversationSummary["sla"];
   detailed?: boolean;
+  /** Icon and words without the pill, in a narrow row. */
+  isPlain?: boolean;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const current = sla?.current;
@@ -43,6 +47,9 @@ export function SlaBadge({
   return (
     <Badge
       variant={slaBadgeStyle(current.state)}
+      className={cn(
+        isPlain && "shrink-0 bg-transparent p-0 dark:bg-transparent",
+      )}
       title={description}
       data-sla-state={current.state}
     >

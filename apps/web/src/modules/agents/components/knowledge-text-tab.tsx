@@ -25,6 +25,9 @@ import { ApiError } from "../lib/api-error";
 import { charCounter } from "../lib/knowledge";
 import { addInlineSource, sourcesKey } from "../lib/knowledge-api";
 
+/** The limit is far away for almost everybody: count only when it is near. */
+const COUNT_FROM = 0.8;
+
 /** Lets a parent tell when a text is still being added (to hold navigation). */
 export const addTextSourceKey = (orgId: string, agentId: string) =>
   ["add-text-source", orgId, agentId] as const;
@@ -34,19 +37,23 @@ export function KnowledgeTextTab({
   orgId,
   agentId,
   onAdded,
+  firstRun,
 }: {
   orgId: string;
   agentId: string;
   onAdded: () => void;
+  /** Words for somebody who adds their very first text. */
+  firstRun?: { name: string; placeholder: string; submit: string };
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const errorText = useApiErrorText();
   const reasonText = useReasonText();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(firstRun?.name ?? "");
   const [content, setContent] = useState("");
   const [errors, setErrors] = useState<{ name?: string; content?: string }>({});
   const counter = charCounter(content);
+  const showsCounter = counter.count > counter.max * COUNT_FROM;
   const number = new Intl.NumberFormat(i18n.language, {
     numberingSystem: "latn",
   });
@@ -101,7 +108,7 @@ export function KnowledgeTextTab({
         <Input
           id="source-text-name"
           name="title"
-          dir="auto"
+          dir={name ? "auto" : undefined}
           maxLength={KNOWLEDGE_MAX_NAME_CHARS}
           value={name}
           placeholder={t("agents.sources.text.namePlaceholder")}
@@ -124,26 +131,37 @@ export function KnowledgeTextTab({
         <Textarea
           id="source-text-content"
           name="content"
-          dir="auto"
+          dir={content ? "auto" : undefined}
           rows={8}
           value={content}
-          placeholder={t("agents.sources.text.contentPlaceholder")}
+          placeholder={
+            firstRun?.placeholder ?? t("agents.sources.text.contentPlaceholder")
+          }
           aria-invalid={!!errors.content || counter.over}
-          aria-describedby="source-text-counter source-text-content-error"
+          aria-describedby={
+            [
+              showsCounter && "source-text-counter",
+              errors.content && "source-text-content-error",
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           onChange={(event) => {
             setContent(event.target.value);
             if (errors.content) setErrors({ ...errors, content: undefined });
           }}
         />
-        <FieldDescription
-          id="source-text-counter"
-          className={counter.over ? "text-destructive" : undefined}
-        >
-          {t("agents.sources.text.counter", {
-            count: number.format(counter.count),
-            max: number.format(counter.max),
-          })}
-        </FieldDescription>
+        {showsCounter && (
+          <FieldDescription
+            id="source-text-counter"
+            className={counter.over ? "text-destructive" : undefined}
+          >
+            {t("agents.sources.text.counter", {
+              count: number.format(counter.count),
+              max: number.format(counter.max),
+            })}
+          </FieldDescription>
+        )}
         {errors.content && (
           <FieldError id="source-text-content-error">
             {errors.content}
@@ -172,10 +190,14 @@ export function KnowledgeTextTab({
         disabled={add.isPending}
         className="w-full sm:w-fit"
       >
-        {add.isPending ? <Spinner aria-hidden /> : <Icons.Plus />}
+        {add.isPending ? (
+          <Spinner aria-hidden />
+        ) : (
+          !firstRun && <Icons.Plus aria-hidden />
+        )}
         {add.isPending
           ? t("agents.sources.text.adding")
-          : t("agents.sources.text.submit")}
+          : (firstRun?.submit ?? t("agents.sources.text.submit"))}
       </Button>
     </form>
   );

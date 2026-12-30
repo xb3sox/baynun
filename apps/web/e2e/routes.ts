@@ -185,7 +185,7 @@ export const dashboardRoutes = ({
     ready: `[role='log'] :text("${INBOX_MESSAGE}")`,
   },
   { name: "agents", path: routes.agents.index },
-  { name: "agent-new", path: routes.agents.new },
+  { name: "agent-new", path: pathsConfig.setup.organization(slug) },
   { name: "agent", path: routes.agents.detail(agentId) },
   { name: "agent-knowledge", path: routes.agents.knowledge(agentId) },
   {

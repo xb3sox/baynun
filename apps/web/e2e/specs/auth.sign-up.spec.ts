@@ -6,13 +6,11 @@ import { localized, uniqueEmail } from "../constants";
 import { installConsentBannerHandler } from "../helpers/consent";
 import { fillPasswordWhenHydrated } from "../helpers/hydration";
 import { extractVerificationLink, latestEmailHtml } from "../helpers/mailbox";
-import { DashboardPage } from "../pages/dashboard.page";
 
-test("a new user signs up, verifies their email and reaches the dashboard", async ({
+test("a new user signs up, verifies their email and starts the set-up", async ({
   page,
 }) => {
   const email = uniqueEmail("signup");
-  const dashboard = new DashboardPage(page);
 
   await installConsentBannerHandler(page);
   await page.goto(localized(pathsConfig.auth.register));
@@ -36,8 +34,13 @@ test("a new user signs up, verifies their email and reaches the dashboard", asyn
   });
 
   await expect(
-    page.getByText("Now verify your email to continue", { exact: false }),
+    page.getByRole("heading", { name: "Check your inbox" }),
   ).toBeVisible();
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Open it to confirm your email and continue."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
 
   let link: string | null = null;
   await expect(async () => {
@@ -47,5 +50,8 @@ test("a new user signs up, verifies their email and reaches the dashboard", asyn
   }).toPass({ timeout: 30_000 });
 
   await page.goto(link!);
-  await dashboard.waitForReady();
+  await expect(page).toHaveURL(/\/en\/setup$/, { timeout: 15_000 });
+  await expect(
+    page.getByRole("heading", { level: 1, name: "What's your website?" }),
+  ).toBeVisible();
 });

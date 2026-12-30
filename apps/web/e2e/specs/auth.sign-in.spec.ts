@@ -39,11 +39,13 @@ test.describe("sign in", () => {
     await login.waitForReady();
     await login.signIn(e2eUser.email, `${e2eUser.password}-wrong`);
 
+    // Beside the form, and only there.
     await expect(
-      page
-        .getByRole("region", { name: "Notifications" })
-        .getByText("Invalid email or password"),
-    ).toBeVisible();
+      page.locator("#password-login-form").getByRole("alert"),
+    ).toHaveText("Wrong email or password.");
+    await expect(
+      page.getByText("Wrong email or password.", { exact: true }),
+    ).toHaveCount(1);
     await expect(page).toHaveURL(/\/en\/auth\/login/);
   });
 });

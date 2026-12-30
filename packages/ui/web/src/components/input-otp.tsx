@@ -23,7 +23,7 @@ function InputOTP({
       data-slot="input-otp"
       dir="ltr"
       containerClassName={cn(
-        "cn-input-otp flex w-fit items-center gap-2 [direction:ltr] has-disabled:opacity-50",
+        "cn-input-otp group/otp flex w-full max-w-82 items-center gap-2 [direction:ltr] has-disabled:opacity-50",
         containerClassName,
       )}
       spellCheck={false}
@@ -37,10 +37,7 @@ function InputOTPGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="input-otp-group"
-      className={cn(
-        "has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40 has-aria-invalid:border-destructive flex items-center rounded-md has-aria-invalid:ring-[3px]",
-        className,
-      )}
+      className={cn("flex min-w-0 flex-1 items-center gap-2", className)}
       {...props}
     />
   );
@@ -61,7 +58,8 @@ function InputOTPSlot({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        "dark:bg-input/30 border-input data-[active=true]:border-ring data-[active=true]:outline-ring data-[active=true]:aria-invalid:outline-destructive aria-invalid:border-destructive data-[active=true]:aria-invalid:border-destructive relative flex size-12 items-center justify-center border-y border-e text-lg shadow-xs transition-all outline-none first:rounded-s-md first:border-s last:rounded-e-md data-[active=true]:z-10 data-[active=true]:outline-2 data-[active=true]:outline-offset-2 data-[active=true]:outline-solid",
+        // A box each, narrower on a small phone.
+        "border-input bg-card data-[active=true]:border-ring data-[active=true]:outline-ring group-has-[input[aria-invalid=true]]/otp:border-destructive group-has-[input[aria-invalid=true]]/otp:data-[active=true]:outline-destructive relative flex h-12 min-w-0 flex-1 items-center justify-center rounded-md border text-lg tabular-nums transition-colors outline-none data-[active=true]:z-10 data-[active=true]:outline-2 data-[active=true]:-outline-offset-1 data-[active=true]:outline-solid",
         className,
       )}
       {...props}

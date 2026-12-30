@@ -14,7 +14,6 @@ import {
   failureReasonKey,
   handlingStateOf,
   handoverReasonKey,
-  isUnseenByVisitor,
   metaFailureReasonKey,
   renderTemplatePreview,
   replyAccessFor,
@@ -162,6 +161,15 @@ describe("inbox state rules", () => {
         "Guest",
       ),
     ).toBe("+966");
+    expect(
+      contactLabel(
+        {
+          title: "x",
+          contact: { name: null, email: null, phone: "+966500000007" },
+        },
+        "Guest",
+      ),
+    ).toBe("+966 50 000 0007");
   });
 
   it("maps API failures to translation keys", () => {
@@ -390,10 +398,9 @@ describe("WhatsApp composer and delivery rules", () => {
 });
 
 describe("thread action layout (#288)", () => {
-  it("shows one primary and at most two more; the rest go to the menu", () => {
+  it("shows one primary; the rest go to the menu", () => {
     expect(threadActionLayout(actionsFor("waiting"), false)).toEqual({
       primary: "takeover",
-      visible: [],
       overflow: ["resolve", "resume-ai", "assign-me"],
     });
   });
@@ -401,12 +408,10 @@ describe("thread action layout (#288)", () => {
   it("drops actions that do not apply", () => {
     expect(threadActionLayout(actionsFor("human_handling"), true)).toEqual({
       primary: "resume-ai",
-      visible: [],
       overflow: ["resolve"],
     });
     expect(threadActionLayout(actionsFor("closed"), false)).toEqual({
       primary: "reopen",
-      visible: [],
       overflow: ["assign-me"],
     });
   });
@@ -414,7 +419,6 @@ describe("thread action layout (#288)", () => {
   it("has no primary when nothing applies", () => {
     expect(threadActionLayout(actionsFor("escalated"), true)).toEqual({
       primary: null,
-      visible: [],
       overflow: [],
     });
   });
@@ -457,58 +461,5 @@ describe("viewCountLabel", () => {
     expect(viewCountLabel(0)).toBe("0");
     expect(viewCountLabel(99)).toBe("99");
     expect(viewCountLabel(100)).toBe("99+");
-  });
-});
-
-describe("isUnseenByVisitor (#1025)", () => {
-  const WIDGET = { id: "c1", channel: "widget" };
-  const reply = {
-    id: "s1",
-    conversationId: "c1",
-    senderType: "human",
-    deliveryStatus: "sent",
-    metadata: null,
-  };
-  const visitor = { ...reply, id: "v1", senderType: "visitor" };
-
-  it("is true for a staff reply the website or hosted chat has not loaded", () => {
-    expect(isUnseenByVisitor(reply, WIDGET, [visitor, reply])).toBe(true);
-    expect(
-      isUnseenByVisitor(reply, { ...WIDGET, channel: "hosted" }, [
-        visitor,
-        reply,
-      ]),
-    ).toBe(true);
-  });
-
-  it("is false once loaded, or once the visitor wrote again", () => {
-    const read = { ...reply, deliveryStatus: "read" };
-    expect(isUnseenByVisitor(read, WIDGET, [visitor, read])).toBe(false);
-    // Replies sent before this was recorded: the answer shows they were seen.
-    expect(isUnseenByVisitor(reply, WIDGET, [reply, visitor])).toBe(false);
-  });
-
-  it("reads each merged conversation on its own", () => {
-    // The thread also holds the messages of conversations merged into it.
-    const merged = { ...reply, id: "s2", conversationId: "c2" };
-    const mergedVisitor = { ...visitor, id: "v2", conversationId: "c2" };
-    expect(isUnseenByVisitor(merged, WIDGET, [reply, merged])).toBe(false);
-    expect(isUnseenByVisitor(reply, WIDGET, [reply, mergedVisitor])).toBe(true);
-  });
-
-  it("says nothing where it is not known", () => {
-    expect(
-      isUnseenByVisitor(reply, { ...WIDGET, channel: "email" }, [reply]),
-    ).toBe(false);
-    expect(
-      isUnseenByVisitor(reply, { ...WIDGET, channel: "whatsapp" }, [reply]),
-    ).toBe(false);
-    const ai = { ...reply, senderType: "agent" };
-    expect(isUnseenByVisitor(ai, WIDGET, [ai])).toBe(false);
-    const emailed = {
-      ...reply,
-      metadata: { appointmentNotice: { channel: "email" } },
-    };
-    expect(isUnseenByVisitor(emailed, WIDGET, [emailed])).toBe(false);
   });
 });

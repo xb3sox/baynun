@@ -9,19 +9,31 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 
+import { isolate } from "~/modules/agents/lib/knowledge";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
 import { formatRelativeTime } from "../lib/format";
-import { actionsFor, contactLabel, threadActionLayout } from "../lib/state";
+import { SLA_PRIORITIES } from "../lib/sla";
+import {
+  actionsFor,
+  contactLabel,
+  statusSentence,
+  threadActionLayout,
+} from "../lib/state";
+import { useInboxMutations } from "../lib/use-inbox-mutations";
 import { useNow } from "../lib/use-now";
 import { CONTACT_PANEL_ID } from "./contact-panel";
-import { ChannelIcon, HandlingStatus } from "./conversation-meta";
-import { LabelChip } from "./label-chip";
+import { HandlingStatus } from "./conversation-meta";
 import { MacroMenu } from "./macro-menu";
 import { SlaBadge } from "./sla-badge";
 import { LabelPicker } from "./thread-labels";
@@ -36,9 +48,6 @@ import type { ConversationSummary } from "../lib/types";
 const disabledStyle =
   "data-disabled:pointer-events-none data-disabled:opacity-50";
 
-/** Label chips beside the name; the record column shows them all. */
-const MAX_LABELS = 2;
-
 export function ThreadHeader({
   organizationId,
   canManage,
@@ -46,6 +55,7 @@ export function ThreadHeader({
   currentUserId,
   backHref,
   busy,
+  isQuiet,
   titleRef,
   panelOpen,
   onTogglePanel,
@@ -63,6 +73,8 @@ export function ThreadHeader({
   currentUserId: string | undefined;
   backHref: string;
   busy: boolean;
+  /** The filled button is elsewhere now: a draft is ready to send. */
+  isQuiet: boolean;
   titleRef: React.Ref<HTMLHeadingElement>;
   onAction: (action: HandoffAction) => void;
   onAssignMe: () => void;
@@ -72,14 +84,6 @@ export function ThreadHeader({
   const name = contactLabel(conversation, t("inbox.guest"));
   const assignedToMe =
     !!currentUserId && conversation.assignee?.id === currentUserId;
-  const assigneeName =
-    conversation.assignee?.name ?? conversation.assignee?.email;
-  const isHandledByMember =
-    conversation.status === "human_handling" && !!conversation.assignee?.id;
-  const assignee = conversation.assignee?.id
-    ? t("inbox.assignedTo", { name: assigneeName })
-    : t("inbox.unassigned");
-
   const layout = threadActionLayout(actions, assignedToMe);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const groupRef = useRef<HTMLDivElement>(null);
@@ -109,12 +113,12 @@ export function ThreadHeader({
   > = {
     takeover: {
       label: t("inbox.actions.takeover"),
-      icon: <Icons.Headset aria-hidden />,
+      icon: <Icons.UserCheck aria-hidden />,
       run: () => runAction(() => onAction("takeover")),
     },
     "resume-ai": {
       label: t("inbox.actions.resumeAi"),
-      icon: <Icons.Bot aria-hidden />,
+      icon: <Icons.Undo2 aria-hidden className="rtl:-scale-x-100" />,
       run: () => runAction(() => onAction("resume-ai")),
     },
     resolve: {
@@ -124,12 +128,12 @@ export function ThreadHeader({
     },
     reopen: {
       label: t("inbox.actions.reopen"),
-      icon: <Icons.Undo2 aria-hidden />,
+      icon: <Icons.RotateCcw aria-hidden />,
       run: () => runAction(() => onAction("reopen")),
     },
     "assign-me": {
       label: t("inbox.actions.assignMe"),
-      icon: <Icons.UserCheck aria-hidden />,
+      icon: <Icons.UserRound aria-hidden />,
       run: () => runAction(onAssignMe),
     },
   };
@@ -141,16 +145,10 @@ export function ThreadHeader({
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [savingCase, setSavingCase] = useState(false);
   const now = useNow();
-  const waitingTime = conversation.waitingSince ? (
-    <time dateTime={conversation.waitingSince}>
-      {formatRelativeTime(
-        conversation.waitingSince,
-        i18n.language,
-        now,
-        "narrow",
-      )}
-    </time>
-  ) : null;
+  const sentence = statusSentence(conversation, currentUserId);
+  const assigneeName =
+    conversation.assignee?.name ?? conversation.assignee?.email;
+  const slaState = conversation.sla?.current?.state;
 
   return (
     <ThreadBar backHref={backHref}>
@@ -162,70 +160,51 @@ export function ThreadHeader({
             ref={titleRef}
             tabIndex={-1}
             dir="auto"
+            title={name}
             className="type-title max-w-max min-w-0 grow basis-25 truncate outline-none"
           >
             {name}
           </h2>
-          {/* The record column lists and edits all labels. */}
-          {conversation.labels.slice(0, MAX_LABELS).map((label) => (
-            <LabelChip
-              key={label.id}
-              name={label.name}
-              color={label.color}
-              className="shrink-0 max-[90rem]:hidden"
-            />
-          ))}
           {/* Beside the name, so the waiting state has a line of its own. */}
-          {waitingTime ? (
-            <span className="text-warning shrink-0 text-xs font-semibold whitespace-nowrap min-[90rem]:hidden">
-              {waitingTime}
+          {conversation.waitingSince ? (
+            <time
+              dateTime={conversation.waitingSince}
+              className="text-warning shrink-0 text-xs font-medium whitespace-nowrap"
+            >
+              {formatRelativeTime(
+                conversation.waitingSince,
+                i18n.language,
+                now,
+                "narrow",
+              )}
+            </time>
+          ) : null}
+        </div>
+        <div className="flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
+          <HandlingStatus status={conversation.status} className="max-w-full">
+            {sentence === "other"
+              ? // Isolated, so a name in the other script keeps its place.
+                t("inbox.status.other", { name: isolate(assigneeName ?? "") })
+              : sentence === "ai" ||
+                  sentence === "mine" ||
+                  sentence === "external"
+                ? t(`inbox.status.${sentence}`)
+                : undefined}
+          </HandlingStatus>
+          {/* Only when it asks for something; the record column has it too. */}
+          {slaState === "at_risk" || slaState === "breached" ? (
+            <span
+              className={cn(
+                "shrink-0 max-md:hidden",
+                panelOpen && "min-[90rem]:hidden",
+              )}
+            >
+              <SlaBadge sla={conversation.sla} />
             </span>
           ) : null}
         </div>
-        <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
-          <HandlingStatus
-            status={conversation.status}
-            className={cn(
-              "max-w-full shrink-0 text-xs",
-              // The words need the room of the icon.
-              conversation.waitingSince && "max-[90rem]:[&>svg]:hidden",
-            )}
-            detail={
-              !waitingTime && isHandledByMember ? (
-                <span dir="auto" className="truncate">
-                  {assigneeName}
-                </span>
-              ) : null
-            }
-          >
-            {waitingTime ? (
-              <>
-                <span className="max-[90rem]:hidden">
-                  {t("inbox.waitingSentence")} · {waitingTime}
-                </span>
-                <span className="min-[90rem]:hidden">
-                  {t("inbox.handling.waiting")}
-                </span>
-              </>
-            ) : undefined}
-          </HandlingStatus>
-          {/* Also in the list row and the record column. */}
-          <span className="flex min-w-0 items-center gap-2 max-2xl:hidden">
-            {isHandledByMember ? null : (
-              <span dir="auto" className="truncate">
-                {assignee}
-              </span>
-            )}
-            <ChannelIcon channel={conversation.channel} />
-            <span dir="auto" className="truncate">
-              {conversation.agentName}
-            </span>
-            <SlaBadge sla={conversation.sla} />
-          </span>
-        </div>
       </div>
-      {/* One primary action and, where they fit, two more. Everything else is
-          in the menu (#1058). */}
+      {/* One next step; everything else is in the menu (#1058). */}
       <div
         ref={groupRef}
         role="group"
@@ -236,9 +215,12 @@ export function ThreadHeader({
           <Button
             ref={primaryRef}
             size="sm"
+            variant={
+              layout.primary === "takeover" && !isQuiet ? "default" : "outline"
+            }
             focusableWhenDisabled
             // On a phone the waiting state needs the room.
-            className={cn(disabledStyle, "max-sm:px-2.5")}
+            className={cn(disabledStyle, "max-sm:px-2.5 max-[22rem]:px-1.5")}
             disabled={busy}
             onClick={actionItems[layout.primary].run}
           >
@@ -248,27 +230,6 @@ export function ThreadHeader({
             {actionItems[layout.primary].label}
           </Button>
         ) : null}
-        {/* From 1280 px one more action fits beside the waiting state, from
-            1440 px two. */}
-        {layout.visible.map((key, index) => (
-          <Button
-            key={key}
-            size="sm"
-            variant="outline"
-            focusableWhenDisabled
-            className={cn(
-              disabledStyle,
-              index === 0 ? "max-xl:hidden" : "hidden",
-            )}
-            disabled={busy}
-            onClick={actionItems[key].run}
-          >
-            <span className="contents max-2xl:hidden">
-              {actionItems[key].icon}
-            </span>
-            {actionItems[key].label}
-          </Button>
-        ))}
         {/* Wide screens toggle the record column; narrower ones open a sheet,
             from the menu on a phone. */}
         <Button
@@ -312,18 +273,10 @@ export function ThreadHeader({
               </Button>
             }
           />
-          <DropdownMenuContent align="end" className="w-60">
-            {layout.visible.map((key, index) => (
-              <DropdownMenuItem
-                key={key}
-                className={index === 0 ? "xl:hidden" : undefined}
-                disabled={busy}
-                onClick={actionItems[key].run}
-              >
-                {actionItems[key].icon}
-                {actionItems[key].label}
-              </DropdownMenuItem>
-            ))}
+          <DropdownMenuContent
+            align="end"
+            className="w-60 max-md:**:[[role^=menuitem]]:min-h-11"
+          >
             {layout.overflow.map((key) => (
               <DropdownMenuItem
                 key={key}
@@ -334,6 +287,10 @@ export function ThreadHeader({
                 {actionItems[key].label}
               </DropdownMenuItem>
             ))}
+            <FlagItems
+              organizationId={organizationId}
+              conversation={conversation}
+            />
             <DropdownMenuItem
               className="lg:hidden"
               onClick={() => (afterMenu.current = onOpenSheet)}
@@ -378,6 +335,60 @@ export function ThreadHeader({
         />
       ) : null}
     </ThreadBar>
+  );
+}
+
+/** Pin and priority: the whole team sees them, and the list sorts by them. */
+function FlagItems({
+  organizationId,
+  conversation,
+}: {
+  organizationId: string;
+  conversation: Pick<ConversationSummary, "id" | "pinned" | "priority">;
+}) {
+  const { t } = useTranslation("dashboard");
+  const { flagConversation } = useInboxMutations(organizationId);
+  const target = { organizationId, conversationId: conversation.id };
+
+  return (
+    <>
+      <DropdownMenuItem
+        disabled={flagConversation.isPending}
+        onClick={() =>
+          flagConversation.mutate({ ...target, pinned: !conversation.pinned })
+        }
+      >
+        {conversation.pinned ? (
+          <Icons.ArrowDown aria-hidden />
+        ) : (
+          <Icons.ArrowUp aria-hidden />
+        )}
+        {conversation.pinned ? t("inbox.unpin") : t("inbox.pin")}
+      </DropdownMenuItem>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger disabled={flagConversation.isPending}>
+          <Icons.Gauge aria-hidden />
+          {t("inbox.priority")}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-44 max-md:**:[[role^=menuitem]]:min-h-11">
+          <DropdownMenuRadioGroup
+            value={conversation.priority}
+            onValueChange={(next) => {
+              const priority = SLA_PRIORITIES.find((item) => item === next);
+              if (priority && priority !== conversation.priority) {
+                flagConversation.mutate({ ...target, priority });
+              }
+            }}
+          >
+            {SLA_PRIORITIES.map((priority) => (
+              <DropdownMenuRadioItem key={priority} value={priority}>
+                {t(`inbox.sla.priorities.${priority}`)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </>
   );
 }
 

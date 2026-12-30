@@ -1,7 +1,7 @@
 "use client";
 
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import { memo, useState } from "react";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 import { passwordSchema } from "@workspace/auth";
@@ -18,140 +18,145 @@ import {
   ModalFooter,
   ModalHeader,
   ModalTitle,
-  ModalTrigger,
 } from "@workspace/ui-web/modal";
 import { Spinner } from "@workspace/ui-web/spinner";
 
+import { useFormProblem } from "~/modules/auth/lib/form-problem";
+import { isWrongPassword } from "~/modules/user/lib/problem";
 import { onPromise } from "~/utils";
 
 import type { PasswordPayload } from "@workspace/auth";
-import type { ComponentProps } from "react";
 
-interface RequirePasswordProps extends ComponentProps<typeof Modal> {
+const ERROR_ID = "require-password-error";
+
+interface RequirePasswordProps {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
   readonly title?: string;
   readonly description?: string;
   readonly cta?: string;
-  readonly nativeButton?: boolean;
-  readonly onOpenChange?: (open: boolean) => void;
+  /** Turning a protection off reads as a warning. */
+  readonly isDestructive?: boolean;
+  /** Rejects when the server says no: the dialog stays and shows why. */
   readonly onConfirm: (data: PasswordPayload) => Promise<void>;
 }
 
-export const RequirePassword = memo<RequirePasswordProps>(
-  ({
-    title,
-    description,
-    onConfirm,
-    cta,
-    render,
-    open: _open,
-    onOpenChange: _onOpenChange,
-    nativeButton,
-    ...props
-  }) => {
-    const { t } = useTranslation(["common", "auth"]);
-    const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-    const controlled = _open !== undefined;
-    const open = controlled ? _open : uncontrolledOpen;
+/** Asks for the password before a change to how the person signs in. */
+export const RequirePassword = ({
+  open,
+  onOpenChange,
+  title,
+  description,
+  cta,
+  isDestructive = false,
+  onConfirm,
+}: RequirePasswordProps) => {
+  const { t } = useTranslation(["common", "auth"]);
+  const [error, setError] = useState<unknown>(null);
+  const problem = useFormProblem(error);
+  const form = useForm({
+    resolver: standardSchemaResolver(passwordSchema),
+    defaultValues: { password: "" },
+  });
+  const { isSubmitting } = form.formState;
 
-    const form = useForm({
-      resolver: standardSchemaResolver(passwordSchema),
-      defaultValues: {
-        password: "",
-      },
-    });
+  const handleOpenChange = (next: boolean) => {
+    if (isSubmitting && !next) return;
+    // Nobody finds a typed password or an old error on the next visit.
+    form.reset();
+    setError(null);
+    onOpenChange(next);
+  };
 
-    const onSubmit = async (data: PasswordPayload) => {
-      try {
-        if (document.activeElement && "blur" in document.activeElement) {
-          (document.activeElement as HTMLElement).blur();
-        }
-        await onConfirm(data);
-        form.reset();
-        onOpenChange(false);
-      } catch (error) {
-        setTimeout(() => form.setFocus("password"), 0);
-        throw error;
-      }
-    };
+  const handleSubmit = async (data: PasswordPayload) => {
+    setError(null);
+    try {
+      await onConfirm(data);
+      form.reset();
+    } catch (reason) {
+      setError(reason);
+      setTimeout(() => form.setFocus("password", { shouldSelect: true }), 0);
+    }
+  };
 
-    const onOpenChange = (nextOpen: boolean) => {
-      if (!controlled) {
-        setUncontrolledOpen(nextOpen);
-      }
-      _onOpenChange?.(nextOpen);
-    };
+  const message = isWrongPassword(error)
+    ? t("account.password.wrong")
+    : problem?.message;
 
-    return (
-      <Modal
-        {...props}
-        open={open}
-        drawer={{ onOpenChange }}
-        dialog={{ onOpenChange }}
-      >
-        {/* No render: the caller opens it (e.g. a switch, whose role must
-            not carry the trigger's aria-expanded). */}
-        {render && <ModalTrigger dialog={{ nativeButton }} render={render} />}
-        <ModalContent>
-          <ModalHeader>
-            <ModalTitle>
-              {title ?? t("account.password.require.title")}
-            </ModalTitle>
-            <ModalDescription className="whitespace-pre-line">
-              {description ?? t("account.password.require.description")}
-            </ModalDescription>
-          </ModalHeader>
+  return (
+    <Modal
+      open={open}
+      dialog={{ onOpenChange: handleOpenChange }}
+      drawer={{ onOpenChange: handleOpenChange }}
+    >
+      <ModalContent>
+        <ModalHeader>
+          <ModalTitle>
+            {title ?? t("account.password.require.title")}
+          </ModalTitle>
+          <ModalDescription>
+            {description ?? t("account.password.require.description")}
+          </ModalDescription>
+        </ModalHeader>
 
-          <ModalBody>
-            <form
-              method="post"
-              id="require-password-form"
-              onSubmit={onPromise(form.handleSubmit(onSubmit))}
-              className="space-y-4"
-            >
-              <Controller
-                name="password"
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="require-password-password">
-                      {t("password")}
-                    </FieldLabel>
-                    <PasswordInput
-                      {...field}
-                      id="require-password-password"
-                      autoComplete="current-password"
-                      required
-                      aria-invalid={fieldState.invalid}
-                      disabled={form.formState.isSubmitting}
-                    />
-                    {fieldState.invalid && (
-                      <FieldError errors={[fieldState.error]} />
-                    )}
-                  </Field>
-                )}
-              />
-            </form>
-          </ModalBody>
-          <ModalFooter>
-            <ModalClose
-              render={<Button variant="outline">{t("cancel")}</Button>}
-            />
-            <Button
-              type="submit"
-              form="require-password-form"
-              disabled={form.formState.isSubmitting}
-            >
-              {form.formState.isSubmitting ? (
-                <Spinner className="size-4" />
-              ) : (
-                (cta ?? t("continue"))
+        <ModalBody>
+          <form
+            method="post"
+            id="require-password-form"
+            noValidate
+            onSubmit={onPromise(form.handleSubmit(handleSubmit))}
+          >
+            <Controller
+              name="password"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid || !!message}>
+                  <FieldLabel htmlFor="require-password-password">
+                    {t("password")}
+                  </FieldLabel>
+                  <PasswordInput
+                    {...field}
+                    onChange={(event) => {
+                      setError(null);
+                      field.onChange(event);
+                    }}
+                    id="require-password-password"
+                    autoComplete="current-password"
+                    required
+                    aria-invalid={fieldState.invalid || !!message}
+                    aria-describedby={ERROR_ID}
+                    readOnly={isSubmitting}
+                  />
+                  {/* Too short to be a password here is a wrong one too. */}
+                  {fieldState.invalid || message ? (
+                    <FieldError id={ERROR_ID}>
+                      {message ?? t("account.password.wrong")}
+                    </FieldError>
+                  ) : null}
+                </Field>
               )}
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    );
-  },
-);
-
-RequirePassword.displayName = "RequirePassword";
+            />
+          </form>
+        </ModalBody>
+        <ModalFooter>
+          <ModalClose
+            render={
+              <Button type="button" variant="outline" disabled={isSubmitting}>
+                {t("cancel")}
+              </Button>
+            }
+          />
+          <Button
+            type="submit"
+            form="require-password-form"
+            variant={isDestructive ? "destructive" : "default"}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? <Spinner /> : null}
+            {cta ?? t("continue")}
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+};

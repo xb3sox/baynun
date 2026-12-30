@@ -16,6 +16,7 @@ import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -43,11 +44,14 @@ export function AgentSettingsSheet({
   agent,
   language,
   onLanguageSaved,
+  trigger,
 }: {
   orgId: string;
   agent: FlowAgent;
   language: AgentLanguage;
   onLanguageSaved: (language: AgentLanguage) => void;
+  /** The button that opens it, when the page needs its own words. */
+  trigger?: React.ReactElement;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -177,14 +181,18 @@ export function AgentSettingsSheet({
         setOpen(next);
       }}
     >
-      <SheetTrigger render={<Button variant="outline" size="sm" />}>
-        <Icons.Settings2 />
-        {t("agents.create.settings.open")}
-      </SheetTrigger>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+      {trigger ? (
+        <SheetTrigger render={trigger} />
+      ) : (
+        <SheetTrigger render={<Button variant="outline" size="sm" />}>
+          <Icons.Settings2 />
+          {t("agents.create.settings.open")}
+        </SheetTrigger>
+      )}
+      <SheetContent size="md">
         <form
           noValidate
-          className="flex h-full flex-col"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
             if (!pending) void save();
@@ -194,7 +202,7 @@ export function AgentSettingsSheet({
             <SheetTitle>{t("agents.create.settings.title")}</SheetTitle>
             <SheetDescription>{t("agents.review.setup")}</SheetDescription>
           </SheetHeader>
-          <div className="flex flex-col gap-5 px-4">
+          <SheetBody>
             <Field data-invalid={!!nameError}>
               <FieldLabel htmlFor="agent-settings-name">
                 {t("agents.nameLabel")}
@@ -263,8 +271,8 @@ export function AgentSettingsSheet({
                 <AlertDescription>{saveError}</AlertDescription>
               </Alert>
             )}
-          </div>
-          <SheetFooter>
+          </SheetBody>
+          <SheetFooter className="border-t">
             <Button type="submit" disabled={pending}>
               {pending && <Spinner aria-hidden />}
               {pending

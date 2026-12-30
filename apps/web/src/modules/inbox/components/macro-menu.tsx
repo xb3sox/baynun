@@ -45,7 +45,7 @@ export function MacroMenu({
         <Icons.Zap aria-hidden />
         {t("automation.macros.run")}
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="w-56">
+      <DropdownMenuSubContent className="w-56 max-md:**:[[role^=menuitem]]:min-h-11">
         {query.isPending ? (
           <p
             role="status"

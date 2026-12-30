@@ -274,7 +274,7 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
         )}
       />
 
-      <Button ref={submitRef} type="submit" size="lg" disabled={isSubmitting}>
+      <Button ref={submitRef} type="submit" disabled={isSubmitting}>
         {isSubmitting ? (
           <Spinner className="size-5" />
         ) : (

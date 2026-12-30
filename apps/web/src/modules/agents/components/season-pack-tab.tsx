@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
+import { Disclosure } from "@workspace/ui-web/disclosure";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
@@ -127,7 +128,13 @@ export function SeasonPackTab({
               <Input
                 id={id}
                 name={placeholder.key}
-                dir="auto"
+                dir={
+                  values[placeholder.key]
+                    ? "auto"
+                    : language === "ar"
+                      ? "rtl"
+                      : "ltr"
+                }
                 lang={language}
                 autoComplete="off"
                 maxLength={PACK_VALUE_MAX_CHARS}
@@ -159,18 +166,11 @@ export function SeasonPackTab({
         })}
       </div>
 
-      <div className="bg-muted/50 flex flex-col gap-2 rounded-lg p-3">
-        <p
-          id="season-pack-preview"
-          className="text-muted-foreground text-xs font-medium"
-        >
-          {t("agents.create.pack.previewLabel", { name: pack.name[language] })}
-        </p>
+      <Disclosure label={t("agents.create.pack.preview")} className="border-y">
         <ul
-          aria-labelledby="season-pack-preview"
           lang={language}
           dir={language === "ar" ? "rtl" : "ltr"}
-          className="flex flex-col gap-2 text-xs"
+          className="flex flex-col gap-3 text-sm"
         >
           {pack.pairs[language].map((pair) => (
             <li key={pair.question} className="flex flex-col gap-0.5">
@@ -185,7 +185,7 @@ export function SeasonPackTab({
             </li>
           ))}
         </ul>
-      </div>
+      </Disclosure>
 
       {missing.length > 0 && (
         <p className="text-destructive text-sm">
@@ -230,7 +230,7 @@ export function SeasonPackTab({
           disabled={add.isPending}
           className="w-full sm:w-fit"
         >
-          {add.isPending ? <Spinner aria-hidden /> : <Icons.Moon aria-hidden />}
+          {add.isPending && <Spinner aria-hidden />}
           {add.isPending
             ? t("agents.create.pack.adding")
             : t("agents.create.pack.submit")}

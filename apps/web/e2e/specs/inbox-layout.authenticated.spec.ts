@@ -73,7 +73,8 @@ const whileMoving = async (
     .poll(
       async () => {
         step += 1;
-        await row.hover({ position: { x: 40 + (step % 2) * 20, y: 30 } });
+        // Past the picture, where the pointer finds the box that selects.
+        await row.hover({ position: { x: 120 + (step % 2) * 20, y: 30 } });
         return done();
       },
       { timeout: 45_000, intervals: [500] },
@@ -172,6 +173,8 @@ for (const { locale } of MATRIX_LOCALES) {
             ...inMenu,
             ...(isPhone ? [t("inbox.contact.toggle")] : []),
             t("inbox.actions.assignMe"),
+            t("inbox.pin"),
+            t("inbox.priority"),
             t("inbox.labels.edit"),
             t("automation.macros.run"),
             t("inbox.rating.good"),
@@ -224,6 +227,17 @@ for (const { locale } of MATRIX_LOCALES) {
         await expect(picker).toBeHidden();
         await expect(menu).toBeFocused();
 
+        // Priority is a submenu, the current one marked.
+        await page.keyboard.press("Enter");
+        await chooseItem(page, t("inbox.priority"));
+        await expect(page.getByRole("menu")).toHaveCount(2);
+        await expect(
+          page.getByRole("menuitemradio", { checked: true }),
+        ).toHaveCount(1);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("menu")).toHaveCount(0);
+
         // The macro list is a submenu.
         await page.keyboard.press("Enter");
         await chooseItem(page, t("automation.macros.run"));
@@ -256,7 +270,7 @@ for (const { locale } of MATRIX_LOCALES) {
           await expect(menu).toBeFocused();
         }
 
-        // Composer: both audiences, saved replies, the text and send.
+        // Composer: both audiences, the text, saved replies and send.
         await tabTo(
           page,
           page.getByRole("button", {
@@ -267,15 +281,15 @@ for (const { locale } of MATRIX_LOCALES) {
         );
         await tabTo(
           page,
-          page.getByRole("button", { name: t("inbox.canned.open") }),
-        );
-        await tabTo(
-          page,
           page
             .getByLabel(t("inbox.composer.replyLabel"), { exact: true })
             .last(),
         );
         await page.keyboard.type("ok");
+        await tabTo(
+          page,
+          page.getByRole("button", { name: t("inbox.canned.open") }),
+        );
         await tabTo(
           page,
           page.getByRole("button", { name: t("inbox.composer.send") }),
@@ -964,7 +978,8 @@ test("an empty waiting view says when customers appear there", async ({
 }) => {
   await withWorkspace(page, "empty", async ({ routes }) => {
     await page.goto(localized(routes.inbox.index));
-    await page.getByRole("button", { name: /^Waiting for a teammate/ }).click();
+    await page.getByRole("button", { name: /^Conversation views/ }).click();
+    await page.getByRole("menuitemradio", { name: /^Waiting/ }).click();
     await expect(page.getByText("Nothing waiting for you")).toBeVisible();
   });
 });

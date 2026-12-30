@@ -1,12 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Count } from "@workspace/ui-web/count";
+import { EmptyState } from "@workspace/ui-web/empty-state";
+import { ErrorRetry } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Popover,
@@ -17,10 +19,15 @@ import {
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
+import { formatDay } from "~/modules/common/records/format";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
 import { inbox } from "../lib/api";
-import { formatBadgeCount, formatRelativeTime } from "../lib/format";
+import {
+  formatBadgeCount,
+  formatClock,
+  formatRelativeTime,
+} from "../lib/format";
 import {
   groupNotifications,
   notificationHref,
@@ -35,7 +42,10 @@ import {
   useHandoffAlertsSetting,
 } from "./handoff-alerts";
 
-import type { NotificationType } from "../lib/notifications";
+import type {
+  NotificationGroupId,
+  NotificationType,
+} from "../lib/notifications";
 
 interface Item {
   id: string;
@@ -46,6 +56,16 @@ interface Item {
   readAt: string | null;
   createdAt: string;
 }
+
+/** A row says what the heading above it does not: how long ago, when, which day. */
+const TIME_IN: Record<
+  NotificationGroupId,
+  (createdAt: string, language: string) => string
+> = {
+  today: (createdAt, language) => formatRelativeTime(createdAt, language),
+  yesterday: formatClock,
+  earlier: (createdAt, language) => formatDay(createdAt, language),
+};
 
 /**
  * The dashboard header bell: unread count, and a popover list with links to
@@ -60,6 +80,7 @@ export function NotificationBell({
   organizationSlug: string;
 }) {
   const { t, i18n } = useTranslation("dashboard");
+  const id = useId();
   const [open, setOpen] = useState(false);
   const alertsOn = useHandoffAlertsSetting();
   // Alerts are for when the agent is elsewhere: keep polling while the tab
@@ -69,6 +90,13 @@ export function NotificationBell({
     refetchIntervalInBackground: alertsOn,
   });
   const { markNotificationsRead } = useInboxMutations(organizationId);
+  // The button that marks something read leaves the page with it, so the
+  // focus goes to the list instead of getting lost.
+  const list = useRef<HTMLDivElement>(null);
+  const markRead = (notificationId?: string) => {
+    list.current?.focus();
+    markNotificationsRead.mutate({ organizationId, notificationId });
+  };
   const items = (query.data?.notifications ?? []) as Item[];
   const count = unreadCount(items);
   const formatted = formatBadgeCount(count, i18n.language);
@@ -87,7 +115,7 @@ export function NotificationBell({
           <Button
             variant="ghost"
             size="icon-sm"
-            className="relative max-md:size-11 pointer-coarse:size-11"
+            className="max-md:size-11 pointer-coarse:size-11"
             aria-label={
               count > 0
                 ? t("inbox.notifications.openUnread", { count, formatted })
@@ -96,85 +124,88 @@ export function NotificationBell({
           />
         }
       >
-        <Icons.Bell aria-hidden />
-        {count > 0 ? (
-          <Count
-            aria-hidden
-            data-slot="notification-badge"
-            className="absolute -end-0.5 -top-0.5"
-          >
-            {formatted}
-          </Count>
-        ) : null}
+        <span className="relative">
+          <Icons.Bell aria-hidden />
+          {count > 0 ? (
+            <Count
+              aria-hidden
+              data-slot="notification-badge"
+              className="absolute -end-2.5 -top-2.5 h-4.5 min-w-4.5 px-1"
+            >
+              {formatted}
+            </Count>
+          ) : null}
+        </span>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-96 max-w-[calc(100vw-1rem)] gap-0 p-0"
+        className="flex max-h-[min(36rem,70dvh)] w-96 max-w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0"
       >
-        <div className="flex items-center justify-between gap-2 border-b p-3">
-          <PopoverTitle>{t("inbox.notifications.title")}</PopoverTitle>
-          <Button
-            size="xs"
-            variant="ghost"
-            disabled={count === 0 || markNotificationsRead.isPending}
-            onClick={() => markNotificationsRead.mutate({ organizationId })}
-          >
-            {t("inbox.notifications.markAll")}
-          </Button>
+        <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 ps-4 pe-2">
+          <PopoverTitle className="text-[0.9375rem] font-semibold">
+            {t("inbox.notifications.title")}
+          </PopoverTitle>
+          {count > 0 ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-primary hover:text-primary px-2 max-md:min-h-11"
+              disabled={markNotificationsRead.isPending}
+              onClick={() => markRead()}
+            >
+              {t("inbox.notifications.markAll")}
+            </Button>
+          ) : null}
         </div>
-        <HandoffAlertsToggle />
-        <div className="max-h-[min(24rem,60dvh)] overflow-y-auto">
+        <div
+          ref={list}
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2 outline-none"
+        >
           {query.isPending ? (
             <div
               role="status"
-              aria-label={t("inbox.notifications.title")}
-              className="flex flex-col gap-2 p-3"
+              aria-label={t("records.loading")}
+              className="flex flex-col"
             >
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
+              {[60, 48, 72].map((width) => (
+                <div key={width} className="flex flex-col gap-2 py-2.5 ps-9">
+                  <Skeleton className="h-4" style={{ width: `${width}%` }} />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+              ))}
             </div>
           ) : query.isError && items.length === 0 ? (
-            <div className="flex items-center justify-between gap-2 p-4 text-sm">
-              <div className="flex flex-col gap-0.5">
-                <span>{t("inbox.notifications.loadError")}</span>
-                <span className="text-muted-foreground">
-                  {t("loadError.fix")}
-                </span>
-              </div>
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => void query.refetch()}
-              >
-                {t("inbox.notifications.retry")}
-              </Button>
-            </div>
+            <ErrorRetry
+              className="py-6"
+              title={t("inbox.notifications.loadError")}
+              description={t("loadError.fix")}
+              retryLabel={t("inbox.notifications.retry")}
+              onRetry={() => void query.refetch()}
+            />
           ) : items.length === 0 ? (
-            <div className="flex flex-col items-center gap-1 p-8 text-center">
-              <p className="font-medium">{t("inbox.notifications.empty")}</p>
-              <p className="text-muted-foreground text-sm">
-                {t("inbox.notifications.emptyDescription")}
-              </p>
-            </div>
+            <EmptyState
+              className="px-6 py-8"
+              title={t("inbox.notifications.empty")}
+              description={t("inbox.notifications.emptyDescription")}
+            />
           ) : (
             groupNotifications(items).map((group) => (
-              <section key={group.id}>
-                <h3 className="text-muted-foreground bg-muted/40 px-3 py-1.5 text-xs font-medium">
+              <section key={group.id} aria-labelledby={`${id}-${group.id}`}>
+                <h3
+                  id={`${id}-${group.id}`}
+                  className="text-muted-foreground px-4 pt-2 pb-1 text-[0.8125rem]"
+                >
                   {t(`inbox.notifications.groups.${group.id}`)}
                 </h3>
-                <ul className="divide-y">
+                <ul>
                   {group.items.map((item) => (
                     <li key={item.id}>
                       <NotificationRow
                         item={item}
                         href={notificationHref(item, hrefs)}
-                        language={i18n.language}
-                        onRead={() =>
-                          markNotificationsRead.mutate({
-                            organizationId,
-                            notificationId: item.id,
-                          })
-                        }
+                        time={TIME_IN[group.id](item.createdAt, i18n.language)}
+                        onRead={() => markRead(item.id)}
                         onNavigate={() => setOpen(false)}
                       />
                     </li>
@@ -184,6 +215,7 @@ export function NotificationBell({
             ))
           )}
         </div>
+        <HandoffAlertsToggle />
       </PopoverContent>
     </Popover>
   );
@@ -192,13 +224,13 @@ export function NotificationBell({
 function NotificationRow({
   item,
   href,
-  language,
+  time,
   onRead,
   onNavigate,
 }: {
   item: Item;
   href: string | null;
-  language: string;
+  time: string;
   onRead: () => void;
   onNavigate: () => void;
 }) {
@@ -215,35 +247,42 @@ function NotificationRow({
         aria-hidden
         className={cn(
           "mt-1.5 size-2 shrink-0 rounded-full",
-          unread ? "bg-primary" : "bg-transparent",
+          unread && "bg-primary",
         )}
       />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn("text-sm", unread && "font-semibold")}>
+        <span className={cn("text-sm", unread && "font-medium")}>
           {unread ? (
             <span className="sr-only">{t("inbox.notifications.unread")}: </span>
           ) : null}
           {t(`inbox.notifications.kinds.${kind}`)}
         </span>
-        {detail ? (
-          <span dir="auto" className="text-muted-foreground truncate text-xs">
-            {detail}
-          </span>
-        ) : null}
-        <time
-          dateTime={item.createdAt}
-          className="text-muted-foreground text-xs"
-        >
-          {formatRelativeTime(item.createdAt, language)}
-        </time>
+        <span className="text-muted-foreground flex min-w-0 gap-1.5 text-[0.8125rem]">
+          {detail ? (
+            <>
+              <bdi title={detail} className="min-w-0 truncate">
+                {detail}
+              </bdi>
+              <span aria-hidden>·</span>
+            </>
+          ) : null}
+          <time dateTime={item.createdAt} className="shrink-0">
+            {time}
+          </time>
+        </span>
       </span>
     </>
   );
   const rowClass =
-    "hover:bg-accent/60 focus-visible:outline-ring flex min-h-14 min-w-0 flex-1 items-start gap-2 px-3 py-2.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2";
+    "focus-visible:outline-ring flex min-w-0 flex-1 items-start gap-3 py-2.5 ps-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid";
 
   return (
-    <div className="flex items-start">
+    <div
+      className={cn(
+        "group/notice flex items-center pe-2",
+        href && "hover:bg-accent/60",
+      )}
+    >
       {href ? (
         <Link
           href={href}
@@ -262,8 +301,11 @@ function NotificationRow({
         <Button
           size="icon-sm"
           variant="ghost"
-          className="m-1.5 shrink-0"
+          // Always in reach of the keyboard and of a finger; a mouse sees it
+          // on the row it is over.
+          className="text-muted-foreground shrink-0 opacity-0 transition-opacity group-hover/notice:opacity-100 focus-visible:opacity-100 max-md:size-11 max-md:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
           aria-label={`${t("inbox.notifications.markOne")}: ${t(`inbox.notifications.kinds.${kind}`)}`}
+          title={t("inbox.notifications.markOne")}
           onClick={onRead}
         >
           <Icons.Check aria-hidden />

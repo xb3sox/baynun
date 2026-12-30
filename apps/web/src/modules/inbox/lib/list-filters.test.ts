@@ -1,9 +1,15 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { appointments } from "~/modules/appointments/lib/api";
 
-import { inbox } from "./api";
+import {
+  inbox,
+  InboxApiError,
+  neverLoaded,
+  pollEvery,
+  shouldRetryRead,
+} from "./api";
 
 vi.mock("~/lib/api/utils", () => ({ getBaseUrl: () => "http://test.local" }));
 
@@ -23,6 +29,10 @@ const list = (params: Partial<ListParams> = {}) =>
     search: "",
     ...params,
   });
+
+const pace = (error: Error | null) => pollEvery(10_000)({ state: { error } });
+
+const refusal = (status: number) => new InboxApiError(status, undefined, "");
 
 describe("reads for the inbox screens", () => {
   let client: QueryClient;
@@ -82,6 +92,47 @@ describe("reads for the inbox screens", () => {
       list({ unread: true }),
     ].map(({ queryKey }) => JSON.stringify(queryKey));
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("takes a refusal as the answer, and tries again after a fault", () => {
+    expect(shouldRetryRead(0, refusal(403))).toBe(false);
+    expect(shouldRetryRead(0, refusal(404))).toBe(false);
+    expect(shouldRetryRead(2, refusal(500))).toBe(true);
+    expect(shouldRetryRead(3, refusal(500))).toBe(false);
+    expect(shouldRetryRead(0, new TypeError("offline"))).toBe(true);
+  });
+
+  it("stops the poll after a refusal, and only then", () => {
+    expect(pace(null)).toBe(10_000);
+    expect(pace(refusal(500))).toBe(10_000);
+    expect(pace(refusal(404))).toBe(false);
+    expect(pace(refusal(403))).toBe(false);
+  });
+
+  it("keeps a failed first load failed while a later poll tries again", async () => {
+    const queryFn = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(refusal(500))
+      .mockResolvedValueOnce("here");
+    const observer = new QueryObserver(client, {
+      queryKey: ["first-load"],
+      queryFn,
+      retry: false,
+    });
+    const seen: boolean[] = [];
+    const stop = observer.subscribe((result) => {
+      if (result.isFetching && result.errorUpdateCount > 0) {
+        expect(result.isError).toBe(false);
+        seen.push(neverLoaded(result));
+      }
+    });
+    await vi.waitFor(() =>
+      expect(neverLoaded(observer.getCurrentResult())).toBe(true),
+    );
+    await observer.refetch();
+    expect(seen).toContain(true);
+    expect(neverLoaded(observer.getCurrentResult())).toBe(false);
+    stop();
   });
 
   it("reads one conversation's latest appointment requests", async () => {

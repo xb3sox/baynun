@@ -12,7 +12,7 @@ const buttonVariants = cva(
       variant: {
         // Filled ones draw an edge in forced colours, where fills go.
         default:
-          "bg-primary text-primary-foreground hover:bg-primary-hover shadow-sm forced-colors:border",
+          "bg-primary text-primary-foreground hover:bg-primary-hover disabled:not-has-data-[slot=spinner]:bg-foreground/8 disabled:not-has-data-[slot=spinner]:text-muted-foreground shadow-sm disabled:opacity-100 disabled:shadow-none dark:font-semibold forced-colors:border",
         outline:
           "border-panel-edge bg-card hover:bg-secondary hover:text-secondary-foreground aria-expanded:bg-secondary aria-expanded:text-secondary-foreground border shadow-sm",
         secondary:

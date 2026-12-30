@@ -36,7 +36,7 @@ const NAMES = {
 } as const;
 
 async function render(locale: "en" | "ar", node: React.ReactNode) {
-  const { t } = await getTranslation({ locale, ns: "dashboard" });
+  const { t } = await getTranslation({ locale, ns: ["dashboard", "common"] });
   state.t = t;
   state.language = locale;
   const host = document.createElement("div");
@@ -127,7 +127,7 @@ describe.each(["en", "ar"] as const)(
       expect(buttons).toEqual(
         locale === "en"
           ? ["Review the reply", "Send anyway"]
-          : ["راجع الرد", "أرسل على أي حال"],
+          : ["مراجعة الرد", "إرسال على أي حال"],
       );
       if (locale === "ar") expect(alert?.textContent).not.toMatch(/[A-Za-z]/);
     });
@@ -155,16 +155,52 @@ describe.each(["en", "ar"] as const)(
       expect((await draft(false)).querySelector('[role="alert"]')).toBeNull();
     });
 
-    it("counts the selection and offers resolve and reopen", async () => {
+    it("says why the agent asked for a person, or only that it did", async () => {
+      const line = async (reason: "user_request" | null) =>
+        (
+          await render(
+            locale,
+            <MessageItem
+              message={{
+                ...emailDraft,
+                senderType: "system",
+                content:
+                  "Handoff requested: waiting for a teammate. AI replies paused.",
+                deliveryStatus: "sent",
+                metadata: null,
+              }}
+              organizationId="org"
+              channel="widget"
+              currentUserId="me"
+              assigneeId={null}
+              assigneeName={null}
+              handoverReason={reason}
+            />,
+          )
+        ).textContent;
+      expect(await line("user_request")).toMatch(
+        locale === "en" ? /asked for a person/ : /طلب العميل/,
+      );
+      const plain = await line(null);
+      expect(plain).not.toBe(await line("user_request"));
+      if (locale === "ar") expect(plain).not.toMatch(/[A-Za-z]/);
+    });
+
+    it.each([
+      ["open", { en: "Resolve", ar: "إغلاق" }],
+      ["closed", { en: "Reopen", ar: "إعادة الفتح" }],
+    ] as const)("counts the selection in the %s view", async (view, action) => {
       const host = await render(
         locale,
         <BulkBar
           organizationId="org"
           currentUserId="me"
+          view={view}
           selectedIds={["a", "b"]}
           selection="some"
           onToggleAll={noop}
           onDone={noop}
+          onCancel={noop}
         />,
       );
       const bar = host.querySelector('[role="toolbar"]');
@@ -178,9 +214,9 @@ describe.each(["en", "ar"] as const)(
       );
       const buttons = [...host.querySelectorAll("button:not([role])")];
       expect(buttons.map((b) => b.textContent)).toEqual(
-        expect.arrayContaining(
-          locale === "en" ? ["Resolve", "Reopen"] : ["إغلاق", "إعادة الفتح"],
-        ),
+        locale === "en"
+          ? ["Cancel", "Assign", action.en]
+          : ["إلغاء", "إسناد", action.ar],
       );
       expect(buttons.every((b) => !b.hasAttribute("disabled"))).toBe(true);
       if (locale === "ar") expect(bar?.textContent).not.toMatch(/[A-Za-z]/);
@@ -192,10 +228,12 @@ describe.each(["en", "ar"] as const)(
         <BulkBar
           organizationId="org"
           currentUserId="me"
+          view="open"
           selectedIds={[]}
           selection="none"
           onToggleAll={noop}
           onDone={noop}
+          onCancel={noop}
         />,
       );
       const resolve = [...none.querySelectorAll("button")].find((b) =>
@@ -208,10 +246,12 @@ describe.each(["en", "ar"] as const)(
         <BulkBar
           organizationId="org"
           currentUserId="me"
+          view="open"
           selectedIds={Array.from({ length: 51 }, (_, i) => `c${i}`)}
           selection="all"
           onToggleAll={noop}
           onDone={noop}
+          onCancel={noop}
         />,
       );
       expect(tooMany.querySelector('[role="alert"]')?.textContent).toContain(

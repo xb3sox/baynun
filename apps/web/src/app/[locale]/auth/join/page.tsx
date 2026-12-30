@@ -1,8 +1,7 @@
-import { notFound, redirect } from "next/navigation";
+import * as z from "zod";
 
 import { handle } from "@workspace/api/utils";
 
-import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { getInvitation, getSession } from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
@@ -10,6 +9,7 @@ import { Invitation } from "~/modules/organization/invitations/invitation";
 import { InvitationEmailMismatch } from "~/modules/organization/invitations/invitation-email-mismatch";
 import { InvitationEmailUnverified } from "~/modules/organization/invitations/invitation-email-unverified";
 import { InvitationExpired } from "~/modules/organization/invitations/invitation-expired";
+import { InvitationStart } from "~/modules/organization/invitations/invitation-start";
 
 export const generateMetadata = getMetadata({
   title: "organization:join.title",
@@ -25,25 +25,24 @@ export default async function JoinPage({
     inviteToken?: string;
   }>;
 }) {
-  const { invitationId, email, inviteToken } = await searchParams;
-
-  if (!invitationId) {
-    return notFound();
-  }
+  const { invitationId, inviteToken, ...link } = await searchParams;
+  // Anyone can write the link: only a real address is shown or passed on.
+  const email = z.email().safeParse(link.email).data;
 
   const session = await getSession();
 
+  if (!invitationId) {
+    return <InvitationExpired isSignedIn={Boolean(session?.user)} />;
+  }
+
   if (!session?.user) {
-    const searchParams = new URLSearchParams();
-    searchParams.set("invitationId", invitationId);
-    if (email) searchParams.set("email", email);
-    searchParams.set(
-      "redirectTo",
-      `${pathsConfig.auth.join}?${searchParams.toString()}`,
+    return (
+      <InvitationStart
+        invitationId={invitationId}
+        email={email}
+        inviteToken={inviteToken}
+      />
     );
-    // Not in the way back: only creating the account needs it.
-    if (inviteToken) searchParams.set("inviteToken", inviteToken);
-    return redirect(`${pathsConfig.auth.login}?${searchParams.toString()}`);
   }
 
   const invitation = await getInvitation({ id: invitationId });
@@ -56,7 +55,7 @@ export default async function JoinPage({
     });
 
     if (!organization) {
-      return notFound();
+      return <InvitationExpired isSignedIn />;
     }
 
     return <Invitation invitation={invitation} organization={organization} />;
@@ -77,5 +76,5 @@ export default async function JoinPage({
     );
   }
 
-  return <InvitationExpired />;
+  return <InvitationExpired isSignedIn />;
 }

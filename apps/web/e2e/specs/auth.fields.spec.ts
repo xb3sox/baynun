@@ -32,9 +32,11 @@ test("ar: a field error is shown inline, in Arabic, and tied to its input", asyn
 
   // The inline (localized) error, not the browser's own validation bubble.
   const error = page.locator("#password-login-email-error");
-  await expect(error).toHaveText("بريد إلكتروني غير مقبول");
+  await expect(error).toHaveText("تحقّق من صيغة البريد الإلكتروني.");
   await expect(email).toHaveAttribute("aria-invalid", "true");
-  await expect(email).toHaveAccessibleDescription("بريد إلكتروني غير مقبول");
+  await expect(email).toHaveAccessibleDescription(
+    "تحقّق من صيغة البريد الإلكتروني.",
+  );
   expect(signInRequests).toEqual([]);
 
   expect(health.errors).toEqual([]);
@@ -161,7 +163,7 @@ test("correct the reset address without resending to the same inbox", async ({
     ).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
-  await page.getByRole("button", { name: "Edit email" }).click();
+  await page.getByRole("button", { name: "Use a different email" }).click();
   await expect(email).toHaveValue("first@example.com");
   await expect(submit).toBeDisabled();
   await email.fill("second@example.com");

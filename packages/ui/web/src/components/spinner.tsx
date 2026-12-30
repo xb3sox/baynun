@@ -17,6 +17,7 @@ function Spinner({ className, label, ...props }: SpinnerProps) {
   const { t } = useTranslation("common");
   return (
     <Icons.Loader2
+      data-slot="spinner"
       role="status"
       aria-label={label ?? t("loading")}
       className={cn("size-4 animate-spin", className)}

@@ -7,6 +7,7 @@ import { STRINGS } from "../../widget/src/i18n";
 import { localized } from "../constants";
 import { deleteOrganization } from "../helpers/organization";
 import { isAbortFailure, watchPageHealth } from "../helpers/page-health";
+import { answerNoWebsite } from "../helpers/setup";
 import { rawKeyPattern, translator } from "../helpers/translations";
 
 import type { Page, Request, Response } from "@playwright/test";
@@ -251,6 +252,7 @@ for (const locale of ["ar", "en"] as const) {
       // ── 2. Create an agent ──
       await page.goto(localized(routes.agents.new, locale));
       await expectLocale(page, locale);
+      await answerNoWebsite(page, t);
       const agentName = locale === "ar" ? "مساعد العيادة" : "Clinic assistant";
       // A name typed before React hydrates the form is reset on hydration,
       // and the submit then fails on an empty name. WebKit hydrates later
@@ -499,7 +501,7 @@ for (const locale of ["ar", "en"] as const) {
       await row.click();
       await expect(page).toHaveURL(new RegExp(`/inbox/${conversationId}$`));
       await expect(
-        page.getByText(t("inbox.systemEvents.handoff")),
+        page.getByText(t("inbox.reason.user_request")),
       ).toBeVisible();
       await expect(
         page.getByRole("log").getByText(knowledge.question),

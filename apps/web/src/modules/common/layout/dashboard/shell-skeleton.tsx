@@ -41,7 +41,10 @@ export function ShellSkeleton({
             </div>
           ) : null}
           <div className="ms-auto flex items-center gap-1 max-md:gap-0">
-            <Skeleton className="h-9 w-9 lg:w-60" />
+            {/* An icon to tap, and from lg a field. */}
+            <span className="flex size-9 items-center justify-center max-md:size-11 lg:w-60 pointer-coarse:size-11">
+              <Skeleton className="size-4 lg:h-9 lg:w-full" />
+            </span>
             {bell ? (
               <span className="flex size-9 items-center justify-center max-md:size-11 pointer-coarse:size-11">
                 <Skeleton className="size-4" />

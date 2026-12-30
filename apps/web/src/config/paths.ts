@@ -104,7 +104,8 @@ const pathsConfig = {
       analyticsTeam: `${DASHBOARD_PREFIX}/${slug}/analytics/team`,
       agents: {
         index: `${DASHBOARD_PREFIX}/${slug}/agents`,
-        new: `${DASHBOARD_PREFIX}/${slug}/agents/new`,
+        /** A new agent goes through the same set-up as the first one. */
+        new: `${SETUP_PREFIX}/${slug}`,
         /** The agent home: the Test tab. */
         detail: (agentId: string) =>
           `${DASHBOARD_PREFIX}/${slug}/agents/${agentId}`,

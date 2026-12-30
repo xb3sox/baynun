@@ -1,27 +1,25 @@
-import { Button } from "@workspace/ui-web/button";
-import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
+import { cn } from "@workspace/ui";
+import { buttonVariants } from "@workspace/ui-web/button";
+import { Disclosure } from "@workspace/ui-web/disclosure";
 import { Icons } from "@workspace/ui-web/icons";
 import { Progress } from "@workspace/ui-web/progress";
+import { Step, StepList } from "@workspace/ui-web/step-list";
 
+import { pathsConfig } from "~/config/paths";
 import { embedDomain } from "~/modules/agents/lib/widget-activity";
 import { isolate } from "~/modules/common/records/format";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
 
 import { formatCount } from "../lib/format";
-import { setupProgress } from "../lib/setup";
+import { nextStep, setupProgress, stepBlocker, stepHref } from "../lib/setup";
 import { SetupHideButton } from "./setup-visibility";
 
-import type { SetupStep } from "../lib/setup";
-import type { Overview, T } from "./overview-parts";
-import type { pathsConfig } from "~/config/paths";
+import type { SetupData, SetupStep } from "../lib/setup";
+import type { T } from "./overview-parts";
+import type { MemberRole } from "@workspace/auth";
 
 type Paths = ReturnType<typeof pathsConfig.dashboard.organization>;
-
-interface SetupAction {
-  href: string;
-  label: string;
-}
 
 /** The finished checklist, collapsed to one line. */
 export function SetupDone({
@@ -29,293 +27,272 @@ export function SetupDone({
   action,
 }: {
   label: string;
-  action: SetupAction;
+  action: { href: string; label: string };
 }) {
   return (
     <div
       data-testid="home-setup-done"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2"
+      className="bg-card flex flex-wrap items-center justify-between gap-x-4 rounded-xl border px-4 py-2 md:px-5"
     >
-      <p className="flex items-center gap-2 text-sm">
-        <span
+      <p className="flex min-h-9 items-center gap-2.5 text-sm">
+        <Icons.CircleCheck
           aria-hidden
-          className="bg-success text-success-foreground grid size-5 place-items-center rounded-full"
-        >
-          <Icons.Check className="size-3" />
-        </span>
+          className="text-success size-4 shrink-0"
+        />
         {label}
       </p>
-      <Button
-        size="sm"
-        variant="ghost"
-        nativeButton={false}
-        render={<TurboLink href={action.href} />}
+      <TurboLink
+        href={action.href}
+        className={cn(buttonVariants({ variant: "link" }), "px-0")}
       >
         {action.label}
-        <Icons.ArrowRight className="rtl:-scale-x-100" />
-      </Button>
+      </TurboLink>
     </div>
   );
 }
 
+interface SetupCardProps {
+  readonly t: T;
+  readonly steps: SetupStep[];
+  readonly setup: SetupData;
+  readonly paths: Paths;
+  readonly locale: string;
+  /** Nothing waits beside it: the card has the whole width. */
+  readonly isQuiet?: boolean;
+  /** What this person may do. Left out, every step is offered. */
+  readonly role?: MemberRole;
+}
+
+/** The way to a live agent: what is done, the one thing to do now, the rest. */
 export function SetupCard({
   t,
   steps,
   setup,
   paths,
   locale,
-}: {
-  t: T;
-  steps: SetupStep[];
-  setup: Overview["setup"];
-  paths: Paths;
-  locale: string;
-}) {
+  isQuiet = false,
+  role = "owner",
+}: SetupCardProps) {
   const progress = setupProgress(steps);
   const progressLabel = t("home.setup.progress", {
     done: formatCount(progress.done, locale),
     total: formatCount(progress.total, locale),
   });
-  const agent = setup.agent;
-  const name = isolate(agent?.name ?? "");
-  const since = (value: string | null) =>
-    value ? formatRelativeTime(value, locale) : "";
+  const next = nextStep(steps);
+  const done = steps.filter((step) => step.done);
+  // The workspace's own address ends its dashboard path.
+  const setupPath = pathsConfig.setup.organization(
+    paths.index.split("/").at(-1) ?? "",
+  );
 
-  const copy = (
-    step: SetupStep,
-  ): { title: string; body: string; actions: SetupAction[] } => {
-    switch (step.id) {
-      case "create":
-        return {
-          title: t("home.setup.create.title"),
-          body: step.done
-            ? t("home.setup.create.done", { name })
-            : t("home.setup.create.todo"),
-          actions: step.done
-            ? []
-            : [
-                {
-                  href: paths.agents.new,
-                  label: t("home.setup.create.action"),
-                },
-              ],
-        };
-      case "knowledge":
-        return {
-          title: t("home.setup.knowledge.title"),
-          body:
-            step.state === "todo"
-              ? t("home.setup.knowledge.todo")
-              : step.state === "needs-knowledge"
-                ? t("home.setup.knowledge.needsKnowledge", { name })
-                : step.state === "processing"
-                  ? t("home.setup.knowledge.processing", { name })
-                  : t("home.setup.knowledge.done", { name }),
-          actions:
-            step.state === "needs-knowledge" && agent
-              ? [
-                  {
-                    href: paths.agents.knowledge(agent.id),
-                    label: t("home.setup.knowledge.action"),
-                  },
-                ]
-              : [],
-        };
-      case "preview":
-        return {
-          title: t("home.setup.preview.title"),
-          body: step.done
-            ? t("home.setup.preview.done")
-            : t("home.setup.preview.todo"),
-          actions:
-            !step.done && agent
-              ? [
-                  {
-                    href: paths.agents.detail(agent.id),
-                    label: t("home.setup.preview.action"),
-                  },
-                ]
-              : [],
-        };
-      case "live":
-        return {
-          title: t("home.setup.live.title"),
-          body:
-            step.state === "done"
-              ? setup.widgetOrigin
-                ? t("home.setup.live.done", {
-                    host: isolate(embedDomain(setup.widgetOrigin)),
-                  })
-                : t("home.setup.live.doneVisitor", {
-                    when: since(setup.widgetSeenAt),
-                  })
-              : step.state === "waiting"
-                ? t("home.setup.live.waiting")
-                : t("home.setup.live.todo"),
-          actions:
-            step.state === "waiting" && agent
-              ? [
-                  {
-                    href: paths.agents.deploy(agent.id),
-                    label: t("home.setup.live.embedAction"),
-                  },
-                ]
-              : step.state === "todo" && agent
-                ? [
-                    {
-                      href: `${paths.agents.new}?step=live&agent=${agent.id}`,
-                      label: t("home.setup.live.action"),
-                    },
-                  ]
-                : [],
-        };
-      case "conversation":
-        return {
-          title: t("home.setup.conversation.title"),
-          body:
-            step.state === "done"
-              ? t("home.setup.conversation.done", {
-                  when: since(setup.firstConversationAt),
-                })
-              : step.state === "waiting"
-                ? t("home.setup.conversation.waiting")
-                : t("home.setup.conversation.todo"),
-          actions: [],
-        };
-      case "whatsapp":
-        return {
-          title: t("home.setup.whatsapp.title"),
-          body:
-            step.state === "done"
-              ? t("home.setup.whatsapp.done")
-              : step.state === "waiting"
-                ? t("home.setup.whatsapp.waiting")
-                : t("home.setup.whatsapp.todo"),
-          actions:
-            step.state === "todo" && agent
-              ? [
-                  {
-                    href: paths.agents.channels(agent.id),
-                    label: t("home.setup.whatsapp.action"),
-                  },
-                ]
-              : [],
-        };
-    }
+  const left = steps.filter((step) => !step.done);
+  const row = (step: SetupStep) => {
+    const blocker = stepBlocker(step.id, role);
+    const isNext = step.id === next?.id;
+    return (
+      <SetupRow
+        key={step.id}
+        t={t}
+        step={step}
+        // The finished ones are folded, so the count goes on from there.
+        number={formatCount(done.length + left.indexOf(step) + 1, locale)}
+        body={
+          !step.done && blocker && isNext
+            ? t(
+                blocker === "owner"
+                  ? "home.setup.ownerPublishes"
+                  : "home.setup.askAdmin",
+              )
+            : bodyOf(t, step, setup, locale)
+        }
+        href={
+          blocker ? null : stepHref(step, setup.agent?.id, paths, setupPath)
+        }
+        isNext={isNext}
+        isWide={isQuiet}
+      />
+    );
   };
 
-  // The first unfinished required step gets the primary button.
-  const next = steps.find((step) => !step.done && !step.optional)?.id;
-
   return (
-    <Card data-testid="home-setup">
-      <CardHeader className="gap-1 space-y-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">{t("home.setup.title")}</h2>
-          <div className="flex items-center gap-2">
-            <p className="text-muted-foreground text-sm tabular-nums">
-              {progressLabel}
-            </p>
-            <SetupHideButton
-              label={t("home.setup.hide")}
-              description={t("home.setup.hideLabel")}
-            />
-          </div>
-        </div>
+    <section
+      data-testid="home-setup"
+      aria-labelledby="home-setup-title"
+      className="bg-card text-card-foreground flex min-w-0 flex-col gap-3 rounded-xl border p-4 md:p-5"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <h2
+          id="home-setup-title"
+          className="min-w-0 pt-1.5 text-base leading-snug font-semibold max-md:pt-2.5"
+        >
+          {t("home.setup.title")}
+        </h2>
+        <SetupHideButton
+          label={t("home.setup.hide")}
+          description={t("home.setup.hideLabel")}
+        />
+      </div>
+      <div className="flex items-center gap-3">
         <Progress
           value={progress.done}
           max={progress.total}
           aria-label={t("home.setup.title")}
           aria-valuetext={progressLabel}
-          className="mt-2"
+          className="min-w-0 flex-1"
         />
-      </CardHeader>
-      <CardContent>
-        <ol className="flex flex-col gap-4">
-          {steps.map((step, index) => {
-            const { title, body, actions } = copy(step);
-            return (
-              <li
-                key={step.id}
-                data-step={step.id}
-                aria-current={step.id === next ? "step" : undefined}
-                data-done={step.done}
-                data-state={step.state}
-                className="flex gap-3"
-              >
-                <span
-                  aria-hidden
-                  className={
-                    step.done
-                      ? "bg-success/12 text-success flex size-6 flex-none items-center justify-center rounded-full"
-                      : step.optional
-                        ? "text-muted-foreground flex size-6 flex-none items-center justify-center rounded-full border border-dashed"
-                        : "text-muted-foreground flex size-6 flex-none items-center justify-center rounded-full border text-sm font-medium tabular-nums"
-                  }
-                >
-                  {step.done ? (
-                    <Icons.Check className="size-4" />
-                  ) : step.optional ? (
-                    <Icons.Plus className="size-4" />
-                  ) : (
-                    formatCount(index + 1, locale)
-                  )}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <h3 className="text-sm font-medium">
-                    {title}
-                    {step.optional && (
-                      <span className="text-muted-foreground font-normal">
-                        {" "}
-                        · {t("home.setup.optional")}
-                      </span>
-                    )}
-                    <span className="sr-only">
-                      {" "}
-                      (
-                      {step.done
-                        ? t("home.setup.done")
-                        : t("home.setup.notDone")}
-                      )
-                    </span>
-                  </h3>
-                  {/* Show context for the next task and for states that report actual progress. */}
-                  {(step.id === next ||
-                    step.state !== "todo" ||
-                    step.optional) && (
-                    <p
-                      className="text-muted-foreground text-sm"
-                      data-volatile={step.done || undefined}
-                    >
-                      {body}
-                    </p>
-                  )}
-                  {actions.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {actions.map((action, actionIndex) => (
-                        <Button
-                          key={action.href}
-                          size="sm"
-                          variant={
-                            step.id === next && actionIndex === 0
-                              ? "default"
-                              : "outline"
-                          }
-                          nativeButton={false}
-                          render={<TurboLink href={action.href} />}
-                        >
-                          {action.label}
-                          <Icons.ArrowRight className="rtl:-scale-x-100" />
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </CardContent>
-    </Card>
+        <p className="text-muted-foreground shrink-0 text-sm tabular-nums">
+          {progressLabel}
+        </p>
+      </div>
+      <div className="flex flex-col">
+        {done.length > 0 && (
+          <Disclosure
+            label={t("home.setup.finished")}
+            contentClassName="pt-0 pb-2"
+          >
+            <StepList>{done.map(row)}</StepList>
+          </Disclosure>
+        )}
+        <StepList>{left.map(row)}</StepList>
+      </div>
+    </section>
   );
+}
+
+function SetupRow({
+  t,
+  step,
+  number,
+  body,
+  href,
+  isNext,
+  isWide,
+}: {
+  t: T;
+  step: SetupStep;
+  number: string;
+  body: string;
+  href: string | null;
+  isNext: boolean;
+  isWide: boolean;
+}) {
+  const title = t(`home.setup.${step.id}.title`);
+  // A later step says something only when something is going on.
+  const hasBody =
+    isNext ||
+    step.done ||
+    step.state === "processing" ||
+    (step.optional && step.state === "waiting");
+  return (
+    <Step
+      state={step.done ? "done" : isNext ? "current" : "later"}
+      number={step.optional ? <Icons.Plus /> : number}
+      title={
+        <>
+          {href && !isNext ? (
+            <TurboLink
+              href={href}
+              className="focus-visible:outline-ring rounded-sm underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3"
+            >
+              {title}
+            </TurboLink>
+          ) : (
+            title
+          )}
+          {step.optional && (
+            <span className="text-muted-foreground font-normal">
+              {" · "}
+              {t("home.setup.optional")}
+            </span>
+          )}
+        </>
+      }
+      stateLabel={step.done ? t("home.setup.done") : t("home.setup.notDone")}
+      data-step={step.id}
+      data-done={step.done}
+      data-state={step.state}
+    >
+      {hasBody && (
+        <div
+          className={cn(
+            "flex w-full flex-col items-start gap-3",
+            isWide && "sm:flex-row sm:items-center sm:justify-between",
+          )}
+        >
+          <p
+            className="text-muted-foreground min-w-0"
+            data-volatile={step.done || undefined}
+          >
+            {body}
+          </p>
+          {isNext && href && (
+            <TurboLink href={href} className={cn(buttonVariants(), "shrink-0")}>
+              {actionOf(t, step)}
+            </TurboLink>
+          )}
+        </div>
+      )}
+    </Step>
+  );
+}
+
+function actionOf(t: T, step: SetupStep): string {
+  // The set-up opens where the person left it.
+  if (step.id === "create") return t("home.setup.resume");
+  return t(`home.setup.${step.id}.action`);
+}
+
+function bodyOf(
+  t: T,
+  step: SetupStep,
+  setup: SetupData,
+  locale: string,
+): string {
+  const name = isolate(setup.agent?.name ?? "");
+  const since = (value: string | null) =>
+    value ? formatRelativeTime(value, locale) : "";
+  switch (step.id) {
+    case "create":
+      return step.done
+        ? t("home.setup.create.done", { name })
+        : t("home.setup.create.todo");
+    case "knowledge":
+      if (step.state === "needs-knowledge") {
+        return t("home.setup.knowledge.needsKnowledge", { name });
+      }
+      if (step.state === "processing") {
+        return t("home.setup.knowledge.processing", { name });
+      }
+      return step.done
+        ? t("home.setup.knowledge.done", { name })
+        : t("home.setup.knowledge.todo");
+    case "preview":
+      return step.done
+        ? t("home.setup.preview.done")
+        : t("home.setup.preview.todo");
+    case "live":
+      if (!step.done) return t("home.setup.live.todo");
+      if (setup.widgetOrigin) {
+        return t("home.setup.live.done", {
+          host: isolate(embedDomain(setup.widgetOrigin)),
+        });
+      }
+      return setup.widgetSeenAt
+        ? t("home.setup.live.doneVisitor", { when: since(setup.widgetSeenAt) })
+        : t("home.setup.live.doneLink");
+    case "conversation":
+      if (step.done) {
+        return t("home.setup.conversation.done", {
+          when: since(setup.firstConversationAt),
+        });
+      }
+      return step.state === "waiting"
+        ? t("home.setup.conversation.waiting")
+        : t("home.setup.conversation.todo");
+    case "whatsapp":
+      if (step.state === "waiting") return t("home.setup.whatsapp.waiting");
+      return step.done
+        ? t("home.setup.whatsapp.done")
+        : t("home.setup.whatsapp.todo");
+  }
 }

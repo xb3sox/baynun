@@ -73,7 +73,7 @@ function ChipsInput({
     <div
       data-slot="chips-input"
       className={cn(
-        "border-input bg-card has-[input:focus-visible]:outline-ring has-[input:focus-visible]:border-ring flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-md border p-1 text-sm has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-solid max-md:min-h-11",
+        "border-input bg-card has-[input:focus-visible]:outline-ring has-[input:focus-visible]:border-ring flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-md border p-1 text-sm has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-solid max-md:min-h-11",
         isInvalid && "border-destructive",
         disabled && "opacity-50",
         className,

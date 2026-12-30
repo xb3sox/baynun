@@ -5,17 +5,18 @@ import { memo, useEffect } from "react";
 
 import { SocialProvider as SocialProviderType } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import { Spinner } from "@workspace/ui-web/spinner";
 
-import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 
 import envConfig from "../../../../env.client";
+import { AFTER_SIGN_IN } from "../lib/after-sign-in";
 import { auth } from "../lib/api";
 import { authErrorPath } from "../lib/invite-only";
+import { useLastUsed } from "../lib/use-last-used";
+import { LastUsedBadge } from "./parts";
 
 import type { Icon } from "@workspace/ui-web/icons";
 
@@ -43,15 +44,17 @@ const SocialProvider = ({
   redirectTo,
   context,
   isSubmitting,
+  isLastUsed,
   onClick,
 }: {
   provider: SocialProviderType;
   isSubmitting: boolean;
+  isLastUsed: boolean;
   onClick: () => void;
   context?: "signin" | "signup";
   redirectTo?: string;
 }) => {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("auth");
   const Icon = SocialIcons[provider];
 
   useEffect(() => {
@@ -70,48 +73,40 @@ const SocialProvider = ({
 
   return (
     <Button
-      key={provider}
       variant="outline"
       type="button"
-      size="lg"
-      className="relative flex-1 gap-2"
+      className="relative w-full"
       disabled={isSubmitting}
       onClick={onClick}
     >
       {isSubmitting ? (
         <Spinner />
       ) : (
-        <>
-          <Icon className="size-5 dark:brightness-125" />
-          <span className="leading-none" translate="no">
-            {PROVIDER_NAMES[provider]}
-          </span>
-        </>
+        <Icon aria-hidden className="size-4 dark:brightness-125" />
       )}
-
-      {authClient.isLastUsedLoginMethod(provider) && (
-        <Badge className="absolute -end-4 top-0 z-10 -translate-y-1/2 shadow-sm">
-          {t("lastUsed")}
-        </Badge>
-      )}
+      {t("login.continueWith", { provider: PROVIDER_NAMES[provider] })}
+      {isLastUsed && <LastUsedBadge isCorner />}
     </Button>
   );
 };
 
 export const SocialProviders = memo<SocialProvidersProps>(
-  ({ providers, redirectTo = pathsConfig.dashboard.user.index, context }) => {
+  ({ providers, redirectTo = AFTER_SIGN_IN, context }) => {
     const signIn = useMutation(auth.mutations.signIn.social);
+
+    const lastUsed = useLastUsed(providers);
 
     if (providers.length === 0) return null;
 
     return (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-2">
         {providers.map((provider) => (
           <SocialProvider
             key={provider}
             provider={provider}
             redirectTo={redirectTo}
             context={context}
+            isLastUsed={provider === lastUsed}
             isSubmitting={
               signIn.isPending && signIn.variables.provider === provider
             }

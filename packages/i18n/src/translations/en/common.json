@@ -84,6 +84,8 @@
     "help": "Help and contact",
     "userMenu": "Account menu: {{name}} ({{email}})",
     "switchWorkspace": "Switch workspace",
+    "backTo": "Back to {{name}}",
+    "profile": "Profile",
     "palette": {
       "open": "Search pages, agents and customers ({{shortcut}})",
       "title": "Search",
@@ -327,7 +329,7 @@
   "email": "Email",
   "skip": "Skip",
   "finish": "Finish",
-  "two-factor": "Two-factor Authentication",
+  "two-factor": "Two-factor authentication",
   "error": {
     "label": "Error",
     "title": "Request failed",

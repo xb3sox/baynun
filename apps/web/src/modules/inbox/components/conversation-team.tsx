@@ -14,6 +14,7 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { inbox } from "../lib/api";
 import { useErrorMessage } from "../lib/use-inbox-mutations";
+import { QUIET_MENU, QUIET_TRIGGER } from "./details-parts";
 
 const NO_TEAM = "none";
 
@@ -61,9 +62,7 @@ export function ConversationTeam({
     onError: (error) => toast.add({ title: message(error), type: "error" }),
   });
 
-  if (teams.length === 0) {
-    return team ? <span dir="auto">{team.name}</span> : t("inbox.teams.none");
-  }
+  if (teams.length === 0) return <span dir="auto">{team?.name}</span>;
 
   return (
     <Select
@@ -81,16 +80,20 @@ export function ConversationTeam({
     >
       <SelectTrigger
         size="sm"
-        className="w-full"
+        className={QUIET_TRIGGER}
         aria-label={t("inbox.teams.field")}
       >
-        <SelectValue />
+        <SelectValue>
+          <span dir="auto">{team?.name ?? t("inbox.teams.none")}</span>
+        </SelectValue>
       </SelectTrigger>
-      <SelectContent align="start">
+      <SelectContent align="start" className={QUIET_MENU}>
         <SelectItem value={NO_TEAM}>{t("inbox.teams.none")}</SelectItem>
         {teams.map((row) => (
           <SelectItem key={row.id} value={row.id}>
-            <span dir="auto">{row.name}</span>
+            <span dir="auto" className="min-w-0 truncate">
+              {row.name}
+            </span>
           </SelectItem>
         ))}
       </SelectContent>

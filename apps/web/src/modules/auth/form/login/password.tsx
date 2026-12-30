@@ -7,30 +7,29 @@ import { Controller, useForm } from "react-hook-form";
 
 import { passwordLoginSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
 import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
-import { Input, PasswordInput } from "@workspace/ui-web/input";
-import { Spinner } from "@workspace/ui-web/spinner";
+import { PasswordInput } from "@workspace/ui-web/input";
 
 import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { onPromise } from "~/utils";
 
+import { AFTER_SIGN_IN } from "../../lib/after-sign-in";
 import { auth } from "../../lib/api";
+import { shownInForm, useFormProblem } from "../../lib/form-problem";
+import { EmailField } from "../email-field";
+import { FormError, SubmitButton } from "../parts";
 
 interface PasswordLoginFormProps {
   readonly redirectTo?: string;
   readonly email?: string;
+  readonly onEmail?: (email: string) => void;
   readonly onTwoFactorRedirect?: () => void;
 }
 
 export const PasswordLoginForm = memo<PasswordLoginFormProps>(
-  ({
-    redirectTo = pathsConfig.dashboard.user.index,
-    email,
-    onTwoFactorRedirect,
-  }) => {
+  ({ redirectTo = AFTER_SIGN_IN, email, onEmail, onTwoFactorRedirect }) => {
     const { t } = useTranslation(["common", "auth"]);
 
     const form = useForm({
@@ -44,6 +43,7 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
 
     const signIn = useMutation({
       ...auth.mutations.signIn.email,
+      ...shownInForm,
       onSuccess: (ctx) => {
         if ("twoFactorRedirect" in ctx) {
           return onTwoFactorRedirect?.();
@@ -51,52 +51,39 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
       },
     });
 
+    const problem = useFormProblem(signIn.error);
+    // Stays busy until the browser has left for the next page.
+    const isSubmitting = signIn.isPending || signIn.isSuccess;
+
     return (
       <form
         method="post"
         id="password-login-form"
         noValidate
         onSubmit={onPromise(
-          form.handleSubmit((data) =>
-            signIn.mutateAsync({
-              ...data,
-              callbackURL: redirectTo,
-            }),
-          ),
+          form.handleSubmit((data) => {
+            if (!isSubmitting) {
+              signIn.mutate({ ...data, callbackURL: redirectTo });
+            }
+          }),
         )}
-        className="flex flex-col gap-6"
+        className="flex flex-col gap-5"
       >
         <Controller
           name="email"
           control={form.control}
           render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="password-login-email">
-                {t("common:email")}
-              </FieldLabel>
-              <Input
-                {...field}
-                id="password-login-email"
-                type="email"
-                aria-invalid={fieldState.invalid}
-                aria-describedby={
-                  fieldState.invalid ? "password-login-email-error" : undefined
-                }
-                autoCapitalize="none"
-                autoComplete="email webauthn"
-                inputMode="email"
-                spellCheck={false}
-                maxLength={254}
-                required
-                disabled={form.formState.isSubmitting}
-              />
-              {fieldState.invalid && (
-                <FieldError
-                  id="password-login-email-error"
-                  errors={[fieldState.error]}
-                />
-              )}
-            </Field>
+            <EmailField
+              {...field}
+              onBlur={() => {
+                field.onBlur();
+                onEmail?.(field.value);
+              }}
+              id="password-login-email"
+              autoComplete="email webauthn"
+              isInvalid={fieldState.invalid}
+              disabled={isSubmitting}
+            />
           )}
         />
 
@@ -123,13 +110,14 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
                   }
                   autoComplete="current-password webauthn"
                   required
-                  disabled={form.formState.isSubmitting}
+                  disabled={isSubmitting}
                 />
                 {fieldState.invalid && (
-                  <FieldError
-                    id="password-login-password-error"
-                    errors={[fieldState.error]}
-                  />
+                  <FieldError id="password-login-password-error">
+                    {field.value
+                      ? t("auth:register.passwordLength")
+                      : t("auth:register.passwordMissing")}
+                  </FieldError>
                 )}
               </Field>
             )}
@@ -137,7 +125,7 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
 
           <TurboLink
             href={pathsConfig.auth.forgotPassword}
-            className="text-muted-foreground hover:text-primary absolute end-0 top-0 inline-flex min-h-6 items-center text-sm underline underline-offset-4"
+            className="text-muted-foreground hover:text-foreground focus-visible:outline-ring absolute end-0 top-0 inline-flex min-h-6 items-center rounded-sm text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             {t("account.password.forgot.label")}
           </TurboLink>
@@ -157,7 +145,7 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
                 name={field.name}
                 checked={field.value}
                 onCheckedChange={field.onChange}
-                disabled={form.formState.isSubmitting}
+                disabled={isSubmitting}
                 aria-invalid={fieldState.invalid}
               />
               <FieldLabel htmlFor="password-login-remember-me">
@@ -167,14 +155,10 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
           )}
         />
 
-        <Button
-          type="submit"
-          className="w-full"
-          size="lg"
-          disabled={form.formState.isSubmitting}
-        >
-          {form.formState.isSubmitting ? <Spinner /> : t("login.cta")}
-        </Button>
+        <FormError message={problem?.message} />
+        <SubmitButton isSubmitting={isSubmitting}>
+          {t("login.cta")}
+        </SubmitButton>
       </form>
     );
   },

@@ -1,6 +1,6 @@
 /**
- * Pure helpers for the "new agent" wizard: your business (template, name,
- * language, tone), knowledge (website or pasted text), test, go live.
+ * Pure helpers for the first run: your business (website, or a few facts by
+ * hand), try the agent, go live.
  * The step and the created agent live in the URL so the flow is deep-linkable,
  * survives back/forward and resumes after a refresh.
  */
@@ -131,18 +131,9 @@ export const crawlKey = (agentId: string, url: string) =>
 export type CrawlState =
   | { status: "idle" }
   | { status: "queued"; key: string }
-  /** `restored`: rebuilt from the stored source after a refresh, not a live request. */
-  | { status: "reading"; key: string; slow: boolean; restored?: boolean }
+  | { status: "reading"; key: string; slow: boolean }
   | { status: "done"; key: string; pagesCount: number; skippedCount: number }
-  | { status: "failed"; key: string; reason: string }
-  /** After a refresh: the request was lost and no source exists yet. */
-  | { status: "unknown"; key: string };
-
-export interface StoredWebsiteSource {
-  status: string;
-  pagesCount: number | null;
-  errorMessage: string | null;
-}
+  | { status: "failed"; key: string; reason: string };
 
 /**
  * Where a stored website reading stands. A ready site being read again keeps
@@ -172,7 +163,6 @@ export type CrawlAction =
   | { type: "slow"; key: string }
   | { type: "succeed"; key: string; pagesCount: number; skippedCount: number }
   | { type: "fail"; key: string; reason: string }
-  | { type: "restore"; key: string; source: StoredWebsiteSource | null }
   | { type: "reset" };
 
 /** The state for this agent and site, or idle when it belongs to another. */
@@ -214,27 +204,5 @@ export function crawlReducer(
       return current.status === "reading" || current.status === "queued"
         ? { status: "failed", key: action.key, reason: action.reason }
         : state;
-    case "restore": {
-      // A request running in this tab is the better source of truth.
-      const restorable =
-        current.status === "idle" ||
-        current.status === "unknown" ||
-        (current.status === "reading" && current.restored === true);
-      if (!restorable) return state;
-      const { source, key } = action;
-      if (!source) return { status: "unknown", key };
-      if (source.status === "ready") {
-        return {
-          status: "done",
-          key,
-          pagesCount: source.pagesCount ?? 0,
-          skippedCount: 0,
-        };
-      }
-      if (source.status === "failed") {
-        return { status: "failed", key, reason: source.errorMessage ?? "" };
-      }
-      return { status: "reading", key, slow: false, restored: true };
-    }
   }
 }

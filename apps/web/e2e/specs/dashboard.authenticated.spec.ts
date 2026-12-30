@@ -5,6 +5,8 @@ import { pathsConfig } from "~/config/paths";
 import { e2eUser, localized } from "../constants";
 import { deleteOrganization } from "../helpers/organization";
 import { watchPageHealth } from "../helpers/page-health";
+import { answerNoWebsite } from "../helpers/setup";
+import { translator } from "../helpers/translations";
 import { DashboardPage } from "../pages/dashboard.page";
 import { SettingsPage } from "../pages/settings.page";
 
@@ -87,53 +89,62 @@ test("user creates an organization and an agent, and opens the inbox", async ({
   const organization = pathsConfig.dashboard.organization(slug);
 
   try {
-    // Empty agents list points to the new-agent wizard.
+    // Empty agents list points to the set-up.
     await page.goto(localized(organization.agents.index));
     await page.getByRole("button", { name: "New agent" }).click();
-    await expect(page).toHaveURL(/\/agents\/new/);
+    await expect(page).toHaveURL(new RegExp(`/setup/${slug}$`));
     await expect(
       page.getByRole("navigation", { name: "Setup steps" }),
     ).toBeVisible();
 
-    // Step 1: the default template ("Any business"), a name, then create.
+    // Step 1: no website, the default type ("Any business"), a name, create.
+    await answerNoWebsite(page, translator("en"));
     await expect(
       page.getByRole("radio", { name: "Any business" }),
     ).toBeChecked();
-    await page.getByLabel("Agent Name").fill("E2E Support Bot");
-    await page.getByRole("button", { name: "Create agent" }).click();
+    await page.getByLabel("Agent name").fill("E2E Support Bot");
+    await page.getByRole("button", { name: "Create my agent" }).click();
 
-    // Step 2: knowledge. No outbound internet in E2E: skip to the test.
+    // Without a website it asks for a few facts. Skip to the test.
     await expect(
-      page.getByRole("heading", { name: "Add what your agent knows" }),
+      page.getByRole("heading", { name: "Tell your agent the basics" }),
     ).toBeFocused();
     await expect(page).toHaveURL(/step=knowledge&agent=/);
-    await expect(page.getByText("No knowledge yet")).toBeVisible();
-    await page.getByRole("button", { name: "Skip for now and test" }).click();
+    await page.getByRole("button", { name: "Skip for now" }).click();
 
-    // Step 3: the real playground chat, with the template's questions.
+    // Step 2: the real test chat, with the template's questions.
     await expect(
       page.getByRole("heading", { name: "Try your agent" }),
     ).toBeFocused();
     await expect(page).toHaveURL(/step=preview&agent=/);
+    await expect(
+      page
+        .getByText("Your agent has nothing to answer from yet.")
+        .filter({ visible: true })
+        .last(),
+    ).toBeVisible();
     await expect(page.getByLabel("Playground message")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "What services do you offer?" }),
     ).toBeVisible();
 
-    // Step 4: publish, see the embed code, then allow a domain in Deploy.
-    await page.getByRole("button", { name: "Continue to go live" }).click();
-    await expect(page.getByRole("heading", { name: "Go live" })).toBeVisible();
+    // Step 3: publish, see the embed code, then add a website in Deploy.
+    await page.getByRole("button", { name: "Go live", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Put your agent to work" }),
+    ).toBeFocused();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
-    await expect(page.getByText("E2E Support Bot is published.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Your agent is live" }),
+    ).toBeFocused();
+    await page.getByRole("button", { name: "Show code" }).click();
     await expect(page.getByLabel("Embed code for this agent")).toContainText(
       "data-agent-id=",
     );
     const liveUrl = page.url();
-    await page.getByRole("button", { name: "Allow my site address" }).click();
+    await page.getByRole("link", { name: "Add address" }).click();
     await expect(page).toHaveURL(/\/agents\/[^/]+\/deploy$/);
-    await expect(
-      page.getByRole("heading", { name: "Put the agent on your website" }),
-    ).toBeVisible();
+    await expect(page.locator("#main")).toBeVisible();
 
     // With a website added, its host is allowed in one click, and stays.
     const host = `shop-${runId}.example`;
@@ -142,9 +153,7 @@ test("user creates an organization and an agent, and opens the inbox", async ({
     );
     const allowCard = page.getByTestId("allow-site-domain");
     await expect(allowCard).toContainText(host);
-    await allowCard
-      .getByRole("button", { name: "Allow my site address" })
-      .click();
+    await allowCard.getByRole("button", { name: "Allow address" }).click();
     await expect(allowCard.getByRole("status")).toHaveText("Allowed");
     await expect(allowCard.getByRole("status")).toBeFocused();
     await page.reload();
@@ -181,11 +190,12 @@ test("an Arabic-named agent is created from the Arabic flow", async ({
   try {
     await page.goto(localized(organization.agents.new, "ar"));
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-    await page.getByRole("radio", { name: "عيادة" }).check();
+    await answerNoWebsite(page, translator("ar"));
+    await page.getByRole("radio", { name: "عيادة" }).click();
     await page.getByLabel("اسم الوكيل").fill(arabicName);
-    await page.getByRole("button", { name: "أنشئ الوكيل" }).click();
+    await page.getByRole("button", { name: "إنشاء وكيلي" }).click();
     await expect(
-      page.getByRole("heading", { name: "زوّد وكيلك بمعلوماتك" }),
+      page.getByRole("heading", { name: "عرّف وكيلك على نشاطك" }),
     ).toBeVisible();
     await expect(page).toHaveURL(/step=knowledge&agent=/);
 

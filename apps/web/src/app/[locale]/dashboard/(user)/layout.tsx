@@ -9,8 +9,8 @@ import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
 
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
-import { getSession } from "~/lib/auth/server";
-import { getLocale } from "~/lib/i18n";
+import { getOrganization, getSession } from "~/lib/auth/server";
+import { getLocale, getTranslation } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
 import { getSidebarDefaultOpen } from "~/lib/sidebar";
@@ -39,7 +39,7 @@ const menu = [
         // Reached through the settings tabs below the page title (#292).
         pages: [
           {
-            title: "general",
+            title: "shell.profile",
             href: pathsConfig.dashboard.user.settings.index,
             icon: <Icons.Settings />,
           },
@@ -74,7 +74,9 @@ export default async function DashboardLayout({
       <SkipLink />
       <Suspense
         fallback={
-          <ShellSkeleton menu={[{ items: 1 }, { items: 1, isFoot: true }]} />
+          <ShellSkeleton
+            menu={[{ items: 1 }, { items: 1 }, { items: 1, isFoot: true }]}
+          />
         }
       >
         <UserWorkspace>{children}</UserWorkspace>
@@ -97,6 +99,27 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
   }
 
   const { user } = session;
+  // Where they came from, so the account pages have a way back.
+  const lastId = session.session.activeOrganizationId;
+  const [lastWorkspace, { t }] = await Promise.all([
+    lastId ? getOrganization({ id: lastId }) : null,
+    getTranslation({ ns: "common" }),
+  ]);
+  const items = lastWorkspace
+    ? [
+        {
+          items: [
+            {
+              title: t("shell.backTo", { name: lastWorkspace.name }),
+              href: pathsConfig.dashboard.organization(lastWorkspace.slug)
+                .index,
+              icon: <Icons.ArrowLeft className="rtl:-scale-x-100" />,
+            },
+          ],
+        },
+        ...menu,
+      ]
+    : menu;
 
   const queryClient = getQueryClient();
   // Awaited on purpose: a streamed (pending) summary can resolve before the
@@ -116,10 +139,10 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <DashboardSidebar menu={menu} />
+      <DashboardSidebar menu={items} />
       <SidebarInset id="main" tabIndex={-1} className="outline-none">
         <DashboardActionBar
-          menu={menu}
+          menu={items}
           user={user}
           latestChangelogAt={getLatestChangelogAt(await getLocale())}
         />

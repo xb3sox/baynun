@@ -33,6 +33,12 @@ const CHANNEL_ICONS = {
   playground: Icons.Atom,
 } satisfies Record<Channel, React.ComponentType<{ className?: string }>>;
 
+/** The channel's icon alone, where its name is said beside it. */
+export function ChannelGlyph({ channel }: { channel: Channel }) {
+  const Icon = CHANNEL_ICONS[channel];
+  return <Icon aria-hidden />;
+}
+
 /** Channel glyph plus its name for assistive tech. */
 export function ChannelIcon({ channel }: { channel: Channel }) {
   const { t } = useTranslation("dashboard");

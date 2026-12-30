@@ -112,13 +112,21 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await expect(manage).toBeHidden();
 
     // The list filter narrows to a label (nothing carries "Billing" yet).
-    await page.getByRole("combobox", { name: "Filter by label" }).click();
-    await page.getByRole("option", { name: "Billing" }).click();
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await page.getByRole("radio", { name: "Billing" }).click();
+    await page.getByRole("button", { name: "Show results" }).click();
     await expect(
-      page.getByText("No conversations in this view have this label."),
+      page.getByText("No conversations match these filters."),
     ).toBeVisible();
-    await page.getByRole("combobox", { name: "Filter by label" }).click();
-    await page.getByRole("option", { name: "All labels" }).click();
+    // The chip says what is on, and takes it off.
+    await page
+      .getByRole("button", { name: "Remove filter: Label: Billing" })
+      .click();
+    await expect(
+      page
+        .getByRole("list", { name: "Conversations" })
+        .getByRole("link", { name: CONTACT.name }),
+    ).toBeVisible();
 
     // Canned reply: "/" opens the picker, typing narrows it, Enter inserts.
     // Not by role: while the picker is open the box is a combobox.
@@ -170,7 +178,7 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await replyMode.click();
     await expect(reply).toHaveValue(draftText);
     expect(sends).toHaveLength(0);
-    await page.getByRole("button", { name: "Canned replies" }).click();
+    await page.getByRole("button", { name: "Saved replies" }).click();
     await expect(page.getByRole("option")).toHaveCount(
       2 + SEEDED_REPLIES.length,
     );
@@ -183,10 +191,10 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await expect(page.getByRole("option")).toHaveCount(0);
     await expect(reply).toHaveValue(draftText);
     // ...and saving a canned reply with an unsent draft must not send it.
-    await page.getByRole("button", { name: "Canned replies" }).click();
+    await page.getByRole("button", { name: "Saved replies" }).click();
     await page.getByRole("button", { name: "Manage replies" }).click();
     const manageCanned = page.getByRole("dialog", {
-      name: "Manage canned replies",
+      name: "Manage saved replies",
     });
     await manageCanned.getByLabel("Title").fill("Greeting");
     await manageCanned.getByLabel("Reply text").fill("Hello there");

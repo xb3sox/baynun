@@ -1,24 +1,28 @@
 "use client";
 
-import { memo, useState } from "react";
+import { useState } from "react";
 
-import { SecondFactor } from "@workspace/auth";
+import { AuthProvider, generateName, SecondFactor } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { toInternalPath } from "@workspace/shared/utils";
 import { FieldSeparator } from "@workspace/ui-web/field";
+import { FocusCardHeader } from "@workspace/ui-web/focus-card";
 
 import { authConfig } from "~/config/auth";
 
 import { AnonymousLogin } from "./form/anonymous";
+import { CheckInbox } from "./form/check-inbox";
 import { LOGIN_OPTIONS } from "./form/login/constants";
+import { EmailCodeStep, useEmailCode } from "./form/login/email-otp";
 import { LoginForm } from "./form/login/form";
 import { PasskeyLogin } from "./form/login/passkey";
-import { RegisterCta } from "./form/register-form";
 import { SocialProviders } from "./form/social-providers";
 import { TwoFactorForm } from "./form/two-factor";
-import { TwoFactorCta } from "./form/two-factor";
-import { AuthHeader } from "./layout/header";
-import { InvitationDisclaimer } from "./layout/invitation-disclaimer";
+import { AuthCard } from "./layout/auth-card";
+import { QuietButton, RegisterCta } from "./layout/auth-links";
+import { AFTER_SIGN_IN } from "./lib/after-sign-in";
+import { auth } from "./lib/api";
+import { authErrorPath } from "./lib/invite-only";
+import { useEmailSend } from "./lib/use-email-send";
 
 import type { LoginOption } from "./form/login/constants";
 import type { SocialProvider } from "@workspace/auth";
@@ -27,6 +31,8 @@ const NO_SOCIAL_PROVIDERS: readonly SocialProvider[] = [];
 
 const LoginStep = {
   FORM: "form",
+  LINK_SENT: "linkSent",
+  CODE_SENT: "codeSent",
   TWO_FACTOR: "twoFactor",
 } as const;
 
@@ -40,111 +46,152 @@ interface LoginFlowProps {
   readonly socialProviders?: readonly SocialProvider[];
 }
 
+/** The sign-in card and the steps that can take its place. */
 export const LoginFlow = ({
-  redirectTo,
+  redirectTo = AFTER_SIGN_IN,
   invitationId,
-  email,
+  email: initialEmail,
   socialProviders = NO_SOCIAL_PROVIDERS,
 }: LoginFlowProps) => {
+  const { t } = useTranslation(["auth", "organization"]);
   const [step, setStep] = useState<LoginStep>(LoginStep.FORM);
+  const [email, setEmail] = useState(initialEmail);
+  // The tab to come back to from a sent link or code.
+  const [option, setOption] = useState<LoginOption>();
 
-  switch (step) {
-    case LoginStep.FORM:
-      return (
-        <Login
-          redirectTo={redirectTo}
-          invitationId={invitationId}
-          email={email}
-          socialProviders={socialProviders}
-          onTwoFactorRedirect={() => setStep(LoginStep.TWO_FACTOR)}
-        />
-      );
-    case LoginStep.TWO_FACTOR:
-      return <TwoFactor redirectTo={redirectTo} />;
+  const [isBack, setIsBack] = useState(false);
+
+  const link = useEmailSend(
+    auth.mutations.signIn.magicLink,
+    (address) => ({
+      email: address,
+      name: generateName(address),
+      callbackURL: redirectTo,
+      errorCallbackURL: authErrorPath(redirectTo),
+    }),
+    (address) => {
+      setEmail(address);
+      setOption(AuthProvider.MAGIC_LINK);
+      setStep(LoginStep.LINK_SENT);
+    },
+  );
+  const code = useEmailCode((address) => {
+    setEmail(address);
+    setOption(AuthProvider.EMAIL_OTP);
+    setStep(LoginStep.CODE_SENT);
+  });
+  const backToForm = () => {
+    setIsBack(true);
+    setStep(LoginStep.FORM);
+  };
+
+  if (step === LoginStep.TWO_FACTOR) {
+    return <TwoFactor redirectTo={redirectTo} onBack={backToForm} />;
   }
-};
 
-interface LoginProps extends LoginFlowProps {
-  readonly onTwoFactorRedirect?: () => void;
-}
-
-const Login = memo<LoginProps>(
-  ({
-    redirectTo,
-    invitationId,
-    email,
-    socialProviders = NO_SOCIAL_PROVIDERS,
-    onTwoFactorRedirect,
-  }) => {
-    const { t } = useTranslation("auth");
-    const options = Object.entries(authConfig.providers)
-      .filter(
-        ([provider, enabled]) =>
-          enabled && LOGIN_OPTIONS.includes(provider as LoginOption),
-      )
-      .map(([provider]) => provider as LoginOption);
-
+  if (step === LoginStep.LINK_SENT && email) {
     return (
-      <>
-        <AuthHeader
-          title={t("login.header.title")}
-          description={t("login.header.description")}
+      <AuthCard>
+        <CheckInbox
+          title={t("login.magicLink.success.title")}
+          sentTo={t("inbox.sentTo")}
+          next={t("login.magicLink.success.description")}
+          email={email}
+          send={link}
+          onChangeEmail={backToForm}
         />
+      </AuthCard>
+    );
+  }
 
-        {invitationId && <InvitationDisclaimer />}
+  if (step === LoginStep.CODE_SENT && email) {
+    return (
+      <AuthCard>
+        <EmailCodeStep
+          email={email}
+          send={code}
+          redirectTo={redirectTo}
+          onChangeEmail={backToForm}
+        />
+      </AuthCard>
+    );
+  }
 
+  const options = LOGIN_OPTIONS.filter(
+    (provider) => authConfig.providers[provider],
+  );
+
+  return (
+    <AuthCard isBack={isBack} footer={<RegisterCta />}>
+      <FocusCardHeader
+        title={t("login.header.title")}
+        description={
+          invitationId && t("organization:invitations.disclaimer.description")
+        }
+      />
+
+      <SocialProviders
+        providers={socialProviders}
+        redirectTo={redirectTo}
+        context="signin"
+      />
+      {socialProviders.length > 0 && options.length > 0 && (
+        <FieldSeparator className="[&_[data-slot=field-separator-content]]:bg-card">
+          {t("divider")}
+        </FieldSeparator>
+      )}
+
+      <LoginForm
+        options={options}
+        initialOption={option}
+        redirectTo={redirectTo}
+        email={email}
+        onEmail={setEmail}
+        link={link}
+        code={code}
+        onTwoFactorRedirect={() => setStep(LoginStep.TWO_FACTOR)}
+      />
+
+      {(authConfig.providers.passkey || authConfig.providers.anonymous) && (
         <div className="flex flex-col gap-2">
-          <SocialProviders
-            providers={socialProviders}
-            redirectTo={redirectTo}
-            context="signin"
-          />
           {authConfig.providers.passkey && (
             <PasskeyLogin redirectTo={redirectTo} />
           )}
-        </div>
-
-        {(socialProviders.length > 0 || authConfig.providers.passkey) &&
-          options.length > 0 && <FieldSeparator>{t("divider")}</FieldSeparator>}
-
-        <div className="flex flex-col gap-2">
-          <LoginForm
-            options={options}
-            redirectTo={redirectTo}
-            email={email}
-            onTwoFactorRedirect={onTwoFactorRedirect}
-          />
-
           {authConfig.providers.anonymous && (
-            <AnonymousLogin redirectTo={toInternalPath(redirectTo)} />
+            <AnonymousLogin redirectTo={redirectTo} />
           )}
         </div>
+      )}
+    </AuthCard>
+  );
+};
 
-        <RegisterCta />
-      </>
-    );
-  },
-);
+interface TwoFactorProps {
+  readonly redirectTo?: string;
+  readonly onBack: () => void;
+}
 
-const TwoFactor = memo<LoginFlowProps>(({ redirectTo }) => {
+const TwoFactor = ({ redirectTo, onBack }: TwoFactorProps) => {
   const [factor, setFactor] = useState<SecondFactor>(SecondFactor.TOTP);
   const { t } = useTranslation("auth");
-
-  const Form = TwoFactorForm[factor];
-  const Cta =
-    factor === SecondFactor.TOTP
-      ? TwoFactorCta[SecondFactor.BACKUP_CODE]
-      : TwoFactorCta[SecondFactor.TOTP];
+  const other =
+    factor === SecondFactor.TOTP ? SecondFactor.BACKUP_CODE : SecondFactor.TOTP;
 
   return (
-    <>
-      <AuthHeader
+    <AuthCard>
+      <FocusCardHeader
         title={t(`login.twoFactor.${factor}.header.title`)}
         description={t(`login.twoFactor.${factor}.header.description`)}
       />
-
-      <Form redirectTo={redirectTo} />
-      <Cta onFactorChange={setFactor} />
-    </>
+      <TwoFactorForm key={factor} factor={factor} redirectTo={redirectTo} />
+      <div className="flex flex-col gap-2">
+        <QuietButton onClick={() => setFactor(other)}>
+          {t(`login.twoFactor.${other}.cta`)}
+        </QuietButton>
+        <QuietButton onClick={onBack}>
+          {t("account.password.forgot.back")}
+        </QuietButton>
+      </div>
+    </AuthCard>
   );
-});
+};
