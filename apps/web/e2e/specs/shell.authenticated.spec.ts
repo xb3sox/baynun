@@ -348,7 +348,8 @@ test.describe("mobile (375px)", () => {
       const focusState = () =>
         page.evaluate(() => {
           const element = document.activeElement;
-          const dialog = document.querySelector('[role="dialog"]');
+          // The open one: Home keeps its closed "Ask a question" sheet.
+          const dialog = document.querySelector('[role="dialog"][data-open]');
           const label =
             element?.getAttribute("aria-label") ??
             element?.textContent?.trim().slice(0, 30) ??

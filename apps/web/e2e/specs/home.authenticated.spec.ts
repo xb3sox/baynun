@@ -78,6 +78,8 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       headers: { origin },
     });
     expect(agent.status()).toBe(201);
+    const agentId = ((await agent.json()) as { agent: { id: string } }).agent
+      .id;
 
     await page.reload();
     await expect(setup).toContainText("1 of 5 done");
@@ -92,7 +94,6 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     await expect(setup.locator('a[href$="/knowledge"]')).toHaveText(
       "Add a source",
     );
-    // Issue #291: the numbers first, then "needs you" with setup beside it.
     // Three numbers Analytics does not repeat, and no trend chart.
     await expect(page.getByTestId("home-needs-you")).toContainText(
       "Nothing needs your attention right now.",
@@ -103,12 +104,21 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       "Appointment requests",
       "AI credits used",
     ]);
-    const strip = await metrics.boundingBox();
-    const queue = await page.getByTestId("home-needs-you").boundingBox();
-    const steps = await setup.boundingBox();
-    if (!strip || !queue || !steps) throw new Error("Home is not laid out");
-    expect(strip.y + strip.height).toBeLessThanOrEqual(queue.y);
-    expect(strip.y + strip.height).toBeLessThanOrEqual(steps.y);
+    // The steps lead until customers can reach the agent: all is zero so far.
+    const readOrder = async () => {
+      const strip = await metrics.boundingBox();
+      const queue = await page.getByTestId("home-needs-you").boundingBox();
+      const steps = await setup.boundingBox();
+      if (!strip || !queue || !steps) throw new Error("Home is not laid out");
+      return { strip, queue, steps };
+    };
+    const before = await readOrder();
+    expect(before.steps.y + before.steps.height).toBeLessThanOrEqual(
+      before.strip.y,
+    );
+    expect(before.queue.y + before.queue.height).toBeLessThanOrEqual(
+      before.strip.y,
+    );
     const details = metrics.getByRole("button", { name: "How credits work" });
     await expect(details).toHaveAttribute("aria-expanded", "false");
     await details.press("Enter");
@@ -139,6 +149,22 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       page.getByRole("link", { name: "Last 30 days" }),
     ).toHaveAttribute("aria-current", "page");
     await expect(page.locator("main")).not.toContainText(DEMO_TEXT);
+
+    // Issue #291: once customers can reach the agent, the numbers come first.
+    const released = await page.request.post(
+      `/api/organizations/${id}/agents/${agentId}/releases`,
+      { data: {}, headers: { origin } },
+    );
+    expect(released.ok(), await released.text()).toBe(true);
+    await page.goto(localized(routes.index));
+    await expect(setup.locator('[data-step="live"]')).toHaveAttribute(
+      "data-done",
+      "true",
+    );
+    const live = await readOrder();
+    const stripEnd = live.strip.y + live.strip.height;
+    expect(stripEnd).toBeLessThanOrEqual(live.queue.y);
+    expect(stripEnd).toBeLessThanOrEqual(live.steps.y);
     await page.waitForTimeout(1_500);
     expect(health.errors).toEqual([]);
   } finally {
