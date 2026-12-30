@@ -6,7 +6,6 @@ import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
 import { Icons } from "@workspace/ui-web/icons";
 import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
@@ -19,26 +18,20 @@ import { billing } from "~/modules/billing/lib/api";
 import { getLatestChangelogAt } from "~/modules/changelog/entries";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
+import { ShellSkeleton } from "~/modules/common/layout/dashboard/shell-skeleton";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
-import { DashboardSidebarSkeleton } from "~/modules/common/layout/dashboard/sidebar/skeleton";
 import { SkipLink } from "~/modules/common/skip-link";
 
 const menu = [
   {
-    label: "platform",
     items: [
       {
-        title: "home",
+        title: "yourWorkspaces",
         href: pathsConfig.dashboard.user.index,
-        icon: <Icons.Home />,
+        icon: <Icons.Building />,
       },
-    ],
-  },
-  {
-    label: "account",
-    items: [
       {
-        title: "settings",
+        title: "accountSettings",
         href: pathsConfig.dashboard.user.settings.index,
         icon: <Icons.Settings />,
         // Stays current (and keeps its breadcrumb) on Security and Billing.
@@ -79,24 +72,14 @@ export default async function DashboardLayout({
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       <SkipLink />
-      <Suspense fallback={<WorkspaceSkeleton />}>
+      <Suspense
+        fallback={
+          <ShellSkeleton menu={[{ items: 1 }, { items: 1, isFoot: true }]} />
+        }
+      >
         <UserWorkspace>{children}</UserWorkspace>
       </Suspense>
     </SidebarProvider>
-  );
-}
-
-function WorkspaceSkeleton() {
-  return (
-    <>
-      <DashboardSidebarSkeleton />
-      <SidebarInset id="main" tabIndex={-1} className="outline-none">
-        <div className="h-14 border-b" />
-        <DashboardInset>
-          <Skeleton className="h-96 w-full" />
-        </DashboardInset>
-      </SidebarInset>
-    </>
   );
 }
 

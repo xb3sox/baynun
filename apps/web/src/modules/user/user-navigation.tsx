@@ -8,6 +8,7 @@ import { hasAdminPermission } from "@workspace/auth";
 import { Locale, LocaleLabel, config, useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
   DropdownMenu,
@@ -33,6 +34,7 @@ import { auth } from "~/modules/auth/lib/api";
 import { useChangelogUnread } from "~/modules/changelog/use-changelog-unread";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
 import { useLocaleSwitch } from "~/modules/common/i18n/controls";
+import { PersonAvatar } from "~/modules/common/records/person-avatar";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 import type { User } from "@workspace/auth";
@@ -54,11 +56,14 @@ interface UserNavigationProps {
   readonly latestChangelogAt?: string | null;
 }
 
+const ROW = "min-h-9 gap-2.5 max-md:min-h-11 pointer-coarse:min-h-11";
+const LINK = `${ROW} flex w-full cursor-pointer items-center`;
+
 const UnreadDot = ({ className }: { className?: string }) => (
   <span
     aria-hidden
     className={cn(
-      "bg-primary ring-background size-2 rounded-full ring-2",
+      "bg-primary ring-background size-1.5 rounded-full ring-2",
       className,
     )}
   />
@@ -100,17 +105,15 @@ export const UserNavigation = memo<UserNavigationProps>(
                     ? [t("common:shell.unreadUpdates")]
                     : []),
                 ].join(", ")}
-                className="data-popup-open:bg-accent relative rounded-full pointer-coarse:size-11"
+                className="data-popup-open:bg-secondary rounded-full pointer-coarse:size-11"
               >
-                {whatsNew.isUnread ? (
-                  <UnreadDot className="absolute end-1 top-1 z-10" />
-                ) : null}
-                <Avatar className="size-7">
-                  <AvatarImage src={user.image ?? undefined} alt="" />
-                  <AvatarFallback>
-                    <Icons.UserRound aria-hidden className="w-4" />
-                  </AvatarFallback>
-                </Avatar>
+                {/* Outside the picture, at the top: news, not "online". */}
+                <span className="relative flex">
+                  <UserPicture user={user} />
+                  {whatsNew.isUnread ? (
+                    <UnreadDot className="absolute end-0.5 top-0.5" />
+                  ) : null}
+                </span>
               </Button>
             ) : (
               <SidebarMenuButton
@@ -125,12 +128,7 @@ export const UserNavigation = memo<UserNavigationProps>(
                     </span>
                   </>
                 ) : null}
-                <Avatar className="size-8">
-                  <AvatarImage src={user.image ?? undefined} alt="" />
-                  <AvatarFallback>
-                    <Icons.UserRound className="w-5" />
-                  </AvatarFallback>
-                </Avatar>
+                <UserPicture user={user} />
 
                 <div className="grid flex-1 text-start text-sm leading-tight">
                   {user.name && (
@@ -149,26 +147,26 @@ export const UserNavigation = memo<UserNavigationProps>(
         <DropdownMenuContent
           side={variant === "topbar" || isMobile ? "bottom" : "inline-end"}
           align="end"
-          sideOffset={4}
-          className="w-60"
+          sideOffset={6}
+          className="w-64 max-w-[calc(100vw-1rem)] rounded-xl"
         >
           <DropdownMenuGroup>
-            <DropdownMenuLabel className="flex items-center gap-2 font-normal">
-              <Avatar className="size-8">
-                <AvatarImage src={user.image ?? undefined} alt={user.name} />
-                <AvatarFallback>
-                  <Icons.UserRound className="w-5" />
-                </AvatarFallback>
-              </Avatar>
-
-              <div className="flex w-full min-w-0 flex-col space-y-1">
+            <DropdownMenuLabel className="flex items-center gap-2.5 py-2 font-normal">
+              <UserPicture user={user} />
+              <div className="flex min-w-0 flex-1 flex-col items-start">
                 {user.name && (
-                  <p className="truncate text-sm leading-none font-medium">
+                  <p
+                    dir="auto"
+                    className="max-w-full truncate text-sm font-medium"
+                  >
                     {user.name}
                   </p>
                 )}
                 {user.email && (
-                  <p className="text-muted-foreground truncate text-xs leading-none">
+                  <p
+                    dir="ltr"
+                    className="text-muted-foreground max-w-full truncate text-xs"
+                  >
                     {user.email}
                   </p>
                 )}
@@ -179,25 +177,20 @@ export const UserNavigation = memo<UserNavigationProps>(
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem
-              className="min-h-11 md:min-h-8"
               render={
                 <TurboLink
                   href={pathsConfig.dashboard.user.settings.index}
-                  className="flex w-full cursor-pointer items-center gap-1.5"
+                  className={LINK}
                   onClick={() => setOpenMobile(false)}
                 >
                   <Icons.Settings className="size-4" />
-                  {t("common:account")}
+                  {t("common:accountSettings")}
                 </TurboLink>
               }
             />
-          </DropdownMenuGroup>
 
-          <DropdownMenuSeparator />
-
-          <DropdownMenuGroup>
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="min-h-11 md:min-h-8">
+              <DropdownMenuSubTrigger className={ROW}>
                 <Icons.Globe2 className="text-muted-foreground size-4" />
                 {t("language.label")}
               </DropdownMenuSubTrigger>
@@ -217,7 +210,7 @@ export const UserNavigation = memo<UserNavigationProps>(
                       key={locale}
                       value={locale}
                       lang={locale}
-                      className="min-h-11 md:min-h-8"
+                      className={ROW}
                     >
                       {LocaleLabel[locale]}
                     </DropdownMenuRadioItem>
@@ -227,7 +220,7 @@ export const UserNavigation = memo<UserNavigationProps>(
             </DropdownMenuSub>
 
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="min-h-11 md:min-h-8">
+              <DropdownMenuSubTrigger className={ROW}>
                 <Icons.Sun className="text-muted-foreground size-4 dark:hidden" />
                 <Icons.Moon className="text-muted-foreground hidden size-4 dark:block" />
                 {t("theme.title")}
@@ -244,7 +237,7 @@ export const UserNavigation = memo<UserNavigationProps>(
                       closeOnClick
                       key={mode}
                       value={mode}
-                      className="min-h-11 md:min-h-8"
+                      className={ROW}
                     >
                       {t(`theme.mode.${mode}`)}
                     </DropdownMenuRadioItem>
@@ -258,16 +251,10 @@ export const UserNavigation = memo<UserNavigationProps>(
 
           <DropdownMenuGroup>
             <DropdownMenuItem
-              className="min-h-11 md:min-h-8"
               render={
                 <TurboLink
                   href={pathsConfig.marketing.changelog.index}
-                  className="flex w-full cursor-pointer items-center gap-1.5"
-                  aria-label={
-                    whatsNew.isUnread
-                      ? t("shell.whatsNewUnread")
-                      : t("shell.whatsNew")
-                  }
+                  className={LINK}
                   onClick={() => {
                     whatsNew.markRead();
                     setOpenMobile(false);
@@ -275,16 +262,19 @@ export const UserNavigation = memo<UserNavigationProps>(
                 >
                   <Icons.Gift className="size-4" />
                   {t("shell.whatsNew")}
-                  {whatsNew.isUnread ? <UnreadDot className="ms-auto" /> : null}
+                  {whatsNew.isUnread ? (
+                    <Badge className="bg-accent text-accent-foreground ms-auto">
+                      {t("shell.whatsNewTag")}
+                    </Badge>
+                  ) : null}
                 </TurboLink>
               }
             />
             <DropdownMenuItem
-              className="min-h-11 md:min-h-8"
               render={
                 <TurboLink
                   href={pathsConfig.marketing.docs.index}
-                  className="flex w-full cursor-pointer items-center gap-1.5"
+                  className={LINK}
                   onClick={() => setOpenMobile(false)}
                 >
                   <Icons.BookOpen className="size-4" />
@@ -293,11 +283,10 @@ export const UserNavigation = memo<UserNavigationProps>(
               }
             />
             <DropdownMenuItem
-              className="min-h-11 md:min-h-8"
               render={
                 <TurboLink
                   href={pathsConfig.marketing.contact}
-                  className="flex w-full cursor-pointer items-center gap-1.5"
+                  className={LINK}
                   onClick={() => setOpenMobile(false)}
                 >
                   <Icons.LifeBuoy className="size-4" />
@@ -305,29 +294,26 @@ export const UserNavigation = memo<UserNavigationProps>(
                 </TurboLink>
               }
             />
-          </DropdownMenuGroup>
-
-          {hasAdminPermission(user) && (
-            <>
-              <DropdownMenuSeparator />
+            {hasAdminPermission(user) && (
               <DropdownMenuItem
                 render={
                   <TurboLink
                     href={pathsConfig.admin.index}
-                    className="flex w-full cursor-pointer items-center gap-1.5"
+                    className={LINK}
+                    onClick={() => setOpenMobile(false)}
                   >
                     <Icons.ShieldUser className="size-4" />
                     {t("common:admin")}
                   </TurboLink>
                 }
               />
-            </>
-          )}
+            )}
+          </DropdownMenuGroup>
 
           <DropdownMenuSeparator />
 
           <DropdownMenuItem
-            className="flex min-h-11 w-full cursor-pointer items-center gap-1.5 md:min-h-8"
+            className={LINK}
             onClick={() => signOut.mutate(undefined)}
           >
             <Icons.LogOut aria-hidden className="size-4 rtl:-scale-x-100" />
@@ -338,6 +324,20 @@ export const UserNavigation = memo<UserNavigationProps>(
     );
   },
 );
+
+/** The person's picture, or their initial on their own soft colour. */
+function UserPicture({ user }: { readonly user: User }) {
+  const name = user.name || user.email;
+  if (!user.image) {
+    return <PersonAvatar name={name} className="size-8 text-sm" />;
+  }
+  return (
+    <Avatar aria-hidden className="size-8">
+      <AvatarImage src={user.image} alt="" />
+      <AvatarFallback>{Array.from(name)[0]?.toUpperCase()}</AvatarFallback>
+    </Avatar>
+  );
+}
 
 export const UserNavigationSkeleton = () => {
   return <Skeleton className="size-10 rounded-full" />;

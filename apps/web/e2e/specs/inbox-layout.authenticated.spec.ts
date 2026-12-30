@@ -146,7 +146,7 @@ for (const { locale } of MATRIX_LOCALES) {
         });
         const button = (name: string) => actions.getByRole("button", { name });
         const menu = button(t("inbox.actions.more"));
-        const inline = [
+        const inMenu = [
           t("inbox.actions.resumeAi"),
           t("inbox.actions.resolve"),
         ];
@@ -158,8 +158,9 @@ for (const { locale } of MATRIX_LOCALES) {
         await tabTo(page, button(t("inbox.actions.takeover")), {
           fromStart: true,
         });
+        // One action beside the name; the others wait in the menu.
+        for (const name of inMenu) await expect(button(name)).toHaveCount(0);
         if (!isPhone) {
-          for (const name of inline) await tabTo(page, button(name));
           await tabTo(page, button(t("inbox.contact.toggle")));
         }
         await tabTo(page, menu);
@@ -168,7 +169,8 @@ for (const { locale } of MATRIX_LOCALES) {
         const items = await walkMenu(page);
         expect([...items].sort()).toEqual(
           [
-            ...(isPhone ? [...inline, t("inbox.contact.toggle")] : []),
+            ...inMenu,
+            ...(isPhone ? [t("inbox.contact.toggle")] : []),
             t("inbox.actions.assignMe"),
             t("inbox.labels.edit"),
             t("automation.macros.run"),

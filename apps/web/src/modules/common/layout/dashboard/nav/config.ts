@@ -86,7 +86,8 @@ export const NAV: readonly NavEntry[] = [
       {
         id: "contacts",
         label: "contacts",
-        icon: "UsersRound",
+        // One person: the group of people is the team.
+        icon: "UserRound",
         minRole: "member",
         href: (p) => p.contacts.index,
         exact: false,
@@ -119,7 +120,7 @@ export const NAV: readonly NavEntry[] = [
   {
     id: "agents",
     label: "agents",
-    icon: "Bot",
+    icon: "MessagesSquare",
     minRole: "member",
     href: (p) => p.agents.index,
     exact: false,

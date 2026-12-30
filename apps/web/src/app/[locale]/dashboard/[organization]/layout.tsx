@@ -6,7 +6,6 @@ import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
 import { MemberRole } from "@workspace/auth";
 import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import { firstPaint } from "~/lib/api/first-paint";
@@ -28,10 +27,11 @@ import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
 import { buildOrganizationMenu } from "~/modules/common/layout/dashboard/nav/build-menu";
 import { toNavRole } from "~/modules/common/layout/dashboard/nav/config";
+import { ShellSkeleton } from "~/modules/common/layout/dashboard/shell-skeleton";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
-import { DashboardSidebarSkeleton } from "~/modules/common/layout/dashboard/sidebar/skeleton";
 import { SkipLink } from "~/modules/common/skip-link";
 import { RateLimited } from "~/modules/common/states/rate-limited";
+import { SegmentLoading } from "~/modules/common/states/segment-loading";
 import { inbox } from "~/modules/inbox/lib/api";
 import { NOTIFICATION_PAGE } from "~/modules/inbox/lib/notifications";
 import { ActiveOrganizationProvider } from "~/modules/organization/hooks/active-organization-context";
@@ -54,7 +54,7 @@ export default async function DashboardLayout({
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       <SkipLink />
-      <Suspense fallback={<WorkspaceSkeleton />}>
+      <Suspense fallback={<ShellSkeleton menu={MENU_SHAPE} bell />}>
         <OrganizationWorkspace params={params}>
           {children}
         </OrganizationWorkspace>
@@ -63,19 +63,13 @@ export default async function DashboardLayout({
   );
 }
 
-function WorkspaceSkeleton() {
-  return (
-    <>
-      <DashboardSidebarSkeleton />
-      <SidebarInset id="main" tabIndex={-1} className="outline-none">
-        <div className="h-14 border-b" />
-        <DashboardInset>
-          <Skeleton className="h-96 w-full" />
-        </DashboardInset>
-      </SidebarInset>
-    </>
-  );
-}
+/** Home and Inbox, the customer pages, agents and analytics, settings. */
+const MENU_SHAPE = [
+  { items: 2 },
+  { items: 3, hasLabel: true },
+  { items: 2 },
+  { items: 1, isFoot: true },
+] as const;
 
 async function getWorkspace(params: Promise<{ organization: string }>) {
   const session = await getSession();
@@ -97,17 +91,22 @@ async function getWorkspace(params: Promise<{ organization: string }>) {
     organizationId: activeOrganization.id,
     userId: user.id,
   });
-  const items = buildOrganizationMenu({
-    slug: organizationSlug,
-    role: toNavRole(member?.role),
-  });
+  const role = toNavRole(member?.role);
+  const items = buildOrganizationMenu({ slug: organizationSlug, role });
 
   // Owners only, and never support staff signed in as one (#1031).
   const asksAgreement =
     !session.session.impersonatedBy &&
     !!member?.role.split(",").includes(MemberRole.OWNER);
 
-  return { user, activeOrganization, organizationSlug, items, asksAgreement };
+  return {
+    user,
+    role,
+    activeOrganization,
+    organizationSlug,
+    items,
+    asksAgreement,
+  };
 }
 
 /**
@@ -127,8 +126,14 @@ async function OrganizationWorkspace({
   params: Promise<{ organization: string }>;
   children: React.ReactNode;
 }) {
-  const { user, activeOrganization, organizationSlug, items, asksAgreement } =
-    await getWorkspace(params);
+  const {
+    user,
+    role,
+    activeOrganization,
+    organizationSlug,
+    items,
+    asksAgreement,
+  } = await getWorkspace(params);
 
   const queryClient = getQueryClient();
   queryClient.setQueryData(
@@ -192,13 +197,14 @@ async function OrganizationWorkspace({
         <DashboardActionBar
           menu={items}
           user={user}
+          role={role}
           organization={activeOrganization}
           latestChangelogAt={getLatestChangelogAt(await getLocale())}
         />
         <DashboardInset>
           <ActiveOrganizationProvider organization={activeOrganization}>
             {retryAfterSeconds === null ? (
-              <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+              <Suspense fallback={<SegmentLoading shape="page" />}>
                 {children}
               </Suspense>
             ) : (

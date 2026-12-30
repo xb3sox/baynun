@@ -344,7 +344,7 @@
     "overview": "Overview",
     "knowledge": "Knowledge",
     "playground": "Playground",
-    "publish": "Publish release",
+    "publish": "Publish",
     "publishing": "Publishing...",
     "agentStatus": {
       "draft": "Draft",
@@ -356,11 +356,11 @@
     "knowledgeLoadError": "Failed to load knowledge sources",
     "knowledgeEmptyTitle": "No knowledge sources yet",
     "draftToggle": "Test the draft",
-    "draftHint": "Answers use your unpublished changes. Customers still get the live version. Switching starts a new conversation.",
+    "draftHint": "Try your unpublished changes. Customers still get the live version. Switching starts a new conversation.",
     "strictToggle": "Strict mode",
-    "strictHint": "The agent declines unless a source matches the question closely (0.75 or more).",
+    "strictHint": "Answers only when a source clearly matches the question.",
     "playgroundEmpty": "Ask about a product or policy, then check the source.",
-    "releasePublished": "Release published",
+    "releasePublished": "Published. Customers now get the new version.",
     "navLabel": "Agent sections",
     "messageLabel": "Playground message",
     "messagePlaceholder": "Ask your agent a question...",
@@ -378,8 +378,8 @@
     "playgroundPanel": "Sources and settings",
     "playgroundSourcesEmpty": "Select a source in a reply to read the original passage.",
     "playgroundLanguage": {
-      "label": "Visitor language",
-      "hint": "This sets the language of system messages visitors see."
+      "label": "Customer language",
+      "hint": "The language of the system messages customers see."
     },
     "fixAnswer": {
       "action": "Fix this answer",
@@ -398,8 +398,8 @@
     "overviewTitle": "Agent Configuration",
     "overviewDescription": "Model and instruction settings for {{slug}}.",
     "modelLabel": "Model",
-    "temperatureLabel": "Temperature",
-    "refusalPhraseLabel": "Refusal Phrase",
+    "temperatureLabel": "Response variety",
+    "refusalPhraseLabel": "When it can't answer",
     "hostedNotFoundTitle": "Agent not found",
     "hostedNotFoundDescription": "This hosted support chat is unavailable or not published yet.",
     "hostedCountryBlocked": "Chat is not available in your region.",
@@ -434,12 +434,12 @@
     "hostedMessagePlaceholder": "Write a message…",
     "hostedMessageTooLong": "Message is too long. The limit is {{max}} characters.",
     "analyticsTitle": "Response times and cost",
-    "resolutionRate": "Resolution Rate",
+    "resolutionRate": "Answered without your team",
     "escalationRate": "Rate of requests for a person",
-    "avgLatency": "Avg Latency",
-    "p95Latency": "p95 Latency",
-    "totalCost": "Estimated Cost",
-    "totalLeads": "Captured Leads",
+    "avgLatency": "Average reply time",
+    "p95Latency": "Slowest replies (5%)",
+    "totalCost": "Estimated cost",
+    "totalLeads": "Leads saved",
     "openInquiries": "Open Inquiries",
     "inquiriesTitle": "Questions waiting for an answer",
     "inquiriesEmpty": "No unresolved inquiries right now.",
@@ -1764,7 +1764,10 @@
       "freshnessEmpty": "No knowledge yet",
       "error": "Unable to load these numbers.",
       "advanced": "Advanced",
-      "advancedHint": "Model, instructions, response times and cost."
+      "advancedHint": "Model, instructions, response times and cost.",
+      "group": "Agent health",
+      "technical": "Technical details",
+      "slug": "Address name"
     },
     "evals": {
       "title": "Simulated customers",
@@ -1927,10 +1930,10 @@
       "copyGuide": "Copy signing example"
     },
     "review": {
-      "title": "Review release",
+      "title": "Publish changes",
       "configure": "Configure",
       "publish": "Publish",
-      "warning": "Connected channels will use this version. Test a reply on each one after publishing.",
+      "warning": "After publishing, test a reply on each channel.",
       "version": "Version {{number}}",
       "live": "Live",
       "draft": "To publish",
@@ -1948,7 +1951,7 @@
       "owner": "Only the workspace owner can publish.",
       "preview": "Private test. No message goes to customers.",
       "verify": "Verify channels",
-      "instructions": "Version instructions",
+      "instructions": "Instructions",
       "channels": "Manage workspace channels",
       "model": "AI model",
       "length": "Reply length",
@@ -1956,17 +1959,47 @@
       "fallback": "Fallback reply",
       "style": "Reply style",
       "procedures": "Procedures",
-      "changes": "Publishing will update {{fields}}.",
+      "changes": "Changed: {{fields}}.",
       "same": "No changes to the published settings.",
       "testChat": "Test chat",
       "testingLive": "Testing live version {{number}}",
-      "testingDraft": "Testing draft {{number}}"
+      "testingDraft": "Testing draft {{number}}",
+      "result": "Your agent will answer customers with these changes.",
+      "first": "Customers can't reach this agent yet. Publish it, then connect a channel.",
+      "publishVersion": "Publish version {{number}}",
+      "at": "{{day}}, {{time}}"
     },
     "searchList": "Search by agent name or slug",
     "noMatches": "No matching agents. Try another name.",
     "hostedCloseCitation": "Close source",
     "hostedTranscript": "Conversation messages",
-    "hostedSendError": "The reply was interrupted. Try again."
+    "hostedSendError": "The reply was interrupted. Try again.",
+    "typing": "Your agent is writing",
+    "testChanges": "Test your changes",
+    "shell": {
+      "liveVersion": "Version {{number}} is live",
+      "unpublished": "Unpublished changes",
+      "test": "Test",
+      "liveDetails": "Live version details",
+      "loadError": "Couldn't open this agent",
+      "unansweredCount": "Unanswered questions: {{count}}"
+    },
+    "dock": {
+      "title": "Test",
+      "close": "Close test chat",
+      "settingsChanged": "Settings changed. New conversation.",
+      "knowledgeUpdated": "Knowledge updated. Ask again.",
+      "more": "More test options",
+      "testIt": "Test it",
+      "newChat": "New chat",
+      "options": "Options",
+      "private": "No message goes to customers.",
+      "privateShort": "Private test"
+    },
+    "publishDialog": {
+      "testResults": "See the test results",
+      "channels": "Connect a channel"
+    }
   },
   "inbox": {
     "title": "Inbox",
@@ -2905,8 +2938,8 @@
       "checked": "Check complete: nothing was saved yet.",
       "done": "Import complete",
       "summary": "{{created}} new, {{updated}} updated, {{unchanged}} unchanged",
-      "errorCount_one": "{{count}} row was skipped",
-      "errorCount_other": "{{count}} rows were skipped",
+      "errorCount_one": "Problems in skipped rows: {{count}}",
+      "errorCount_other": "Problems in skipped rows: {{count}}",
       "ignored": "Ignored columns: {{columns}}",
       "row": "Row {{row}}",
       "moreErrors": "And {{count}} more",
@@ -2966,7 +2999,11 @@
       "open": "Open contact",
       "copyPhone": "Copy phone",
       "copyEmail": "Copy email"
-    }
+    },
+    "addedOn": "Added {{date}}",
+    "count_one": "{{count}} contact",
+    "count_other": "{{count}} contacts",
+    "countOver": "More than {{count}} contacts"
   },
   "appointments": {
     "title": "Appointments",

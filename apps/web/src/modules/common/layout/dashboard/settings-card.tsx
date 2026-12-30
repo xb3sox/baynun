@@ -26,8 +26,11 @@ interface SettingsCardProps extends ComponentProps<"section"> {
 }
 
 /**
- * One settings section: its title and one line of help, then its fields or
- * its rows (`SettingRow`). Sections are split by a hairline, never boxed.
+ * One settings section: its title, then its fields or its rows
+ * (`SettingRow`). Sections are split by a hairline, never boxed.
+ * One note per setting, in one place: what the whole section means goes under
+ * the title, help for one field under that field, help for a switch under its
+ * label. Never two notes around one control.
  * What deletes or leaves goes in the page's one `DangerZone` instead (#292).
  */
 export function SettingsCard({
@@ -173,7 +176,10 @@ export function DangerZoneItem({
         <p className="text-muted-foreground text-pretty">{description}</p>
         {note ? <div className="mt-1.5 text-pretty">{note}</div> : null}
       </div>
-      {action ? <div className="shrink-0 max-sm:*:w-full">{action}</div> : null}
+      {action ? (
+        // One width for buttons that stand above each other.
+        <div className="shrink-0 *:w-full sm:min-w-38">{action}</div>
+      ) : null}
     </li>
   );
 }

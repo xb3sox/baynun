@@ -105,7 +105,12 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
         name="name"
         control={form.control}
         render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
+          <Field
+            data-invalid={fieldState.invalid}
+            // The name starts where the page starts, whatever language it is
+            // in. Chrome and Safari need the prefix, Firefox the plain word.
+            className="[&>input]:[text-align:-webkit-match-parent]"
+          >
             <FieldLabel htmlFor="organization-edit-name">
               {t("common:name")}
             </FieldLabel>
@@ -123,20 +128,22 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
               aria-describedby={HINT_ID}
               readOnly={permission.isLoading || isSubmitting}
               disabled={isDenied}
-              className="max-w-md"
+              className="max-w-md [text-align:match-parent]"
             />
+            {/* The error takes the hint's place: it says the same and more. */}
             {fieldState.error ? (
-              <FieldError>
+              <FieldError id={HINT_ID}>
                 {fieldState.error.type === "server"
                   ? t("settings.saveError")
                   : t("name.edit.length")}
               </FieldError>
-            ) : null}
-            <FieldDescription id={HINT_ID}>
-              {isDenied
-                ? t("name.edit.missingPermission")
-                : t("name.edit.info")}
-            </FieldDescription>
+            ) : (
+              <FieldDescription id={HINT_ID}>
+                {isDenied
+                  ? t("name.edit.missingPermission")
+                  : t("name.edit.info")}
+              </FieldDescription>
+            )}
           </Field>
         )}
       />

@@ -32,5 +32,8 @@ export const useMenu = () => {
     [normalizedPathname],
   );
 
-  return { isActive };
+  /** On the item's own page, not on one below it. */
+  const isHere = (item: Item) => normalizedPathname === item.href;
+
+  return { isActive, isHere };
 };

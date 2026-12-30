@@ -85,16 +85,41 @@
     "userMenu": "Account menu: {{name}} ({{email}})",
     "switchWorkspace": "Switch workspace",
     "palette": {
-      "open": "Search pages and agents (Ctrl K)",
+      "open": "Search pages, agents and customers ({{shortcut}})",
       "title": "Search",
-      "description": "Jump to a page or an agent.",
-      "placeholder": "Search pages and agents...",
+      "description": "Open a page, an agent or a customer.",
+      "placeholder": "Search pages, agents and customers",
       "empty": "Nothing matches your search.",
       "pages": "Pages",
       "loadingAgents": "Loading agents...",
       "macros": "Run a macro on this conversation",
-      "loadingMacros": "Loading macros…"
-    }
+      "loadingMacros": "Loading macros…",
+      "openPersonal": "Search ({{shortcut}})",
+      "actions": "Actions",
+      "customers": "Customers",
+      "agentsError": "Couldn't load agents.",
+      "customersError": "Couldn't search customers.",
+      "customersLoading": "Searching customers",
+      "createAgent": "Create an agent",
+      "invite": "Invite a teammate",
+      "createWorkspace": "Create a workspace",
+      "themeTo": "Theme: {{mode}}",
+      "languageTo": "Language: {{language}}",
+      "keysMove": "to move",
+      "keysOpen": "to open",
+      "keysClose": "to close",
+      "noName": "No name yet",
+      "conversations": "Open conversations",
+      "conversationsLoading": "Loading conversations",
+      "conversationsError": "Couldn't load conversations.",
+      "waiting": "Waiting for a teammate"
+    },
+    "whatsNewTag": "New",
+    "chooseWorkspace": "Choose a workspace",
+    "allWorkspaces": "All workspaces",
+    "workspacesError": "Couldn't load your workspaces.",
+    "searchWorkspaces": "Find a workspace",
+    "noWorkspace": "No workspace has this name."
   },
   "home": "Home",
   "analytics": "Analytics",
@@ -120,7 +145,7 @@
   "verified": "Verified",
   "tryAgain": "Try again",
   "offline": {
-    "banner": "You're offline. Pending requests will retry when you reconnect."
+    "banner": "You're offline. We'll try again when you reconnect."
   },
   "agreement": {
     "accept": "I agree to the <agreement>beta agreement</agreement>.",
@@ -835,5 +860,7 @@
     "openLink": "Open {{label}}",
     "any": "Any",
     "anyDate": "Any date"
-  }
+  },
+  "yourWorkspaces": "Your workspaces",
+  "accountSettings": "Account settings"
 }

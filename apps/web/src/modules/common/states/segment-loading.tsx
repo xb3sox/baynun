@@ -1,13 +1,20 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+
+import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 
-import { getTranslation } from "~/lib/i18n";
 import {
   AnalyticsSkeleton,
   TeamPerformanceSkeleton,
 } from "~/modules/analytics/components/analytics-skeleton";
-import { SettingsTabsSlot } from "~/modules/common/layout/dashboard/settings-tabs";
+import { SettingsFrame } from "~/modules/common/layout/dashboard/settings-tabs";
+import { ContactsSkeleton } from "~/modules/contacts/components/contacts-skeleton";
+import { SettingsNavSkeleton } from "~/modules/organization/settings/settings-nav";
 import { HomeSkeleton } from "~/modules/overview/components/home-skeleton";
 
+import { pageShape } from "./page-shape";
 import {
   Bone,
   ConversationsSkeleton,
@@ -52,22 +59,51 @@ const SHAPES = {
   ),
   inbox: () => <InboxShape />,
   settings: () => <SettingsSkeleton />,
-  // A settings section: its tabs stay put below the title while it loads (#292).
-  settingsSection: () => (
+  /** A settings page inside its frame, which already lists the sections. */
+  settingsSection: () => <SettingsSectionShape />,
+  /** The same page with its frame, before the frame itself is there. */
+  settingsPage: () => (
+    <SettingsFrame nav={<SettingsNavSkeleton />}>
+      <SettingsSectionShape />
+    </SettingsFrame>
+  ),
+  /** One agent: its name and its tabs. */
+  agent: () => <AgentShape />,
+  /** The workspaces a person can open. */
+  workspaces: () => (
     <>
-      <div className="flex flex-col gap-4">
-        <HeaderSkeleton />
-        <SettingsTabsSlot />
-      </div>
-      <SettingsSkeleton />
+      <HeaderSkeleton />
+      <RecordsSkeleton
+        avatar
+        header={false}
+        rows={3}
+        cells={2}
+        columns="minmax(0,1fr) 3rem"
+      />
     </>
   ),
 } as const;
 
-type SegmentShape = keyof typeof SHAPES;
+/**
+ * Shapes that stand above other pages. Next.js shows a parent's `loading.tsx`
+ * on the way into any page below it, so these draw the page the address names.
+ */
+const PARENTS: ReadonlySet<SegmentShape> = new Set<SegmentShape>([
+  "page",
+  "home",
+  "agents",
+]);
 
-export async function SegmentLoading({ shape }: { shape: SegmentShape }) {
-  const { t } = await getTranslation({ ns: "common" });
+type SegmentShape = keyof typeof SHAPES | "page";
+
+export function SegmentLoading({ shape }: { shape: SegmentShape }) {
+  const { t } = useTranslation("common");
+  const pathname = usePathname();
+  const named = PARENTS.has(shape) && pathname ? pageShape(pathname) : shape;
+
+  // Its title and its own status are already there while the list loads.
+  if (named === "contacts") return <ContactsSkeleton />;
+
   return (
     <div
       role="status"
@@ -75,7 +111,38 @@ export async function SegmentLoading({ shape }: { shape: SegmentShape }) {
       className="flex w-full min-w-0 flex-col gap-6"
     >
       <span className="sr-only">{t("loading")}</span>
-      {SHAPES[shape]()}
+      {SHAPES[named === "page" ? "home" : named]()}
+    </div>
+  );
+}
+
+function SettingsSectionShape() {
+  return (
+    <>
+      <HeaderSkeleton />
+      <SettingsSkeleton />
+    </>
+  );
+}
+
+const TAB_WIDTHS = ["w-10", "w-18", "w-18", "w-14"] as const;
+
+/**
+ * As tall as the agent's own header, which draws the same while the agent
+ * loads. Nothing below it: a chat, a form and a list all stand there.
+ */
+function AgentShape() {
+  return (
+    <div className="flex w-full flex-col gap-4">
+      <HeaderSkeleton avatar />
+      <div
+        aria-hidden
+        className="flex h-10 w-full items-center gap-6 border-b max-md:h-11"
+      >
+        {TAB_WIDTHS.map((width, index) => (
+          <Bone key={index} className={cn("h-3 rounded-full", width)} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -139,7 +206,7 @@ function InboxShape() {
     <div
       data-inbox-root
       aria-hidden
-      className="flex h-[calc(100dvh-3.5rem-var(--banner-height,0px))] min-h-80 w-full overflow-hidden md:h-[calc(100dvh-4.5rem-var(--banner-height,0px))]"
+      className="flex h-[calc(100dvh-var(--shell-top,0px))] min-h-80 w-full overflow-hidden md:h-[calc(100dvh-1rem-var(--shell-top,0px))]"
     >
       <div className="flex w-full flex-col lg:w-80 lg:border-e xl:w-86">
         <div className="flex flex-col px-3 pb-1">

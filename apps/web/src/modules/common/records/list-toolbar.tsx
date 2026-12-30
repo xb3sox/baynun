@@ -37,9 +37,11 @@ interface ListToolbarProps {
   readonly extraFilters?: React.ReactNode;
   readonly extraApplied?: readonly AppliedFilter[];
   readonly onClear?: () => void;
+  /** What the filters leave, said in the Filter menu: "14 contacts". */
+  readonly result?: string;
   /**
-   * Buttons at the end of the line: columns, export, "Save as segment". On a
-   * phone they get a line of their own.
+   * What to do with the rules, such as "Save as segment": at the end of the
+   * chips, or before the Filter button while there are none.
    */
   readonly children?: React.ReactNode;
   readonly className?: string;
@@ -48,9 +50,10 @@ interface ListToolbarProps {
 const NO_FILTERS: FilterValue = {};
 
 /**
- * The line above every list: views, search, one Filter button. What filters
- * the list now shows under it as chips. On a phone the search and the filter
- * share a line and the views sit above.
+ * The line above every list: views and search, and one Filter button at its
+ * end, so its menu opens over the last columns and never over the names. What
+ * filters the list now shows under it as chips. On a phone the search and the
+ * filter share a line and the views sit above.
  */
 export function ListToolbar({
   search,
@@ -61,6 +64,7 @@ export function ListToolbar({
   extraFilters,
   extraApplied = [],
   onClear,
+  result,
   children,
   className,
 }: ListToolbarProps) {
@@ -93,6 +97,8 @@ export function ListToolbar({
     }),
   );
 
+  const hasChips = applied.length + extraApplied.length > 0;
+
   return (
     <div
       className={cn("flex flex-wrap items-center gap-x-2 gap-y-3", className)}
@@ -100,6 +106,11 @@ export function ListToolbar({
       {views ? <div className="min-w-0 max-md:w-full">{views}</div> : null}
       {search ? (
         <SearchField {...search} className="flex-1 md:max-w-80 md:min-w-56" />
+      ) : null}
+      {children && !hasChips ? (
+        <div className="flex flex-wrap items-center gap-2 max-md:order-last max-md:w-full md:ms-auto">
+          {children}
+        </div>
       ) : null}
       {hasFilter ? (
         <div ref={filterButton} className="contents">
@@ -112,34 +123,47 @@ export function ListToolbar({
             label={t("filter")}
             clearLabel={t("ui.clearAll")}
             doneLabel={t("ui.showResults")}
+            className={children && !hasChips ? undefined : "md:ms-auto"}
           >
             {extraFilters}
+            {result ? (
+              // Not on a phone, where it would push the buttons out of view.
+              <p className="text-muted-foreground text-sm tabular-nums max-md:hidden">
+                {result}
+              </p>
+            ) : null}
           </FilterMenu>
         </div>
       ) : null}
-      {children ? (
-        // On a phone it follows the chips: first the rules, then what to do.
-        <div className="flex flex-wrap items-center gap-2 max-md:order-last max-md:w-full md:ms-auto">
-          {children}
+      {hasChips ? (
+        // First the rules, then what to do with them.
+        <div
+          ref={chips}
+          className="flex w-full flex-wrap items-center gap-2 max-md:order-last"
+        >
+          <AppliedFilters
+            className="contents"
+            filters={[...applied, ...extraApplied].map((filter, index) => ({
+              ...filter,
+              onRemove: () => {
+                filter.onRemove();
+                focusAfter(index);
+              },
+            }))}
+            removeLabel={(label) => t("ui.removeFilter", { label })}
+            clearLabel={t("ui.clearAll")}
+            onClear={() => {
+              clear();
+              focusAfter(0);
+            }}
+          />
+          {children ? (
+            <div className="flex flex-wrap items-center gap-2 md:ms-auto">
+              {children}
+            </div>
+          ) : null}
         </div>
       ) : null}
-      <div ref={chips} className="w-full empty:hidden">
-        <AppliedFilters
-          filters={[...applied, ...extraApplied].map((filter, index) => ({
-            ...filter,
-            onRemove: () => {
-              filter.onRemove();
-              focusAfter(index);
-            },
-          }))}
-          removeLabel={(label) => t("ui.removeFilter", { label })}
-          clearLabel={t("ui.clearAll")}
-          onClear={() => {
-            clear();
-            focusAfter(0);
-          }}
-        />
-      </div>
     </div>
   );
 }

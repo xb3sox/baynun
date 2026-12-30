@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
+import { Count } from "@workspace/ui-web/count";
 import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 import { EmptyState } from "@workspace/ui-web/empty-state";
 import { ErrorRetry } from "@workspace/ui-web/error-retry";
@@ -120,11 +121,32 @@ function Contacts({
     (query.isPending && isUnfiltered) ||
     (hasNone && !isWorkspaceEmpty);
   const paths = pathsConfig.dashboard.organization(organizationSlug);
+  // The server sends no total, so with more pages the number is a lower bound.
+  const result = query.data
+    ? query.hasNextPage
+      ? t("contacts.countOver", { count: rows.length })
+      : t("contacts.count", { count: rows.length })
+    : undefined;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
       <PageHeader
         {...header}
+        title={
+          rows.length > 0 ? (
+            <>
+              {header.title}
+              <Count aria-hidden tone="plain" className="ms-2 text-base">
+                <bdi dir="ltr">
+                  {rows.length}
+                  {query.hasNextPage ? "+" : null}
+                </bdi>
+              </Count>
+            </>
+          ) : (
+            header.title
+          )
+        }
         actions={
           isAdmin === undefined ? (
             <HeaderActionsSkeleton />
@@ -175,8 +197,13 @@ function Contacts({
               onReloadSegments={() => void segments.refetch()}
               fields={fields.data ?? []}
               labels={labels.data?.labels}
+              result={result}
             />
           )}
+          {/* The number beside the title, said when a search or filter ends. */}
+          <p role="status" className="sr-only">
+            {isStale ? null : result}
+          </p>
           {isStarting || query.isPending ? (
             <div role="status">
               <span className="sr-only">{t("contacts.loading")}</span>

@@ -39,6 +39,21 @@ describe("contact filters", () => {
     expect(isEmptyFilter({ whatsappOptedOut: false })).toBe(false);
   });
 
+  it("finds a number typed the way the list shows it", () => {
+    expect(cleanFilter({ q: " +966 50 000 0014 " }).q).toBe("+966500000014");
+    expect(cleanFilter({ q: "050-123" }).q).toBe("050123");
+    expect(cleanFilter({ q: "Sara 12-14" }).q).toBe("Sara 12-14");
+    expect(
+      toConditions([
+        { key: "phone", op: "contains", value: "50 000" },
+        { key: "order", op: "eq", value: "50 000" },
+      ]),
+    ).toEqual([
+      { key: "phone", op: "contains", value: "50000" },
+      { key: "order", op: "eq", value: "50 000" },
+    ]);
+  });
+
   it("filters by finished conditions only", () => {
     expect(
       toConditions([

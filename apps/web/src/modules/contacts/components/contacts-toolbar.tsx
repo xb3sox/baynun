@@ -40,6 +40,8 @@ interface ContactsToolbarProps {
   onReloadSegments: () => void;
   fields: readonly ContactFieldDef[];
   labels: readonly { id: string; name: string }[] | undefined;
+  /** How many contacts the rules leave: "14 contacts". */
+  result: string | undefined;
 }
 
 /** Saved list, search and filters of Contacts, and what is on as chips. */
@@ -51,6 +53,7 @@ export function ContactsToolbar({
   onReloadSegments,
   fields,
   labels,
+  result,
 }: ContactsToolbarProps) {
   const { t } = useTranslation(["dashboard", "common"]);
   const labelOf = useFieldLabel(fields);
@@ -161,6 +164,7 @@ export function ContactsToolbar({
           />
         }
         extraApplied={chips}
+        result={result}
         // A segment without its rules is every contact, so that is what opens.
         onClear={() =>
           segmentId

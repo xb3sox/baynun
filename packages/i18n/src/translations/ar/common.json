@@ -85,16 +85,41 @@
     "userMenu": "قائمة الحساب: {{name}} ({{email}})",
     "switchWorkspace": "تبديل مساحة العمل",
     "palette": {
-      "open": "بحث في الصفحات والوكلاء (Ctrl K)",
+      "open": "ابحث في الصفحات والوكلاء والعملاء ({{shortcut}})",
       "title": "بحث",
-      "description": "انتقل إلى صفحة أو وكيل.",
-      "placeholder": "ابحث في الصفحات والوكلاء...",
+      "description": "افتح صفحة أو وكيلًا أو عميلًا.",
+      "placeholder": "ابحث في الصفحات والوكلاء والعملاء",
       "empty": "لا توجد نتائج مطابقة لبحثك.",
       "pages": "الصفحات",
       "loadingAgents": "جارٍ تحميل الوكلاء...",
       "macros": "تنفيذ إجراء سريع على هذه المحادثة",
-      "loadingMacros": "جارٍ تحميل الإجراءات السريعة…"
-    }
+      "loadingMacros": "جارٍ تحميل الإجراءات السريعة…",
+      "openPersonal": "بحث ({{shortcut}})",
+      "actions": "إجراءات",
+      "customers": "العملاء",
+      "agentsError": "تعذّر تحميل الوكلاء.",
+      "customersError": "تعذّر البحث في العملاء.",
+      "customersLoading": "جارٍ البحث في العملاء",
+      "createAgent": "إنشاء وكيل",
+      "invite": "دعوة زميل",
+      "createWorkspace": "إنشاء مساحة عمل",
+      "themeTo": "المظهر: {{mode}}",
+      "languageTo": "اللغة: {{language}}",
+      "keysMove": "للتنقل",
+      "keysOpen": "للفتح",
+      "keysClose": "للإغلاق",
+      "noName": "بلا اسم بعد",
+      "conversations": "المحادثات المفتوحة",
+      "conversationsLoading": "جارٍ تحميل المحادثات",
+      "conversationsError": "تعذّر تحميل المحادثات.",
+      "waiting": "بانتظار موظف"
+    },
+    "whatsNewTag": "جديد",
+    "chooseWorkspace": "اختر مساحة عمل",
+    "allWorkspaces": "كل مساحات العمل",
+    "workspacesError": "تعذّر تحميل مساحات العمل.",
+    "searchWorkspaces": "ابحث عن مساحة عمل",
+    "noWorkspace": "لا توجد مساحة عمل بهذا الاسم."
   },
   "home": "الرئيسية",
   "analytics": "التحليلات",
@@ -124,7 +149,7 @@
   "verified": "موثّق",
   "tryAgain": "حاول مرة أخرى",
   "offline": {
-    "banner": "أنت غير متصل بالإنترنت. ستُعاد الطلبات المعلّقة تلقائيًا عند عودة الاتصال."
+    "banner": "أنت غير متصل بالإنترنت. سنعيد المحاولة عند عودة الاتصال."
   },
   "agreement": {
     "accept": "أوافق على <agreement>اتفاقية النسخة التجريبية</agreement>.",
@@ -855,5 +880,7 @@
     "openLink": "فتح {{label}}",
     "any": "الكل",
     "anyDate": "أي تاريخ"
-  }
+  },
+  "yourWorkspaces": "مساحات العمل",
+  "accountSettings": "إعدادات الحساب"
 }

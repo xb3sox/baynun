@@ -561,7 +561,10 @@ for (const locale of ["ar", "en"] as const) {
         localized(routes.inbox.conversation(conversationId), locale),
       );
       await actions
-        .getByRole("button", { name: t("inbox.actions.resolve") })
+        .getByRole("button", { name: t("inbox.actions.more") })
+        .click();
+      await page
+        .getByRole("menuitem", { name: t("inbox.actions.resolve") })
         .click();
       await expect(
         page.getByRole("heading", {

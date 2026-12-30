@@ -150,6 +150,33 @@ describe("workspace settings", () => {
     expect(host.textContent).toContain("timeZone.edit.missingPermission");
   });
 
+  it("names the two-factor switch in full, and links to the owner's own setup only while it is locked", async () => {
+    await render();
+    const input = host.querySelector("[role=switch]");
+    expect(input?.getAttribute("aria-label")).toBe(
+      "twoFactorPolicy.edit.title: twoFactorPolicy.edit.label",
+    );
+    const setup = [...host.querySelectorAll("a")].map((a) => a.textContent);
+    expect(setup).toEqual(["twoFactorPolicy.edit.enableYourselfFirst"]);
+
+    state.role = "member";
+    await render();
+    expect(host.querySelector("a")).toBeNull();
+    expect(host.textContent).toContain(
+      "twoFactorPolicy.edit.missingPermission",
+    );
+  });
+
+  it("points the time zone at every note that explains it", async () => {
+    state.role = "member";
+    await render();
+    const field = host.querySelector("#organization-edit-time-zone");
+    const notes = field?.getAttribute("aria-describedby")?.split(" ") ?? [];
+    expect(
+      notes.map((id) => host.querySelector(`#${id}`)?.textContent),
+    ).toEqual(["timeZone.edit.description", "timeZone.edit.missingPermission"]);
+  });
+
   it("tells a locked-out owner how to get back in, and hides what the server refuses", async () => {
     state.requireTwoFactor = true;
     state.readTimeZone.mockRejectedValue(new Error("forbidden"));

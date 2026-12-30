@@ -4,6 +4,8 @@
  * without a browser.
  */
 
+import { formatPhone } from "./format";
+
 /** Every channel a contact can come from; the ones for developers last. */
 export const CONTACT_CHANNELS = [
   "whatsapp",
@@ -62,12 +64,19 @@ export const EMPTY_CONDITION: ConditionRow = {
   value: "",
 };
 
+/**
+ * A number as the lists show it, "+966 50 000 0014", finds the one that is
+ * stored without spaces. Any other words stay as typed.
+ */
+const compactPhone = (text: string) =>
+  /^\+?\d[\d\s()-]*$/.test(text) ? text.replace(/[\s()-]/g, "") : text;
+
 /** The finished conditions only: a half-filled row filters nothing yet. */
 export function toConditions(rows: readonly ConditionRow[]): FieldCondition[] {
   return rows.flatMap(({ key, op, value }): FieldCondition[] => {
     if (!key) return [];
     if (!needsValue(op)) return [{ key, op }];
-    const text = value.trim();
+    const text = key === "phone" ? compactPhone(value.trim()) : value.trim();
     return text ? [{ key, op, value: text }] : [];
   });
 }
@@ -80,7 +89,7 @@ export const toConditionRow = ({
 
 /** The filter without its empty parts, in one fixed key order. */
 export function cleanFilter(filter: ContactFilter): ContactFilter {
-  const q = filter.q?.trim();
+  const q = compactPhone(filter.q?.trim() ?? "");
   return {
     ...(q ? { q } : {}),
     ...(filter.channel ? { channel: filter.channel } : {}),
@@ -130,7 +139,8 @@ export function contactLabel(
   },
   fallback: string,
 ): string {
-  return contact.name ?? contact.phone ?? contact.email ?? fallback;
+  const phone = contact.phone && formatPhone(contact.phone);
+  return contact.name ?? phone ?? contact.email ?? fallback;
 }
 
 /** Client-side check before upload; the server enforces the same budget. */

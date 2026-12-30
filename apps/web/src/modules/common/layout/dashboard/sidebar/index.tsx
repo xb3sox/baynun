@@ -62,6 +62,14 @@ const NavMenuItem = ({
         </span>
         {badge && <NavBadgePill text={badge.text} />}
       </SidebarMenuButton>
+      {/* The count has no room beside a lone icon; the link's name keeps it. */}
+      {badge && (
+        <span
+          aria-hidden
+          data-slot="inbox-nav-dot"
+          className="bg-primary ring-sidebar pointer-events-none absolute end-1 top-1 hidden size-2 rounded-full ring-2 group-data-[collapsible=icon]:block"
+        />
+      )}
       {children}
     </SidebarMenuItem>
   );
@@ -69,12 +77,14 @@ const NavMenuItem = ({
 
 interface Section {
   readonly label?: string;
+  /** Settings sits at the foot of the menu, wherever it is listed. */
+  readonly isFoot?: boolean;
   readonly items: readonly Item[];
 }
 
 /**
  * Every page is one press away: an item with pages below it becomes a labelled
- * section instead of a tree, and Settings sits at the foot.
+ * section instead of a tree, and settings sit at the foot.
  */
 const toSections = (menu: Menu): Section[] => {
   const sections: Section[] = [];
@@ -89,9 +99,10 @@ const toSections = (menu: Menu): Section[] => {
       if (children) {
         close();
         sections.push({ label: item.title, items: children });
-      } else if (item.title === "settings") {
+      } else if (item.pages) {
+        // Only settings list their pages beside the page itself.
         close();
-        sections.push({ items: [item] });
+        sections.push({ items: [item], isFoot: true });
       } else {
         open.push(item);
       }
@@ -115,36 +126,33 @@ export const DashboardSidebar = memo<DashboardSidebarProps>(
   ({ header, menu, organization }) => {
     const { t, i18n } = useTranslation("common");
     const { setOpenMobile } = useSidebar();
-    const { isActive } = useMenu();
+    const { isActive, isHere } = useMenu();
 
     const label = (key: string) => (isKey(key, i18n, "common") ? t(key) : key);
 
-    /** Close the mobile sheet on navigation; the current page is not a link. */
+    /**
+     * Close the mobile sheet on navigation. The page you are on does not load
+     * again; from a page below it (one agent), its item leads back to the list.
+     */
     const onNavigate =
-      (active: boolean) => (e: React.MouseEvent<HTMLElement>) => {
-        if (active) {
-          e.preventDefault();
-        } else {
-          setOpenMobile(false);
-        }
+      (here: boolean) => (e: React.MouseEvent<HTMLElement>) => {
+        if (here) e.preventDefault();
+        setOpenMobile(false);
       };
 
     return (
       <Sidebar
         variant="inset"
         collapsible="icon"
-        className="top-(--banner-height,0px) h-[calc(100svh-var(--banner-height,0px))]"
+        className="top-(--shell-banners,0px) h-[calc(100svh-var(--shell-banners,0px))]"
       >
         <SidebarHeader>{header ?? <SidebarLogo />}</SidebarHeader>
 
         <SidebarContent>
-          {toSections(menu).map((section, index, all) => (
+          {toSections(menu).map((section, index) => (
             <SidebarGroup
               key={section.label ?? index}
-              className={cn(
-                "px-2 py-1.5",
-                index > 0 && index === all.length - 1 && "mt-auto",
-              )}
+              className={cn("px-2 py-1.5", section.isFoot && "mt-auto")}
             >
               {section.label && (
                 <SidebarGroupLabel>{label(section.label)}</SidebarGroupLabel>
@@ -161,8 +169,9 @@ export const DashboardSidebar = memo<DashboardSidebarProps>(
                       buttonProps={{
                         tooltip: label(item.title),
                         className: "max-md:h-11 pointer-coarse:h-11",
-                        onClick: onNavigate(active),
+                        onClick: onNavigate(isHere(item)),
                         isActive: active,
+                        "aria-current": active ? "page" : undefined,
                       }}
                     />
                   );

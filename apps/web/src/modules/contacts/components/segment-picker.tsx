@@ -84,7 +84,13 @@ export function SegmentPicker({
             aria-label={t("contacts.segments.label")}
             className="min-w-0 max-md:flex-1 md:max-w-60 md:min-w-40"
           >
-            <SelectValue className="block truncate" />
+            <SelectValue className="min-w-0">
+              {(picked: string) => (
+                <bdi className="truncate">
+                  {options.find((option) => option.value === picked)?.label}
+                </bdi>
+              )}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent align="start">
             {options.map((option) => (

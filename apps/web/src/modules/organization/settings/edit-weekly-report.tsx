@@ -97,13 +97,10 @@ export const EditWeeklyReport = ({
             <SettingRow
               label={t("weeklyReport.edit.enabled")}
               htmlFor={SWITCH_ID}
-              descriptionId={`${SWITCH_ID}-hint`}
-              description={t("weeklyReport.edit.info")}
             >
               <Switch
                 id={SWITCH_ID}
                 aria-label={t("weeklyReport.edit.enabled")}
-                aria-describedby={`${SWITCH_ID}-hint`}
                 checked={data.enabled}
                 disabled={update.isPending}
                 onCheckedChange={(checked) =>

@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { api } from "~/lib/api/client";
-import { unwrap } from "~/modules/common/records/errors";
+import { RecordsApiError, unwrap } from "~/modules/common/records/errors";
 
 import type { InferResponseType } from "hono/client";
 
@@ -37,6 +37,10 @@ export const agents = {
       queryOptions({
         queryKey: ["agent", orgId, agentId],
         enabled: !!orgId && !!agentId,
+        // A missing agent stays missing: say so at once.
+        retry: (count, error) =>
+          !(error instanceof RecordsApiError && error.status < 500) &&
+          count < 2,
         queryFn: () =>
           unwrap(
             org().agents[":agentId"].$get({ param: { id: orgId, agentId } }),

@@ -12,9 +12,6 @@ export function useContactsHeader() {
   const { t } = useTranslation("dashboard");
   return {
     title: t("contacts.title"),
-    description: (
-      <span className="max-sm:hidden">{t("contacts.description")}</span>
-    ),
     // Title and actions share a line on a phone: the list starts higher.
     className:
       "max-sm:[&>div]:flex-row max-sm:[&>div]:items-center max-sm:[&>div]:justify-between",
@@ -30,7 +27,7 @@ export function ToolbarSkeleton() {
   return (
     <div aria-hidden className="flex items-center gap-2">
       <Skeleton className="h-11 flex-1 rounded-md md:h-9 md:max-w-80" />
-      <Skeleton className="size-11 rounded-md md:h-9 md:w-24" />
+      <Skeleton className="size-11 rounded-md md:ms-auto md:h-9 md:w-22" />
     </div>
   );
 }

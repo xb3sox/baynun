@@ -54,10 +54,7 @@ export default async function SettingsPage({
 
   return (
     <>
-      <SettingsHeading
-        title={t("settings.header.title")}
-        description={t("settings.header.description")}
-      />
+      <SettingsHeading title={t("settings.header.title")} />
       <SettingsForm>
         <Suspense fallback={<SegmentLoading shape="settings" />}>
           <SettingsCards organizationId={activeOrganization.id} />

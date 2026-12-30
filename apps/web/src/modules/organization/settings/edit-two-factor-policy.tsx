@@ -15,7 +15,6 @@ import { authClient } from "~/lib/auth/client";
 import {
   SettingsCard,
   SettingsCardContent,
-  SettingsCardDescription,
   SettingsCardHeader,
   SettingsCardTitle,
 } from "~/modules/common/layout/dashboard/settings-card";
@@ -69,41 +68,38 @@ export const EditTwoFactorPolicy = ({
     !session.user.twoFactorEnabled &&
     !data?.requireTwoFactor;
 
-  const hint = isDenied ? (
-    t("twoFactorPolicy.edit.missingPermission")
-  ) : needsOwnTwoFactor ? (
-    <>
-      {t("twoFactorPolicy.edit.enableYourselfFirst")} <EnableTwoFactorLink />
-    </>
-  ) : (
-    t("twoFactorPolicy.edit.info")
-  );
+  const title = t("twoFactorPolicy.edit.title");
+  const label = t("twoFactorPolicy.edit.label");
 
   return (
     <SettingsCard disabled={isDenied}>
       <SettingsCardHeader>
-        <SettingsCardTitle>{t("twoFactorPolicy.edit.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("twoFactorPolicy.edit.description")}
-        </SettingsCardDescription>
+        <SettingsCardTitle>{title}</SettingsCardTitle>
       </SettingsCardHeader>
       <SettingsCardContent className="-my-3">
         {data ? (
           <SettingRow
-            label={t("twoFactorPolicy.edit.label")}
+            label={label}
             htmlFor={SWITCH_ID}
             descriptionId={HINT_ID}
             description={
-              permission.isLoading ? (
-                <span className="bg-muted inline-block h-4 w-48 animate-pulse rounded-md align-middle" />
-              ) : (
-                hint
-              )
+              <>
+                {t("twoFactorPolicy.edit.description")}{" "}
+                {/* Only while the switch is locked: why, and the way out. */}
+                {isDenied ? (
+                  t("twoFactorPolicy.edit.missingPermission")
+                ) : needsOwnTwoFactor ? (
+                  <TwoFactorSetupLink>
+                    {t("twoFactorPolicy.edit.enableYourselfFirst")}
+                  </TwoFactorSetupLink>
+                ) : null}
+              </>
             }
           >
             <Switch
               id={SWITCH_ID}
-              aria-label={t("twoFactorPolicy.edit.label")}
+              // The label leans on the title above it; heard alone it needs both.
+              aria-label={`${title}: ${label}`}
               aria-describedby={HINT_ID}
               checked={data.requireTwoFactor}
               disabled={
@@ -150,21 +146,23 @@ export const TwoFactorBlockNotice = ({
       <Icons.AlertTriangle aria-hidden />
       <AlertDescription>
         <p>
-          {t("twoFactorPolicy.edit.blocked")} <EnableTwoFactorLink />
+          {t("twoFactorPolicy.edit.blocked")}{" "}
+          <TwoFactorSetupLink>
+            {t("twoFactorPolicy.edit.enableLink")}
+          </TwoFactorSetupLink>
         </p>
       </AlertDescription>
     </Alert>
   );
 };
 
-function EnableTwoFactorLink() {
-  const { t } = useTranslation("organization");
+function TwoFactorSetupLink({ children }: { children: React.ReactNode }) {
   return (
     <TurboLink
       href={pathsConfig.dashboard.user.settings.security}
       className="text-primary font-medium underline underline-offset-4"
     >
-      {t("twoFactorPolicy.edit.enableLink")}
+      {children}
     </TurboLink>
   );
 }

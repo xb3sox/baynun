@@ -2,6 +2,8 @@
 
 import { useTranslation } from "@workspace/i18n";
 
+import { formatPhone } from "../lib/format";
+
 import type { ContactSummary } from "../lib/types";
 
 export function ContactLines({
@@ -21,7 +23,7 @@ export function ContactLines({
     <div className="flex min-w-0 flex-col text-sm">
       {phone ? (
         <bdi dir="ltr" className="max-w-full self-start truncate">
-          {phone}
+          {formatPhone(phone)}
         </bdi>
       ) : typedPhone ? (
         <TypedPhone phone={typedPhone} />

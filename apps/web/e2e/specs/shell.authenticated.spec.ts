@@ -19,6 +19,7 @@ const withWorkspace = async (
   page: Page,
   run: (workspace: {
     id: string;
+    name: string;
     agentId: string;
     slug: string;
     agentName: string;
@@ -28,9 +29,10 @@ const withWorkspace = async (
   await page.goto(localized("/"));
   const runId = Date.now().toString(36) + Math.floor(Math.random() * 1e3);
   const slug = `e2e-shell-${runId}`;
+  const name = `E2E Shell ${runId}`;
   const origin = new URL(page.url()).origin;
   const created = await page.request.post("/api/auth/organization/create", {
-    data: { name: `E2E Shell ${runId}`, slug },
+    data: { name, slug },
     headers: { origin },
   });
   expect(
@@ -50,6 +52,7 @@ const withWorkspace = async (
 
     await run({
       id,
+      name,
       agentId,
       slug,
       agentName,
@@ -95,8 +98,7 @@ test("primary nav lists the owner's destinations in order, with no dead links", 
     expect(names).toEqual([
       "Home",
       "Inbox",
-      "Customers",
-      // Listed under Customers (#287, #480): the main nav never swaps for a sub-nav.
+      // Under the Customers label (#287, #480): the main nav never swaps for a sub-nav.
       "Contacts",
       "Leads",
       "Appointments",
@@ -106,6 +108,10 @@ test("primary nav lists the owner's destinations in order, with no dead links", 
       "Analytics",
       "Settings",
     ]);
+    // A label over its pages, not a page of its own.
+    await expect(
+      page.locator('[data-slot="sidebar"] [data-sidebar="group-label"]'),
+    ).toHaveText(["Customers"]);
     // Empty inbox: no queue badge, and the link reads just "Inbox".
     await expect(
       page.locator('[data-slot="sidebar"] [data-sidebar="menu"] a', {
@@ -138,6 +144,18 @@ test("Inbox shows the waiting queue with a translated accessible name", async ({
     );
     await expectHealthy(page, health);
 
+    // A narrow menu has no room for the count: a dot, and the same name.
+    const trigger = page.locator('[data-sidebar="trigger"]');
+    const dot = page.locator('[data-slot="inbox-nav-dot"]');
+    await expect(dot).toHaveCount(1);
+    await expect(dot).toBeHidden();
+    await trigger.click();
+    await expect(dot).toBeVisible();
+    await expect(inboxLink).toHaveAccessibleName("Inbox 2 waiting");
+    // Expand again so the cookie does not leak into later tests.
+    await trigger.click();
+    await expect(dot).toBeHidden();
+
     await page.goto(localized(routes.index, "ar"));
     await expect(inboxLink).toHaveAccessibleName(
       "صندوق الوارد محادثتان بانتظار الرد",
@@ -145,6 +163,53 @@ test("Inbox shows the waiting queue with a translated accessible name", async ({
     await expectHealthy(page, health);
   });
 });
+
+for (const width of [1440, 390]) {
+  test(`${width}px: the top bar names the workspace and switches to another`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const health = watchPageHealth(page);
+    await withWorkspace(page, async ({ name, routes }) => {
+      await gotoWorkspace(page, routes.index);
+      const switcher = page
+        .locator("header")
+        .getByRole("button", { name: `Switch workspace: ${name}` });
+      await expect(switcher.getByText(name, { exact: true })).toBeVisible();
+      // On one line, or on two on a phone (#287).
+      const isWhole = await switcher
+        .getByText(name, { exact: true })
+        .evaluate(
+          (text) =>
+            text.scrollWidth <= text.clientWidth &&
+            text.scrollHeight <= text.clientHeight,
+        );
+      expect(isWhole, "the whole name shows").toBe(true);
+
+      await switcher.click();
+      const list = page.getByRole("listbox");
+      await expect(list.getByRole("option", { name })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      await expect(
+        list.getByRole("option", { name: "Create a workspace" }),
+      ).toBeVisible();
+
+      // By keyboard, to the page that lists them all.
+      await page.keyboard.press("End");
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/en\/dashboard$/);
+      await expect(
+        page
+          .locator("header")
+          .getByRole("button", { name: "Choose a workspace" }),
+      ).toBeVisible();
+      await expectHealthy(page, health);
+    });
+  });
+}
 
 test("skip link is the first tab stop and moves focus to the main region", async ({
   page,
@@ -336,7 +401,9 @@ test("user menu holds account, language, theme, help and sign out", async ({
     await gotoWorkspace(page, routes.index);
     await page.locator(USER_MENU).last().click();
     const menu = page.getByRole("menu");
-    await expect(menu.getByRole("menuitem", { name: "Account" })).toBeVisible();
+    await expect(
+      menu.getByRole("menuitem", { name: "Account settings", exact: true }),
+    ).toBeVisible();
     await expect(
       menu.getByRole("menuitem", { name: "Help centre" }),
     ).toHaveAttribute("href", /\/docs$/);

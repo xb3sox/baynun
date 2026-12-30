@@ -27,7 +27,8 @@ import { refreshAfterTimeZoneChange } from "./time-zone-refresh";
 import { useTwoFactorBlock } from "./use-two-factor-block";
 
 const FIELD_ID = "organization-edit-time-zone";
-const HINT_ID = `${FIELD_ID}-hint`;
+const ABOUT_ID = `${FIELD_ID}-about`;
+const DENIED_ID = `${FIELD_ID}-denied`;
 
 /**
  * Workspace time zone (issue #213): the fallback for appointment times. A
@@ -90,7 +91,7 @@ export const EditTimeZone = ({
     <SettingsCard disabled={isDenied}>
       <SettingsCardHeader>
         <SettingsCardTitle>{t("timeZone.edit.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
+        <SettingsCardDescription id={ABOUT_ID}>
           {t("timeZone.edit.description")}
         </SettingsCardDescription>
       </SettingsCardHeader>
@@ -109,18 +110,18 @@ export const EditTimeZone = ({
               placeholder={t("timeZone.edit.label")}
               searchLabel={t("timeZone.search")}
               emptyText={t("timeZone.noMatch")}
-              describedBy={HINT_ID}
+              describedBy={isDenied ? `${ABOUT_ID} ${DENIED_ID}` : ABOUT_ID}
               disabled={permission.isLoading || isDenied || update.isPending}
               className="max-w-md"
             />
             {update.isError ? (
               <FieldError>{t("settings.saveError")}</FieldError>
             ) : null}
-            <FieldDescription id={HINT_ID}>
-              {isDenied
-                ? t("timeZone.edit.missingPermission")
-                : t("timeZone.edit.info")}
-            </FieldDescription>
+            {isDenied ? (
+              <FieldDescription id={DENIED_ID}>
+                {t("timeZone.edit.missingPermission")}
+              </FieldDescription>
+            ) : null}
           </Field>
         ) : isError ? (
           <LoadErrorRow

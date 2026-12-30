@@ -15,15 +15,25 @@ import {
 import { Icons } from "#components/icons";
 import { InputGroup, InputGroupAddon } from "#components/input-group";
 
+/**
+ * `hasIcons`: every row starts with a 24 px picture or icon box. The field's
+ * icon and the headings then start where a 16 px icon does, and typed text
+ * where the names do.
+ */
 function Command({
   className,
+  hasIcons = false,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive>) {
+}: React.ComponentProps<typeof CommandPrimitive> & {
+  hasIcons?: boolean;
+}) {
   return (
     <CommandPrimitive
       data-slot="command"
       className={cn(
         "bg-popover text-popover-foreground flex size-full flex-col overflow-hidden rounded-xl!",
+        hasIcons &&
+          "[&_[cmdk-group-heading]]:px-3! [&_[data-slot=command-input-wrapper]]:px-2 [&_[data-slot=command-input]]:ps-0! [&_[data-slot=input-group]]:gap-3.5",
         className,
       )}
       {...props}
@@ -102,7 +112,10 @@ function CommandList({
     <CommandPrimitive.List
       data-slot="command-list"
       className={cn(
-        "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
+        // The scrollbar is hidden, so a fade says there is more. The marked
+        // row is scrolled clear of it. Only where the browser can lift the fade at
+        // the ends: without that it would grey the first row for good.
+        "no-scrollbar supports-[animation-timeline:scroll()]:scroll-fade-y max-h-72 scroll-py-10 overflow-x-hidden overflow-y-auto outline-none",
         className,
       )}
       {...props}
@@ -160,7 +173,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 max-md:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground not-data-[selected=true]:[&_svg:not([class*='text-'])]:text-muted-foreground relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 max-md:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

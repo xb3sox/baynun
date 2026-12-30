@@ -19,7 +19,7 @@ import {
 } from "@workspace/ui-web/modal";
 import { Spinner } from "@workspace/ui-web/spinner";
 
-import { RecordsApiError } from "~/modules/common/records/errors";
+import { errorKeyOf, RecordsApiError } from "~/modules/common/records/errors";
 
 import { contacts } from "../lib/api";
 import { importErrorKey, MAX_IMPORT_BYTES } from "../lib/state";
@@ -86,7 +86,10 @@ export function ImportDialog({
     : undefined;
   const error =
     fileError ??
-    (errorKey ? t(`contacts.import.errors.${errorKey}`) : undefined);
+    // Not about the file: no connection, too many tries, no permission.
+    (errorKey === "generic"
+      ? t(`records.${errorKeyOf(run.error)}`)
+      : errorKey && t(`contacts.import.errors.${errorKey}`));
   const isDone = result?.dryRun === false;
   const count = result ? result.created + result.updated : 0;
   /** This file will not get in as it is; a failed request may, on a retry. */

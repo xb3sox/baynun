@@ -128,22 +128,22 @@
   "twoFactorPolicy": {
     "edit": {
       "title": "Two-factor authentication",
-      "label": "Require 2FA for owners and admins",
-      "description": "Owners and admins without two-factor authentication are blocked from workspace settings and data until they enable it. Members are not affected.",
+      "label": "Require for owners and admins",
+      "description": "Those without it can't open workspace settings or data.",
       "enabled": "Two-factor authentication is now required for owners and admins.",
       "disabled": "Two-factor authentication is no longer required.",
-      "enableYourselfFirst": "Enable two-factor authentication on your own account first.",
-      "blocked": "This workspace requires two-factor authentication for owners and admins. Enable it to continue.",
-      "enableLink": "Enable two-factor authentication",
+      "enableYourselfFirst": "Turn it on for your own account first.",
+      "blocked": "This workspace requires two-factor authentication for owners and admins.",
+      "enableLink": "Turn it on for your account to continue.",
       "info": "Every change is recorded in the audit log.",
-      "missingPermission": "Only owners and admins can change this setting."
+      "missingPermission": "Only owners and admins can change this."
     }
   },
   "timeZone": {
     "edit": {
       "title": "Time zone",
       "label": "Workspace time zone",
-      "description": "Appointment times use this zone when an appointment has none of its own.",
+      "description": "Appointments use this time zone, unless the appointment or its agent has its own.",
       "success": "Time zone updated.",
       "info": "Agents with business hours keep their own zone.",
       "missingPermission": "Only owners and admins can change the time zone."
@@ -165,7 +165,7 @@
   },
   "leave": {
     "title": "Leave workspace",
-    "description": "You lose access to this workspace. Agents, sources and conversations you added stay.",
+    "description": "You lose access. The agents, sources and conversations you added stay.",
     "cta": "Leave workspace",
     "disclaimer": "Leave this workspace?\n\nYou lose access to it right away. To come back, someone must invite you again.",
     "success": "You left the workspace.",
