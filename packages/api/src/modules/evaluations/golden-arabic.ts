@@ -391,7 +391,7 @@ function isGrounded(
  * Whether the answer reaches the order total (issue #1253). Its highest
  * number must be the total: a fee charged by mistake makes it higher
  * ("310 + 25 = 335"). When delivery is free the total is the amount the
- * customer named, so the answer must also say that delivery is free.
+ * customer named, so the answer must also say that delivery is free or costs 0.
  */
 function reachesTotal(
   answer: string,
@@ -401,6 +401,7 @@ function reachesTotal(
   if (Math.max(...numbersIn(answer)) !== total) return false;
   return (
     !numbersIn(question).includes(total) ||
+    numbersIn(answer).includes(0) ||
     /مجان|(?:بدون|بلا|من غير) رسوم|\bfree\b/i.test(answer)
   );
 }
