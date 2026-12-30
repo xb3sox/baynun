@@ -76,7 +76,7 @@ interface FilterMenuProps {
   readonly onClear?: () => void;
   /** Extra controls under the groups. */
   readonly children?: React.ReactNode;
-  /** Only the icon and the count: for the narrow inbox list. */
+  /** Only the icon and the count, as on a phone: for the narrow inbox list. */
   readonly isIconOnly?: boolean;
   readonly className?: string;
 }
@@ -107,15 +107,22 @@ function FilterMenu({
       type="button"
       variant="outline"
       size={isIconOnly ? "icon" : "default"}
-      className={cn("shrink-0", className)}
-      aria-label={
-        isIconOnly ? (count > 0 ? `${label} ${count}` : label) : undefined
-      }
+      className={cn(
+        "relative shrink-0",
+        !isIconOnly && "max-md:size-11 max-md:p-0",
+        className,
+      )}
     >
       <Icons.ListFilter aria-hidden />
-      {isIconOnly ? null : label}
+      <span className={isIconOnly ? "sr-only" : "max-md:sr-only"}>{label}</span>
       {count > 0 ? (
-        <Count className={cn(isIconOnly && "absolute -end-2 -top-2")}>
+        <Count
+          className={
+            isIconOnly
+              ? "absolute -end-2 -top-2"
+              : "max-md:absolute max-md:-end-2 max-md:-top-2"
+          }
+        >
           {count}
         </Count>
       ) : null}

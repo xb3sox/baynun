@@ -18,23 +18,14 @@ import {
 } from "@tanstack/react-table";
 
 export interface DataTableColumnMeta {
-  variant?:
-    | "text"
-    | "number"
-    | "range"
-    | "date"
-    | "dateRange"
-    | "select"
-    | "multiSelect";
+  /** How the toolbar filters it. */
+  variant?: "text" | "range" | "dateRange" | "select" | "multiSelect";
   label?: string;
   placeholder?: string;
-  unit?: string;
   range?: [number, number];
   options?: {
     label: string;
     value: string;
-    count?: number;
-    icon?: unknown;
   }[];
 }
 

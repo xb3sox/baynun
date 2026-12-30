@@ -33,7 +33,7 @@ function SettingRow({
       )}
       {...props}
     >
-      <div className="min-w-48 flex-1 text-sm">
+      <div className="min-w-40 flex-1 text-sm">
         <Label {...(htmlFor && { htmlFor })} className="block font-medium">
           {label}
         </Label>

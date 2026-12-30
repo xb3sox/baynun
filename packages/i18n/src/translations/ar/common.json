@@ -852,6 +852,8 @@
     "noMatches": "لا توجد نتائج",
     "stepDone": "تم",
     "stepCurrent": "الخطوة التالية",
-    "openLink": "فتح {{label}}"
+    "openLink": "فتح {{label}}",
+    "any": "الكل",
+    "anyDate": "أي تاريخ"
   }
 }

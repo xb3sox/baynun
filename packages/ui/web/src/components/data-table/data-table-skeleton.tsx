@@ -38,22 +38,22 @@ export function DataTableSkeleton({
 
   return (
     <div
-      className={cn("flex w-full flex-col gap-2.5 overflow-auto", className)}
+      className={cn("flex w-full flex-col gap-3 overflow-auto", className)}
       {...props}
     >
       <div className="flex w-full items-center justify-between gap-2 overflow-auto">
         <div className="flex flex-1 items-center gap-2">
           {filterCount > 0
             ? Array.from({ length: filterCount }).map((_, i) => (
-                <Skeleton key={i} className="h-8 w-28 border-dashed" />
+                <Skeleton key={i} className="h-9 w-28" />
               ))
             : null}
         </div>
         {withViewOptions ? (
-          <Skeleton className="ms-auto hidden h-8 w-28 lg:flex" />
+          <Skeleton className="ms-auto hidden h-9 w-24 lg:flex" />
         ) : null}
       </div>
-      <div className="rounded-md border">
+      <div className="bg-card overflow-hidden rounded-xl border">
         <Table>
           <TableHeader>
             {Array.from({ length: 1 }).map((_, i) => (
@@ -66,7 +66,7 @@ export function DataTableSkeleton({
                       minWidth: shrinkZero ? cozyCellWidths[j] : "auto",
                     }}
                   >
-                    <Skeleton className="my-1 h-7 w-full" />
+                    <Skeleton className="h-4 w-full" />
                   </TableHead>
                 ))}
               </TableRow>
@@ -83,7 +83,7 @@ export function DataTableSkeleton({
                       minWidth: shrinkZero ? cozyCellWidths[j] : "auto",
                     }}
                   >
-                    <Skeleton className="my-1 h-7 w-full" />
+                    <Skeleton className="h-4 w-full" />
                   </TableCell>
                 ))}
               </TableRow>

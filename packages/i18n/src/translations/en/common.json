@@ -832,6 +832,8 @@
     "noMatches": "No matches",
     "stepDone": "Done",
     "stepCurrent": "Next step",
-    "openLink": "Open {{label}}"
+    "openLink": "Open {{label}}",
+    "any": "Any",
+    "anyDate": "Any date"
   }
 }
