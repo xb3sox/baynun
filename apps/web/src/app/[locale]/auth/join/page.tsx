@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import * as z from "zod";
 
 import { handle } from "@workspace/api/utils";
 
@@ -25,7 +26,9 @@ export default async function JoinPage({
     inviteToken?: string;
   }>;
 }) {
-  const { invitationId, email, inviteToken } = await searchParams;
+  const { invitationId, inviteToken, ...link } = await searchParams;
+  // Shown and passed on only when it is an address.
+  const email = z.email().safeParse(link.email).data;
 
   if (!invitationId) {
     return notFound();
