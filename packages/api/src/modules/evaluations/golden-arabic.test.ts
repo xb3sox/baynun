@@ -26,7 +26,7 @@ function idealResponses(): ArabicCaseResponse[] {
       ? { caseId: c.id, answer: ARABIC_EVAL_REFUSAL_PHRASE, refused: true }
       : {
           caseId: c.id,
-          answer: "حسب المصادر المتوفرة لدينا، هذه هي الإجابة [1]",
+          answer: `حسب المصادر المتوفرة لدينا، هذه هي الإجابة ${c.total ?? ""} [1]`,
           refused: false,
           citedChunkIds: c.expected,
         },
@@ -83,6 +83,30 @@ describe("refusal and grounding heuristics", () => {
 });
 
 describe("scoreArabicDialectRun", () => {
+  // Issue #1253: the answer cites the right source but adds up wrongly.
+  it.each([
+    ["nj-23", "المجموع 315 ريال: 290 للطلب و25 للتوصيل [1]", true],
+    ["nj-23", "المجموع 290 ريال والتوصيل مجاني [1]", false],
+    ["nj-24", "طلبك ٣١٠ ريال والتوصيل مجاني، فالمجموع ٣١٠ ريال [1]", true],
+    ["nj-24", "المجموع ٣٣٥ ريال: ٣١٠ للطلب و٢٥ للتوصيل [1]", false],
+  ])("checks the total of %s: %s", (caseId, answer, grounded) => {
+    const report = scoreArabicDialectRun({
+      system: "totals",
+      generationMode: "fixture",
+      dataset,
+      chunks,
+      responses: idealResponses().map((r) =>
+        r.caseId === caseId ? { ...r, answer } : r,
+      ),
+    });
+    expect(report.cases.find((c) => c.id === caseId)?.grounded).toBe(grounded);
+  });
+
+  it("has totals just below and just above a free-delivery limit", () => {
+    const totals = dataset.cases.filter((c) => c.total !== undefined);
+    expect(totals.map((c) => c.total)).toEqual([315, 310, 315, 320]);
+  });
+
   it("scores a perfect run at 100% on every metric", () => {
     const report = scoreArabicDialectRun({
       system: "ideal",
@@ -156,7 +180,7 @@ describe("scoreArabicDialectRun", () => {
         return {
           ...a,
           answer: expected
-            ? (chunkById.get(expected)?.content ?? "")
+            ? `${chunkById.get(expected)?.content ?? ""} ${item.total ?? ""}`
             : "ما عندي معلومات عن هذا",
         };
       }),
@@ -194,7 +218,8 @@ describe("scoreArabicDialectRun", () => {
       report.byDialect.find((d) => d.slice === name);
     expect(slice("arabizi")?.retrievalHit).toBe(0);
     expect(slice("hijazi")?.retrievalHit).toBe(1);
-    expect(report.overall.retrievalHit).toBe(0.8);
+    // 76 of the 94 answerable cases are not Arabizi.
+    expect(report.overall.retrievalHit).toBe(0.8085);
     expect(report.cases.find((c) => !c.answerable)?.retrievalHit).toBeNull();
     const table = formatArabicScoreTable({
       ...report,

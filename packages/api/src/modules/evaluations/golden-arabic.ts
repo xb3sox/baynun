@@ -54,6 +54,8 @@ export const arabicDialectSetSchema = z.object({
         domain: z.enum(ARABIC_DOMAINS),
         question: z.string().min(1),
         expected: z.array(z.string().min(1)),
+        /** The order total the answer must reach (issue #1253). */
+        total: z.number().positive().optional(),
       }),
     )
     .min(1),
@@ -363,6 +365,9 @@ function isGrounded(
 ): boolean {
   if (response.grounded !== undefined) return response.grounded;
   if (refused || response.hasPhantomCitation) return false;
+  if (item.total !== undefined && !reachesTotal(response.answer, item.total)) {
+    return false;
+  }
   if (response.citedChunkIds) {
     return response.citedChunkIds.some((id) => item.expected.includes(id));
   }
@@ -372,6 +377,20 @@ function isGrounded(
   return (
     lexicalSupport(response.answer, supporting) >= LEXICAL_SUPPORT_THRESHOLD
   );
+}
+
+/**
+ * Whether the answer's highest number is the total: a fee charged by mistake
+ * makes it higher ("310 + 25 = 335"), a fee left out makes it lower.
+ */
+function reachesTotal(answer: string, total: number): boolean {
+  const numbers = answer
+    .replace(/\[\d+\]/g, " ")
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/(\d)[,٬](?=\d{3}(?!\d))/g, "$1")
+    .replace(/٫/g, ".")
+    .match(/\d+(?:\.\d+)?/g);
+  return numbers !== null && Math.max(...numbers.map(Number)) === total;
 }
 
 function round4(value: number): number {
