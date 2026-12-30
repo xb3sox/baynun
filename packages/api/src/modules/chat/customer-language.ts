@@ -85,11 +85,13 @@ export async function refusalPhraseFor(
 }
 
 /** Words that thank, after the spelling folding of `isThankYouMessage`. */
-const THANK_WORDS = new Set(
-  "شكرا مشكور مشكوره مشكورين تسلم تسلمي تسلمون يسلمو thanks thank thx ty shukran shokran mashkoor mashkour".split(
+const ENGLISH_THANK_WORDS = ["thanks", "thank", "thx", "ty"];
+const THANK_WORDS = new Set([
+  ...ENGLISH_THANK_WORDS,
+  ..."شكرا مشكور مشكوره مشكورين تسلم تسلمي تسلمون يسلمو shukran shokran mashkoor mashkour".split(
     " ",
   ),
-);
+]);
 /** Words that may surround a thank-you without asking anything. */
 const THANK_FILLER_WORDS = new Set(
   "جزيلا لك لكم الك كثير كتير جدا مره الف والف يا اخي اختي لا you u so very much a lot many no jazeelan ktheer".split(
@@ -130,4 +132,10 @@ export function isThankYouMessage(text: string, previousReply = ""): boolean {
         YES_WORDS.has(word),
     )
   );
+}
+
+/** The language of a message `isThankYouMessage` accepts ("thx", "shukran"). */
+export function thankYouLanguage(text: string): AgentLanguage {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  return words.some((word) => ENGLISH_THANK_WORDS.includes(word)) ? "en" : "ar";
 }

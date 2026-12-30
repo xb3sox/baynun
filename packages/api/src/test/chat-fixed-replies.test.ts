@@ -267,6 +267,8 @@ describe("fixed replies (issues #1250, #1256)", () => {
     ["شكرًا", "العفو"],
     ["شكرا", "العفو"],
     ["thanks!", "You're welcome"],
+    ["thx", "You're welcome"],
+    ["shukran", "العفو"],
   ])(
     "answers %s politely, first and later in a chat",
     async (thanks, reply) => {

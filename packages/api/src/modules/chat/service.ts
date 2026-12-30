@@ -116,6 +116,7 @@ import { deterministicClarify } from "./clarify-options";
 import {
   customerLanguage,
   isThankYouMessage,
+  thankYouLanguage,
   refusalPhraseFor,
 } from "./customer-language";
 import { degradedMetadata } from "./degraded";
@@ -193,6 +194,7 @@ import { createTurnTaint } from "./tool-call-policy";
 import { shapeAttachmentSummary } from "./untrusted-data";
 import { buildWebToolSet, citedWebSources, webReplyFooter } from "./web-tools";
 
+import type { AgentLanguage } from "../agents/defaults";
 import type { AuditTx } from "../audit/service";
 import type { PromptMemory } from "../contacts/memory";
 import type { VectorSearchResult } from "../core/contracts";
@@ -380,7 +382,7 @@ async function turnErrorTexts(
 }
 
 /** The reply to a bare thank-you, in the customer's language. */
-async function youreWelcomeText(language: string | undefined): Promise<string> {
+async function youreWelcomeText(language: AgentLanguage): Promise<string> {
   const { t } = await getTranslation({ locale: language, ns: "common" });
   return t("chatTurn.youreWelcome");
 }
@@ -2506,9 +2508,7 @@ async function runGroundedChatTurn(
     ) &&
     matchedAttachments.length === 0 &&
     procedureTracker.view().active === null
-      ? await youreWelcomeText(
-          replyLanguage ?? input.foundAgent.branding?.language,
-        )
+      ? await youreWelcomeText(thankYouLanguage(latestUserMessage.content))
       : null;
   const fixedReply = thankYouReply ?? fixedClarify?.question;
   if (fixedReply) {
