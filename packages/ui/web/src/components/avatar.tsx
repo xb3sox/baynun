@@ -54,7 +54,12 @@ function AvatarFallback({
   );
 }
 
-function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
+/** `neutral` holds an icon, such as the channel a customer writes on. */
+function AvatarBadge({
+  className,
+  tone = "primary",
+  ...props
+}: React.ComponentProps<"span"> & { tone?: "primary" | "neutral" }) {
   return (
     <span
       data-slot="avatar-badge"
@@ -63,6 +68,8 @@ function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
         "group-data-[size=sm]/avatar:size-2 group-data-[size=sm]/avatar:[&>svg]:hidden",
         "group-data-[size=default]/avatar:size-2.5 group-data-[size=default]/avatar:[&>svg]:size-2",
         "group-data-[size=lg]/avatar:size-3 group-data-[size=lg]/avatar:[&>svg]:size-2",
+        tone === "neutral" &&
+          "bg-card text-muted-foreground -end-1 -bottom-1 size-4.5! bg-blend-normal [&>svg]:size-3!",
         className,
       )}
       {...props}

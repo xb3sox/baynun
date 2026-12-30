@@ -832,5 +832,26 @@
   "dangerZone": "منطقة الخطر",
   "helpGuides": "مركز المساعدة",
   "personalBilling": "لكل مساحة فواتيرها. هذه فواتير الحساب الشخصي",
-  "uxClearSearch": "مسح البحث"
+  "uxClearSearch": "مسح البحث",
+  "ui": {
+    "unsaved": "تغييرات غير محفوظة",
+    "saveChanges": "حفظ التغييرات",
+    "discard": "تجاهل",
+    "leaveTitle": "هل تريد المغادرة دون حفظ؟",
+    "leaveDescription": "ستفقد التغييرات التي أجريتها في هذه الصفحة.",
+    "leave": "مغادرة",
+    "keepEditing": "متابعة التعديل",
+    "clearAll": "مسح الكل",
+    "showResults": "عرض النتائج",
+    "removeFilter": "إزالة الفلتر: {{label}}",
+    "removeItem": "إزالة {{label}}",
+    "moreActions": "خيارات أخرى: {{name}}",
+    "secretOnce": "انسخه الآن، فلن يظهر مرة أخرى.",
+    "liveWhenSaved": "يُطبَّق عند الحفظ",
+    "needsPublishing": "يحتاج إلى النشر",
+    "noMatches": "لا توجد نتائج",
+    "stepDone": "تم",
+    "stepCurrent": "الخطوة التالية",
+    "openLink": "فتح {{label}}"
+  }
 }

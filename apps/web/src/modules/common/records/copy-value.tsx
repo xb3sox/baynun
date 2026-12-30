@@ -1,14 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 
-import { copyToClipboard } from "~/modules/agents/lib/deploy";
-
-const FEEDBACK_MS = 2500;
+import { useCopyFeedback } from "./use-copy-feedback";
 
 /**
  * A phone number or email in a fixed left-to-right run (it must not be
@@ -23,16 +19,7 @@ export function CopyValue({
   label: string;
 }) {
   const { t } = useTranslation("dashboard");
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const onClick = async () => {
-    const ok = await copyToClipboard(value);
-    setState(ok ? "copied" : "failed");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState("idle"), FEEDBACK_MS);
-  };
+  const { state, copy } = useCopyFeedback();
 
   return (
     <span className="inline-flex max-w-full items-center gap-1">
@@ -44,7 +31,7 @@ export function CopyValue({
         variant="ghost"
         size="icon-sm"
         aria-label={t("records.copyValue", { label })}
-        onClick={() => void onClick()}
+        onClick={() => void copy(value)}
       >
         {state === "copied" ? (
           <Icons.Check aria-hidden />

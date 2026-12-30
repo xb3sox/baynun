@@ -7,6 +7,8 @@ const COUNT_TONES = {
   warning: "bg-warning text-warning-foreground",
   /** Any other total. */
   secondary: "bg-secondary text-secondary-foreground",
+  /** A quiet number beside a view's name: no circle. */
+  plain: "text-muted-foreground min-w-0 px-0 font-medium",
 } as const;
 
 interface CountProps extends React.ComponentProps<"span"> {

@@ -46,6 +46,10 @@ const buttonVariants = cva(
         "icon-lg": "size-12",
       },
     },
+    compoundVariants: [
+      // A link lines up with the text around it.
+      { variant: "link", size: ["default", "sm", "xs"], className: "px-0" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

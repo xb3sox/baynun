@@ -46,6 +46,7 @@ import { toast } from "@workspace/ui-web/toast";
 import { claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/client";
+import { CodeBlock } from "~/modules/common/records/code-block";
 import { isolate } from "~/modules/common/records/format";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
@@ -120,18 +121,6 @@ function ErrorRow({
       retryLabel={t("agents.retry")}
       onRetry={onRetry}
     />
-  );
-}
-
-export function CodeBlock({ code, label }: { code: string; label: string }) {
-  return (
-    <pre
-      dir="ltr"
-      aria-label={label}
-      className="bg-muted text-foreground rounded-lg border p-3 text-start font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
-    >
-      <code>{code}</code>
-    </pre>
   );
 }
 

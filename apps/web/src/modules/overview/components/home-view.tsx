@@ -157,7 +157,9 @@ export async function HomeView({
           <div
             className={cn(
               "grid items-start gap-4",
-              !isSetupDone && !setupHidden && "xl:grid-cols-3 xl:[&>:first-child]:col-span-2",
+              !isSetupDone &&
+                !setupHidden &&
+                "xl:grid-cols-3 xl:[&>:first-child]:col-span-2",
             )}
           >
             <NeedsYou t={t} overview={overview} paths={paths} locale={locale} />

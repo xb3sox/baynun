@@ -812,5 +812,26 @@
   "dangerZone": "Danger zone",
   "helpGuides": "Help center",
   "personalBilling": "Each workspace is billed separately. Personal invoices for",
-  "uxClearSearch": "Clear search"
+  "uxClearSearch": "Clear search",
+  "ui": {
+    "unsaved": "Unsaved changes",
+    "saveChanges": "Save changes",
+    "discard": "Discard",
+    "leaveTitle": "Leave without saving?",
+    "leaveDescription": "The changes on this page will be lost.",
+    "leave": "Leave",
+    "keepEditing": "Keep editing",
+    "clearAll": "Clear all",
+    "showResults": "Show results",
+    "removeFilter": "Remove filter: {{label}}",
+    "removeItem": "Remove {{label}}",
+    "moreActions": "More actions for {{name}}",
+    "secretOnce": "Copy it now. It won't be shown again.",
+    "liveWhenSaved": "Live when saved",
+    "needsPublishing": "Needs publishing",
+    "noMatches": "No matches",
+    "stepDone": "Done",
+    "stepCurrent": "Next step",
+    "openLink": "Open {{label}}"
+  }
 }

@@ -1,4 +1,11 @@
 import {
+  Paperclip,
+  Printer,
+  Braces,
+  Clock,
+  GripVertical,
+  Megaphone,
+  ShieldCheck,
   ArrowRight,
   Gauge,
   Languages,
@@ -127,6 +134,13 @@ import {
 import { Icons as GlobalIcons } from "@workspace/ui/assets";
 
 export const Icons = {
+  Paperclip,
+  Printer,
+  Braces,
+  Clock,
+  GripVertical,
+  Megaphone,
+  ShieldCheck,
   ...GlobalIcons,
   Bell,
   Gauge,

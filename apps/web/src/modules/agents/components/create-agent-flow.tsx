@@ -55,6 +55,7 @@ import {
 
 import { pathsConfig } from "~/config/paths";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
+import { CodeBlock } from "~/modules/common/records/code-block";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { usePermission } from "~/modules/organization/hooks/use-permission";
@@ -91,7 +92,6 @@ import { summarizeKnowledge } from "../lib/knowledge";
 import { crawlWebsite, fetchSources, sourcesKey } from "../lib/knowledge-api";
 import { AgentSettingsSheet } from "./agent-settings-sheet";
 import { CopyButton } from "./copy-button";
-import { CodeBlock } from "./deploy-view";
 import { FlowStepNav } from "./flow-step-nav";
 import { addTextSourceKey, KnowledgeTextTab } from "./knowledge-text-tab";
 import { LanguageField } from "./language-field";
