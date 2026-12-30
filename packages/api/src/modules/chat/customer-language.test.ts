@@ -53,6 +53,9 @@ describe("refusalPhraseFor (issue #1250)", () => {
     const branded = "Sorry, please contact بخور.";
     expect(await refusalPhraseFor("en", branded)).toBe(branded);
     expect(await refusalPhraseFor("ar", branded)).not.toBe(branded);
+    const arabic = "عذرًا، تواصل مع Apple Support.";
+    expect(await refusalPhraseFor("ar", arabic)).toBe(arabic);
+    expect(await refusalPhraseFor("en", arabic)).toBe(DEFAULT_REFUSAL_PHRASE);
     const both = "عذرًا، لا نعرف ذلك. Sorry, we don't know.";
     expect(await refusalPhraseFor("ar", both)).toBe(both);
     expect(await refusalPhraseFor("en", both)).toBe(both);
