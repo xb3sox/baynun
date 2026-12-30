@@ -1,32 +1,33 @@
-import { Geist, IBM_Plex_Sans_Arabic, Source_Code_Pro } from "next/font/google";
+import { Geist, Source_Code_Pro } from "next/font/google";
 
 import { getLanguageDirection } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 
 import { appConfig } from "~/config/app";
 
-// The --font-sans stack in assets/styles/globals.css orders these.
-// Body faces are `optional` (#97): a late
-// `swap` re-wraps the Arabic hero copy on a throttled phone (CLS 0.24 on
-// /ar). Within the block period they draw as usual; on a slow first view the
-// page keeps the fallback for that view and has the face cached after.
-const arabic = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic", "latin"],
-  display: "optional",
-  variable: "--font-arabic",
-  weight: ["400", "500", "600", "700"],
-  preload: false,
-});
+// The --font-sans stack in assets/styles/globals.css orders the faces, and
+// declares the Arabic ones. Same files as there: the URL is the same.
+const ARABIC_FONTS = [
+  new URL(
+    "../../../assets/fonts/IBMPlexSansArabic-Regular.woff2",
+    import.meta.url,
+  ),
+  new URL(
+    "../../../assets/fonts/IBMPlexSansArabic-Medium.woff2",
+    import.meta.url,
+  ),
+  new URL(
+    "../../../assets/fonts/IBMPlexSansArabic-Bold.woff2",
+    import.meta.url,
+  ),
+].map(String);
 
-// Latin text, every number and the headings (SIL OFL 1.1). Variable: one file.
+// Latin text, every number and the headings. Variable: one file. Preloaded and
+// `optional`: it is there for the first paint, and never swaps in late.
 const latin = Geist({
   subsets: ["latin"],
   display: "optional",
   variable: "--font-latin",
-  // Next still emits a "Geist Fallback" face (local Arial, which has Arabic
-  // glyphs); globals.css names Plex ahead of it, so it cannot draw Arabic.
-  adjustFontFallback: false,
-  preload: false,
 });
 
 const mono = Source_Code_Pro({
@@ -47,7 +48,7 @@ export const BaseLayout = ({ children, locale }: BaseLayoutProps) => {
     <html
       lang={locale}
       dir={getLanguageDirection(locale)}
-      className={cn(arabic.variable, latin.variable, mono.variable)}
+      className={cn(latin.variable, mono.variable)}
       data-scroll-behavior="smooth"
       data-theme={appConfig.theme.color}
       suppressHydrationWarning
@@ -56,6 +57,17 @@ export const BaseLayout = ({ children, locale }: BaseLayoutProps) => {
         suppressHydrationWarning
         className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased"
       >
+        {locale === "ar" &&
+          ARABIC_FONTS.map((href) => (
+            <link
+              key={href}
+              rel="preload"
+              href={href}
+              as="font"
+              type="font/woff2"
+              crossOrigin="anonymous"
+            />
+          ))}
         {children}
       </body>
     </html>
