@@ -152,78 +152,70 @@ Calm, direct and exact. Say what happens, and say who decides.
 
 ## 4. Look
 
-Paper, ink and one indigo. Flat surfaces, thin borders, real product examples. One idea carries the brand: **a line from the customer's words to what the team receives.**
+The owner approved this look on 2026-12-30 for the whole product. It replaces direction A, "Evidence", of 2026-12-24 ([ADR-024](./decisions/ADR-024-design-system-2026-12-30.md)). In one line: a white work area on a soft grey frame, near-black text, and one indigo that always means "act here" or "this one is selected".
 
 ### 4.1 Colour
 
-Ratios are WCAG 2, computed from the theme tokens as 8-bit sRGB. Text needs 4.5:1; lines and control edges need 3:1.
+Ratios are WCAG contrast, light / dark, computed from the tokens in `colors/baynun.ts`.
 
-| Role and token                      | Light                                | Dark                                 | Use                                        | Contrast, light / dark                         |
-| ----------------------------------- | ------------------------------------ | ------------------------------------ | ------------------------------------------ | ---------------------------------------------- |
-| Paper `background`                  | `#F7F5F0` `oklch(0.97 0.007 88.6)`   | `#141416` `oklch(0.192 0.004 286)`   | Page, panels, messages on sand             | with ink 16.89 / 16.89                         |
-| Ink `foreground`                    | `#141416` `oklch(0.192 0.004 286)`   | `#F7F5F0` `oklch(0.97 0.007 88.6)`   | Text                                       | on sand 14.77 / 12.38; on tint 15.58 / 13.75   |
-| Soft ink `muted-foreground`         | `#5D5952` `oklch(0.466 0.012 81.8)`  | `#ADA9A2` `oklch(0.736 0.011 81.8)`  | Labels, times, captions                    | on paper 6.39 / 7.86; on sand 5.59 / 5.77      |
-| Sheet `muted`                       | `#F1EEE7` `oklch(0.95 0.01 87.5)`    | `#1C1C20` `oklch(0.228 0.008 285.8)` | App frame, the inbox record column         | with soft ink 6.01 / 7.26                      |
-| Sand `secondary`                    | `#EAE6DD` `oklch(0.926 0.013 86.8)`  | `#2E2E34` `oklch(0.304 0.011 285.7)` | Customer's messages, page bands, hover     | with ink 14.77 / 12.38                         |
-| Indigo `primary`                    | `#2B2788` `oklch(0.349 0.155 276.5)` | `#A3A2FF` `oklch(0.75 0.133 283.2)`  | Main button, links, focus, evidence line   | on paper 11.02 / 8.03; on sand 9.64 / 5.89     |
-| Text on indigo `primary-foreground` | `#F7F5F0` `oklch(0.97 0.007 88.6)`   | `#0D006A` `oklch(0.243 0.16 269.7)`  | Main button label                          | 11.02 / 7.48                                   |
-| Tint `ai`                           | `#ECEBF6` `oklch(0.944 0.015 290.3)` | `#222150` `oklch(0.278 0.084 280.4)` | Agent's messages, the team's record        | with indigo 10.17 / 6.54                       |
-| Selected `accent`                   | `#ECEBF6` `oklch(0.944 0.015 290.3)` | `#26255A` `oklch(0.298 0.093 280)`   | The open row                               | with ink 15.58 / 12.90                         |
-| Amber `warning`                     | `#8A5A1A` `oklch(0.509 0.099 69.3)`  | `#E2B56E` `oklch(0.798 0.103 77.8)`  | A customer is waiting; internal notes      | on paper 5.42 / 9.70                           |
-| Amber tint (new)                    | `#ECE6DB`                            | `#29241F`                            | Waiting row, internal note                 | with amber 4.75 / 8.10; with ink 14.81 / 14.11 |
-| Green `success`                     | `#2E6049` `oklch(0.447 0.067 162)`   | `#86C9A8` `oklch(0.782 0.083 162.3)` | Done, connected                            | on paper 6.68 / 9.58                           |
-| Red `destructive`                   | `#BA1A1A` `oklch(0.506 0.193 27.7)`  | `#FFB4AB` `oklch(0.838 0.089 26.8)`  | Errors, delete                             | on paper 5.93 / 10.84                          |
-| Control edge `input`                | `#858076` `oklch(0.6 0.016 82.8)`    | `#797982` `oklch(0.58 0.014 285.7)`  | Edge of a field, button or tag             | on paper 3.60 / 4.27; on sand 3.15 / 3.13      |
-| Hairline `border`                   | `#E2DDD4` `oklch(0.899 0.013 82.4)`  | `#2A2A30` `oklch(0.287 0.011 285.7)` | Dividers only, never a control's only edge | on paper 1.24 / 1.29                           |
-| Panel edge (new)                    | `#B3AFA7`                            | `#515157`                            | Outline of a product panel; decorative     | on paper 2.01 / 2.33                           |
-| Indigo band `--stage-indigo`        | `#2B2788` `oklch(0.349 0.155 276.5)` | `#1F1D5C` `oklch(0.278 0.109 278)`   | Inbox picture and closing band             | with paper 11.02 / 13.88                       |
+| Role and token                      | Light     | Dark      | Use                                                 | Contrast                                                |
+| ----------------------------------- | --------- | --------- | --------------------------------------------------- | ------------------------------------------------------- |
+| Page `background`                   | `#FCFCFD` | `#111114` | The work area                                       | with ink 17.42 / 16.87                                  |
+| Card `card`                         | `#FFFFFF` | `#19191E` | Cards, fields, second buttons                       | with ink 17.86 / 15.67                                  |
+| Floating `popover`                  | `#FFFFFF` | `#202026` | Menus, popovers, dialogs                            | with ink 17.86 / 14.5                                   |
+| Frame `sidebar`                     | `#F3F3F6` | `#0B0B0D` | Side menu and the area around the page              | with its text 7.68 / 9.56                               |
+| Ink `foreground`                    | `#17171C` | `#F2F2F5` | Text                                                | on hover grey 15.84 / 13.45                             |
+| Soft ink `muted-foreground`         | `#5F606C` | `#A4A5B1` | Labels, times, captions                             | on page 6.07 / 7.72; on hover grey 5.52 / 6.15          |
+| Quiet `muted`                       | `#F4F4F7` | `#1D1D23` | Tiles inside a card, table headers, skeletons       | with soft ink 5.67 / 6.86                               |
+| Hover `secondary`                   | `#F1F1F4` | `#26262D` | Hover, the customer's messages                      | with ink 15.84 / 13.45                                  |
+| Indigo `primary`                    | `#3A34C0` | `#9A97FF` | Main button, links, focus, the selected thing       | on page 8.42 / 7.4; on card 8.63 / 6.88                 |
+| Text on indigo `primary-foreground` | `#FFFFFF` | `#100C40` | Main button label                                   | on indigo 8.63 / 7.18                                   |
+| Indigo tint `accent`                | `#EEEEFD` | `#25244A` | Selected row or chip, the agent's messages (`ai`)   | with indigo text 9.02 / 9.67                            |
+| Amber `warning`                     | `#97540A` | `#F0B765` | A customer is waiting; internal notes               | on page 5.71 / 10.47                                    |
+| Green `success`                     | `#17734A` | `#6FD3A2` | Done, connected                                     | on page 5.71 / 10.34                                    |
+| Red `destructive`                   | `#C0232C` | `#FF9D97` | Errors, delete                                      | on page 5.82 / 9.44                                     |
+| Field edge `input`                  | `#80818E` | `#777885` | The only edge of a field, checkbox or switch        | on page 3.76 / 4.32; on the greyest surface 3.13 / 3.75 |
+| Hairline `border`                   | `#E6E6EB` | `#2A2A32` | Dividers and card edges; decorative                 | on page 1.21 / 1.32                                     |
+| Amber tint `warning-tint`           | `#FBF2E3` | `#2C2316` | Waiting row, internal note                          | with amber 5.27 / 8.58; with ink 16.08 / 13.83          |
+| Panel edge `panel-edge`             | `#D7D7DC` | `#303036` | Edge of a button, tag or chip that also has a label | decorative                                              |
+| Logo indigo `--brand`               | `#2B2788` | `#A3A2FF` | The logo only                                       |                                                         |
+| Indigo band `--stage-indigo`        | `#26217F` | `#1D1A5A` | Closing band on the site                            | with white 13.07 / 15.58                                |
 
-- **Amber tint** is 10% `warning` in `background`. **Panel edge** is 60% `input` in `background`. Both mix in sRGB.
-- **One meaning each:** amber means waiting, or a note only the team sees (dashed edge and a label); tint means the agent or the team's record, sand means the customer. Colour never carries a status without a word.
-- **Dark mode:** the approved mockups are light only. Dark values are today's tokens in the same roles; look at each dark screen before it ships.
+- **One indigo, two jobs:** the main action, and what is selected. Never decoration.
+- **Fields keep a clear edge.** `input` meets 3:1 on every surface in both themes. A button or tag may use the lighter panel edge because its label already shows where it is.
+- **One meaning each:** amber means waiting, or a note only the team sees. Colour never carries a status without a word.
+- **Dark mode** is a full second theme, not an inversion. Nothing light sits inside a dark page: pictures of the product come in both themes.
 
 ### 4.2 Type
 
-| Script or use               | Typeface             | Weights                     |
-| --------------------------- | -------------------- | --------------------------- |
-| Arabic                      | IBM Plex Sans Arabic | 400, 500, 600, 700          |
-| Latin text, and all numbers | Commissioner         | 400 to 700, tabular numbers |
-| Latin headings              | Albert Sans          | 600                         |
-| Codes and IDs for support   | Source Code Pro      | 500                         |
+| Script or use                         | Typeface             | Weights                        |
+| ------------------------------------- | -------------------- | ------------------------------ |
+| Arabic                                | IBM Plex Sans Arabic | 400, 500, 600, 700             |
+| Latin text, headings, and all numbers | Geist                | 400, 500, 600, tabular numbers |
+| Codes and IDs for support             | Source Code Pro      | 500                            |
 
-Numbers inside a large heading or price use the Latin heading typeface.
+| Text                                    | Latin                                  | Arabic    | Weight                          |
+| --------------------------------------- | -------------------------------------- | --------- | ------------------------------- |
+| App: page title                         | 1.5rem                                 | 1.5rem    | 600                             |
+| App: card or section title              | 1rem                                   | 1.0625rem | 600                             |
+| App: text, controls, tables             | 0.875rem                               | 0.9375rem | 400, 500 for controls and names |
+| App: labels, times, tags, table headers | 0.8125rem                              | 0.8125rem | 400 or 500                      |
+| App: message                            | 0.9375rem, 1rem on a phone             | 1.0625rem | 400                             |
+| Site: headline (h1)                     | up to 4.75rem, 2 to 2.75rem on a phone | same      | 600, Arabic 700                 |
+| Site: section heading (h2)              | 3.25rem, 2.125rem on a phone           | same      | 600, Arabic 700                 |
+| Site: section text                      | 1.1875rem                              | 1.1875rem | 400                             |
+| Site: page text                         | 1.0625rem                              | 1.0625rem | 400                             |
 
-| Role                                    | Desktop            | Phone                          | Line height | Weight |
-| --------------------------------------- | ------------------ | ------------------------------ | ----------- | ------ |
-| Page headline (h1)                      | 4.75rem            | 2 to 2.75rem (`9.7vw`)         | 1.42 / 1.22 | 700    |
-| Heading on the inbox band               | 3.5rem             | 1.5 to 2.25rem (`7.6vw`)       | 1.32        | 700    |
-| Section heading (h2)                    | 3.25rem            | 2.125rem                       | 1.32        | 700    |
-| Closing line                            | 2.875rem           | 1.4 to 1.75rem (`7.1vw`)       | 1.5         | 600    |
-| Customer's words in the opening picture | 2rem               | 0.8125 to 1.0625rem (`3.85vw`) | 1.5         | 500    |
-| Same words in the team's record         | 1.5rem             | 0.8125 to 1.0625rem (`3.85vw`) | 1.5         | 600    |
-| Section text                            | 1.1875rem          | 1.0625rem                      | 1.7         | 400    |
-| Page text                               | 1.0625rem          | 1.0625rem                      | 1.7         | 400    |
-| App: conversation or list title         | 1.1875 to 1.25rem  | 1.0625rem                      | 1.4         | 600    |
-| App: message                            | 1.125rem           | 1rem                           | 1.6         | 400    |
-| App: text and controls                  | 1rem               | 1rem                           | 1.6         | 400    |
-| App: labels and previews                | 0.875 to 0.9375rem | 0.875 to 0.9375rem             | 1.5         | 400    |
-| App: times and tags                     | 0.8125rem          | 0.8125rem                      | 1.5         | 400    |
+- **Nothing smaller than 0.8125rem** (13 px). A field on a phone is at least 16 px, so the screen does not zoom.
+- **Line height:** 1.5 in the app, 1.65 in Arabic, 1.7 on the site. Arabic headlines 1.22 to 1.42, Latin 1.1.
+- **Never letter-space Arabic.** No small label above a heading.
 
-- **Nothing smaller than 0.8125rem** (13 px).
-- **Between desktop and phone:** below 1280 px, h1 is `6vw` and h2 2.625rem. Below 940 px, h1 is 2.125 to 3.5rem (`7.4vw`) and h2 2.125rem. On laptops up to 820 px tall, h1 is 4rem.
-- **Weight 700** is for Arabic headings. Latin headings stay at 600; the mockups draw no English page.
-- **Colour in the headline:** ink, with only ما ينتظر متابعتك / "what needs you" in indigo. Other headings are one colour.
-- **No small label above a heading.** Never letter-space Arabic.
+### 4.3 Spacing, corners and depth
 
-### 4.3 Spacing and radius
-
-- **Spacing:** steps of 4 px. Use 8 inside a group, 16 inside a section and 24 between blocks.
-- **Page:** content 1240 px wide. Side margins 40 px, or 20 px below 600 px. Sections have 104 to 112 px above and below, or 72 to 80 px below 940 px.
-- **Radius:** 6 px on everything, with three exceptions:
-  - tags and menu items: 4 px
-  - chat bubbles: 14 px, with a 3 px corner at the top on the speaker's side
-  - counts, avatars, chips and the source pill: fully round
-- **Depth:** borders and surface colour. No drop shadows, gradients, glow or patterns.
+- **Spacing:** steps of 4 px. 8 inside a group, 16 inside a section, 24 between blocks. Page padding 32 px, 16 px on a phone.
+- **Corners grow with the surface:** 4 px menu items, 8 px buttons and fields, 10 px tiles and menus, 14 px cards and dialogs, 18 px large pictures. Tags, chips, counts and avatars are round. Chat bubbles are 16 px with a 4 px corner at the top on the speaker's side.
+- **Depth:** a hairline and a barely visible shadow on cards and buttons. A real shadow only on what floats: menus, popovers, dialogs, the website widget.
+- **Never** a card inside a card, a gradient, a glow or a pattern.
 
 ### 4.4 The evidence line
 
@@ -280,29 +272,30 @@ One exception: on the closing band, the last phrase of the closing line runs int
 
 ### 4.5 Components
 
-| Part              | Rule                                                                                                                                               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Buttons**       | 48 px tall on the site, 40 px in the app, at least 44 px on phones. Text weight 600 for main, 500 in the app for others. One main button per view. |
-| Main              | Indigo fill, paper text. Hover mixes in 10% `#F7F5F0`: label contrast 8.48 light, 8.09 dark.                                                       |
-| Second            | `input` edge, no fill. Hover is sand.                                                                                                              |
-| On the band       | Paper fill, indigo text, 64 px tall (56 px on phones). Hover is tint.                                                                              |
-| **Fields**        | 40 px tall, 44 px on phones, paper fill, `input` edge, 6 px radius. A visible label, or an accessible name in a search field.                      |
-| **Focus**         | 2 px solid indigo outline, 2 px away. Paper outline on the indigo band.                                                                            |
-| **Tags**          | 22 px tall, `input` edge, 4 px radius, 0.8125rem at 600. No fill.                                                                                  |
-| **Chips**         | Suggested questions and filters. `input` edge, fully round. Selected: `accent` fill.                                                               |
-| **Source pill**   | 44 px tall, `input` edge, fully round, page icon and name.                                                                                         |
-| **Counts**        | 22 px round, or 28 px for the panel total on a computer. Amber for waiting; indigo for unread and for the panel total; sand for other totals.      |
-| **Status**        | A word in the status colour, with an icon in rows. Tables may use the tinted `Badge`.                                                              |
-| **Rows**          | Name, time, one-line preview, status. Hairline between rows. Waiting customers first, longest wait on top.                                         |
-| Waiting row       | Amber tint, a 4 px amber bar at the start edge, two-line preview, name at 700.                                                                     |
-| Open row          | `accent` fill. If that customer is also waiting, the amber bar stays.                                                                              |
-| **Messages**      | Customer: sand, start side. Agent: tint, end side. Teammate: paper with an ink edge. On a sand band the customer's bubble is paper.                |
-| **Internal note** | Amber tint, 1 px dashed amber edge, 6 px radius, and the label «ملاحظة داخلية».                                                                    |
-| **Empty states**  | One icon, one or two short sentences that say what will appear here, and one button when there is something to do. No illustration.                |
+| Part                  | Rule                                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Buttons**           | 36 px in the app, 32 px in toolbars and rows, 48 px on the site, at least 44 px on phones. Weight 500. One filled button per view.                  |
+| Main                  | Indigo fill, white text. Hover mixes in 10% white: label contrast 6.85 light, 7.94 dark.                                                            |
+| Second                | White card fill, panel edge. Hover is grey.                                                                                                         |
+| Quiet                 | No edge, no fill until hover. For everything else, and for icon buttons.                                                                            |
+| Delete                | Red text on a quiet or second button; filled red only inside the confirm dialog.                                                                    |
+| **Fields**            | 36 px, 44 px on phones, card fill, `input` edge. A visible label above; help or an error below.                                                     |
+| **Focus**             | 2 px solid indigo outline, 2 px away.                                                                                                               |
+| **Tags**              | 22 px, round, 0.8125rem at 500. Tinted for a status, panel edge for a plain label.                                                                  |
+| **Status**            | A tag, or a small dot and a word. The word is always there.                                                                                         |
+| **Chips**             | 32 px, 44 px on phones, round. Suggested questions and active filters. Selected: indigo tint.                                                       |
+| **Source pill**       | Round, panel edge, page icon and the source's name.                                                                                                 |
+| **Counts**            | 22 px round. Amber for waiting, indigo for unread, grey for other totals.                                                                           |
+| **Tables**            | Header 0.8125rem in soft ink. Rows 44 to 48 px, hairlines between, hover grey, the whole row opens the record. On a phone the table becomes a list. |
+| **Rows in the inbox** | Avatar, name, time, one-line preview. A waiting customer has an amber dot and the word. The open row has the indigo tint.                           |
+| **Messages**          | Customer: grey, start side. Agent: indigo tint, end side. Teammate: card fill with a panel edge, end side.                                          |
+| **Internal note**     | Amber tint and the label «ملاحظة داخلية» / "Internal note".                                                                                         |
+| **Avatars**           | A photo, or the first letter on one of six soft colours, picked from the name so it never changes.                                                  |
+| **Empty states**      | One icon, one sentence that says what will appear here, one button when there is something to do.                                                   |
 
 ### 4.6 Icons, images and motion
 
-- **Icons:** lucide only, except company logos such as Google on sign-in (§5). Size: 20 px, at the default stroke (1.67 px at that size). 15 to 18 px beside small text. Arrows and send mirror in Arabic; checks, clocks and logos do not. Every icon-only button has a name.
+- **Icons:** lucide only, except company logos such as Google on sign-in (§5). Size: 16 px beside text and in buttons, 20 px alone. Arrows and send mirror in Arabic; checks, clocks and logos do not. Every icon-only button has a name.
 - **Images:** the product, with Arabic sample data. The site may redraw a product screen in HTML if it matches the product; label it مثال توضيحي / "Example". Social posts use real captures only ([8.4](#84-product-visuals)).
 - **Never:** stock photos, 3D shapes, sparkles, robots, invented logos, or gradients and patterns as decoration.
 - **Sample people:** made-up names, and phone numbers with hidden digits: `05• ••• 1234`.
@@ -314,13 +307,12 @@ One exception: on the closing band, the last phrase of the closing line runs int
 
 "Unknown" means the repo has no record of it. Check it before using the file anywhere new.
 
-**Fonts.** Licence of the first four: SIL OFL 1.1, read from the Google Fonts catalogue on 2026-12-24.
+**Fonts.** Licence of the first three: SIL OFL 1.1, read from the Google Fonts catalogue on 2026-12-24.
 
 | Font                      | Where                                                                      | Source                         | Size               | Licence                                                |
 | ------------------------- | -------------------------------------------------------------------------- | ------------------------------ | ------------------ | ------------------------------------------------------ |
 | IBM Plex Sans Arabic      | `apps/web/src/modules/common/layout/base.tsx`                              | Google Fonts, fetched at build | 400, 500, 600, 700 | OFL 1.1                                                |
-| Commissioner              | same file                                                                  | Google Fonts, fetched at build | variable           | OFL 1.1                                                |
-| Albert Sans               | same file                                                                  | Google Fonts, fetched at build | variable           | OFL 1.1                                                |
+| Geist                     | same file                                                                  | Google Fonts, fetched at build | variable           | OFL 1.1                                                |
 | Source Code Pro           | same file                                                                  | Google Fonts, fetched at build | 500                | OFL 1.1                                                |
 | IBM Plex Sans Arabic Bold | `apps/web/src/assets/fonts/IBMPlexSansArabic-Bold.ttf` (share images only) | IBM                            | 247 KB             | OFL 1.1, text in `IBMPlexSansArabic-OFL.txt` beside it |
 
@@ -631,7 +623,7 @@ approval covers that post only.
 
 Set Arabic text in Canva, never inside an image or video model: models break
 letter joins, dots and right-to-left order. Generate the image without
-text, then add the words in Canva with the brand fonts (§4.2: Albert Sans for Latin
+text, then add the words in Canva with the brand fonts (§4.2: Geist for Latin
 headlines, IBM Plex Sans Arabic for all Arabic text). Add them to the Canva brand
 kit if they are missing.
 
