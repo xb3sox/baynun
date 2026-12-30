@@ -66,13 +66,20 @@ export async function refusalPhraseFor(
   language: AgentLanguage | null,
   configured: string,
 ): Promise<string> {
-  const { arabic, latin } = countLetters(configured);
-  // A phrase written in both languages serves every customer.
-  const isBilingual = Math.min(arabic, latin) >= (arabic + latin) * 0.3;
-  const phraseLanguage = arabic > latin ? "ar" : "en";
-  if (language === null || isBilingual || language === phraseLanguage) {
-    return configured;
+  if (language === null) return configured;
+  // A phrase with a sentence in each language serves every customer; a brand
+  // name in the other script does not make it one.
+  const languages = new Set(
+    configured
+      .split(/[.!?؟\n]+/u)
+      .map(detectCustomerLanguage)
+      .filter((found) => found !== null),
+  );
+  if (languages.size === 0) {
+    const { arabic, latin } = countLetters(configured);
+    languages.add(arabic > latin ? "ar" : "en");
   }
+  if (languages.has(language)) return configured;
   return (await getAgentLanguageDefaults(language)).refusalPhrase;
 }
 
