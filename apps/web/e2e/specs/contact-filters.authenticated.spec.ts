@@ -43,7 +43,8 @@ test("mobile contacts keep active filters across collapse and resize", async ({
     await toggle.press("Enter");
     await optedOut.click();
     await expect(optedOut).toBeChecked();
-    await menu.getByRole("button", { name: "Show results" }).click();
+    // Neither contact opted out, and the button says so before it is pressed.
+    await menu.getByRole("button", { name: "Show 0 contacts" }).click();
     await expect(menu).toBeHidden();
     await expect(toggle).toContainText("1");
     await expect(chip).toBeVisible();
@@ -154,5 +155,67 @@ test("updating a segment keeps every rule it was saved with", async ({
       .click();
     await expect(omar).toBeVisible();
     await expect(page).not.toHaveURL(/segment=/);
+  });
+});
+
+test("a phone saves and updates a segment from the menus", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await installConsentBannerHandler(page);
+  await withWorkspace(page, "phone-segment", async ({ id, routes }) => {
+    await addContacts(page, id);
+    await page.goto(localized(routes.contacts.index, "en"));
+    const search = page.getByRole("searchbox", { name: "Search contacts" });
+    const omar = page.getByRole("link", { name: "Omar Test" });
+    await expect(omar).toBeVisible();
+    const menu = page.getByRole("button", { name: "Actions for Contacts" });
+    const save = page.getByRole("menuitem", { name: "Save as segment" });
+    // Nothing to save while every contact shows.
+    await menu.click();
+    await expect(
+      page.getByRole("menuitem", { name: "Custom fields" }),
+    ).toBeVisible();
+    await expect(save).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // The filter sheet has its own way out, beside its title.
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Filter" });
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(sheet).toBeHidden();
+
+    await search.fill("Test");
+    await expect(
+      page.getByRole("button", { name: "Save as segment" }),
+    ).toBeHidden();
+    await menu.click();
+    await save.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Segment name").fill("Phone people");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const picker = page.locator("#contacts-segment");
+    await expect(picker).toContainText("Phone people");
+
+    await search.fill("Noura");
+    await expect(picker).toContainText("Edited");
+    await expect(omar).toBeHidden();
+    const segmentMenu = page.getByRole("button", {
+      name: "Actions for Phone people",
+    });
+    await segmentMenu.click();
+    await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
+    await expect(search).toHaveValue("Test");
+    await expect(omar).toBeVisible();
+
+    await search.fill("Noura");
+    await expect(picker).toContainText("Edited");
+    await segmentMenu.click();
+    const update = page.waitForRequest(
+      (request) =>
+        request.method() === "PATCH" && request.url().includes("/segments/"),
+    );
+    await page.getByRole("menuitem", { name: "Update", exact: true }).click();
+    expect((await update).postDataJSON()).toEqual({ filter: { q: "Noura" } });
+    await expect(picker).not.toContainText("Edited");
+    await expect(omar).toBeHidden();
   });
 });

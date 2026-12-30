@@ -11,9 +11,10 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { SidebarLogo } from "./index";
 
-/** A section of the menu: how many items, and whether a label stands above. */
+/** A section of the menu: how many items, and whether it stands at the foot. */
 export interface MenuShape {
   readonly items: number;
+  /** No longer drawn: the menu has no headings. */
   readonly hasLabel?: boolean;
   readonly isFoot?: boolean;
 }
@@ -44,11 +45,6 @@ export function DashboardSidebarSkeleton({
             key={index}
             className={cn("px-2 py-1.5", section.isFoot && "mt-auto")}
           >
-            {section.hasLabel && (
-              <div className="flex h-8 items-center px-2 group-data-[collapsible=icon]:hidden">
-                <Skeleton className="h-2.5 w-16 rounded-full" />
-              </div>
-            )}
             <div className="flex flex-col gap-0.5">
               {Array.from({ length: section.items }, (_, item) => (
                 <div

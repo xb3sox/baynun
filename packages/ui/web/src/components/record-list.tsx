@@ -8,16 +8,23 @@ interface RecordListProps extends React.ComponentProps<"ul"> {
   readonly columns: string;
   /** Column names from 768 px up. Each cell also says its own name. */
   readonly headers?: readonly React.ReactNode[];
+  /**
+   * The last value is a date or a number: it and its header line up at their
+   * end. With a menu in the row, end `columns` with 1rem for it.
+   */
+  readonly isLastAtEnd?: boolean;
 }
 
 /**
  * Records that open a page: agents, sources, rules, channels. Columns on a
  * desktop, two-line rows on a phone, always one list. Use `Table` when people
- * sort, select or compare numbers.
+ * sort, select or compare numbers. Put it straight in the page: on a phone it
+ * runs from edge to edge, over the page's own margins (`p-4 sm:p-6`).
  */
 function RecordList({
   columns,
   headers,
+  isLastAtEnd = false,
   className,
   style,
   children,
@@ -26,19 +33,23 @@ function RecordList({
   return (
     <div
       data-slot="record-list"
+      data-last={isLastAtEnd ? "end" : undefined}
       style={{ "--record-columns": columns, ...style } as React.CSSProperties}
       className={cn(
-        "bg-card text-card-foreground overflow-hidden rounded-xl border",
+        "group/records bg-card text-card-foreground overflow-hidden rounded-xl border max-md:-mx-4 max-md:rounded-none max-md:border-x-0 sm:max-md:-mx-6",
         className,
       )}
     >
       {headers ? (
         <div
           aria-hidden
-          className="text-muted-foreground hidden h-10 grid-cols-(--record-columns) items-center gap-4 border-b px-4 text-xs font-medium md:grid"
+          className="text-muted-foreground hidden h-10 grid-cols-(--record-columns) items-center gap-4 border-b px-4 text-[0.8125rem] font-medium md:grid"
         >
           {headers.map((header, index) => (
-            <span key={index} className="min-w-0 truncate">
+            <span
+              key={index}
+              className="min-w-0 truncate group-data-[last=end]/records:last:text-end"
+            >
               {header}
             </span>
           ))}
@@ -56,7 +67,7 @@ function RecordRow({ className, ...props }: React.ComponentProps<"li">) {
     <li
       data-slot="record-row"
       className={cn(
-        "has-[[data-slot=record-link]]:hover:bg-muted/50 relative grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-sm transition-colors md:min-h-12 md:grid-cols-(--record-columns)",
+        "group/row has-[[data-slot=record-link]]:hover:bg-muted/50 relative grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-sm transition-colors md:min-h-12 md:grid-cols-(--record-columns) md:py-1.5",
         className,
       )}
       {...props}
@@ -89,6 +100,10 @@ function RecordLink({
   });
 }
 
+/** The last value of an `isLastAtEnd` list, with or without a menu after it. */
+const LAST_AT_END =
+  "md:group-data-[last=end]/records:last:text-end md:group-data-[last=end]/records:has-[+[data-slot=record-actions]]:text-end";
+
 interface RecordCellProps extends React.ComponentProps<"div"> {
   /** The column's name, for screen readers. */
   readonly label?: string;
@@ -114,6 +129,7 @@ function RecordCell({
         phone === "hide" && "max-md:hidden",
         phone === "below" && "max-md:col-start-1 max-md:text-xs",
         phone === "end" && "max-md:col-start-2 max-md:row-start-1",
+        LAST_AT_END,
         className,
       )}
       {...props}
@@ -124,13 +140,17 @@ function RecordCell({
   );
 }
 
-/** Buttons in a row sit above its link. */
+/**
+ * Buttons in a row sit above its link. A menu is light grey until the row is
+ * in use, so a list of them stays calm and its end is never an empty strip.
+ */
 function RecordActions({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="record-actions"
       className={cn(
-        "relative z-1 flex items-center justify-end gap-1 max-md:col-start-2 max-md:row-start-1 max-md:-me-2",
+        "relative z-1 flex items-center justify-end gap-1 max-md:col-start-2 max-md:row-start-1 max-md:-me-2 md:group-data-[last=end]/records:-me-2",
+        "[&>[aria-haspopup=menu]]:text-muted-foreground pointer-fine:not-group-hover/row:not-group-focus-within/row:[&>[aria-haspopup=menu]:not([aria-expanded=true])]:text-input",
         className,
       )}
       {...props}

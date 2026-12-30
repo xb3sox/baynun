@@ -35,7 +35,7 @@ import {
   X,
   CheckIcon,
   ArrowUp,
-  Globe2,
+  Globe,
   GraduationCap,
   Atom,
   Brain,
@@ -192,7 +192,8 @@ export const Icons = {
   Gift,
   X,
   ArrowUp,
-  Globe2,
+  // Lucide's own Globe2 draws land, which looks like a ball at 16 px.
+  Globe2: Globe,
   GraduationCap,
   ChartNoAxesGantt,
   BookOpen,

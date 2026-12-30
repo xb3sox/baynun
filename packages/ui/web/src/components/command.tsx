@@ -66,7 +66,7 @@ function CommandDialog({
       <DialogContent
         className={cn(
           "top-2 max-w-[calc(100%-1rem)] translate-y-0 overflow-hidden rounded-xl! p-0 sm:top-18 sm:max-w-160",
-          "[&_[data-slot=command-input-wrapper]_[data-slot=input-group]]:h-12! [&_[data-slot=command-list]]:max-h-[min(26rem,calc(100dvh-8rem))]",
+          "[&_[data-slot=command-input-wrapper]_[data-slot=input-group]]:h-12! [&_[data-slot=command-list]]:max-h-[min(32rem,calc(100dvh-8rem))] sm:[&_[data-slot=command-list]]:max-h-[min(32rem,calc(100dvh-12rem))]",
           className,
         )}
         showCloseButton={showCloseButton}
@@ -87,17 +87,17 @@ function CommandInput({
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
     <div data-slot="command-input-wrapper" className="border-b px-1 pb-0">
-      <InputGroup className="h-10! gap-0.5 rounded-lg! border-none shadow-none! dark:bg-transparent">
+      <InputGroup className="h-10! gap-0.5 rounded-lg! border-none bg-transparent shadow-none!">
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
-            "w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+            "placeholder:text-muted-foreground w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
             className,
           )}
           {...props}
         />
         <InputGroupAddon>
-          <Icons.Search className="size-4 shrink-0 opacity-50" />
+          <Icons.Search className="size-4 shrink-0" />
         </InputGroupAddon>
       </InputGroup>
     </div>
@@ -114,8 +114,9 @@ function CommandList({
       className={cn(
         // The scrollbar is hidden, so a fade says there is more. The marked
         // row is scrolled clear of it. Only where the browser can lift the fade at
-        // the ends: without that it would grey the first row for good.
-        "no-scrollbar supports-[animation-timeline:scroll()]:scroll-fade-y max-h-72 scroll-py-10 overflow-x-hidden overflow-y-auto outline-none",
+        // the ends: without that it would grey the first row for good. Shorter
+        // than a row, so a whole row never looks switched off.
+        "no-scrollbar supports-[animation-timeline:scroll()]:scroll-fade-y scroll-fade-5 max-h-72 scroll-py-5 overflow-x-hidden overflow-y-auto outline-none",
         className,
       )}
       {...props}

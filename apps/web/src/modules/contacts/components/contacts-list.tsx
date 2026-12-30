@@ -19,7 +19,11 @@ import { StatusDot } from "@workspace/ui-web/status-dot";
 import { toast } from "@workspace/ui-web/toast";
 
 import { copyToClipboard } from "~/modules/agents/lib/deploy";
-import { formatDateTime } from "~/modules/common/records/format";
+import {
+  formatDateTime,
+  formatDay,
+  formatPhone,
+} from "~/modules/common/records/format";
 import { PersonAvatar } from "~/modules/common/records/person-avatar";
 import { RowMenu } from "~/modules/common/records/row-menu";
 import {
@@ -29,28 +33,24 @@ import {
 } from "~/modules/common/records/values";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
-import { formatDay, formatPhone } from "../lib/format";
 import { keepList, readList } from "../lib/list-memory";
 
 import type { ContactSummary } from "../lib/types";
 
-/** Name, phone and menu; from `lg` also the date; from `xl` everything. */
+/**
+ * Name and phone; from `lg` also the date; from `xl` everything. What is left
+ * over goes to the name and the email, the two that can be long.
+ */
 const LIST_CLASS = cn(
   "[--contact-columns:minmax(0,1fr)_13.5rem_2rem]",
-  "lg:[--contact-columns:minmax(0,1fr)_13.5rem_7.5rem_2rem]",
-  // On a phone the rows run from edge to edge, as in a contacts app.
-  "max-md:-mx-4 max-md:rounded-none max-md:border-x-0",
-  "xl:[--contact-columns:minmax(0,1.1fr)_13.5rem_minmax(0,1fr)_8.5rem_7.5rem_2rem]",
+  "lg:[--contact-columns:minmax(0,1fr)_13.5rem_6rem_1rem]",
+  "xl:[--contact-columns:minmax(0,1.1fr)_13.5rem_minmax(0,1fr)_8.5rem_6rem_1rem]",
   // The list draws its own header cells, so they are hidden from here.
   "max-xl:[&>div[aria-hidden]>:nth-child(3)]:hidden max-xl:[&>div[aria-hidden]>:nth-child(4)]:hidden max-lg:[&>div[aria-hidden]>:nth-child(5)]:hidden",
 );
 
-/** 48 px on a desktop, two lines and a thumb on a phone. */
-const ROW_CLASS = "group/row max-md:min-h-16 md:py-1.5";
-
-/** Quiet until the row is in use; a finger has no hover, so it stays there. */
-const MENU_CLASS =
-  "text-muted-foreground max-md:hidden motion-safe:transition-opacity pointer-fine:opacity-0 pointer-fine:group-focus-within/row:opacity-100 pointer-fine:group-hover/row:opacity-100 pointer-fine:has-[[aria-expanded=true]]:opacity-100";
+/** Two lines and a thumb on a phone. */
+const ROW_CLASS = "max-md:min-h-16";
 
 function useHeaders() {
   const { t } = useTranslation("dashboard");
@@ -60,7 +60,6 @@ function useHeaders() {
     t("contacts.columns.email"),
     t("contacts.columns.channel"),
     t("contacts.columns.created"),
-    "",
   ];
 }
 
@@ -97,6 +96,7 @@ export function ContactsList({
     <RecordList
       aria-label={t("contacts.listLabel")}
       columns="var(--contact-columns)"
+      isLastAtEnd
       headers={headers}
       className={LIST_CLASS}
     >
@@ -210,21 +210,15 @@ function ContactRow({
           dateTime={row.createdAt}
           title={formatDateTime(row.createdAt, i18n.language)}
         >
-          {/* A phone has no column name above the date, so it says what it is. */}
-          <span className="md:hidden">
-            {t("contacts.addedOn", { date: added })}
-          </span>
-          <span className="max-md:hidden">
-            <span className="sr-only">{t("contacts.columns.created")}: </span>
-            {added}
-          </span>
+          <span className="sr-only">{t("contacts.columns.created")}: </span>
+          {added}
         </time>
         <span className="flex justify-end empty:hidden md:hidden">
           <PhoneNote row={row} />
         </span>
       </RecordCell>
       {/* On a phone the row opens the contact; its values are there to copy. */}
-      <RecordActions className={MENU_CLASS}>
+      <RecordActions className="max-md:hidden">
         <RowMenu name={known}>
           <DropdownMenuItem render={<Link href={href} onClick={onOpen} />}>
             <Icons.UserRound aria-hidden />
@@ -327,6 +321,7 @@ export function ContactsListSkeleton({ rows = 8 }: { rows?: number }) {
     <RecordList
       aria-hidden
       columns="var(--contact-columns)"
+      isLastAtEnd
       headers={useHeaders()}
       className={LIST_CLASS}
     >
@@ -352,7 +347,7 @@ export function ContactsListSkeleton({ rows = 8 }: { rows?: number }) {
             phone="end"
             className="max-md:self-start max-md:pt-0.5 md:max-lg:hidden"
           >
-            <Skeleton className="h-4 w-16" />
+            <Skeleton className="ms-auto h-4 w-12" />
           </RecordCell>
         </RecordRow>
       ))}

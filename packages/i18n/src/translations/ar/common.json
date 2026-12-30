@@ -860,8 +860,8 @@
   "uxClearSearch": "مسح البحث",
   "ui": {
     "unsaved": "تغييرات غير محفوظة",
-    "saveChanges": "حفظ التغييرات",
-    "discard": "إلغاء التغييرات",
+    "saveChanges": "حفظ",
+    "discard": "تجاهل",
     "leaveTitle": "هل تريد المغادرة دون حفظ؟",
     "leaveDescription": "ستفقد التغييرات التي أجريتها في هذه الصفحة.",
     "leave": "مغادرة",
@@ -879,7 +879,8 @@
     "stepCurrent": "الخطوة التالية",
     "openLink": "فتح {{label}}",
     "any": "الكل",
-    "anyDate": "أي تاريخ"
+    "anyDate": "أي تاريخ",
+    "unsavedShort": "غير محفوظة"
   },
   "yourWorkspaces": "مساحات العمل",
   "accountSettings": "إعدادات الحساب"

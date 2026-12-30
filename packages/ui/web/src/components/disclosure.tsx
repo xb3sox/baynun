@@ -42,11 +42,9 @@ function Disclosure({
           className="text-muted-foreground size-4 shrink-0 transition-transform duration-(--duration-micro) group-data-panel-open/disclosure:rotate-180 motion-reduce:transition-none"
         />
       </Collapsible.Trigger>
-      <Collapsible.Panel
-        hiddenUntilFound
-        className={cn("pt-2 pb-4", contentClassName)}
-      >
-        {children}
+      {/* The space is inside: on the panel it would show while closed. */}
+      <Collapsible.Panel hiddenUntilFound>
+        <div className={cn("pt-2 pb-4", contentClassName)}>{children}</div>
       </Collapsible.Panel>
     </Collapsible.Root>
   );

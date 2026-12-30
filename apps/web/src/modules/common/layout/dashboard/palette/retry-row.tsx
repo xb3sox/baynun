@@ -2,6 +2,8 @@ import { useTranslation } from "@workspace/i18n";
 import { CommandItem } from "@workspace/ui-web/command";
 import { Icons } from "@workspace/ui-web/icons";
 
+export const retryRowId = (id: string) => `retry:${id}`;
+
 /**
  * Stands in a list for what could not be loaded. A row like the others, so the
  * arrow keys and Enter reach it.
@@ -18,7 +20,7 @@ export function RetryRow({
   const { t } = useTranslation("common");
   return (
     <CommandItem
-      value={`retry:${id}`}
+      value={retryRowId(id)}
       onSelect={onRetry}
       className="min-h-9 gap-2.5 pe-3 max-md:min-h-11 pointer-coarse:min-h-11"
     >

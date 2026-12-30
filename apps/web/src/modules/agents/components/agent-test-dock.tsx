@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import {
@@ -42,7 +43,7 @@ export function AgentTestDock({
   const { t } = useTranslation("dashboard");
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
-  const { liveVersion, newestVersion } = useAgentWorkspace();
+  const { detail, liveVersion, newestVersion } = useAgentWorkspace();
   const sources = useQuery({
     queryKey: sourcesKey(orgId, agentId),
     enabled: !!orgId,
@@ -67,6 +68,10 @@ export function AgentTestDock({
   }
 
   if (newestVersion === null) return null;
+  const isLive = newestVersion === liveVersion;
+  const testing = isLive
+    ? t("agents.review.version", { number: newestVersion })
+    : t("agents.review.testingDraft", { number: newestVersion });
   const closeLabel = t("agents.dock.close");
   const routes = pathsConfig.dashboard.organization(
     activeOrganization?.slug ?? "",
@@ -76,7 +81,7 @@ export function AgentTestDock({
     <PlaygroundView
       variant="dock"
       agentId={agentId}
-      version={newestVersion === liveVersion ? "live" : "draft"}
+      version={isLive ? "live" : "draft"}
       // One conversation is never answered by two versions (#1074).
       conversationKey={`baynun:playground:${orgId}:${agentId}:dock:${newestVersion}`}
       className={className}
@@ -90,11 +95,18 @@ export function AgentTestDock({
       onAsk={() => setNote(null)}
       statusLine={
         <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-x-3 pe-2 pb-1 text-[0.8125rem]">
-          <p>
-            {newestVersion === liveVersion
-              ? t("agents.dock.private")
-              : t("agents.review.testingDraft", { number: newestVersion })}
+          {/* Over the page it hides the agent's own header. */}
+          <p className="flex min-w-0 basis-full gap-1 xl:hidden">
+            <bdi className="text-foreground min-w-0 truncate font-medium">
+              {detail?.agent.name}
+            </bdi>
+            <span aria-hidden>·</span>
+            <span className="shrink-0">{testing}</span>
           </p>
+          <p className={cn(!isLive && "xl:hidden")}>
+            {t("agents.dock.private")}
+          </p>
+          {!isLive && <p className="max-xl:hidden">{testing}</p>}
           <TurboLink
             href={routes.detail(agentId)}
             className="hover:text-foreground focus-visible:outline-ring inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid max-md:min-h-11"
@@ -112,6 +124,9 @@ export function AgentTestDock({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={closeLabel}
+                // On a phone its icon ends where the link under it ends. A
+                // finger gets 44 px around the smaller shape.
+                className="relative max-md:-me-1 max-md:min-h-0 max-md:min-w-0 max-md:after:absolute max-md:after:-inset-1.5"
                 onClick={onClose}
               />
             }

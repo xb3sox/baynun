@@ -13,6 +13,13 @@ import {
   CommandItem,
   CommandList,
 } from "@workspace/ui-web/command";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@workspace/ui-web/drawer";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Popover,
@@ -37,6 +44,8 @@ import { TurboLink } from "~/modules/common/turbo-link";
 import { CreateOrganizationModal } from "~/modules/organization/create-organization";
 
 import { useActiveOrganization } from "./hooks/use-active-organization";
+
+import type { Ref } from "react";
 
 export interface AccountSwitcherOrganization {
   readonly id: string;
@@ -69,6 +78,8 @@ export const AccountSwitcher = memo<AccountSwitcherProps>(
     const { t } = useTranslation("common");
     const { isMobile } = useSidebar();
     const [open, setOpen] = useState(false);
+    const sheetRef = useRef<HTMLDivElement>(null);
+    const fieldRef = useRef<HTMLInputElement>(null);
     // Undefined until first asked for, so no page carries an unused dialog.
     const [isCreating, setIsCreating] = useState<boolean>();
 
@@ -76,75 +87,87 @@ export const AccountSwitcher = memo<AccountSwitcherProps>(
     const active = queriedOrganization ?? serverOrganization;
     const isTopbar = variant === "topbar";
 
+    const button = isTopbar ? (
+      <Button
+        variant="ghost"
+        className="data-popup-open:bg-secondary max-w-80 min-w-0 shrink gap-2 px-2 pointer-coarse:min-h-11"
+      />
+    ) : (
+      <SidebarMenuButton
+        size="lg"
+        className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
+      />
+    );
+    const label = (
+      <>
+        {active ? (
+          <WorkspaceLogo name={active.name} logo={active.logo} size={24} />
+        ) : (
+          <Icons.Building
+            aria-hidden
+            className="text-muted-foreground size-4.5 shrink-0"
+          />
+        )}
+        {/* The visible name is part of the accessible name; the hidden words
+            only add what the button does (label-in-name holds). */}
+        {active ? (
+          <span className="sr-only">{t("shell.switchWorkspace")}: </span>
+        ) : null}
+        {/* `dir` on the text itself cuts a long name at its own end. The list
+            has the whole of it. */}
+        <span dir="auto" className="min-w-0 truncate text-sm font-medium">
+          {active ? active.name : t("shell.chooseWorkspace")}
+        </span>
+        <Icons.ChevronsUpDown
+          aria-hidden
+          className={cn(
+            "text-muted-foreground size-3.5 shrink-0",
+            !isTopbar && "ms-auto",
+          )}
+        />
+      </>
+    );
+    const list = {
+      active,
+      onClose: () => setOpen(false),
+      onCreate: () => {
+        setOpen(false);
+        setIsCreating(true);
+      },
+    };
+
     const content = (
       <>
-        <Popover open={open} onOpenChange={setOpen} modal>
-          <PopoverTrigger
-            render={
-              isTopbar ? (
-                <Button
-                  variant="ghost"
-                  className="data-popup-open:bg-secondary max-w-80 min-w-0 shrink gap-2 px-2 pointer-coarse:min-h-11"
-                />
-              ) : (
-                <SidebarMenuButton
-                  size="lg"
-                  className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
-                />
-              )
-            }
-          >
-            {active ? (
-              <WorkspaceLogo
-                name={active.name}
-                logo={active.logo}
-                size={24}
-                className={cn(isTopbar && "max-sm:hidden")}
-              />
-            ) : (
-              <Icons.Building
-                aria-hidden
-                className="text-muted-foreground size-4.5 shrink-0"
-              />
-            )}
-            {/* The visible name is part of the accessible name; the hidden
-                words only add what the button does (label-in-name holds). */}
-            {active ? (
-              <span className="sr-only">{t("shell.switchWorkspace")}: </span>
-            ) : null}
-            {/* `dir` on the text itself cuts a long name at its own end. A
-                phone gives it two lines (#287), room for the whole of it. */}
-            <span
-              dir="auto"
-              className="min-w-0 truncate text-sm font-medium max-md:line-clamp-2 max-md:text-start max-md:leading-4.5 max-md:text-balance max-md:wrap-anywhere max-md:whitespace-normal"
+        {isMobile ? (
+          <Drawer open={open} onOpenChange={setOpen}>
+            <DrawerTrigger render={button}>{label}</DrawerTrigger>
+            <DrawerContent
+              ref={sheetRef}
+              // The arrow keys start from the field. A finger would only call
+              // up the phone's own keyboard.
+              initialFocus={(openType) =>
+                openType === "touch" ? sheetRef.current : fieldRef.current
+              }
             >
-              {active ? active.name : t("shell.chooseWorkspace")}
-            </span>
-            <Icons.ChevronsUpDown
-              aria-hidden
-              className={cn(
-                "text-muted-foreground size-3.5 shrink-0",
-                !isTopbar && "ms-auto",
-              )}
-            />
-          </PopoverTrigger>
-
-          <PopoverContent
-            className="w-80 max-w-[calc(100vw-1rem)] gap-0 rounded-xl p-0"
-            align="start"
-            side={isTopbar || isMobile ? "bottom" : "inline-end"}
-            sideOffset={6}
-          >
-            <WorkspaceList
-              active={active}
-              onClose={() => setOpen(false)}
-              onCreate={() => {
-                setOpen(false);
-                setIsCreating(true);
-              }}
-            />
-          </PopoverContent>
-        </Popover>
+              <DrawerHeader className="items-start px-4 pt-4 pb-2 text-start">
+                <DrawerTitle>{t("shell.switchWorkspace")}</DrawerTitle>
+              </DrawerHeader>
+              <WorkspaceList {...list} fieldRef={fieldRef} isSheet />
+            </DrawerContent>
+          </Drawer>
+        ) : (
+          <Popover open={open} onOpenChange={setOpen} modal>
+            <PopoverTrigger render={button}>{label}</PopoverTrigger>
+            <PopoverContent
+              className="w-80 max-w-[calc(100vw-1rem)] gap-0 rounded-xl p-0"
+              align="start"
+              side={isTopbar ? "bottom" : "inline-end"}
+              sideOffset={6}
+            >
+              <WorkspaceList {...list} />
+            </PopoverContent>
+          </Popover>
+        )}
 
         {isCreating === undefined ? null : (
           <CreateOrganizationModal
@@ -169,10 +192,15 @@ AccountSwitcher.displayName = "AccountSwitcher";
 
 function WorkspaceList({
   active,
+  fieldRef,
+  isSheet = false,
   onClose,
   onCreate,
 }: {
   readonly active: AccountSwitcherOrganization | undefined;
+  readonly fieldRef?: Ref<HTMLInputElement>;
+  /** In a sheet from the bottom of a phone, not under its button. */
+  readonly isSheet?: boolean;
   readonly onClose: () => void;
   readonly onCreate: () => void;
 }) {
@@ -189,11 +217,13 @@ function WorkspaceList({
       label={t("shell.switchWorkspace")}
       defaultValue={active?.id ?? ALL}
       filter={matches}
+      className={cn(isSheet && "bg-background rounded-none!")}
     >
       {/* With a few workspaces the field is only the place the arrow keys
           start from: nobody sees it, and it opens no phone keyboard. */}
       <div className={cn(!hasSearch && "sr-only")}>
         <CommandInput
+          ref={fieldRef}
           readOnly={!hasSearch}
           aria-label={t(
             hasSearch ? "shell.searchWorkspaces" : "shell.switchWorkspace",
@@ -206,7 +236,18 @@ function WorkspaceList({
           <CommandEmpty>{t("shell.noWorkspace")}</CommandEmpty>
         ) : null}
         {organizations.length > 0 ? (
-          <CommandGroup className="supports-[animation-timeline:scroll()]:scroll-fade-y max-h-[min(19.75rem,calc(100dvh-14rem))] scroll-py-10 overflow-y-auto">
+          <CommandGroup
+            className={cn(
+              "supports-[animation-timeline:scroll()]:scroll-fade-y scroll-fade-5 scroll-py-5 overflow-y-auto",
+              // A sheet stands on the bottom edge: it keeps its height while
+              // the list gets shorter, or the field would move as one types.
+              !isSheet
+                ? "max-h-[min(19.75rem,calc(100dvh-14rem))]"
+                : hasSearch
+                  ? "h-[clamp(8rem,calc(80vh-15.5rem),25.25rem)]"
+                  : "max-h-[calc(80vh-12.5rem)]",
+            )}
+          >
             {organizations.map((organization) => (
               <WorkspaceRow
                 key={organization.id}
@@ -224,7 +265,10 @@ function WorkspaceList({
                   size={24}
                 />
                 <span className="flex min-w-0 flex-1 flex-col items-start">
-                  <span dir="auto" className="max-w-full truncate">
+                  <span
+                    dir="auto"
+                    className="max-w-full text-start wrap-anywhere"
+                  >
                     {organization.name}
                   </span>
                   {sharesName(organization, organizations) ? (

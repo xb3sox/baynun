@@ -24,7 +24,11 @@ const ids = readdirSync(CONTENT, { withFileTypes: true })
   .sort();
 
 const read = (id: string, locale: string): Article => {
-  const raw = readFileSync(new URL(`${id}/${locale}.mdx`, CONTENT), "utf8");
+  // A Windows checkout can end its lines with \r\n.
+  const raw = readFileSync(
+    new URL(`${id}/${locale}.mdx`, CONTENT),
+    "utf8",
+  ).replaceAll("\r\n", "\n");
   const [, frontmatter = "", body = ""] =
     /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw) ?? [];
   return { frontmatter, body };
@@ -95,7 +99,11 @@ describe.each([
   ["connect-whatsapp", claims.whatsappLive],
 ] as const)("%s", (id, isLive) => {
   it.each(LOCALES)("opens with a not-open notice until live (%s)", (locale) => {
-    const raw = readFileSync(new URL(`${id}/${locale}.mdx`, CONTENT), "utf8");
+    // A Windows checkout can end its lines with \r\n.
+    const raw = readFileSync(
+      new URL(`${id}/${locale}.mdx`, CONTENT),
+      "utf8",
+    ).replaceAll("\r\n", "\n");
     const body = raw.replace(/\r\n/g, "\n").split("\n---\n")[1] ?? "";
     expect(body.trimStart().startsWith("> ")).toBe(!isLive);
   });

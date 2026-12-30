@@ -64,7 +64,7 @@ export function HeaderSkeleton({
   return (
     <div
       aria-hidden
-      className="flex w-full flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+      className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {avatar ? <Bone className="size-11 shrink-0 rounded-full" /> : null}
@@ -74,7 +74,13 @@ export function HeaderSkeleton({
         </div>
       </div>
       {action ? (
-        <Bone className={cn(CONTROL, "w-32 max-w-full shrink-0")} />
+        <Bone
+          className={cn(
+            CONTROL,
+            "w-32 max-w-full shrink-0",
+            avatar ? "md:mt-1" : "sm:-mt-1.5 md:-mt-0.5",
+          )}
+        />
       ) : null}
     </div>
   );

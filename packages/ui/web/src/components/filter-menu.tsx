@@ -1,7 +1,8 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 
+import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { useBreakpoint } from "@workspace/ui-web";
 
@@ -20,7 +21,12 @@ import {
   DrawerTrigger,
 } from "#components/drawer";
 import { Icons } from "#components/icons";
-import { Popover, PopoverContent, PopoverTrigger } from "#components/popover";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from "#components/popover";
 import { RadioGroup, RadioGroupItem } from "#components/radio-group";
 
 interface FilterOption {
@@ -69,7 +75,7 @@ interface FilterMenuProps {
   /** "Filter": the button, and the title on a phone. */
   readonly label: string;
   readonly clearLabel: string;
-  /** Closes the drawer on a phone: "Show results". */
+  /** Closes the menu. Say what the filters leave: "Show 14 contacts". */
   readonly doneLabel: string;
   /** Filters set outside `groups`, such as a date range in `children`. */
   readonly extraCount?: number;
@@ -98,9 +104,24 @@ function FilterMenu({
   isIconOnly = false,
   className,
 }: FilterMenuProps) {
+  const { t } = useTranslation("common");
   const isDesktop = useBreakpoint("md");
   const count = countFilters(value) + extraCount;
-  const clear = onClear ?? (() => onChange({}));
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const clearButton =
+    count > 0 ? (
+      <Button
+        variant="ghost"
+        onClick={() => {
+          // This button goes with the last filter, so the focus moves on.
+          doneButton.current?.focus();
+          if (onClear) onClear();
+          else onChange({});
+        }}
+      >
+        {clearLabel}
+      </Button>
+    ) : null;
 
   const trigger = (
     <Button
@@ -129,7 +150,7 @@ function FilterMenu({
     </Button>
   );
   const body = (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3 md:gap-5">
       {groups.map((group) => (
         <FilterGroupField
           key={group.key}
@@ -151,16 +172,32 @@ function FilterMenu({
     return (
       <Drawer>
         <DrawerTrigger render={trigger} />
-        <DrawerContent>
-          <DrawerHeader className="items-start pb-2 text-start">
+        <DrawerContent className="max-h-[85dvh]">
+          <DrawerHeader className="shrink-0 flex-row justify-between pt-2 pb-0">
             <DrawerTitle>{label}</DrawerTitle>
+            <DrawerClose
+              data-slot="drawer-dismiss"
+              aria-label={t("close")}
+              // Its icon ends where the fields end.
+              render={
+                <Button variant="ghost" size="icon" className="-me-3.5" />
+              }
+            >
+              <Icons.X aria-hidden />
+            </DrawerClose>
           </DrawerHeader>
-          <div className="px-6 py-2">{body}</div>
-          <DrawerFooter className="flex-row *:flex-1">
-            <Button variant="outline" disabled={count === 0} onClick={clear}>
-              {clearLabel}
-            </Button>
-            <DrawerClose render={<Button />}>{doneLabel}</DrawerClose>
+          {/* Only this part scrolls, and it fades where there is more. */}
+          <div className="supports-[animation-timeline:scroll()]:scroll-fade-y scroll-fade-8 min-h-0 overflow-y-auto overscroll-contain px-6 pt-1 pb-3">
+            {body}
+          </div>
+          <DrawerFooter className="shrink-0 flex-row border-t py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {clearButton}
+            <DrawerClose
+              ref={doneButton}
+              render={<Button className="min-w-0 flex-1" />}
+            >
+              <span className="truncate">{doneLabel}</span>
+            </DrawerClose>
           </DrawerFooter>
         </DrawerContent>
       </Drawer>
@@ -175,18 +212,16 @@ function FilterMenu({
         className="max-h-(--available-height) w-80 gap-0 overflow-y-auto overscroll-contain rounded-lg p-0"
       >
         <div className="p-4">{body}</div>
-        {count > 0 ? (
-          <div className="bg-popover sticky bottom-0 border-t p-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full"
-              onClick={clear}
-            >
-              {clearLabel}
-            </Button>
-          </div>
-        ) : null}
+        <div className="bg-popover sticky bottom-0 z-10 flex gap-2 border-t p-3">
+          {clearButton}
+          <PopoverClose
+            ref={doneButton}
+            // Outline: the page behind stays lit, with its own filled button.
+            render={<Button variant="outline" className="min-w-0 flex-1" />}
+          >
+            <span className="truncate">{doneLabel}</span>
+          </PopoverClose>
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -300,7 +335,10 @@ interface AppliedFiltersProps extends Omit<
   readonly onClear: () => void;
 }
 
-/** What is filtering the list now. Takes no room when nothing is. */
+/**
+ * What is filtering the list now. Takes no room when nothing is, and one line
+ * on a phone: the chips scroll sideways, "Clear all" stays.
+ */
 function AppliedFilters({
   filters,
   removeLabel,
@@ -313,20 +351,23 @@ function AppliedFilters({
   return (
     <div
       data-slot="applied-filters"
-      className={cn("flex flex-wrap items-center gap-2", className)}
+      className={cn("flex items-center gap-2 md:flex-wrap", className)}
       {...props}
     >
-      {filters.map((filter) => (
-        <Chip
-          key={filter.key}
-          aria-label={removeLabel(filter.label)}
-          onClick={filter.onRemove}
-          className="text-foreground max-w-full pe-2"
-        >
-          <span className="min-w-0 truncate">{filter.label}</span>
-          <Icons.X aria-hidden className="text-muted-foreground size-3.5" />
-        </Chip>
-      ))}
+      {/* The padding keeps a chip's focus ring inside the scroller. */}
+      <div className="max-md:no-scrollbar max-md:supports-[animation-timeline:scroll()]:scroll-fade-x flex items-center gap-2 max-md:-m-1 max-md:min-w-0 max-md:flex-1 max-md:overflow-x-auto max-md:p-1 md:contents">
+        {filters.map((filter) => (
+          <Chip
+            key={filter.key}
+            aria-label={removeLabel(filter.label)}
+            onClick={filter.onRemove}
+            className="text-foreground max-w-full pe-2"
+          >
+            <span className="min-w-0 truncate">{filter.label}</span>
+            <Icons.X aria-hidden className="text-muted-foreground size-3.5" />
+          </Chip>
+        ))}
+      </div>
       <Button variant="link" size="sm" onClick={onClear}>
         {clearLabel}
       </Button>

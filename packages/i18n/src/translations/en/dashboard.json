@@ -371,15 +371,15 @@
       "test": "Test",
       "behaviour": "Behaviour",
       "releases": "Releases",
-      "settings": "Settings",
+      "settings": "General",
       "flows": "Flows",
       "evals": "Simulations"
     },
     "playgroundPanel": "Sources and settings",
     "playgroundSourcesEmpty": "Select a source in a reply to read the original passage.",
     "playgroundLanguage": {
-      "label": "Customer language",
-      "hint": "The language of the system messages customers see."
+      "label": "System message language",
+      "hint": "For notices in this chat, such as a reply that took too long."
     },
     "fixAnswer": {
       "action": "Fix this answer",
@@ -1753,7 +1753,7 @@
     "scrollToLatest": "Jump to the latest message",
     "health": {
       "title": "How your agent is doing",
-      "answers": "Answers given",
+      "answers": "Answers so far",
       "answersHint": "Replies your agent sent to visitors.",
       "unanswered": "Unanswered questions",
       "unansweredHint": "Questions it could not answer yet.",
@@ -1967,7 +1967,11 @@
       "result": "Your agent will answer customers with these changes.",
       "first": "Customers can't reach this agent yet. Publish it, then connect a channel.",
       "publishVersion": "Publish version {{number}}",
-      "at": "{{day}}, {{time}}"
+      "at": "{{day}}, {{time}}",
+      "lengthValue": "Up to {{number}} tokens",
+      "empty": "None",
+      "changedSince": "Changed since version {{number}}",
+      "fromTo": "From {{from}} to {{to}}"
     },
     "searchList": "Search by agent name or slug",
     "noMatches": "No matching agents. Try another name.",
@@ -1982,7 +1986,8 @@
       "test": "Test",
       "liveDetails": "Live version details",
       "loadError": "Couldn't open this agent",
-      "unansweredCount": "Unanswered questions: {{count}}"
+      "unansweredCount": "Unanswered questions: {{count}}",
+      "pickerHint": "Choosing a page opens it."
     },
     "dock": {
       "title": "Test",
@@ -1994,11 +1999,15 @@
       "newChat": "New chat",
       "options": "Options",
       "private": "No message goes to customers.",
-      "privateShort": "Private test"
+      "privateShort": "Private test",
+      "settings": "Settings for this chat only",
+      "settingsReach": "Only for this chat. Your live agent stays the same."
     },
     "publishDialog": {
       "testResults": "See the test results",
-      "channels": "Connect a channel"
+      "channels": "Connect a channel",
+      "tryChannels": "Try a reply on each channel.",
+      "openChannels": "Channels"
     }
   },
   "inbox": {
@@ -3003,7 +3012,10 @@
     "addedOn": "Added {{date}}",
     "count_one": "{{count}} contact",
     "count_other": "{{count}} contacts",
-    "countOver": "More than {{count}} contacts"
+    "countOver": "More than {{count}} contacts",
+    "showCount_one": "Show {{count}} contact",
+    "showCount_other": "Show {{count}} contacts",
+    "showCountOver": "Show more than {{count}} contacts"
   },
   "appointments": {
     "title": "Appointments",

@@ -105,12 +105,7 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
         name="name"
         control={form.control}
         render={({ field, fieldState }) => (
-          <Field
-            data-invalid={fieldState.invalid}
-            // The name starts where the page starts, whatever language it is
-            // in. Chrome and Safari need the prefix, Firefox the plain word.
-            className="[&>input]:[text-align:-webkit-match-parent]"
-          >
+          <Field data-invalid={fieldState.invalid}>
             <FieldLabel htmlFor="organization-edit-name">
               {t("common:name")}
             </FieldLabel>
@@ -128,7 +123,7 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
               aria-describedby={HINT_ID}
               readOnly={permission.isLoading || isSubmitting}
               disabled={isDenied}
-              className="max-w-md [text-align:match-parent]"
+              className="max-w-md"
             />
             {/* The error takes the hint's place: it says the same and more. */}
             {fieldState.error ? (

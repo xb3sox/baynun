@@ -112,18 +112,19 @@ export function AgentWorkspace({
     <AgentWorkspaceContext value={workspace}>
       <div
         className={cn(
-          "flex w-full min-w-0 flex-col gap-6",
+          "flex w-full min-w-0 flex-col gap-4",
           // The test page fits the window: only its messages scroll. The
           // window less the bar above, the page's padding and, from `md`,
           // the frame's own margin.
           tab === "test" &&
-            "h-[calc(100svh-var(--shell-top,0px)-2rem)] min-h-144 max-sm:gap-4 sm:h-[calc(100svh-var(--shell-top,0px)-3rem)] md:h-[calc(100svh-var(--shell-top,0px)-4rem)] lg:h-[calc(100svh-var(--shell-top,0px)-5rem)]",
+            "h-[calc(100svh-var(--shell-top,0px)-2rem)] min-h-144 sm:h-[calc(100svh-var(--shell-top,0px)-3rem)] md:h-[calc(100svh-var(--shell-top,0px)-4rem)] lg:h-[calc(100svh-var(--shell-top,0px)-5rem)]",
         )}
       >
         <AgentNav
           agentId={agentId}
           tab={tab}
           testButtonRef={test.buttonRef}
+          phoneTestButtonRef={test.phoneButtonRef}
           test={
             test.isOffered
               ? {
@@ -134,7 +135,7 @@ export function AgentWorkspace({
               : undefined
           }
         />
-        <div className="flex min-h-0 w-full min-w-0 flex-1 gap-8">
+        <div className="flex min-h-0 w-full min-w-0 flex-1 gap-8 md:pt-2">
           <div className="min-w-0 flex-1">{children}</div>
           {test.isDockKept && (
             <section
@@ -166,7 +167,12 @@ export function AgentWorkspace({
           initialFocus={(openType) =>
             openType === "touch" ? true : test.composerRef.current
           }
-          finalFocus={test.buttonRef}
+          // Back to the button that is on screen: a phone has its own.
+          finalFocus={() =>
+            test.phoneButtonRef.current?.offsetParent
+              ? test.phoneButtonRef.current
+              : test.buttonRef.current
+          }
         >
           <SheetTitle className="sr-only">
             {t("agents.review.testChat")}
@@ -192,6 +198,7 @@ function useTestPanel(
   // Where the focus goes once a panel opened or closed by hand has moved.
   const nextFocus = useRef<"chat" | "button" | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const phoneButtonRef = useRef<HTMLButtonElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   const isOffered = place !== "none";
@@ -260,6 +267,7 @@ function useTestPanel(
     isDocked,
     isSheetOpen,
     buttonRef,
+    phoneButtonRef,
     composerRef,
   };
 }

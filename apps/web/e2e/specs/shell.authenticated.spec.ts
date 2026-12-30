@@ -98,7 +98,7 @@ test("primary nav lists the owner's destinations in order, with no dead links", 
     expect(names).toEqual([
       "Home",
       "Inbox",
-      // Under the Customers label (#287, #480): the main nav never swaps for a sub-nav.
+      // The Customers pages (#287, #480): the main nav never swaps for a sub-nav.
       "Contacts",
       "Leads",
       "Appointments",
@@ -108,10 +108,16 @@ test("primary nav lists the owner's destinations in order, with no dead links", 
       "Analytics",
       "Settings",
     ]);
-    // A label over its pages, not a page of its own.
+    // No group has a heading on screen; a screen reader hears the name.
     await expect(
       page.locator('[data-slot="sidebar"] [data-sidebar="group-label"]'),
-    ).toHaveText(["Customers"]);
+    ).toHaveCount(0);
+    await expect(
+      page
+        .locator('[data-slot="sidebar"]')
+        .getByRole("list", { name: "Customers", exact: true })
+        .getByRole("link"),
+    ).toHaveText(["Contacts", "Leads", "Appointments", "Missions"]);
     // Empty inbox: no queue badge, and the link reads just "Inbox".
     await expect(
       page.locator('[data-slot="sidebar"] [data-sidebar="menu"] a', {
@@ -175,19 +181,31 @@ for (const width of [1440, 390]) {
       const switcher = page
         .locator("header")
         .getByRole("button", { name: `Switch workspace: ${name}` });
-      await expect(switcher.getByText(name, { exact: true })).toBeVisible();
-      // On one line, or on two on a phone (#287).
-      const isWhole = await switcher
+      const label = switcher.getByText(name, { exact: true });
+      await expect(label).toBeVisible();
+      // On one line at every width; one too long for it ends in dots.
+      // A cut line counts as two boxes at one height, so heights are counted.
+      const lines = await label.evaluate((text) => {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return new Set([...range.getClientRects()].map((box) => box.top)).size;
+      });
+      expect(lines, "the name is on one line").toBe(1);
+      await expect(label).toHaveCSS("text-overflow", "ellipsis");
+      await expect(switcher.locator('[data-slot="avatar"]')).toBeVisible();
+
+      await switcher.click();
+      const list = page.getByRole("listbox");
+      // The list has the whole of it.
+      const isWhole = await list
+        .getByRole("option", { name })
         .getByText(name, { exact: true })
         .evaluate(
           (text) =>
             text.scrollWidth <= text.clientWidth &&
             text.scrollHeight <= text.clientHeight,
         );
-      expect(isWhole, "the whole name shows").toBe(true);
-
-      await switcher.click();
-      const list = page.getByRole("listbox");
+      expect(isWhole, "the whole name shows in the list").toBe(true);
       await expect(list.getByRole("option", { name })).toHaveAttribute(
         "aria-current",
         "true",

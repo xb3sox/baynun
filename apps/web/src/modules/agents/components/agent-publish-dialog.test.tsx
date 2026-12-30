@@ -34,6 +34,16 @@ vi.mock("~/modules/common/turbo-link", () => ({
 vi.mock("../hooks/use-api-error-text", () => ({
   useApiErrorText: () => (error: Error) => error.message,
 }));
+vi.mock("../flows/flows-api", () => ({
+  versionsKey: () => ["agent", "org", "a1", "versions"],
+  fetchVersions: () =>
+    Promise.resolve({
+      versions: [
+        { versionNumber: 3, flowCount: 0 },
+        { versionNumber: 1, flowCount: 2 },
+      ],
+    }),
+}));
 vi.mock("../lib/api", () => ({
   agents: {
     queries: {
@@ -52,6 +62,7 @@ const detail = (live: number, newest: number, status = "active") => ({
     id: `v${newest}`,
     versionNumber: newest,
     systemPrompt: "Be kind.",
+    replyStyle: "saudi",
     createdAt: "2026-12-30T00:00:00Z",
   },
   publishedVersionNumber: live,
@@ -130,7 +141,17 @@ describe("AgentPublishDialog", () => {
   it("publishes exactly the version that was reviewed", async () => {
     state.detail = detail(1, 3);
     await show();
-    expect(text()).toContain("agents.review.changes agents.review.style");
+    // One row for the one thing that changed, with what goes live.
+    const rows = [...document.querySelectorAll("[role=dialog] li")];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "agents.review.styleagents.create.settings.replyStyle.saudi",
+    ]);
+    // They are named as what differs from the live version.
+    const list = document.querySelector("[role=dialog] ul");
+    const heading = list?.getAttribute("aria-labelledby") ?? "";
+    expect(document.getElementById(heading)?.textContent).toBe(
+      "agents.review.changedSince 1",
+    );
     // The button names the version it sends out.
     expect(publishButton()?.textContent).toBe("agents.review.publishVersion 3");
     await publish();
@@ -142,6 +163,21 @@ describe("AgentPublishDialog", () => {
       },
     ]);
     await until(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it("says how many flows customers lose", async () => {
+    const draft = detail(1, 3);
+    state.detail = {
+      ...draft,
+      latestVersion: { ...draft.latestVersion, flows: [] },
+      changedFields: ["flows"],
+    };
+    await show();
+    await until(() =>
+      expect(document.querySelector("[role=dialog] li")?.textContent).toContain(
+        "agents.review.fromTo 2 agents.review.empty",
+      ),
+    );
   });
 
   it("leads to the test results when the tests stop it", async () => {
@@ -184,6 +220,7 @@ describe("AgentPublishDialog", () => {
     state.detail = detail(2, 2);
     await show();
     expect(text()).toContain("agents.shell.liveDetails");
+    expect(text()).not.toContain("agents.review.changedSince");
     expect(publishButton()).toBeUndefined();
   });
 

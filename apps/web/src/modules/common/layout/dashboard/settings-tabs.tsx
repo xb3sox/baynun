@@ -22,11 +22,3 @@ export function SettingsFrame({ nav, children }: SettingsFrameProps) {
     </div>
   );
 }
-
-/**
- * Draws nothing: the sections moved from below the title to the frame. The
- * pages that still place it lose it with their own redesign.
- */
-export function SettingsTabsSlot() {
-  return null;
-}

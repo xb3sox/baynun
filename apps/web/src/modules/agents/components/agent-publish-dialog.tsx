@@ -8,7 +8,6 @@ import { localizeHref, useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { DetailList, DetailRow } from "@workspace/ui-web/detail-list";
-import { Disclosure } from "@workspace/ui-web/disclosure";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Modal,
@@ -30,6 +29,7 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 import { useApiErrorText } from "../hooks/use-api-error-text";
 import { agents } from "../lib/api";
 import { ApiError, toApiError } from "../lib/api-error";
+import { PublishChanges } from "./agent-publish-dialog-changes";
 
 import type { AgentDetail } from "../lib/api";
 
@@ -79,13 +79,20 @@ export function AgentPublishDialog({
       if (!res.ok) throw await toApiError(res);
       return res.json();
     },
-    onSuccess: async () => {
+    onSuccess: async (_release, { expectedReleaseId }) => {
       onOpenChange(false);
+      // The first time there is no channel yet, so nothing to try there.
+      const isFirst = expectedReleaseId === null;
       toast.add({
         title: t("agents.releasePublished"),
+        description: isFirst
+          ? undefined
+          : t("agents.publishDialog.tryChannels"),
         type: "success",
         actionProps: {
-          children: t("agents.publishDialog.channels"),
+          children: isFirst
+            ? t("agents.publishDialog.channels")
+            : t("agents.publishDialog.openChannels"),
           onClick: () =>
             router.push(localizeHref(routes.deploy(agentId), i18n.language)),
         },
@@ -192,24 +199,7 @@ function PublishReview({
     </span>
   );
 
-  const fieldNames: Record<string, string> = {
-    systemPrompt: t("agents.review.instructions"),
-    modelName: t("agents.review.model"),
-    modelProvider: t("agents.review.model"),
-    maxTokens: t("agents.review.length"),
-    temperature: t("agents.review.temperature"),
-    refusalPhrase: t("agents.review.fallback"),
-    replyStyle: t("agents.review.style"),
-    procedures: t("agents.review.procedures"),
-    flows: t("agents.tabs.flows"),
-  };
-  const changes = [
-    ...new Set(
-      review?.changedFields.map(
-        (key) => fieldNames[key] ?? t("agents.review.configure"),
-      ),
-    ),
-  ];
+  const changes = live === null ? [] : (review?.changedFields ?? []);
 
   return (
     <>
@@ -224,28 +214,14 @@ function PublishReview({
         </ModalDescription>
       </ModalHeader>
 
-      <ModalBody className="flex flex-col gap-4 text-sm">
-        <div className="flex flex-col gap-1">
-          <p className="font-medium">
-            {live === null
-              ? t("agents.review.first")
-              : changes.length
-                ? t("agents.review.result")
-                : t("agents.review.same")}
-          </p>
-          {live !== null && changes.length > 0 && (
-            <p>
-              {t("agents.review.changes", {
-                fields: new Intl.ListFormat(i18n.language).format(changes),
-              })}
-            </p>
-          )}
-          {canPublish && live !== null && (
-            <p className="text-muted-foreground">
-              {t("agents.review.warning")}
-            </p>
-          )}
-        </div>
+      <ModalBody className="flex min-h-0 flex-col gap-4 text-sm *:shrink-0 max-md:overflow-y-auto">
+        <p>
+          {live === null
+            ? t("agents.review.first")
+            : changes.length
+              ? t("agents.review.result")
+              : t("agents.review.same")}
+        </p>
 
         <div className="divide-y border-y">
           <DetailList className="py-1.5">
@@ -265,30 +241,15 @@ function PublishReview({
           </DetailList>
 
           {draft && (
-            // The start of the text shows while the row is closed. No padding on
-            // the panel itself: that would show too.
-            <Disclosure
-              label={t("agents.review.instructions")}
-              summary={
-                // Only a glimpse: not part of the button's name, and gone
-                // once the whole text is open below.
-                <span
-                  aria-hidden
-                  dir="auto"
-                  className="block truncate [text-align:-webkit-match-parent] [text-align:match-parent] group-data-panel-open/disclosure:hidden"
-                >
-                  {draft.systemPrompt.slice(0, 120)}
-                </span>
-              }
-              contentClassName="p-0"
-            >
-              <p
-                dir="auto"
-                className="text-muted-foreground pb-4 whitespace-pre-wrap"
-              >
-                {draft.systemPrompt}
-              </p>
-            </Disclosure>
+            <PublishChanges
+              orgId={orgId}
+              agentId={agentId}
+              version={draft}
+              liveModel={review.activeModelName}
+              // With nothing to compare, what the agent was told.
+              fields={changes.length ? changes : ["systemPrompt"]}
+              since={changes.length && live !== null ? live : undefined}
+            />
           )}
         </div>
 

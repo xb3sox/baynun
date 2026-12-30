@@ -55,13 +55,14 @@ export function PlaygroundPanel({
             <SourcePassage source={source} />
           </section>
         )}
+        <h2 className="text-sm font-semibold">{t("agents.dock.settings")}</h2>
         {hasDraft && (
           <SettingRow
             label={t("agents.draftToggle")}
             description={t("agents.draftHint")}
             htmlFor={`${idPrefix}-draft`}
             descriptionId={`${idPrefix}-draft-hint`}
-            className="flex-nowrap border-0! pt-0"
+            className="flex-nowrap border-0!"
           >
             <Switch
               id={`${idPrefix}-draft`}
@@ -77,7 +78,7 @@ export function PlaygroundPanel({
           description={t("agents.strictHint")}
           htmlFor={`${idPrefix}-strict`}
           descriptionId={`${idPrefix}-strict-hint`}
-          className="flex-nowrap border-0! first:pt-0"
+          className="flex-nowrap border-0!"
         >
           <Switch
             id={`${idPrefix}-strict`}

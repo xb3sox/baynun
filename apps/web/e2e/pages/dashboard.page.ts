@@ -19,8 +19,8 @@ export class DashboardPage {
     });
     await expect(
       this.page
-        .getByRole("navigation", { name: "breadcrumb" })
-        .getByRole("link", { name: "Home" }),
+        .locator("header")
+        .getByRole("button", { name: "Choose a workspace" }),
     ).toBeVisible();
   }
 

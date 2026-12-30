@@ -57,7 +57,7 @@ interface PlaygroundViewProps {
    * - `dock`: beside any other page of the agent, or in a sheet.
    * - `setup`: the first run, before the agent has pages.
    */
-  readonly variant?: "page" | "dock" | "setup";
+  readonly variant: "page" | "dock" | "setup";
   /**
    * Starter questions shown while the conversation is empty. Left out, the
    * agent's saved ones show (issue #101).
@@ -81,7 +81,7 @@ interface PlaygroundViewProps {
 /** The operator's private test chat. No message goes to a customer. */
 export function PlaygroundView({
   agentId,
-  variant = "setup",
+  variant,
   suggestions: givenSuggestions,
   version = "live",
   conversationKey,
@@ -177,7 +177,7 @@ export function PlaygroundView({
         >
           {variant === "dock" ? (
             <div className="flex flex-col gap-0.5 border-b py-1.5 ps-4 pe-2">
-              <div className="flex min-h-9 items-center gap-1">
+              <div className="flex min-h-9 items-center gap-1 max-md:min-h-11">
                 <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
                   {t("agents.review.testChat")}
                 </h2>
@@ -287,7 +287,7 @@ function TestPage({
         aria-label={t("agents.review.testChat")}
         className="bg-card flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border"
       >
-        <div className="flex min-h-14 items-center gap-2 border-b py-1.5 ps-4 pe-2">
+        <div className="flex min-h-14 items-center gap-2 border-b py-1.5 ps-4 pe-2 max-lg:pe-4">
           <p className="text-muted-foreground min-w-0 flex-1 text-sm text-pretty">
             {/* Which version answers matters only while there are two. */}
             {hasTwoVersions && testing !== null && (
@@ -323,11 +323,11 @@ function TestPage({
           <NewChat chat={chat} />
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             className="lg:hidden"
             onClick={() => setIsPanelOpen(true)}
           >
-            <Icons.Settings2 aria-hidden className="max-sm:hidden" />
+            <Icons.Settings2 aria-hidden />
             {t("agents.dock.options")}
           </Button>
         </div>

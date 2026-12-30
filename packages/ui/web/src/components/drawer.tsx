@@ -44,7 +44,7 @@ function DrawerContent({
         >
           <div
             aria-hidden="true"
-            className="bg-muted mx-auto mt-4 h-2 w-[100px] shrink-0 rounded-full"
+            className="bg-input mx-auto mt-3 h-1 w-10 shrink-0 rounded-full"
           />
           <DrawerPrimitive.Content className="flex flex-col overflow-auto overscroll-contain">
             {children}
@@ -68,11 +68,15 @@ function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Stays in view while the rest of the drawer scrolls under it. */
 function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="drawer-footer"
-      className={cn("mt-auto flex flex-col gap-2 p-6", className)}
+      className={cn(
+        "bg-background sticky bottom-0 z-10 mt-auto flex flex-col gap-2 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]",
+        className,
+      )}
       {...props}
     />
   );

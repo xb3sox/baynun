@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
@@ -26,6 +25,7 @@ import { SegmentPicker } from "./segment-picker";
 import type { ContactFilter } from "../lib/state";
 import type { ContactFieldDef, ContactSegment } from "../lib/types";
 import type { useContactList } from "../lib/use-contact-list";
+import type { SegmentEdit } from "./segment-picker";
 import type {
   FilterGroup,
   FilterValue,
@@ -40,8 +40,11 @@ interface ContactsToolbarProps {
   onReloadSegments: () => void;
   fields: readonly ContactFieldDef[];
   labels: readonly { id: string; name: string }[] | undefined;
-  /** How many contacts the rules leave: "14 contacts". */
-  result: string | undefined;
+  /** Closes the Filter menu: "Show 14 contacts". */
+  doneLabel: string | undefined;
+  /** The "Save as segment" window. */
+  isSaving: boolean;
+  onSavingChange: (isSaving: boolean) => void;
 }
 
 /** Saved list, search and filters of Contacts, and what is on as chips. */
@@ -53,13 +56,45 @@ export function ContactsToolbar({
   onReloadSegments,
   fields,
   labels,
-  result,
+  doneLabel,
+  isSaving,
+  onSavingChange,
 }: ContactsToolbarProps) {
   const { t } = useTranslation(["dashboard", "common"]);
   const labelOf = useFieldLabel(fields);
-  const [isSaving, setIsSaving] = useState(false);
   const { filter, change, open, segment, segmentId, isEdited } = list;
   const conditions = filter.fields ?? [];
+  const queryClient = useQueryClient();
+  const contactError = useContactError();
+  const update = useMutation({
+    ...contacts.mutations.updateSegment,
+    onSuccess: async () => {
+      // The same segment now asks for other contacts.
+      await queryClient.invalidateQueries({
+        queryKey: contacts.key(organizationId),
+      });
+      list.undo();
+      toast.add({ title: t("contacts.segments.updated"), type: "success" });
+    },
+    onError: (error) =>
+      toast.add({ title: contactError(error), type: "error" }),
+  });
+  const edit: SegmentEdit | undefined =
+    segment && isEdited
+      ? {
+          onUndo: list.undo,
+          onSaveNew: () => onSavingChange(true),
+          onUpdate: isAdmin
+            ? () =>
+                update.mutate({
+                  organizationId,
+                  segmentId: segment.id,
+                  patch: { filter: cleanFilter(filter) },
+                })
+            : undefined,
+          canUpdate: !update.isPending && !isEmptyFilter(filter),
+        }
+      : undefined;
 
   const groups: FilterGroup[] = [
     {
@@ -134,7 +169,7 @@ export function ContactsToolbar({
                 organizationId={organizationId}
                 segments={segments}
                 segment={segment}
-                isEdited={isEdited}
+                edit={edit}
                 isAdmin={isAdmin}
                 onOpen={open}
               />
@@ -164,7 +199,7 @@ export function ContactsToolbar({
           />
         }
         extraApplied={chips}
-        result={result}
+        doneLabel={doneLabel}
         // A segment without its rules is every contact, so that is what opens.
         onClear={() =>
           segmentId
@@ -172,17 +207,10 @@ export function ContactsToolbar({
             : change({ ...fromFilterValue({}), fields: [] })
         }
       >
-        {segment && isEdited ? (
-          <EditedSegment
-            organizationId={organizationId}
-            segment={segment}
-            filter={filter}
-            isAdmin={isAdmin}
-            onUndo={list.undo}
-            onSaveNew={() => setIsSaving(true)}
-          />
+        {edit ? (
+          <EditedSegment {...edit} />
         ) : !segmentId && !isEmptyFilter(filter) ? (
-          <Button variant="outline" onClick={() => setIsSaving(true)}>
+          <Button variant="outline" onClick={() => onSavingChange(true)}>
             {t("contacts.segments.save")}
           </Button>
         ) : null}
@@ -192,7 +220,7 @@ export function ContactsToolbar({
         filter={cleanFilter(filter)}
         rules={rules}
         open={isSaving}
-        onOpenChange={setIsSaving}
+        onOpenChange={onSavingChange}
         onSaved={open}
       />
     </>
@@ -201,56 +229,22 @@ export function ContactsToolbar({
 
 /** The open segment was changed: keep the change, copy it, or drop it. */
 function EditedSegment({
-  organizationId,
-  segment,
-  filter,
-  isAdmin,
   onUndo,
   onSaveNew,
-}: {
-  organizationId: string;
-  segment: ContactSegment;
-  filter: ContactFilter;
-  isAdmin: boolean;
-  onUndo: () => void;
-  onSaveNew: () => void;
-}) {
+  onUpdate,
+  canUpdate,
+}: SegmentEdit) {
   const { t } = useTranslation("dashboard");
-  const queryClient = useQueryClient();
-  const contactError = useContactError();
-  const update = useMutation({
-    ...contacts.mutations.updateSegment,
-    onSuccess: async () => {
-      // The same segment now asks for other contacts.
-      await queryClient.invalidateQueries({
-        queryKey: contacts.key(organizationId),
-      });
-      onUndo();
-      toast.add({ title: t("contacts.segments.updated"), type: "success" });
-    },
-    onError: (error) =>
-      toast.add({ title: contactError(error), type: "error" }),
-  });
   return (
     <>
-      <Button variant="ghost" className="max-md:-ms-3" onClick={onUndo}>
+      <Button variant="ghost" onClick={onUndo}>
         {t("contacts.segments.undo")}
       </Button>
       <Button variant="outline" onClick={onSaveNew}>
         {t("contacts.segments.saveNew")}
       </Button>
-      {isAdmin ? (
-        <Button
-          variant="outline"
-          disabled={update.isPending || isEmptyFilter(filter)}
-          onClick={() =>
-            update.mutate({
-              organizationId,
-              segmentId: segment.id,
-              patch: { filter: cleanFilter(filter) },
-            })
-          }
-        >
+      {onUpdate ? (
+        <Button variant="outline" disabled={!canUpdate} onClick={onUpdate}>
           {t("contacts.segments.update")}
         </Button>
       ) : null}

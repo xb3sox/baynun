@@ -6,7 +6,6 @@ import { memo } from "react";
 
 import { hasAdminPermission } from "@workspace/auth";
 import { Locale, LocaleLabel, config, useTranslation } from "@workspace/i18n";
-import { cn } from "@workspace/ui";
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
@@ -52,22 +51,12 @@ interface UserNavigationProps {
   readonly user: User;
   /** `topbar`: an avatar button at the end of the dashboard top bar. */
   readonly variant?: "sidebar" | "topbar";
-  /** ISO date of the newest changelog entry; drives the "What's new" dot. */
+  /** ISO date of the newest changelog entry; marks "What's new" in the menu. */
   readonly latestChangelogAt?: string | null;
 }
 
 const ROW = "min-h-9 gap-2.5 max-md:min-h-11 pointer-coarse:min-h-11";
 const LINK = `${ROW} flex w-full cursor-pointer items-center`;
-
-const UnreadDot = ({ className }: { className?: string }) => (
-  <span
-    aria-hidden
-    className={cn(
-      "bg-primary ring-background size-1.5 rounded-full ring-2",
-      className,
-    )}
-  />
-);
 
 export const UserNavigation = memo<UserNavigationProps>(
   ({ user, variant = "sidebar", latestChangelogAt = null }) => {
@@ -96,38 +85,19 @@ export const UserNavigation = memo<UserNavigationProps>(
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={[
-                  t("common:shell.userMenu", {
-                    name: user.name,
-                    email: user.email,
-                  }),
-                  ...(whatsNew.isUnread
-                    ? [t("common:shell.unreadUpdates")]
-                    : []),
-                ].join(", ")}
+                aria-label={t("common:shell.userMenu", {
+                  name: user.name,
+                  email: user.email,
+                })}
                 className="data-popup-open:bg-secondary rounded-full pointer-coarse:size-11"
               >
-                {/* Outside the picture, at the top: news, not "online". */}
-                <span className="relative flex">
-                  <UserPicture user={user} />
-                  {whatsNew.isUnread ? (
-                    <UnreadDot className="absolute end-0.5 top-0.5" />
-                  ) : null}
-                </span>
+                <UserPicture user={user} />
               </Button>
             ) : (
               <SidebarMenuButton
                 size="lg"
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground relative"
               >
-                {whatsNew.isUnread ? (
-                  <>
-                    <UnreadDot className="absolute start-1 top-1 z-10" />
-                    <span className="sr-only">
-                      {t("common:shell.unreadUpdates")}
-                    </span>
-                  </>
-                ) : null}
                 <UserPicture user={user} />
 
                 <div className="grid flex-1 text-start text-sm leading-tight">

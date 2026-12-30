@@ -7,7 +7,6 @@ import { cn } from "@workspace/ui";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   SidebarGroup,
-  SidebarGroupLabel,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -76,6 +75,7 @@ const NavMenuItem = ({
 };
 
 interface Section {
+  /** Read out only: space alone sets the groups apart. */
   readonly label?: string;
   /** Settings sits at the foot of the menu, wherever it is listed. */
   readonly isFoot?: boolean;
@@ -83,8 +83,8 @@ interface Section {
 }
 
 /**
- * Every page is one press away: an item with pages below it becomes a labelled
- * section instead of a tree, and settings sit at the foot.
+ * Every page is one press away: an item with pages below it becomes a section
+ * instead of a tree, and settings sit at the foot.
  */
 const toSections = (menu: Menu): Section[] => {
   const sections: Section[] = [];
@@ -154,10 +154,10 @@ export const DashboardSidebar = memo<DashboardSidebarProps>(
               key={section.label ?? index}
               className={cn("px-2 py-1.5", section.isFoot && "mt-auto")}
             >
-              {section.label && (
-                <SidebarGroupLabel>{label(section.label)}</SidebarGroupLabel>
-              )}
-              <SidebarMenu className="gap-0.5">
+              <SidebarMenu
+                className="gap-0.5"
+                aria-label={section.label && label(section.label)}
+              >
                 {section.items.map((item) => {
                   const active = isActive(item);
                   return (

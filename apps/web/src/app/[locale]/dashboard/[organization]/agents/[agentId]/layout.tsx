@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 
 import { getSession } from "~/lib/auth/server";
-import { AgentNavSkeleton } from "~/modules/agents/components/agent-nav";
+import { AgentNavSkeleton } from "~/modules/agents/components/agent-nav-skeleton";
 import { AgentWorkspace } from "~/modules/agents/components/agent-workspace";
 import { readTestDock, testDockCookie } from "~/modules/agents/lib/test-dock";
 import { SegmentErrorBoundary } from "~/modules/common/states/segment-error-boundary";

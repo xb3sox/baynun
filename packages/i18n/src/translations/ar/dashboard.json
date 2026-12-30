@@ -371,15 +371,15 @@
       "test": "اختبار",
       "behaviour": "السلوك",
       "releases": "الإصدارات",
-      "settings": "الإعدادات",
+      "settings": "عام",
       "flows": "المسارات",
       "evals": "المحاكاة"
     },
     "playgroundPanel": "المصادر والإعدادات",
     "playgroundSourcesEmpty": "اختر مصدرًا من الرد لقراءة المقطع الأصلي.",
     "playgroundLanguage": {
-      "label": "لغة العميل",
-      "hint": "لغة تنبيهات النظام التي يراها العميل."
+      "label": "لغة رسائل النظام",
+      "hint": "للتنبيهات في هذه المحادثة، مثل تأخر الرد."
     },
     "fixAnswer": {
       "action": "تصحيح هذه الإجابة",
@@ -1769,7 +1769,7 @@
     "scrollToLatest": "الانتقال إلى آخر رسالة",
     "health": {
       "title": "كيف يعمل وكيلك",
-      "answers": "الإجابات المقدَّمة",
+      "answers": "الإجابات حتى الآن",
       "answersHint": "الردود التي أرسلها وكيلك إلى الزوار.",
       "unanswered": "أسئلة بلا إجابة",
       "unansweredHint": "أسئلة لم يتمكن من الإجابة عنها بعد.",
@@ -1983,7 +1983,11 @@
       "result": "سيرد وكيلك على عملائك بهذه التغييرات.",
       "first": "لا يصل عملاؤك إلى هذا الوكيل بعد. انشره ثم اربط قناة.",
       "publishVersion": "نشر الإصدار {{number}}",
-      "at": "{{day}}، {{time}}"
+      "at": "{{day}}، {{time}}",
+      "lengthValue": "الحد الأقصى بالرموز: {{number}}",
+      "empty": "لا توجد",
+      "changedSince": "ما تغيّر منذ الإصدار {{number}}",
+      "fromTo": "من {{from}} إلى {{to}}"
     },
     "searchList": "ابحث باسم الوكيل أو معرّفه",
     "noMatches": "لم نجد وكيلًا مطابقًا. جرّب اسمًا آخر.",
@@ -1998,7 +2002,8 @@
       "test": "اختبار",
       "liveDetails": "تفاصيل الإصدار المنشور",
       "loadError": "تعذّر فتح هذا الوكيل",
-      "unansweredCount": "أسئلة بلا إجابة: {{count}}"
+      "unansweredCount": "أسئلة بلا إجابة: {{count}}",
+      "pickerHint": "اختيار الصفحة يفتحها مباشرة."
     },
     "dock": {
       "title": "اختبار",
@@ -2010,11 +2015,15 @@
       "newChat": "محادثة جديدة",
       "options": "خيارات",
       "private": "لا تصل أي رسالة إلى عملائك.",
-      "privateShort": "اختبار خاص"
+      "privateShort": "اختبار خاص",
+      "settings": "إعدادات هذه المحادثة فقط",
+      "settingsReach": "لهذه المحادثة فقط، ولا يتغيّر شيء في وكيلك المنشور."
     },
     "publishDialog": {
       "testResults": "عرض نتائج الاختبار",
-      "channels": "ربط قناة"
+      "channels": "ربط قناة",
+      "tryChannels": "جرّب الرد في كل قناة.",
+      "openChannels": "القنوات"
     }
   },
   "inbox": {
@@ -3035,7 +3044,14 @@
     "count_few": "{{count}} جهات اتصال",
     "count_many": "{{count}} جهة اتصال",
     "count_other": "{{count}} جهة اتصال",
-    "countOver": "أكثر من {{count}} جهة اتصال"
+    "countOver": "أكثر من {{count}} جهة اتصال",
+    "showCount_zero": "عرض 0 جهات اتصال",
+    "showCount_one": "عرض جهة اتصال واحدة",
+    "showCount_two": "عرض جهتَي اتصال",
+    "showCount_few": "عرض {{count}} جهات اتصال",
+    "showCount_many": "عرض {{count}} جهة اتصال",
+    "showCount_other": "عرض {{count}} جهة اتصال",
+    "showCountOver": "عرض أكثر من {{count}} جهة اتصال"
   },
   "appointments": {
     "title": "المواعيد",

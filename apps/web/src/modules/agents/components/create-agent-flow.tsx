@@ -1231,6 +1231,7 @@ function PreviewStep({
           <PlaygroundView
             key={`${orgId}:${agent.agent.id}`}
             agentId={agent.agent.id}
+            variant="setup"
             suggestions={agent.agent.suggestedPrompts ?? []}
             className="h-[34rem] max-h-[75svh]"
           />

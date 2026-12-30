@@ -23,10 +23,60 @@
     outline-offset: 2px;
   }
 
+  /* The scrollbar's room is part of the page: it shows this background, so it
+     has to match what stands beside it. `--page-edge` is that colour. */
   html {
-    scrollbar-gutter: stable;
+    --page-edge: var(--background);
+
+    background-color: var(--page-edge);
     scroll-behavior: smooth;
     overscroll-behavior: none;
+  }
+
+  /* From here pages keep the room even when they do not scroll, so nothing
+     moves sideways between a short and a long one. A phone's bar takes none. */
+  @media (width >= 48rem) {
+    html {
+      scrollbar-gutter: stable;
+    }
+
+    /* Sign-in has two colours side by side and the chat fits the window, so
+       no one colour would match: their page runs up to the edge itself. */
+    html:has(
+      :is([data-consent-placement="auth"], [data-consent-placement="chat"])
+    ) {
+      scrollbar-gutter: auto;
+    }
+
+    /* The dashboard frame and the one-task canvas run up to the edge. */
+    html:has(:is([data-slot="sidebar-wrapper"], [data-slot="focus-page"])) {
+      --page-edge: var(--sidebar);
+    }
+  }
+
+  /* A backdrop stops at the scrollbar's room. Dim the room with it. Browsers
+     paint only a plain colour there, so this is --scrim (40% black) mixed in. */
+  html:has(
+    :is(
+      [data-slot="dialog-overlay"],
+      [data-slot="drawer-overlay"],
+      [data-slot="sheet-overlay"]
+    )[data-open]
+  ) {
+    background-color: color-mix(in srgb, black 40%, var(--page-edge));
+  }
+
+  /* The direction follows what is typed, the side does not: it stays where the
+     page starts. Chrome and Safari know only the prefixed word. */
+  :is(input, textarea)[dir="auto"] {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+
+  /* A control reached with Tab stops above the open save bar and its fade, also
+     where large text puts the bar's buttons on a second line. */
+  html:has([data-slot="save-bar"][data-open]) {
+    scroll-padding-block-end: 8rem;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -54,7 +104,7 @@
   }
 
   ::-webkit-scrollbar-track {
-    @apply bg-muted/30;
+    background: transparent;
   }
 
   ::-webkit-scrollbar-thumb {

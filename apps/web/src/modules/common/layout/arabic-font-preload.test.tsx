@@ -1,0 +1,48 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ArabicFontPreload } from "./arabic-font-preload";
+
+const route = vi.hoisted(() => ({ part: null as string | null }));
+const preload = vi.hoisted(() => vi.fn<(href: string) => void>());
+
+vi.mock("next/navigation", () => ({
+  useSelectedLayoutSegment: () => route.part,
+}));
+vi.mock("react-dom", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-dom")>()),
+  preload,
+}));
+
+const FONTS = { regular: "/400", medium: "/500", bold: "/700" };
+const loaded = (locale: string, part: string | null) => {
+  route.part = part;
+  renderToStaticMarkup(<ArabicFontPreload locale={locale} fonts={FONTS} />);
+  return preload.mock.calls.map(([href]) => href);
+};
+
+describe("Arabic font files", () => {
+  beforeEach(() => preload.mockClear());
+
+  it("come early on every Arabic page", () => {
+    expect(loaded("ar", "(marketing)")).toEqual(["/400", "/500", "/700"]);
+  });
+
+  it.each(["dashboard", "chat", "help", "admin", "demo"])(
+    "come early on the English %s, which shows what customers wrote",
+    (part) => {
+      expect(loaded("en", part)).toEqual(["/400", "/500", "/700"]);
+    },
+  );
+
+  it("bring only the weights the English sign-in uses", () => {
+    expect(loaded("en", "auth")).toEqual(["/400", "/500"]);
+  });
+
+  it.each(["(marketing)", null])(
+    "stay away from an English public page (%s)",
+    (part) => {
+      expect(loaded("en", part)).toEqual([]);
+    },
+  );
+});

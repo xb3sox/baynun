@@ -87,9 +87,6 @@ export function PlaygroundChat({
         <MessageScrollerProvider autoScroll>
           <MessageScroller>
             <MessageScrollerViewport
-              // Room for a scrollbar on both sides, so the messages share
-              // their centre with the box below.
-              className="[scrollbar-gutter:stable_both-edges]!"
               role="region"
               aria-label={t("inbox.thread.label")}
             >
@@ -183,13 +180,14 @@ function EmptyChat({
 }) {
   const { t } = useTranslation("dashboard");
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 py-6 text-center text-sm">
+    // The line and the examples under it share one width.
+    <div className="mx-auto flex w-full max-w-110 flex-1 flex-col items-center justify-center gap-4 py-6 text-center text-sm">
       {note && (
         <p role="status" className="text-foreground font-medium">
           {note}
         </p>
       )}
-      <p className="text-muted-foreground max-w-80 text-pretty">
+      <p className="text-muted-foreground text-balance">
         {t("agents.playgroundEmpty")}
       </p>
       {suggestions.length > 0 && (
@@ -325,7 +323,11 @@ function Composer({
         <InputGroupButton
           aria-label={t("agents.sendMessage")}
           size="icon-sm"
-          className={cn("max-md:size-9", canSend && "text-primary")}
+          // A finger gets 44 px around the smaller shape.
+          className={cn(
+            "relative max-md:size-9 max-md:after:absolute max-md:after:-inset-1",
+            canSend && "text-primary",
+          )}
           disabled={!canSend}
           onClick={send}
         >

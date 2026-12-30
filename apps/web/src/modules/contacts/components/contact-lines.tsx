@@ -2,7 +2,7 @@
 
 import { useTranslation } from "@workspace/i18n";
 
-import { formatPhone } from "../lib/format";
+import { formatPhone } from "~/modules/common/records/format";
 
 import type { ContactSummary } from "../lib/types";
 

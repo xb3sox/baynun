@@ -4,8 +4,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { useBreakpoint } from "@workspace/ui-web";
 import { ComboboxSelect } from "@workspace/ui-web/combobox";
-import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import {
   Select,
@@ -30,19 +34,28 @@ const EVERYONE = "everyone";
 /** Past this many segments the picker gets a search line. */
 const LONG_LIST = 8;
 
+/** The open segment has rules that are not saved: what can be done with them. */
+export interface SegmentEdit {
+  readonly onUndo: () => void;
+  readonly onSaveNew: () => void;
+  /** Left out for members, who may not change a segment. */
+  readonly onUpdate?: () => void;
+  readonly canUpdate: boolean;
+}
+
 /** Which saved list is open. With one open, "..." beside it holds its actions. */
 export function SegmentPicker({
   organizationId,
   segments,
   segment,
-  isEdited,
+  edit,
   isAdmin,
   onOpen,
 }: {
   organizationId: string;
   segments: readonly ContactSegment[];
   segment: ContactSegment | undefined;
-  isEdited: boolean;
+  edit: SegmentEdit | undefined;
   isAdmin: boolean;
   onOpen: (segmentId: string | undefined) => void;
 }) {
@@ -54,7 +67,7 @@ export function SegmentPicker({
       .map(({ id, name }) => ({
         value: id,
         label:
-          isEdited && id === segment?.id
+          edit && id === segment?.id
             ? t("contacts.segments.edited", { name: isolate(name) })
             : name,
       })),
@@ -84,9 +97,9 @@ export function SegmentPicker({
             aria-label={t("contacts.segments.label")}
             className="min-w-0 max-md:flex-1 md:max-w-60 md:min-w-40"
           >
-            <SelectValue className="min-w-0">
+            <SelectValue>
               {(picked: string) => (
-                <bdi className="truncate">
+                <bdi>
                   {options.find((option) => option.value === picked)?.label}
                 </bdi>
               )}
@@ -106,6 +119,7 @@ export function SegmentPicker({
           key={segment.id}
           organizationId={organizationId}
           segment={segment}
+          edit={edit}
           isAdmin={isAdmin}
           onDeleted={() => onOpen(undefined)}
         />
@@ -117,17 +131,21 @@ export function SegmentPicker({
 function SegmentMenu({
   organizationId,
   segment,
+  edit,
   isAdmin,
   onDeleted,
 }: {
   organizationId: string;
   segment: ContactSegment;
+  edit: SegmentEdit | undefined;
   isAdmin: boolean;
   onDeleted: () => void;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const contactError = useContactError();
+  // Wider screens have these as buttons beside the rules.
+  const phoneEdit = useBreakpoint("md", "max") ? edit : undefined;
   const [dialog, setDialog] = useState<"rename" | "delete" | undefined>();
   const remove = useMutation({
     ...contacts.mutations.deleteSegment,
@@ -145,6 +163,28 @@ function SegmentMenu({
   return (
     <>
       <RowMenu name={segment.name}>
+        {phoneEdit ? (
+          <>
+            {phoneEdit.onUpdate ? (
+              <DropdownMenuItem
+                disabled={!phoneEdit.canUpdate}
+                onClick={phoneEdit.onUpdate}
+              >
+                <Icons.Check aria-hidden />
+                {t("contacts.segments.update")}
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onClick={phoneEdit.onSaveNew}>
+              <Icons.Plus aria-hidden />
+              {t("contacts.segments.saveNew")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={phoneEdit.onUndo}>
+              <Icons.RotateCcw aria-hidden />
+              {t("contacts.segments.undo")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         {isAdmin ? (
           <DropdownMenuItem onClick={() => setDialog("rename")}>
             <Icons.Pencil aria-hidden />

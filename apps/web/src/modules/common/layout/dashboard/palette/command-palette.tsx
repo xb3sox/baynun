@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { isKey, useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
+import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
 import { Button } from "@workspace/ui-web/button";
 import {
   Command,
@@ -21,9 +22,11 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
+import { PersonAvatar } from "~/modules/common/records/person-avatar";
 import { useAgents } from "~/modules/common/records/use-workspace-lookups";
 import { WorkspaceLogo } from "~/modules/common/records/workspace-logo";
 import { automation } from "~/modules/inbox/lib/automation-api";
+import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { contactLabel, handlingStateOf } from "~/modules/inbox/lib/state";
 import { useRunMacro } from "~/modules/inbox/lib/use-run-macro";
 import { sharesName } from "~/modules/organization/account-switcher";
@@ -31,8 +34,8 @@ import { CreateOrganizationModal } from "~/modules/organization/create-organizat
 
 import { usePaletteActions } from "./actions";
 import { arrangePalette, menuToEntries } from "./entries";
-import { palette, useAgentsFailure } from "./queries";
-import { RetryRow } from "./retry-row";
+import { MAX_CONVERSATIONS, palette, useAgentsFailure } from "./queries";
+import { RetryRow, retryRowId } from "./retry-row";
 import { useShortcutLabel } from "./use-shortcut-label";
 
 import type { Menu } from "../sidebar/types";
@@ -114,6 +117,8 @@ export const CommandPalette = ({
         onOpenChange={setOpen}
         title={t("shell.palette.title")}
         description={t("shell.palette.description")}
+        // Ends in the middle of a row, so the list shows that it goes on.
+        className="[&_[data-slot=command-list]]:max-h-[calc(round(down,min(34rem,100dvh_-_8rem)_-_0.8125rem,2.75rem)_+_0.8125rem)] md:[&_[data-slot=command-list]]:max-h-[calc(round(down,min(34rem,100dvh_-_12rem)_-_1.8125rem,2.25rem)_+_1.8125rem)]"
       >
         {/* Mounted with the window, so each opening starts empty. */}
         <PaletteSearch
@@ -148,10 +153,14 @@ function PaletteSearch({
 }) {
   const { t, i18n } = useTranslation("common");
   const router = useLocaleRouter();
-  const { conversationId } = useParams<{ conversationId?: string }>();
+  const { conversationId, locale } = useParams<{
+    conversationId?: string;
+    locale?: string;
+  }>();
+  const openHref = usePathname().replace(`/${locale}`, "");
   const [query, setQuery] = useState("");
-  // Null while the mark is on the first row, so it stays there as rows arrive.
-  const [marked, setMarked] = useState<string | null>(null);
+  // Stays on its row while others arrive around it.
+  const [marked, setMarked] = useState("");
   const organizationId = organization?.id ?? "";
   const paths = organization
     ? pathsConfig.dashboard.organization(organization.slug)
@@ -182,7 +191,7 @@ function PaletteSearch({
   );
 
   // Who to help next, before anything is typed. On an open conversation its
-  // macros come first instead.
+  // macros stand there instead.
   const showsConversations =
     !!organization && !macroTarget && search.length === 0;
   const conversations = useQuery({
@@ -212,8 +221,9 @@ function PaletteSearch({
       hint:
         handlingStateOf(conversation.status) === "waiting"
           ? t("shell.palette.waiting")
-          : undefined,
-      icon: <Icons.MessageCircle />,
+          : formatRelativeTime(conversation.lastMessageAt, i18n.language),
+      icon: <PersonIcon name={conversation.contact?.name} />,
+      isPerson: true,
     })),
     ...(paths ? agents.agents : []).map((agent) => ({
       id: `agent:${agent.id}`,
@@ -248,7 +258,8 @@ function PaletteSearch({
           href: paths?.contacts.contact(customer.id) ?? "",
           group: "customers" as const,
           hint: reach === label ? undefined : reach,
-          icon: <Icons.UserRound />,
+          icon: <PersonIcon name={customer.name} />,
+          isPerson: true,
         };
       },
     ),
@@ -261,7 +272,7 @@ function PaletteSearch({
     })),
     ...actions,
   ];
-  const groups = arrangePalette(entries, query);
+  const groups = arrangePalette(entries, query, openHref);
 
   const headings: Record<PaletteEntry["group"], string> = {
     conversations: t("shell.palette.conversations"),
@@ -318,7 +329,13 @@ function PaletteSearch({
     return found.length > 0 || state?.loading || state?.error;
   });
   const isEmpty = shown.length === 0;
-  const first = shown.flatMap((group) => group.entries).at(0)?.id ?? "";
+  const rows = shown.flatMap(({ group, entries: found }) => [
+    ...found.map((entry) => entry.id),
+    ...(states[group]?.error ? [retryRowId(group)] : []),
+  ]);
+  // The first row there is takes the mark once, and keeps it.
+  const current = rows.includes(marked) ? marked : (rows[0] ?? "");
+  if (current !== marked) setMarked(current);
 
   const choose = (entry: PaletteAction) => {
     onClose();
@@ -337,14 +354,14 @@ function PaletteSearch({
       shouldFilter={false}
       loop
       label={t("shell.palette.title")}
-      value={marked ?? first}
-      onValueChange={(value) => setMarked(value === first ? null : value)}
+      value={current}
+      onValueChange={setMarked}
     >
       <CommandInput
         value={query}
         onValueChange={(value) => {
           setQuery(value);
-          setMarked(null);
+          setMarked("");
         }}
         placeholder={
           organization ? t("shell.palette.placeholder") : t("search")
@@ -365,7 +382,10 @@ function PaletteSearch({
                 />
               ))}
               {state?.loading ? (
-                <LoadingRows count={group === "conversations" ? 4 : 1} />
+                <LoadingRows
+                  count={group === "conversations" ? MAX_CONVERSATIONS : 1}
+                  isPeople={PEOPLE.has(group)}
+                />
               ) : null}
               {state?.error ? (
                 <RetryRow
@@ -422,7 +442,10 @@ const PaletteItem = ({
     >
       {entry.icon}
     </span>
-    <span dir="auto" className="min-w-0 truncate">
+    <span
+      dir="auto"
+      className={cn("min-w-0 truncate", entry.isPerson && "font-medium")}
+    >
       {entry.label}
     </span>
     {entry.hint && (
@@ -430,7 +453,11 @@ const PaletteItem = ({
         {/* A phone number has no letters to tell its direction by. */}
         <span
           dir={entry.group === "customers" ? "ltr" : "auto"}
-          className="truncate"
+          className={cn(
+            "truncate",
+            // "yesterday" stands alone here.
+            entry.group === "conversations" && "first-letter:uppercase",
+          )}
         >
           {entry.hint}
         </span>
@@ -439,13 +466,34 @@ const PaletteItem = ({
   </CommandItem>
 );
 
+/** As in Contacts: a letter needs a name, a number gets a plain figure. */
+function PersonIcon({ name }: { readonly name: string | null | undefined }) {
+  if (name?.trim())
+    return <PersonAvatar name={name} className="size-6 text-xs" />;
+  return (
+    <Avatar className="size-6">
+      <AvatarFallback>
+        <Icons.UserRound className="size-3.5" />
+      </AvatarFallback>
+    </Avatar>
+  );
+}
+
+const PEOPLE = new Set<PaletteEntry["group"]>(["conversations", "customers"]);
+
 interface GroupState {
   readonly loading: string | false;
   readonly error: string | false;
   readonly retry: () => unknown;
 }
 
-function LoadingRows({ count }: { readonly count: number }) {
+function LoadingRows({
+  count,
+  isPeople,
+}: {
+  readonly count: number;
+  readonly isPeople: boolean;
+}) {
   return Array.from({ length: count }, (_, row) => (
     <div
       key={row}
@@ -453,7 +501,7 @@ function LoadingRows({ count }: { readonly count: number }) {
       className="flex h-9 items-center gap-2.5 px-2 max-md:h-11 pointer-coarse:h-11"
     >
       <span className="flex size-6 shrink-0 items-center justify-center">
-        <Skeleton className="size-4" />
+        <Skeleton className={isPeople ? "size-6 rounded-full" : "size-4"} />
       </span>
       <Skeleton className={cn("h-3 rounded-full", row % 2 ? "w-28" : "w-40")} />
     </div>

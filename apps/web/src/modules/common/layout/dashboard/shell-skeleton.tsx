@@ -36,7 +36,7 @@ export function ShellSkeleton({
           </span>
           {switcher ? (
             <div className="flex items-center gap-2 px-2">
-              <Skeleton className="size-6 max-sm:hidden" />
+              <Skeleton className="size-6" />
               <Skeleton className="h-3.5 w-36 rounded-full" />
             </div>
           ) : null}

@@ -5,7 +5,8 @@ import { api } from "~/lib/api/client";
 import { unwrap } from "~/modules/common/records/errors";
 
 const MAX_CUSTOMERS = 5;
-const MAX_CONVERSATIONS = 4;
+/** One is cut at the edge of the window, so the list shows that it goes on. */
+export const MAX_CONVERSATIONS = 5;
 
 /** The first few customers whose name, phone or email matches. */
 const customers = (organizationId: string, search: string) =>

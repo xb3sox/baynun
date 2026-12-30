@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
+import { useBreakpoint } from "@workspace/ui-web";
 import { Button } from "@workspace/ui-web/button";
 import { Count } from "@workspace/ui-web/count";
 import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
@@ -82,6 +83,7 @@ function Contacts({
   const { t } = useTranslation("dashboard");
   const header = useContactsHeader();
   const [dialog, setDialog] = useState<"fields" | "import" | undefined>();
+  const [isSavingSegment, setIsSavingSegment] = useState(false);
   /** A new number for every import, so none starts with the last one's file. */
   const [importRun, setImportRun] = useState(0);
   const startImport = () => {
@@ -111,6 +113,11 @@ function Contacts({
   }, [isSegmentGone]);
 
   const isUnfiltered = !list.segmentId && isEmptyFilter(list.filter);
+  /** On a phone the header's "..." has this; wider, a button by the rules. */
+  const saveSegment =
+    !list.segmentId && !isEmptyFilter(list.filter)
+      ? () => setIsSavingSegment(true)
+      : undefined;
   /** Old rows stay, dimmed, until the ones for the new rules arrive. */
   const isStale = query.isPlaceholderData || list.isSettling;
   const hasNone =
@@ -127,6 +134,13 @@ function Contacts({
       ? t("contacts.countOver", { count: rows.length })
       : t("contacts.count", { count: rows.length })
     : undefined;
+  // No number while a new one is on its way: the old one is for other rules.
+  const doneLabel =
+    query.data && !isStale
+      ? query.hasNextPage
+        ? t("contacts.showCountOver", { count: rows.length })
+        : t("contacts.showCount", { count: rows.length })
+      : undefined;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
@@ -157,6 +171,7 @@ function Contacts({
                 params={list.params}
                 canExport={rows.length > 0}
                 onFields={() => setDialog("fields")}
+                onSaveSegment={saveSegment}
               />
               {/* An empty workspace has this button in the middle instead. */}
               {isWorkspaceEmpty ? null : (
@@ -165,6 +180,12 @@ function Contacts({
                 </Button>
               )}
             </>
+          ) : saveSegment ? (
+            <div className="md:hidden">
+              <RowMenu name={t("contacts.title")}>
+                <SaveSegmentItem onClick={saveSegment} />
+              </RowMenu>
+            </div>
           ) : null
         }
       />
@@ -197,7 +218,9 @@ function Contacts({
               onReloadSegments={() => void segments.refetch()}
               fields={fields.data ?? []}
               labels={labels.data?.labels}
-              result={result}
+              doneLabel={doneLabel}
+              isSaving={isSavingSegment}
+              onSavingChange={setIsSavingSegment}
             />
           )}
           {/* The number beside the title, said when a search or filter ends. */}
@@ -293,13 +316,17 @@ function HeaderMenu({
   params,
   canExport,
   onFields,
+  onSaveSegment,
 }: {
   organizationId: string;
   params: ContactListParams;
   canExport: boolean;
   onFields: () => void;
+  /** Undefined while there are no rules to save. */
+  onSaveSegment: (() => void) | undefined;
 }) {
   const { t } = useTranslation("dashboard");
+  const isPhone = useBreakpoint("md", "max");
   const exportContacts = useMutation({
     ...contacts.mutations.export,
     onMutate: () =>
@@ -325,6 +352,9 @@ function HeaderMenu({
   });
   return (
     <RowMenu name={t("contacts.title")}>
+      {isPhone && onSaveSegment ? (
+        <SaveSegmentItem onClick={onSaveSegment} />
+      ) : null}
       {canExport ? (
         <DropdownMenuItem
           disabled={exportContacts.isPending}
@@ -339,5 +369,15 @@ function HeaderMenu({
         {t("contacts.actions.fields")}
       </DropdownMenuItem>
     </RowMenu>
+  );
+}
+
+function SaveSegmentItem({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <DropdownMenuItem onClick={onClick}>
+      <Icons.Plus aria-hidden />
+      {t("contacts.segments.save")}
+    </DropdownMenuItem>
   );
 }

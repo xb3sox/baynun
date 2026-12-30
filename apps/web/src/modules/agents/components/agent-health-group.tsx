@@ -175,12 +175,7 @@ function TechnicalDetails({
   if (!metrics && !version) return null;
 
   return (
-    // No padding on the panel itself: it would show while the row is closed.
-    <Disclosure
-      label={t("agents.health.technical")}
-      className="mt-1"
-      contentClassName="p-0"
-    >
+    <Disclosure label={t("agents.health.technical")} className="mt-1">
       <dl className="flex flex-col text-sm">
         {metrics && (
           <>
@@ -242,7 +237,10 @@ function TechnicalDetails({
   );
 }
 
-/** A short name and a short value on one line, as tall as a link's row. */
+/**
+ * A short name and a short value on one line, as tall as a link's row. A plain
+ * value leaves the room of a link's arrow, so all of them end on one edge.
+ */
 function HealthRow({
   label,
   children,
@@ -253,7 +251,7 @@ function HealthRow({
   return (
     <div className="flex min-h-9 items-center justify-between gap-4 max-md:min-h-11">
       <dt className="text-muted-foreground min-w-0">{label}</dt>
-      <dd className="min-w-0 text-end font-medium wrap-anywhere tabular-nums">
+      <dd className="min-w-0 pe-5 text-end font-medium wrap-anywhere tabular-nums has-[>a]:pe-0">
         {children}
       </dd>
     </div>

@@ -5,11 +5,13 @@ import { cn } from "@workspace/ui";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 
+import { formatPhone } from "./format";
 import { useCopyFeedback } from "./use-copy-feedback";
 
 /**
  * One value people take elsewhere: a chat link, a webhook address, a key.
- * The button says "Copied" in place, so nothing moves.
+ * The button says "Copied" in place, so nothing moves. A phone number reads in
+ * groups and copies as it is stored.
  */
 export function CopyRow({
   value,
@@ -37,7 +39,7 @@ export function CopyRow({
           title={value}
           className="w-0 min-w-0 flex-1 truncate text-start font-mono text-xs"
         >
-          {value}
+          {formatPhone(value)}
         </bdi>
         <Button
           type="button"

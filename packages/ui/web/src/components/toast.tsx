@@ -28,7 +28,7 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
         "pointer-events-none fixed inset-x-4 bottom-4 z-100 mx-auto w-auto max-w-sm outline-none sm:start-auto sm:end-4 sm:mx-0 sm:w-full",
         // Clear of an open save bar (it only holds buttons while open): its
         // Save must stay in reach. A margin, as callers set their own bottom.
-        "in-[body:has([data-slot=save-bar]_button)]:mb-32 sm:in-[body:has([data-slot=save-bar]_button)]:mb-28",
+        "in-[body:has([data-slot=save-bar]_button)]:mb-28",
         // The same for the buttons at the foot of an open drawer or sheet,
         // where a sheet can have two, one above the other.
         "in-[body:has([data-slot=drawer-footer]_button)]:mb-24 in-[body:has([data-slot=sheet-footer]_button)]:mb-30",

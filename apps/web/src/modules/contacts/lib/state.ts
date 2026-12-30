@@ -4,7 +4,7 @@
  * without a browser.
  */
 
-import { formatPhone } from "./format";
+import { formatPhone } from "~/modules/common/records/format";
 
 /** Every channel a contact can come from; the ones for developers last. */
 export const CONTACT_CHANNELS = [

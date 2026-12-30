@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 
+import { AgentHeaderSkeleton } from "~/modules/agents/components/agent-nav-skeleton";
+import { agentTabOf } from "~/modules/agents/lib/playground";
 import {
   AnalyticsSkeleton,
   TeamPerformanceSkeleton,
@@ -125,24 +127,16 @@ function SettingsSectionShape() {
   );
 }
 
-const TAB_WIDTHS = ["w-10", "w-18", "w-18", "w-14"] as const;
-
 /**
  * As tall as the agent's own header, which draws the same while the agent
  * loads. Nothing below it: a chat, a form and a list all stand there.
  */
 function AgentShape() {
+  const pathname = usePathname() ?? "";
+  const [, agentId = ""] = /\/agents\/([^/]+)/.exec(pathname) ?? [];
   return (
     <div className="flex w-full flex-col gap-4">
-      <HeaderSkeleton avatar />
-      <div
-        aria-hidden
-        className="flex h-10 w-full items-center gap-6 border-b max-md:h-11"
-      >
-        {TAB_WIDTHS.map((width, index) => (
-          <Bone key={index} className={cn("h-3 rounded-full", width)} />
-        ))}
-      </div>
+      <AgentHeaderSkeleton tab={agentTabOf(pathname, agentId)} />
     </div>
   );
 }

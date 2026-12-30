@@ -840,7 +840,7 @@
   "uxClearSearch": "Clear search",
   "ui": {
     "unsaved": "Unsaved changes",
-    "saveChanges": "Save changes",
+    "saveChanges": "Save",
     "discard": "Discard",
     "leaveTitle": "Leave without saving?",
     "leaveDescription": "The changes on this page will be lost.",
@@ -859,7 +859,8 @@
     "stepCurrent": "Next step",
     "openLink": "Open {{label}}",
     "any": "Any",
-    "anyDate": "Any date"
+    "anyDate": "Any date",
+    "unsavedShort": "Unsaved"
   },
   "yourWorkspaces": "Your workspaces",
   "accountSettings": "Account settings"

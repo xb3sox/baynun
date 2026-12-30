@@ -5,22 +5,24 @@ import { cn } from "@workspace/ui";
 
 import { appConfig } from "~/config/app";
 
+import { ArabicFontPreload } from "./arabic-font-preload";
+
 // The --font-sans stack in assets/styles/globals.css orders the faces, and
 // declares the Arabic ones. Same files as there: the URL is the same.
-const ARABIC_FONTS = [
-  new URL(
+const ARABIC_FONTS = {
+  regular: new URL(
     "../../../assets/fonts/IBMPlexSansArabic-Regular.woff2",
     import.meta.url,
-  ),
-  new URL(
+  ).toString(),
+  medium: new URL(
     "../../../assets/fonts/IBMPlexSansArabic-Medium.woff2",
     import.meta.url,
-  ),
-  new URL(
+  ).toString(),
+  bold: new URL(
     "../../../assets/fonts/IBMPlexSansArabic-Bold.woff2",
     import.meta.url,
-  ),
-].map(String);
+  ).toString(),
+};
 
 // Latin text, every number and the headings. Variable: one file. Preloaded and
 // `optional`: it is there for the first paint, and never swaps in late.
@@ -57,17 +59,7 @@ export const BaseLayout = ({ children, locale }: BaseLayoutProps) => {
         suppressHydrationWarning
         className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased"
       >
-        {locale === "ar" &&
-          ARABIC_FONTS.map((href) => (
-            <link
-              key={href}
-              rel="preload"
-              href={href}
-              as="font"
-              type="font/woff2"
-              crossOrigin="anonymous"
-            />
-          ))}
+        <ArabicFontPreload locale={locale} fonts={ARABIC_FONTS} />
         {children}
       </body>
     </html>

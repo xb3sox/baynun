@@ -37,11 +37,12 @@ interface ListToolbarProps {
   readonly extraFilters?: React.ReactNode;
   readonly extraApplied?: readonly AppliedFilter[];
   readonly onClear?: () => void;
-  /** What the filters leave, said in the Filter menu: "14 contacts". */
-  readonly result?: string;
+  /** The button that closes the Filter menu: "Show 14 contacts". */
+  readonly doneLabel?: string;
   /**
    * What to do with the rules, such as "Save as segment": at the end of the
-   * chips, or before the Filter button while there are none.
+   * chips, or before the Filter button while there are none. From 768 px only:
+   * a phone has no line to spare, so offer the same in a "..." menu there.
    */
   readonly children?: React.ReactNode;
   readonly className?: string;
@@ -53,7 +54,7 @@ const NO_FILTERS: FilterValue = {};
  * The line above every list: views and search, and one Filter button at its
  * end, so its menu opens over the last columns and never over the names. What
  * filters the list now shows under it as chips. On a phone the search and the
- * filter share a line and the views sit above.
+ * filter share a line, the views sit above, and the chips keep to one line.
  */
 export function ListToolbar({
   search,
@@ -64,7 +65,7 @@ export function ListToolbar({
   extraFilters,
   extraApplied = [],
   onClear,
-  result,
+  doneLabel,
   children,
   className,
 }: ListToolbarProps) {
@@ -108,7 +109,7 @@ export function ListToolbar({
         <SearchField {...search} className="flex-1 md:max-w-80 md:min-w-56" />
       ) : null}
       {children && !hasChips ? (
-        <div className="flex flex-wrap items-center gap-2 max-md:order-last max-md:w-full md:ms-auto">
+        <div className="ms-auto flex flex-wrap items-center gap-2 max-md:hidden">
           {children}
         </div>
       ) : null}
@@ -122,16 +123,10 @@ export function ListToolbar({
             extraCount={extraApplied.length}
             label={t("filter")}
             clearLabel={t("ui.clearAll")}
-            doneLabel={t("ui.showResults")}
+            doneLabel={doneLabel ?? t("ui.showResults")}
             className={children && !hasChips ? undefined : "md:ms-auto"}
           >
             {extraFilters}
-            {result ? (
-              // Not on a phone, where it would push the buttons out of view.
-              <p className="text-muted-foreground text-sm tabular-nums max-md:hidden">
-                {result}
-              </p>
-            ) : null}
           </FilterMenu>
         </div>
       ) : null}
@@ -139,7 +134,7 @@ export function ListToolbar({
         // First the rules, then what to do with them.
         <div
           ref={chips}
-          className="flex w-full flex-wrap items-center gap-2 max-md:order-last"
+          className="flex w-full items-center gap-2 max-md:order-last md:flex-wrap"
         >
           <AppliedFilters
             className="contents"
@@ -158,7 +153,7 @@ export function ListToolbar({
             }}
           />
           {children ? (
-            <div className="flex flex-wrap items-center gap-2 md:ms-auto">
+            <div className="ms-auto flex flex-wrap items-center gap-2 max-md:hidden">
               {children}
             </div>
           ) : null}

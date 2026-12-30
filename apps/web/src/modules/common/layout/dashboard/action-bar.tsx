@@ -57,7 +57,7 @@ export const DashboardActionBar = ({
   organization?: AccountSwitcherOrganization;
   /** Their role in the workspace: what the search offers to do. */
   role?: MemberRole;
-  /** ISO date of the newest changelog entry (the user menu's unread dot). */
+  /** ISO date of the newest changelog entry (the user menu marks it). */
   latestChangelogAt?: string | null;
   /** Workspace switcher before the breadcrumb (off in the admin area). */
   switcher?: boolean;
@@ -66,6 +66,7 @@ export const DashboardActionBar = ({
   const { isActive } = useMenu();
 
   const trail = findParent(menu, isActive);
+  const area = menu[0]?.label;
   const label = (key: string) => (isKey(key, i18n, "common") ? t(key) : key);
 
   return (
@@ -78,6 +79,9 @@ export const DashboardActionBar = ({
       <SidebarTrigger className="size-9 max-md:size-11 pointer-coarse:size-11" />
       {switcher ? (
         <AccountSwitcher organization={organization} variant="topbar" />
+      ) : area ? (
+        // Without a workspace, the name of the area stands in its place.
+        <span className="truncate px-2 text-sm font-medium">{label(area)}</span>
       ) : null}
       <div className="flex min-w-0 flex-1 items-center gap-2 max-md:hidden">
         {trail ? (

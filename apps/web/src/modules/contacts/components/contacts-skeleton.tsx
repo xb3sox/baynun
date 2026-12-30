@@ -12,9 +12,10 @@ export function useContactsHeader() {
   const { t } = useTranslation("dashboard");
   return {
     title: t("contacts.title"),
-    // Title and actions share a line on a phone: the list starts higher.
+    // Title and actions share a line on a phone: the list starts higher, and
+    // stays put when a menu comes or goes.
     className:
-      "max-sm:[&>div]:flex-row max-sm:[&>div]:items-center max-sm:[&>div]:justify-between",
+      "max-sm:[&>div]:min-h-11 max-sm:[&>div]:flex-row max-sm:[&>div]:items-center max-sm:[&>div]:justify-between",
   };
 }
 

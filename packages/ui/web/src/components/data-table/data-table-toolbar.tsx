@@ -123,6 +123,12 @@ export function DataTableToolbar<TData extends RowData>({
             />
           </InputGroup>
         ) : null}
+        {/* Filter ends the line, so its menu opens over the last columns. On a
+            phone it stands beside the search. */}
+        <div className="ms-auto flex items-center gap-2 max-md:contents max-md:*:order-last">
+          {children}
+          <DataTableViewOptions table={table} />
+        </div>
         {pickers.length + spans.length > 0 ? (
           <FilterMenu
             groups={pickers.map((column) => ({
@@ -152,10 +158,6 @@ export function DataTableToolbar<TData extends RowData>({
             ))}
           </FilterMenu>
         ) : null}
-        <div className="ms-auto flex items-center gap-2">
-          {children}
-          <DataTableViewOptions table={table} />
-        </div>
       </div>
       <AppliedFilters
         filters={applied}

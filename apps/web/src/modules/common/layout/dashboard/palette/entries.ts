@@ -22,6 +22,8 @@ export interface PaletteEntry {
   readonly hint?: string;
   /** Found by its name only, so the window opens on a short list. */
   readonly isTypedOnly?: boolean;
+  /** The icon is a person's own: their name reads as it does in Contacts. */
+  readonly isPerson?: boolean;
   /** Its name before anything is typed: "Settings", for the first page there. */
   readonly labelAtRest?: string;
 }
@@ -57,18 +59,43 @@ export const filterPaletteEntries = (
 /** With nothing typed, the actions are a hint of what is there, not a list. */
 const ACTIONS_AT_REST = 4;
 
+/** The pages are there at once, so nothing slides in above the marked row. */
+const REST_ORDER: readonly PaletteGroup[] = [
+  "navigate",
+  "macros",
+  "conversations",
+  "agents",
+  "workspaces",
+  "actions",
+];
+
+/**
+ * What a typed name finds at once comes before what is still being loaded, so
+ * Enter opens what the person saw. Customers are asked for by name, so they
+ * arrive last.
+ */
+const TYPED_ORDER: readonly PaletteGroup[] = [
+  "navigate",
+  "actions",
+  "workspaces",
+  "macros",
+  "agents",
+  "customers",
+];
+
 /**
  * What the palette shows, in the order it shows it. The order is fixed: a page
  * always comes before an action, so a page's name and Enter opens the page.
- * Macros lead on an open conversation, unless what is typed names a page.
  * Customers arrive already found, so they are not filtered again.
  *
- * With nothing typed it opens on people, then the main pages: of the pages
- * below settings, only the first is there before a name is typed.
+ * With nothing typed, only the first of the pages below settings is there: the
+ * others wait until their name is typed. The page that is already open waits
+ * too: nobody opens the window to stay where they are.
  */
 export const arrangePalette = (
   entries: readonly PaletteEntry[],
   query: string,
+  openHref?: string,
 ): { group: PaletteGroup; entries: PaletteEntry[] }[] => {
   const isAtRest = query.trim() === "";
   const found = filterPaletteEntries(
@@ -85,32 +112,27 @@ export const arrangePalette = (
       (entry) => entry.group === group && !(isAtRest && entry.isTypedOnly),
     );
     if (!isAtRest) return all;
-    if (group !== "actions") {
-      return all.map((entry) =>
-        entry.labelAtRest
-          ? { ...entry, label: entry.labelAtRest, hint: undefined }
-          : entry,
-      );
+    // The word beside a page says why a typed name found it.
+    if (group === "navigate") {
+      return all
+        .filter((entry) => entry.href !== openHref)
+        .map((entry) => ({
+          ...entry,
+          label: entry.labelAtRest ?? entry.label,
+          hint: undefined,
+        }));
     }
+    if (group !== "actions") return all;
     // Account settings is a page of its own menu there: listed once.
     const pages = new Set(of("navigate").map((page) => page.href));
     return all
-      .filter((action) => !pages.has(action.href))
+      .filter(({ href }) => !pages.has(href) && !(href && href === openHref))
       .slice(0, ACTIONS_AT_REST);
   };
-  const namesPage = !isAtRest && of("navigate").length > 0;
-  const order: readonly PaletteGroup[] = namesPage
-    ? ["navigate", "agents", "workspaces", "customers", "macros", "actions"]
-    : [
-        "macros",
-        "conversations",
-        "navigate",
-        "agents",
-        "workspaces",
-        "customers",
-        "actions",
-      ];
-  return order.map((group) => ({ group, entries: of(group) }));
+  return (isAtRest ? REST_ORDER : TYPED_ORDER).map((group) => ({
+    group,
+    entries: of(group),
+  }));
 };
 
 /**

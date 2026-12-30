@@ -1,13 +1,52 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AgentHealthGroup } from "~/modules/agents/components/agent-health-group";
 
 import { LoadErrorRow } from "./load-error-row";
 
+import type { AppRouter } from "@workspace/api";
+import type { Root } from "react-dom/client";
+
 vi.mock("@workspace/i18n", () => ({
-  useTranslation: () => ({ t: (key: string) => `t:${key}` }),
+  useTranslation: () => ({
+    t: (key: string) => `t:${key}`,
+    i18n: { language: "en" },
+  }),
+}));
+// The real typed client (the app's one checks env on import) over a stubbed fetch.
+vi.mock("~/lib/api/client", async () => {
+  const { hc } = await import("hono/client");
+  return { api: hc<AppRouter>("http://localhost").api };
+});
+vi.mock("~/modules/common/turbo-link", () => ({
+  TurboLink: ({
+    href,
+    children,
+  }: {
+    href: string;
+    children?: React.ReactNode;
+  }) => <a href={href}>{children}</a>,
+}));
+vi.mock("~/config/paths", () => ({
+  pathsConfig: {
+    dashboard: {
+      organization: () => ({
+        agents: { unanswered: () => "/unanswered", knowledge: () => "/add" },
+      }),
+    },
+  },
+}));
+vi.mock("~/modules/organization/hooks/use-active-organization", () => ({
+  useActiveOrganization: () => ({
+    activeOrganization: { id: "org_1", slug: "acme" },
+  }),
 }));
 
 const MODULES = join(__dirname, "../..");
@@ -34,8 +73,6 @@ const LOAD_ERROR_TITLES = [
   "channels.stuck.loadError",
   "agents.loadError",
   "agents.knowledgeLoadError",
-  "agents.analyticsError",
-  "agents.inquiriesError",
   "agents.unanswered.error",
   "agents.health.error",
   "agents.deploy.loadError",
@@ -100,4 +137,109 @@ describe("load errors outside onboarding (#128)", () => {
       .map(({ path }) => path.slice(MODULES.length + 1));
     expect(withoutFix).toEqual([]);
   });
+});
+
+/** Waits for the queries to settle, then for the check to hold. */
+const until = (check: () => void) =>
+  vi.waitFor(async () => {
+    await act(async () => {
+      await Promise.resolve();
+    });
+    check();
+  });
+
+/**
+ * Agent health took the place of two panels that each had their own error. It
+ * reads the numbers and the sources apart, so each has to fail on its own.
+ */
+describe("agent health, when one of its two reads fails", () => {
+  const ANSWERS = {
+    analytics: {
+      analytics: {
+        totalConversations: 4,
+        resolutionRate: null,
+        totalAgentMessages: 18,
+        avgLatencyMs: 0,
+        p95LatencyMs: 0,
+        totalEstimatedCostUsd: 0,
+        totalLeads: 0,
+        openInquiries: 2,
+      },
+    },
+    sources: { sources: [] },
+  } as const;
+  type Read = keyof typeof ANSWERS;
+
+  const isDown: Record<Read, boolean> = {
+    analytics: false,
+    sources: false,
+  };
+  const asked: Record<Read, number> = { analytics: 0, sources: 0 };
+  let root: Root;
+  let box: HTMLDivElement;
+
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const read: Read = url.endsWith("/analytics") ? "analytics" : "sources";
+      asked[read] += 1;
+      return Promise.resolve(
+        isDown[read]
+          ? new Response("{}", { status: 500 })
+          : Response.json(ANSWERS[read]),
+      );
+    });
+    for (const read of ["analytics", "sources"] as const) {
+      isDown[read] = false;
+      asked[read] = 0;
+    }
+    box = document.createElement("div");
+    document.body.append(box);
+    root = createRoot(box);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const alert = () => box.querySelector('[role="alert"]');
+
+  it.each([
+    { failed: "analytics", other: "sources", isBack: "18" },
+    { failed: "sources", other: "analytics", isBack: "t:agents.addSources" },
+  ] as const)(
+    "$failed: says so, and Retry asks for it again",
+    async ({ failed, other, isBack }) => {
+      isDown[failed] = true;
+      await act(async () => {
+        root.render(
+          <QueryClientProvider
+            client={
+              new QueryClient({
+                defaultOptions: { queries: { retry: false } },
+              })
+            }
+          >
+            <AgentHealthGroup agentId="agent_1" idPrefix="test" />
+          </QueryClientProvider>,
+        );
+      });
+      await until(() =>
+        expect(alert()?.textContent).toContain("t:agents.health.error"),
+      );
+      expect(box.textContent).not.toContain(isBack);
+      expect(asked).toEqual({ analytics: 1, sources: 1 });
+
+      isDown[failed] = false;
+      const retry = alert()?.querySelector("button");
+      expect(retry?.textContent).toBe("t:agents.retry");
+      await act(async () => retry?.click());
+      await until(() => expect(alert()).toBeNull());
+      expect(box.textContent).toContain(isBack);
+      expect(asked[failed]).toBe(2);
+      expect(asked[other]).toBe(1);
+    },
+  );
 });
