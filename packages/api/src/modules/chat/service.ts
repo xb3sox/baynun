@@ -113,6 +113,7 @@ import {
   weakTurnOverride,
 } from "./clarify";
 import { deterministicClarify } from "./clarify-options";
+import { customerLanguage, refusalPhraseFor } from "./customer-language";
 import { degradedMetadata } from "./degraded";
 import { applyChatDirectives, createReplyResolver } from "./directive-actions";
 import {
@@ -1448,6 +1449,19 @@ async function runGroundedChatTurn(
   }
 
   const refusalPhrase = activeVersion?.refusalPhrase ?? DEFAULT_REFUSAL_PHRASE;
+  // What the code itself says is in the customer's language (issue #1250);
+  // the model translates the configured phrase on its own.
+  const replyLanguage = customerLanguage({
+    messages: [
+      latestUserMessage.content,
+      ...priorHistory
+        .filter((m) => m.role === "user")
+        .map((m) => m.content)
+        .reverse(),
+    ],
+    locale: input.locale,
+  });
+  const sentRefusal = await refusalPhraseFor(replyLanguage, refusalPhrase);
   const [orgRow] = await db
     .select({ name: organization.name, timeZone: organization.timeZone })
     .from(organization)
@@ -2403,7 +2417,7 @@ async function runGroundedChatTurn(
   const refusal = refusalGuard.evaluate({
     query: latestUserMessage.content,
     chunks: promptChunks,
-    refusalPhrase,
+    refusalPhrase: sentRefusal,
     minDenseScore: calibratedThreshold,
   });
   // Contact details, booking and handoff requests have no knowledge answer,
@@ -2625,13 +2639,15 @@ async function runGroundedChatTurn(
     ? (rawModelText: string, streamed: boolean) =>
         weakTurnOverride({
           rawModelText,
-          refusalPhrase,
+          refusalPhrase: sentRefusal,
           handoffReply: acknowledgements.escalate,
         }) ?? directiveResolver(rawModelText, streamed)
     : clarifySpentTurn
       ? (rawModelText: string, streamed: boolean) =>
-          spentTurnOverride({ rawModelText, refusalPhrase }) ??
-          directiveResolver(rawModelText, streamed)
+          spentTurnOverride({
+            rawModelText,
+            refusalPhrase: sentRefusal,
+          }) ?? directiveResolver(rawModelText, streamed)
       : directiveResolver;
 
   // A stored model outside the catalog or the plan (downgrade) gives way to
@@ -2764,7 +2780,7 @@ async function runGroundedChatTurn(
       },
       turnText: () => declaredFieldTexts,
     }),
-    replacement: refusalPhrase,
+    replacement: sentRefusal,
   });
   const screenAndLog: typeof screenReply = (sentence, sentBefore) => {
     const screenStarted = performance.now();
