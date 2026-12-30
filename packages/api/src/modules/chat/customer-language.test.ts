@@ -4,7 +4,10 @@ import { getAgentLanguageDefaults } from "../agents/defaults";
 import {
   customerLanguage,
   detectCustomerLanguage,
+<<<<<<< HEAD
   isThankYouMessage,
+=======
+>>>>>>> origin/release-candidate
   refusalPhraseFor,
 } from "./customer-language";
 import { DEFAULT_REFUSAL_PHRASE, isRefusalReply } from "./refusal-guard";
@@ -73,6 +76,7 @@ describe("refusalPhraseFor (issue #1250)", () => {
     expect(isRefusalReply(en, ar)).toBe(true);
   });
 });
+<<<<<<< HEAD
 
 describe("isThankYouMessage (issue #1256)", () => {
   it.each([
@@ -107,3 +111,5 @@ describe("isThankYouMessage (issue #1256)", () => {
     expect(isThankYouMessage(text)).toBe(false);
   });
 });
+=======
+>>>>>>> origin/release-candidate
