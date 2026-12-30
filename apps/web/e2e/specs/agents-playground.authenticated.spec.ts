@@ -202,7 +202,7 @@ async function expectCreditsUsed(
   value: string,
 ) {
   const credits = page
-    .locator("dt", { hasText: "AI credits this month" })
+    .locator("dt", { hasText: "AI credits used" })
     .locator("xpath=following-sibling::dd[1]");
   // The reply is stored as its stream ends: reload until it is counted.
   await expect(async () => {

@@ -635,7 +635,8 @@ async function getAttention(workspaceId: string, now: Date) {
           ne(conversation.channel, "playground"),
         ),
       )
-      .orderBy(desc(conversation.lastMessageAt), desc(conversation.id))
+      // Longest wait first: the row that must not fall off the short list.
+      .orderBy(asc(conversation.lastMessageAt), asc(conversation.id))
       .limit(ATTENTION_LIMIT),
     db
       .select({

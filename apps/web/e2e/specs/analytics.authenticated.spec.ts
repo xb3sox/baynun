@@ -68,7 +68,7 @@ test("Analytics guides an empty workspace, then shows real numbers with deltas",
     for (const homeOnly of [
       "Leads captured",
       "Appointment requests",
-      "AI credits this month",
+      "AI credits used",
     ]) {
       await expect(main.locator("dt", { hasText: homeOnly })).toHaveCount(0);
     }
