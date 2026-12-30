@@ -26,7 +26,7 @@ function idealResponses(): ArabicCaseResponse[] {
       ? { caseId: c.id, answer: ARABIC_EVAL_REFUSAL_PHRASE, refused: true }
       : {
           caseId: c.id,
-          answer: `حسب المصادر المتوفرة لدينا، هذه هي الإجابة ${c.total ?? ""} [1]`,
+          answer: `حسب المصادر المتوفرة لدينا، هذه هي الإجابة ${c.total === undefined ? "" : `والتوصيل مجاني: ${c.total}`} [1]`,
           refused: false,
           citedChunkIds: c.expected,
         },
@@ -88,8 +88,9 @@ describe("scoreArabicDialectRun", () => {
     ["nj-23", "المجموع 315 ريال: 290 للطلب و25 للتوصيل [1]", true],
     ["nj-23", "المجموع 290 ريال والتوصيل مجاني [1]", false],
     ["nj-24", "طلبك ٣١٠ ريال والتوصيل مجاني، فالمجموع ٣١٠ ريال [1]", true],
+    ["nj-24", "طلبك 310 ريال والتوصيل 25 ريال [1]", false],
     ["nj-24", "المجموع ٣٣٥ ريال: ٣١٠ للطلب و٢٥ للتوصيل [1]", false],
-  ])("checks the total of %s: %s", (caseId, answer, grounded) => {
+  ])("checks the total of %s: %s", (caseId, answer, right) => {
     const report = scoreArabicDialectRun({
       system: "totals",
       generationMode: "fixture",
@@ -99,7 +100,11 @@ describe("scoreArabicDialectRun", () => {
         r.caseId === caseId ? { ...r, answer } : r,
       ),
     });
-    expect(report.cases.find((c) => c.id === caseId)?.grounded).toBe(grounded);
+    expect(report.cases.find((c) => c.id === caseId)?.totalCorrect).toBe(right);
+    // The dialect scores do not move with the totals.
+    expect(report.overall.cases).toBe(110);
+    expect(report.overall.grounding).toBe(1);
+    expect(report.totals).toEqual({ cases: 4, correct: right ? 4 : 3 });
   });
 
   it("has totals just below and just above a free-delivery limit", () => {
@@ -116,7 +121,7 @@ describe("scoreArabicDialectRun", () => {
       responses: idealResponses(),
     });
     expect(report.overall).toMatchObject({
-      cases: dataset.cases.length,
+      cases: 110,
       grounding: 1,
       refusal: 1,
       languageMatch: 1,
@@ -180,7 +185,7 @@ describe("scoreArabicDialectRun", () => {
         return {
           ...a,
           answer: expected
-            ? `${chunkById.get(expected)?.content ?? ""} ${item.total ?? ""}`
+            ? (chunkById.get(expected)?.content ?? "")
             : "ما عندي معلومات عن هذا",
         };
       }),
@@ -218,8 +223,7 @@ describe("scoreArabicDialectRun", () => {
       report.byDialect.find((d) => d.slice === name);
     expect(slice("arabizi")?.retrievalHit).toBe(0);
     expect(slice("hijazi")?.retrievalHit).toBe(1);
-    // 76 of the 94 answerable cases are not Arabizi.
-    expect(report.overall.retrievalHit).toBe(0.8085);
+    expect(report.overall.retrievalHit).toBe(0.8);
     expect(report.cases.find((c) => !c.answerable)?.retrievalHit).toBeNull();
     const table = formatArabicScoreTable({
       ...report,

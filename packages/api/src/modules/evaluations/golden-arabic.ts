@@ -127,6 +127,8 @@ export interface ArabicCaseScore {
    * null for unanswerable cases).
    */
   retrievalHit?: boolean | null;
+  /** The answer reached the order total (cases with a `total` only). */
+  totalCorrect?: boolean;
 }
 
 export interface ArabicSliceScore {
@@ -167,6 +169,8 @@ export interface ArabicBenchmarkReport {
   overall: ArabicSliceScore;
   byDialect: ArabicSliceScore[];
   byDomain: ArabicSliceScore[];
+  /** Order totals (issue #1253); not part of the slices above. */
+  totals?: { cases: number; correct: number };
   cases: ArabicCaseScore[];
   queryRewrite?: ArabicQueryRewriteSummary;
 }
@@ -354,6 +358,13 @@ export function scoreArabicCase(
             : null,
         }
       : {}),
+    ...(item.total === undefined
+      ? {}
+      : {
+          totalCorrect:
+            !refused &&
+            reachesTotal(response.answer, item.question, item.total),
+        }),
   };
 }
 
@@ -365,9 +376,6 @@ function isGrounded(
 ): boolean {
   if (response.grounded !== undefined) return response.grounded;
   if (refused || response.hasPhantomCitation) return false;
-  if (item.total !== undefined && !reachesTotal(response.answer, item.total)) {
-    return false;
-  }
   if (response.citedChunkIds) {
     return response.citedChunkIds.some((id) => item.expected.includes(id));
   }
@@ -380,17 +388,31 @@ function isGrounded(
 }
 
 /**
- * Whether the answer's highest number is the total: a fee charged by mistake
- * makes it higher ("310 + 25 = 335"), a fee left out makes it lower.
+ * Whether the answer reaches the order total (issue #1253). Its highest
+ * number must be the total: a fee charged by mistake makes it higher
+ * ("310 + 25 = 335"). When delivery is free the total is the amount the
+ * customer named, so the answer must also say that delivery is free.
  */
-function reachesTotal(answer: string, total: number): boolean {
-  const numbers = answer
+function reachesTotal(
+  answer: string,
+  question: string,
+  total: number,
+): boolean {
+  if (Math.max(...numbersIn(answer)) !== total) return false;
+  return (
+    !numbersIn(question).includes(total) ||
+    /مجان|(?:بدون|بلا|من غير) رسوم|\bfree\b/i.test(answer)
+  );
+}
+
+function numbersIn(text: string): number[] {
+  const numbers = text
     .replace(/\[\d+\]/g, " ")
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/(\d)[,٬](?=\d{3}(?!\d))/g, "$1")
     .replace(/٫/g, ".")
     .match(/\d+(?:\.\d+)?/g);
-  return numbers !== null && Math.max(...numbers.map(Number)) === total;
+  return (numbers ?? []).map(Number);
 }
 
 function round4(value: number): number {
@@ -461,24 +483,33 @@ export function scoreArabicDialectRun(input: {
     ),
   );
 
+  // Order totals are counted apart, so the slices stay comparable with the
+  // recorded baselines and runs.
+  const totals = cases.filter((c) => c.totalCorrect !== undefined);
+  const scored = cases.filter((c) => c.totalCorrect === undefined);
+
   return {
     system: input.system,
     datasetVersion: input.dataset.version,
     generationMode: input.generationMode,
     timestamp: input.timestamp ?? new Date().toISOString(),
-    overall: summarizeSlice("overall", cases),
+    overall: summarizeSlice("overall", scored),
     byDialect: ARABIC_DIALECTS.map((d) =>
       summarizeSlice(
         d,
-        cases.filter((c) => c.dialect === d),
+        scored.filter((c) => c.dialect === d),
       ),
     ),
     byDomain: ARABIC_DOMAINS.map((d) =>
       summarizeSlice(
         d,
-        cases.filter((c) => c.domain === d),
+        scored.filter((c) => c.domain === d),
       ),
     ),
+    totals: {
+      cases: totals.length,
+      correct: totals.filter((c) => c.totalCorrect).length,
+    },
     cases,
   };
 }
@@ -568,6 +599,13 @@ export function formatArabicScoreTable(report: ArabicBenchmarkReport): string {
     ),
   ];
 
+  if (report.totals?.cases) {
+    lines.push(
+      "",
+      `Order totals: ${report.totals.correct} of ${report.totals.cases} right (not in the table above).`,
+    );
+  }
+
   if (rows.some((r) => r.retrievalHit !== undefined)) {
     lines.push(
       "",
@@ -599,7 +637,11 @@ export function formatArabicScoreTable(report: ArabicBenchmarkReport): string {
   }
 
   const failed = report.cases.filter(
-    (c) => c.grounded === false || !c.refusalCorrect || !c.languageMatch,
+    (c) =>
+      c.grounded === false ||
+      !c.refusalCorrect ||
+      !c.languageMatch ||
+      c.totalCorrect === false,
   );
   if (failed.length > 0) {
     lines.push(

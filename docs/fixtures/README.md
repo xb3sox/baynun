@@ -34,8 +34,9 @@ offline model only smoke-tests it; the baseline comes from the first live run.
 22 questions per dialect (Najdi, Hijazi, Gulf, MSA, Arabizi): 6 each for
 clinics (`clinic-*`), retail (`store-*`) and services (`rest-*`), plus 4 that
 nothing answers. Four more retail questions ask for an order total just below or
-above the free-delivery limit (#1253); their `total` must be the highest number
-in the answer to count as grounded. The knowledge base is the 24 chunks of
+above the free-delivery limit (#1253). They are counted on their own line, not in
+the scores below: the highest number in the answer must be `total`, and free
+delivery must be said. The knowledge base is the 24 chunks of
 `golden-set-ar-v1.json`. Scorers live in `packages/api/src/modules/evaluations/golden-arabic.ts`:
 
 | Score          | Over             | Passes when                                                                                                                                                                            |
