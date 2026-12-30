@@ -1,4 +1,4 @@
-import { Geist, Source_Code_Pro } from "next/font/google";
+import localFont from "next/font/local";
 
 import { getLanguageDirection } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
@@ -24,19 +24,32 @@ const ARABIC_FONTS = {
   ).toString(),
 };
 
+// Every font file is in the project: a build or a dev server that cannot reach
+// Google Fonts would draw the whole site in Arial.
+
 // Latin text, every number and the headings. Variable: one file. Preloaded and
-// `optional`: it is there for the first paint, and never swaps in late.
-const latin = Geist({
-  subsets: ["latin"],
+// `optional`: it is there for the first paint, and never swaps in late. The
+// letters outside this range (ş, ğ, ł) are the second "Geist" in globals.css.
+const Geist = localFont({
+  src: "../../../assets/fonts/Geist-Latin.woff2",
+  weight: "100 900",
   display: "optional",
   variable: "--font-latin",
+  declarations: [
+    { prop: "font-family", value: "Geist" },
+    {
+      prop: "unicode-range",
+      value:
+        "U+??, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
 });
 
-const mono = Source_Code_Pro({
-  subsets: ["latin"],
+const mono = localFont({
+  src: "../../../assets/fonts/SourceCodePro-Medium.woff2",
+  weight: "500",
   display: "swap",
   variable: "--font-mono",
-  weight: "500",
   preload: false,
 });
 
@@ -50,7 +63,7 @@ export const BaseLayout = ({ children, locale }: BaseLayoutProps) => {
     <html
       lang={locale}
       dir={getLanguageDirection(locale)}
-      className={cn(latin.variable, mono.variable)}
+      className={cn(Geist.variable, mono.variable)}
       data-scroll-behavior="smooth"
       data-theme={appConfig.theme.color}
       suppressHydrationWarning
