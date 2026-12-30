@@ -13,11 +13,13 @@ import {
   errorKeyFor,
   failureReasonKey,
   handlingStateOf,
+  handoverReasonKey,
   isUnseenByVisitor,
   metaFailureReasonKey,
   renderTemplatePreview,
   replyAccessFor,
   retryActionFor,
+  statusSentence,
   systemEventKey,
   telegramFailureReasonKey,
   threadActionLayout,
@@ -391,21 +393,21 @@ describe("thread action layout (#288)", () => {
   it("shows one primary and at most two more; the rest go to the menu", () => {
     expect(threadActionLayout(actionsFor("waiting"), false)).toEqual({
       primary: "takeover",
-      visible: ["resume-ai", "resolve"],
-      overflow: ["assign-me"],
+      visible: [],
+      overflow: ["resolve", "resume-ai", "assign-me"],
     });
   });
 
   it("drops actions that do not apply", () => {
     expect(threadActionLayout(actionsFor("human_handling"), true)).toEqual({
       primary: "resume-ai",
-      visible: ["resolve"],
-      overflow: [],
+      visible: [],
+      overflow: ["resolve"],
     });
     expect(threadActionLayout(actionsFor("closed"), false)).toEqual({
       primary: "reopen",
-      visible: ["assign-me"],
-      overflow: [],
+      visible: [],
+      overflow: ["assign-me"],
     });
   });
 
@@ -415,6 +417,38 @@ describe("thread action layout (#288)", () => {
       visible: [],
       overflow: [],
     });
+  });
+});
+
+const sentence = (
+  status: Parameters<typeof actionsFor>[0],
+  assigneeId: string | null = null,
+) => statusSentence({ status, assignee: { id: assigneeId } }, "me");
+
+describe("statusSentence", () => {
+  it("tells the reader apart from a teammate", () => {
+    expect(sentence("human_handling", "me")).toBe("mine");
+    expect(sentence("human_handling", "nora")).toBe("other");
+    expect(sentence("human_handling")).toBe("human");
+  });
+
+  it("names no person while the agent answers or a customer waits", () => {
+    expect(sentence("active", "me")).toBe("ai");
+    expect(sentence("waiting", "nora")).toBe("waiting");
+    expect(sentence("escalated")).toBe("external");
+    expect(sentence("closed", "me")).toBe("closed");
+  });
+});
+
+describe("handoverReasonKey", () => {
+  it("knows the agent's three reasons and hides every other value", () => {
+    expect(handoverReasonKey("user_request")).toBe("user_request");
+    expect(handoverReasonKey("frustration_detected")).toBe(
+      "frustration_detected",
+    );
+    expect(handoverReasonKey("unsupported_query")).toBe("unsupported_query");
+    expect(handoverReasonKey("chatwoot:open")).toBeNull();
+    expect(handoverReasonKey(null)).toBeNull();
   });
 });
 

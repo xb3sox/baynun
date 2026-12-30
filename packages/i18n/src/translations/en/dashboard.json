@@ -2702,7 +2702,7 @@
   },
   "contacts": {
     "title": "Contacts",
-    "description": "Find each customer’s conversations, details and team notes in one profile.",
+    "description": "Your customers, their details and conversations in one place.",
     "searchLabel": "Search contacts",
     "searchPlaceholder": "Search name, phone, email",
     "listLabel": "Contacts",
@@ -2710,16 +2710,18 @@
     "listError": "Unable to load contacts",
     "loading": "Loading contacts",
     "emptyTitle": "No contacts yet",
-    "emptyDescription": "A contact appears when a customer writes on WhatsApp or email, leaves details in a website chat, or when you import a list.",
+    "emptyDescription": "Customers appear here when they write on WhatsApp or email, or leave their details in a website chat. You can also import a list.",
     "emptyFilteredTitle": "No matching contacts",
-    "emptyFilteredDescription": "Try changing the filters, the segment or the search words.",
+    "emptyFilteredDescription": "Try fewer filters or other search words.",
     "guest": "Unnamed contact",
     "columns": {
       "name": "Name",
       "contact": "Phone and email",
       "channel": "Channel",
       "whatsapp": "WhatsApp",
-      "created": "Added"
+      "created": "Added",
+      "phone": "Phone",
+      "email": "Email"
     },
     "filters": {
       "label": "Filters",
@@ -2745,7 +2747,14 @@
         "name": "Name",
         "email": "Email",
         "phone": "Phone"
-      }
+      },
+      "details": "Contact details",
+      "detailsHint": "All conditions must match",
+      "addCondition": "Add condition",
+      "removeCondition": "Remove condition",
+      "searchChannels": "Search channels",
+      "searchLabels": "Search labels",
+      "missingLabel": "Deleted label"
     },
     "segments": {
       "label": "Segment",
@@ -2756,8 +2765,21 @@
       "name": "Segment name",
       "saved": "Segment saved",
       "delete": "Delete segment",
-      "deleteConfirm": "Delete the segment “{{name}}”? The contacts stay as they are.",
-      "deleted": "Segment deleted"
+      "deleteConfirm": "Delete “{{name}}”? Your contacts stay. A campaign or mission that uses it and has not started yet will not go out.",
+      "deleted": "Segment deleted",
+      "edited": "Edited: {{name}}",
+      "search": "Search segments",
+      "reload": "Reload segments",
+      "update": "Update",
+      "updated": "Segment updated",
+      "saveNew": "Save as new",
+      "undo": "Undo",
+      "rename": "Rename",
+      "renameTitle": "Rename segment",
+      "renamed": "Segment renamed",
+      "rules": "Rules",
+      "deleteTitle": "Delete this segment?",
+      "none": "No matching segments"
     },
     "whatsappStatus": {
       "opted_out": "Opted out",
@@ -2783,7 +2805,8 @@
       "import": "Import",
       "export": "Export",
       "exported": "Contacts exported",
-      "exportTruncated": "Exported the first {{count}} contacts. Narrow the filters to export the rest."
+      "exportTruncated": "Exported the first {{count}} contacts. Narrow the filters to export the rest.",
+      "exporting": "Exporting contacts..."
     },
     "detail": {
       "back": "All contacts",
@@ -2841,10 +2864,10 @@
     },
     "fields": {
       "title": "Custom fields",
-      "description": "Fields your team fills on every contact. The key is the column name in imports and exports.",
+      "description": "Details your team keeps about every contact.",
       "key": "Key",
-      "keyHint": "Lower-case letters, digits and underscores, for example city.",
-      "label": "Label",
+      "keyHint": "The column name in imports and exports. Lower-case letters, digits and underscores, for example city.",
+      "label": "Field name",
       "type": "Type",
       "types": {
         "text": "Text",
@@ -2861,12 +2884,17 @@
       "deleteConfirm": "Delete “{{label}}”? Its value is removed from every contact.",
       "empty": "No custom fields yet.",
       "choose": "Choose",
-      "clear": "Clear"
+      "clear": "Clear",
+      "updated": "Field saved",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "deleteTitle": "Delete this field?",
+      "listError": "Unable to load custom fields"
     },
     "import": {
       "title": "Import contacts",
-      "description": "Upload a comma-separated file with a header row. Each row updates the contact with the same id (from an export), phone or email, or adds a new one.",
-      "columns": "Columns: name, phone, email, and your custom field keys or labels. Arabic headers work too. Each row needs a phone or an email, or the id column of an exported file.",
+      "description": "Upload a CSV file with a header row. Contacts you already have are updated, new ones are added.",
+      "columns": "Each row needs a phone or an email. You can add a name and your custom fields. Headers can be in English or Arabic. In an exported file, the id column finds the same contact.",
       "limits": "Up to 5,000 rows and 1 MB per file.",
       "file": "File",
       "check": "Check file",
@@ -2903,7 +2931,13 @@
         "duplicateColumn": "A column appears twice in the header",
         "changed": "Contacts changed during the import. Try again.",
         "generic": "The file could not be imported"
-      }
+      },
+      "another": "Choose another file",
+      "choose": "Choose a file",
+      "runCount_one": "Import {{count}} contact",
+      "runCount_other": "Import {{count}} contacts",
+      "upToDate": "These contacts are already up to date.",
+      "nothing": "No row can be imported. Correct the file, then choose it again."
     },
     "errors": {
       "phoneTaken": "Another contact already has this phone number. Merge the two contacts instead.",
@@ -2925,6 +2959,13 @@
       "segmentNameTaken": "A segment with this name already exists.",
       "segmentLimit": "A workspace can save up to 100 segments.",
       "noteNotAuthor": "Only the author or an admin can delete this note."
+    },
+    "emptyDescriptionMember": "Customers appear here when they write on WhatsApp or email, or leave their details in a website chat.",
+    "notVerified": "Not verified",
+    "row": {
+      "open": "Open contact",
+      "copyPhone": "Copy phone",
+      "copyEmail": "Copy email"
     }
   },
   "appointments": {

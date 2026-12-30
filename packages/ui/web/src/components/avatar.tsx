@@ -5,6 +5,7 @@ import * as React from "react";
 
 import { cn } from "@workspace/ui";
 
+/** Round by default; a corner class here also shapes the picture and letter. */
 function Avatar({
   className,
   size = "default",
@@ -30,7 +31,7 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
     <AvatarPrimitive.Image
       data-slot="avatar-image"
       className={cn(
-        "aspect-square size-full rounded-full object-cover",
+        "aspect-square size-full rounded-[inherit] object-cover",
         className,
       )}
       {...props}
@@ -46,7 +47,7 @@ function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "bg-muted text-muted-foreground flex size-full items-center justify-center rounded-full border text-sm group-data-[size=sm]/avatar:text-xs",
+        "bg-muted text-muted-foreground flex size-full items-center justify-center rounded-[inherit] border text-sm group-data-[size=sm]/avatar:text-xs",
         className,
       )}
       {...props}

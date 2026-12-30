@@ -1,5 +1,4 @@
 import { PageHeader } from "./page-header";
-import { SettingsTabsSlot } from "./settings-tabs";
 
 interface SettingsHeadingProps {
   readonly title: string;
@@ -8,10 +7,7 @@ interface SettingsHeadingProps {
   readonly actions?: React.ReactNode;
 }
 
-/**
- * Settings pages use the shared page header (#287): the title first, then the
- * settings section tabs from the layout below it (#292).
- */
+/** The title of a settings page: the shared page header, first in the frame. */
 export function SettingsHeading({
   title,
   description,
@@ -23,8 +19,6 @@ export function SettingsHeading({
       title={title}
       description={description}
       actions={actions}
-    >
-      <SettingsTabsSlot />
-    </PageHeader>
+    />
   );
 }

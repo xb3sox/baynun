@@ -1,5 +1,4 @@
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import { TableSkeleton } from "@workspace/ui-web/table-skeleton";
+import { cn } from "@workspace/ui";
 
 import { getTranslation } from "~/lib/i18n";
 import {
@@ -9,88 +8,59 @@ import {
 import { SettingsTabsSlot } from "~/modules/common/layout/dashboard/settings-tabs";
 import { HomeSkeleton } from "~/modules/overview/components/home-skeleton";
 
+import {
+  Bone,
+  ConversationsSkeleton,
+  DetailsSkeleton,
+  FieldsSkeleton,
+  HeaderSkeleton,
+  RecordsSkeleton,
+  SettingsSkeleton,
+  ToolbarSkeleton,
+} from "./skeletons";
+
 /**
- * `loading.tsx` bodies for the organization dashboard: each one has the shape
- * of the page it stands in for, inside one status region with a localized
- * screen-reader label.
+ * `loading.tsx` bodies for the dashboard: each one has the shape of the page
+ * it stands in for, inside one status region with a localized screen-reader
+ * label.
  */
 const SHAPES = {
   home: () => <HomeSkeleton />,
   analytics: () => <AnalyticsSkeleton />,
   teamPerformance: () => <TeamPerformanceSkeleton />,
+  /** A list with search and filter: contacts, leads. */
+  list: () => <ListShape />,
+  leads: () => <ListShape />,
+  appointments: () => <ListShape rows={6} />,
+  /** A short list with a "New" button: agents, missions. */
   agents: () => (
     <>
       <HeaderSkeleton action />
-      <div className="grid gap-4 md:grid-cols-2">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-44 w-full" />
-        ))}
-      </div>
+      <RecordsSkeleton rows={4} />
     </>
   ),
-  leads: () => (
+  /** One contact, one mission: its story, and its details beside it. */
+  record: () => <RecordShape />,
+  /** Questions one under the other: a new mission, an agent's settings. */
+  form: () => (
     <>
       <HeaderSkeleton />
-      <FiltersSkeleton />
-      {/* No label: the SegmentLoading wrapper is the one status region. */}
-      <TableSkeleton columns={6} />
-    </>
-  ),
-  appointments: () => (
-    <>
-      <HeaderSkeleton />
-      <FiltersSkeleton />
-      {/* Compact tile rows on one surface (#289). */}
-      <div className="flex flex-col gap-0.5 rounded-lg border p-1.5">
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-14 w-full" />
-        ))}
+      <div className="w-full max-w-2xl">
+        <FieldsSkeleton fields={4} tall />
       </div>
     </>
   ),
-  inbox: () => (
-    <div className="flex min-h-[32rem] overflow-hidden rounded-lg border">
-      <div className="flex w-full flex-col border-e lg:w-80">
-        <div className="flex flex-col gap-3 border-b p-3">
-          <Skeleton className="h-6 w-24" />
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="flex gap-3 border-b px-3 py-3">
-            <Skeleton className="size-8 shrink-0 rounded-full" />
-            <div className="flex flex-1 flex-col gap-2">
-              <Skeleton className="h-4 w-2/5" />
-              <Skeleton className="h-4 w-4/5" />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="hidden flex-1 flex-col gap-4 p-6 lg:flex">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-16 w-2/3" />
-        <Skeleton className="ms-auto h-16 w-2/3" />
-      </div>
-    </div>
-  ),
-  settings: () => (
-    <div className="flex flex-col gap-6">
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} className="h-40 w-full" />
-      ))}
-    </div>
-  ),
+  inbox: () => <InboxShape />,
+  settings: () => <SettingsSkeleton />,
   // A settings section: its tabs stay put below the title while it loads (#292).
   settingsSection: () => (
-    <div className="flex flex-col gap-6">
+    <>
       <div className="flex flex-col gap-4">
         <HeaderSkeleton />
         <SettingsTabsSlot />
       </div>
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} className="h-40 w-full" />
-      ))}
-    </div>
+      <SettingsSkeleton />
+    </>
   ),
 } as const;
 
@@ -110,30 +80,84 @@ export async function SegmentLoading({ shape }: { shape: SegmentShape }) {
   );
 }
 
-function HeaderSkeleton({ action = false }: { action?: boolean }) {
+function ListShape({ rows }: { rows?: number }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-72 max-w-full" />
-      </div>
-      {action ? <Skeleton className="h-9 w-32" /> : null}
-    </div>
+    <>
+      <HeaderSkeleton />
+      <ToolbarSkeleton />
+      <RecordsSkeleton avatar rows={rows} />
+    </>
   );
 }
 
-function FiltersSkeleton() {
+function RecordShape() {
   return (
-    <div className="bg-card flex flex-col gap-3 rounded-lg border p-3 sm:p-4">
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <Skeleton className="h-9 w-full sm:w-64" />
-        <Skeleton className="h-9 w-full sm:w-48" />
-        <Skeleton className="h-9 w-full sm:w-80" />
+    <>
+      <HeaderSkeleton avatar action />
+      <div
+        aria-hidden
+        className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]"
+      >
+        <div className="flex min-w-0 flex-col gap-8">
+          {[3, 2].map((rows) => (
+            <div key={rows} className="flex flex-col gap-3">
+              <Bone className="h-3.5 w-28 rounded-full" />
+              <div className="divide-y border-y">
+                {Array.from({ length: rows }, (_, row) => (
+                  <div
+                    key={row}
+                    className="flex min-h-12 items-center justify-between gap-6"
+                  >
+                    <Bone
+                      className={cn(
+                        "h-3 rounded-full",
+                        row % 2 ? "w-1/3" : "w-1/2",
+                      )}
+                    />
+                    <Bone className="h-3 w-16 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="bg-card h-fit rounded-xl border px-4 py-3 max-lg:order-first">
+          <DetailsSkeleton rows={5} />
+        </div>
       </div>
-      <div className="flex gap-2">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-8 w-20" />
-        ))}
+    </>
+  );
+}
+
+/**
+ * Edge to edge like the inbox itself: `data-inbox-root` drops the page's
+ * padding, so nothing jumps. The conversation's side stays empty, as nothing
+ * says yet whether one is open.
+ */
+function InboxShape() {
+  return (
+    <div
+      data-inbox-root
+      aria-hidden
+      className="flex h-[calc(100dvh-3.5rem-var(--banner-height,0px))] min-h-80 w-full overflow-hidden md:h-[calc(100dvh-4.5rem-var(--banner-height,0px))]"
+    >
+      <div className="flex w-full flex-col lg:w-80 lg:border-e xl:w-86">
+        <div className="flex flex-col px-3 pb-1">
+          <div className="flex h-12 items-center justify-between">
+            <Bone className="h-4 w-20 rounded-full" />
+            <Bone className="size-6 rounded-md" />
+          </div>
+          <div className="flex h-11 items-center gap-2 max-md:h-13">
+            <Bone className="h-9 flex-1 rounded-md max-md:h-11" />
+            <Bone className="h-9 w-20 rounded-md max-md:h-11" />
+          </div>
+          <div className="flex h-10 items-center gap-5 px-1">
+            <Bone className="h-3 w-12 rounded-full" />
+            <Bone className="h-3 w-16 rounded-full" />
+            <Bone className="h-3 w-10 rounded-full" />
+          </div>
+        </div>
+        <ConversationsSkeleton rows={9} />
       </div>
     </div>
   );

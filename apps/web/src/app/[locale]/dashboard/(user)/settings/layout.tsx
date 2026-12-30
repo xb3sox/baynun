@@ -2,13 +2,10 @@ import { getPathname } from "@workspace/i18n";
 
 import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
-import { SettingsTabsProvider } from "~/modules/common/layout/dashboard/settings-tabs";
+import { SettingsFrame } from "~/modules/common/layout/dashboard/settings-tabs";
 import { SettingsNav } from "~/modules/organization/settings/settings-nav";
 
-/**
- * Account settings share one set of section tabs, shown below each page's
- * title like the workspace settings (#292).
- */
+/** Account settings share one section list, like the workspace settings (#292). */
 export default async function AccountSettingsLayout({
   children,
 }: {
@@ -30,8 +27,8 @@ export default async function AccountSettingsLayout({
   }));
 
   return (
-    <SettingsTabsProvider
-      tabs={
+    <SettingsFrame
+      nav={
         <SettingsNav
           label={t("settings")}
           hint={t("settingsNavHint")}
@@ -40,6 +37,6 @@ export default async function AccountSettingsLayout({
       }
     >
       {children}
-    </SettingsTabsProvider>
+    </SettingsFrame>
   );
 }

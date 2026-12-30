@@ -1,54 +1,87 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cleanFilter,
   contactErrorKey,
   contactLabel,
-  draftOf,
-  EMPTY_DRAFT,
+  EMPTY_CONDITION,
   importErrorKey,
   isEmptyFilter,
-  toContactFilter,
+  isSameFilter,
+  suggestKey,
+  toConditionRow,
+  toConditions,
 } from "./state";
 
-describe("contact filters", () => {
-  it("drops empty toolbar parts", () => {
-    expect(toContactFilter(EMPTY_DRAFT)).toEqual({});
-    expect(isEmptyFilter(toContactFilter(EMPTY_DRAFT))).toBe(true);
-    expect(
-      toContactFilter({ ...EMPTY_DRAFT, search: "  ", fieldKey: "tier" }),
-    ).toEqual({});
-  });
+import type { ContactFilter } from "./state";
 
-  it("builds the API filter from every part", () => {
-    expect(
-      toContactFilter({
-        search: " سارة ",
-        channel: "whatsapp",
-        labelId: "l1",
-        fieldKey: "tier",
-        fieldOp: "eq",
-        fieldValue: " gold ",
-        optedOut: false,
-      }),
-    ).toEqual({
+const FULL: ContactFilter = {
+  q: "سارة",
+  channel: "telegram",
+  labelIds: ["l1", "l2", "l3"],
+  fields: [
+    { key: "tier", op: "eq", value: "gold" },
+    { key: "city", op: "contains", value: "Riy" },
+    { key: "email", op: "set" },
+    { key: "a_field_deleted_since", op: "unset" },
+  ],
+  whatsappOptedOut: false,
+};
+
+describe("contact filters", () => {
+  it("drops empty parts and keeps a false choice", () => {
+    expect(isEmptyFilter({})).toBe(true);
+    expect(isEmptyFilter({ q: "  ", labelIds: [], fields: [] })).toBe(true);
+    expect(cleanFilter({ q: " سارة ", whatsappOptedOut: false })).toEqual({
       q: "سارة",
-      channel: "whatsapp",
-      labelIds: ["l1"],
-      fields: [{ key: "tier", op: "eq", value: "gold" }],
       whatsappOptedOut: false,
     });
-    expect(
-      toContactFilter({ ...EMPTY_DRAFT, fieldKey: "email", fieldOp: "unset" }),
-    ).toEqual({ fields: [{ key: "email", op: "unset" }] });
+    expect(isEmptyFilter({ whatsappOptedOut: false })).toBe(false);
   });
 
-  it("round-trips a saved segment through the toolbar", () => {
-    const filter = {
-      channel: "email" as const,
-      labelIds: ["l1"],
-      fields: [{ key: "tier", op: "contains" as const, value: "go" }],
-    };
-    expect(toContactFilter(draftOf(filter))).toEqual(filter);
+  it("filters by finished conditions only", () => {
+    expect(
+      toConditions([
+        EMPTY_CONDITION,
+        { key: "tier", op: "eq", value: "  " },
+        { key: "tier", op: "eq", value: " gold " },
+        { key: "email", op: "unset", value: "left over" },
+      ]),
+    ).toEqual([
+      { key: "tier", op: "eq", value: "gold" },
+      { key: "email", op: "unset" },
+    ]);
+  });
+
+  it("keeps every label and condition of a saved segment unchanged", () => {
+    const fields = toConditions((FULL.fields ?? []).map(toConditionRow));
+    expect(cleanFilter({ ...FULL, fields })).toEqual(FULL);
+    expect(isSameFilter({ ...FULL, fields }, FULL)).toBe(true);
+  });
+
+  it("sees a changed rule, not a changed order", () => {
+    expect(
+      isSameFilter(FULL, {
+        ...FULL,
+        labelIds: ["l3", "l1", "l2"],
+        fields: FULL.fields?.toReversed(),
+      }),
+    ).toBe(true);
+    expect(isSameFilter(FULL, { ...FULL, labelIds: ["l1", "l2"] })).toBe(false);
+    expect(
+      isSameFilter(FULL, { ...FULL, fields: FULL.fields?.slice(0, 3) }),
+    ).toBe(false);
+    expect(isSameFilter({}, { whatsappOptedOut: false })).toBe(false);
+  });
+});
+
+describe("field keys", () => {
+  it("suggests a key the server accepts, from a Latin name only", () => {
+    expect(suggestKey("Loyalty tier (2026)", [])).toBe("loyalty_tier_2026");
+    expect(suggestKey("2nd phone", [])).toBe("nd_phone");
+    expect(suggestKey("المدينة", [])).toBe("");
+    expect(suggestKey("City", ["city"])).toBe("");
+    expect(suggestKey("x".repeat(60), [])).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
   });
 });
 

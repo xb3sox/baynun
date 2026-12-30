@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { addChips } from "@workspace/ui-web/chips-input";
 import { ChoiceChips } from "@workspace/ui-web/choice-chips";
@@ -20,6 +20,13 @@ import { Segmented, SegmentedLink } from "@workspace/ui-web/segmented";
 import { ShareBar } from "@workspace/ui-web/share-bar";
 import { StatusDot } from "@workspace/ui-web/status-dot";
 import { Step, StepList } from "@workspace/ui-web/step-list";
+
+import { AppliesTag } from "./forms/applies-tag";
+import { WorkspaceLogo } from "./records/workspace-logo";
+
+vi.mock("@workspace/i18n", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 
 const NOTHING = () => undefined;
 const NAME = "Support";
@@ -188,5 +195,35 @@ describe("save bar", () => {
     expect(bar(false)).not.toContain("Save changes");
     expect(bar(true)).toContain("Save changes");
     expect(bar(true)).toContain("Discard");
+  });
+});
+
+describe("applies tag", () => {
+  it("tells live and needs publishing apart by word and by colour", () => {
+    const saved = renderToStaticMarkup(<AppliesTag when="saved" />);
+    const published = renderToStaticMarkup(<AppliesTag when="published" />);
+    expect(saved).toContain("ui.liveWhenSaved");
+    expect(saved).toContain('data-tone="neutral"');
+    expect(published).toContain("ui.needsPublishing");
+    expect(published).toContain('data-tone="warning"');
+  });
+});
+
+const logo = (name: string) =>
+  renderToStaticMarkup(<WorkspaceLogo name={name} />);
+const toneOf = (html: string) => /tone-\d/.exec(html)?.[0];
+
+describe("workspace logo", () => {
+  it("shows the first letter, whole in Arabic and in emoji", () => {
+    expect(logo("noor clinic")).toContain(">N<");
+    expect(logo(" عيادة النخيل")).toContain(">ع<");
+    expect(logo("🌴 Nakheel")).toContain(">🌴<");
+    expect(logo("")).toContain(">?<");
+  });
+
+  it("keeps one colour per workspace and is hidden from screen readers", () => {
+    expect(toneOf(logo("Noor"))).toBe(toneOf(logo("Noor")));
+    expect(toneOf(logo("Noor"))).not.toBe(toneOf(logo("Noos")));
+    expect(logo("Noor")).toContain('aria-hidden="true"');
   });
 });

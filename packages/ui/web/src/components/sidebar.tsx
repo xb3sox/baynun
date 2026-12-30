@@ -26,6 +26,8 @@ const SIDEBAR_WIDTH = "15rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
+/** The dashboard's top bar (`h-14`). */
+const SHELL_BAR_HEIGHT = "3.5rem";
 
 interface SidebarContextProps {
   state: "expanded" | "collapsed";
@@ -131,6 +133,11 @@ function SidebarProvider({
           {
             "--sidebar-width": SIDEBAR_WIDTH,
             "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
+            // The strips above the frame, and where a page starts below them
+            // and the top bar. A full-height page is 100dvh less --shell-top.
+            "--shell-banners":
+              "calc(var(--banner-height, 0px) + var(--offline-height, 0px))",
+            "--shell-top": `calc(${SHELL_BAR_HEIGHT} + var(--shell-banners))`,
             ...style,
           } as React.CSSProperties
         }

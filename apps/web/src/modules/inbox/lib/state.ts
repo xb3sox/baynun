@@ -81,42 +81,83 @@ export type ThreadAction =
   | "assign-me";
 
 export interface ThreadActionLayout {
-  /** The one filled action (highest priority that applies). */
+  /** The one button in the header. Filled only for `takeover`. */
   primary: ThreadAction | null;
-  /** Up to two more actions shown inline. */
+  /** More buttons beside it: none today. */
   visible: ThreadAction[];
-  /** Everything else, folded into the overflow menu. */
+  /** Everything else, in the "..." menu. */
   overflow: ThreadAction[];
 }
 
-const MAX_VISIBLE_SECONDARY = 2;
-
 /**
- * The thread header's action rhythm (#288): only the actions that apply,
- * in priority order; one primary, at most two more inline, the rest in a
- * menu.
+ * The thread header's one next step (#288): take over while the agent answers
+ * or a customer waits, give back while a teammate answers, reopen when
+ * resolved. Resolve is never that button: it lives in the menu.
  */
 export function threadActionLayout(
   actions: ConversationActions,
   assignedToMe: boolean,
 ): ThreadActionLayout {
-  const applicable = (
+  const primary = actions.takeover
+    ? "takeover"
+    : actions.resumeAi
+      ? "resume-ai"
+      : actions.reopen
+        ? "reopen"
+        : null;
+  const menu = (
     [
-      ["takeover", actions.takeover],
-      ["resume-ai", actions.resumeAi],
       ["resolve", actions.resolve],
-      ["reopen", actions.reopen],
+      ["resume-ai", actions.resumeAi],
       ["assign-me", !assignedToMe],
     ] as const
   )
-    .filter(([, applies]) => applies)
+    .filter(([action, applies]) => applies && action !== primary)
     .map(([action]) => action);
-  const [primary = null, ...rest] = applicable;
-  return {
-    primary,
-    visible: rest.slice(0, MAX_VISIBLE_SECONDARY),
-    overflow: rest.slice(MAX_VISIBLE_SECONDARY),
-  };
+  return { primary, visible: [], overflow: menu };
+}
+
+export type StatusSentence =
+  | "ai"
+  | "waiting"
+  | "mine"
+  | "other"
+  | "human"
+  | "external"
+  | "closed";
+
+/**
+ * Who answers now, as the sentence under the customer's name: `mine` is the
+ * reader, `other` a named teammate, `human` a teammate without a name.
+ */
+export function statusSentence(
+  conversation: {
+    status: ConversationStatus;
+    assignee: { id: string | null } | null;
+  },
+  currentUserId: string | undefined,
+): StatusSentence {
+  const state = handlingStateOf(conversation.status);
+  const assigneeId = conversation.assignee?.id;
+  if (state !== "human" || !assigneeId) return state;
+  return assigneeId === currentUserId ? "mine" : "other";
+}
+
+const HANDOVER_REASONS = [
+  "user_request",
+  "frustration_detected",
+  "unsupported_query",
+] as const;
+export type HandoverReason = (typeof HANDOVER_REASONS)[number];
+
+/**
+ * Why the agent asked for a person, when the stored reason is one we can say
+ * in words. Anything else (`chatwoot:open`) is null and never shown.
+ */
+export function handoverReasonKey(
+  reason: string | null | undefined,
+): HandoverReason | null {
+  return HANDOVER_REASONS.find((known) => known === reason) ?? null;
 }
 
 export type ReplyAccess =

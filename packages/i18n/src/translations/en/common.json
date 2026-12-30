@@ -825,7 +825,7 @@
     "showResults": "Show results",
     "removeFilter": "Remove filter: {{label}}",
     "removeItem": "Remove {{label}}",
-    "moreActions": "More actions for {{name}}",
+    "moreActions": "Actions for {{name}}",
     "secretOnce": "Copy it now. It won't be shown again.",
     "liveWhenSaved": "Live when saved",
     "needsPublishing": "Needs publishing",

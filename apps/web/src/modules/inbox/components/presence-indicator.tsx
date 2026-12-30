@@ -74,8 +74,11 @@ export function RowPresenceIcon({
     .join(" ");
   const Icon = typing.length > 0 ? Icons.Pencil : Icons.Eye;
   return (
-    <span title={text} className="text-primary flex shrink-0 items-center">
-      <Icon aria-hidden className="size-3.5" />
+    <span
+      title={text}
+      className="text-muted-foreground flex shrink-0 items-center"
+    >
+      <Icon aria-hidden className="size-4" />
       <span className="sr-only">{text}</span>
     </span>
   );

@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { config, useTranslation } from "@workspace/i18n";
-import { Field, FieldLabel } from "@workspace/ui-web/field";
 import {
   Select,
   SelectContent,
@@ -11,6 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui-web/select";
+import { SettingRow } from "@workspace/ui-web/setting-row";
+import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Switch } from "@workspace/ui-web/switch";
 import { toast } from "@workspace/ui-web/toast";
 
@@ -18,11 +19,14 @@ import {
   SettingsCard,
   SettingsCardContent,
   SettingsCardDescription,
-  SettingsCardFooter,
   SettingsCardHeader,
   SettingsCardTitle,
 } from "~/modules/common/layout/dashboard/settings-card";
+import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { ownerAssistant } from "~/modules/overview/lib/assistant";
+
+import { usePermission } from "../hooks/use-permission";
+import { useTwoFactorBlock } from "./use-two-factor-block";
 
 import type {
   ReportLocale,
@@ -30,13 +34,15 @@ import type {
 } from "~/modules/overview/lib/assistant";
 
 const REPORT_LOCALES: readonly ReportLocale[] = ["ar", "en"];
+const SWITCH_ID = "organization-weekly-report";
+const LOCALE_ID = "organization-weekly-report-locale";
 
 const isReportLocale = (value: unknown): value is ReportLocale =>
   value === "ar" || value === "en";
 
 /**
- * Issue #512: the caller's own weekly report email (owners and admins).
- * Members get 403 from the API and see nothing.
+ * Issue #512: the caller's own weekly report email (owners and admins). The
+ * API refuses members, so nothing is asked for them and nothing shows.
  */
 export const EditWeeklyReport = ({
   organizationId,
@@ -44,9 +50,14 @@ export const EditWeeklyReport = ({
   organizationId: string;
 }) => {
   const { t } = useTranslation(["common", "organization"]);
+  const { allowed } = usePermission({ organization: ["update"] });
+  const isBlocked = useTwoFactorBlock(organizationId);
   const queryClient = useQueryClient();
   const query = ownerAssistant.queries.reportSettings(organizationId);
-  const { data } = useQuery(query);
+  const { data, isError, refetch } = useQuery({
+    ...query,
+    enabled: allowed && !isBlocked,
+  });
 
   const update = useMutation({
     ...ownerAssistant.mutations.saveReportSettings,
@@ -59,12 +70,12 @@ export const EditWeeklyReport = ({
     },
   });
 
-  if (!data) return null;
+  if (!data && (!allowed || isBlocked)) return null;
 
   const fallback = isReportLocale(config.defaultLocale)
     ? config.defaultLocale
     : "ar";
-  const locale = data.locale ?? fallback;
+  const locale = data?.locale ?? fallback;
   const save = (settings: ReportSettings) =>
     update.mutate({ organizationId, settings });
   const items = REPORT_LOCALES.map((value) => ({
@@ -80,52 +91,65 @@ export const EditWeeklyReport = ({
           {t("weeklyReport.edit.description")}
         </SettingsCardDescription>
       </SettingsCardHeader>
-      <SettingsCardContent className="flex flex-col gap-4">
-        <Field orientation="horizontal">
-          <Switch
-            aria-label={t("weeklyReport.edit.enabled")}
-            id="organization-weekly-report"
-            checked={data.enabled}
-            disabled={update.isPending}
-            onCheckedChange={(checked) =>
-              save({ enabled: checked, locale: data.locale })
-            }
-          />
-          <FieldLabel htmlFor="organization-weekly-report">
-            {t("weeklyReport.edit.enabled")}
-          </FieldLabel>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="organization-weekly-report-locale">
-            {t("weeklyReport.edit.language")}
-          </FieldLabel>
-          <Select
-            items={items}
-            value={locale}
-            disabled={!data.enabled || update.isPending}
-            onValueChange={(next) => {
-              if (isReportLocale(next) && next !== locale) {
-                save({ enabled: data.enabled, locale: next });
-              }
-            }}
-          >
-            <SelectTrigger
-              id="organization-weekly-report-locale"
-              className="w-full max-w-xs"
+      <SettingsCardContent className={data ? "-my-3" : undefined}>
+        {data ? (
+          <>
+            <SettingRow
+              label={t("weeklyReport.edit.enabled")}
+              htmlFor={SWITCH_ID}
+              descriptionId={`${SWITCH_ID}-hint`}
+              description={t("weeklyReport.edit.info")}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+              <Switch
+                id={SWITCH_ID}
+                aria-label={t("weeklyReport.edit.enabled")}
+                aria-describedby={`${SWITCH_ID}-hint`}
+                checked={data.enabled}
+                disabled={update.isPending}
+                onCheckedChange={(checked) =>
+                  save({ enabled: checked, locale: data.locale })
+                }
+              />
+            </SettingRow>
+            {data.enabled ? (
+              <SettingRow
+                label={t("weeklyReport.edit.language")}
+                htmlFor={LOCALE_ID}
+              >
+                <Select
+                  items={items}
+                  value={locale}
+                  disabled={update.isPending}
+                  onValueChange={(next) => {
+                    if (isReportLocale(next) && next !== locale) {
+                      save({ enabled: data.enabled, locale: next });
+                    }
+                  }}
+                >
+                  <SelectTrigger id={LOCALE_ID} className="w-36">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    {items.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </SettingRow>
+            ) : null}
+          </>
+        ) : isError ? (
+          <LoadErrorRow
+            title={t("settings.loadError")}
+            retryLabel={t("common:tryAgain")}
+            onRetry={() => void refetch()}
+          />
+        ) : (
+          <Skeleton className="h-9 w-full" />
+        )}
       </SettingsCardContent>
-      <SettingsCardFooter>{t("weeklyReport.edit.info")}</SettingsCardFooter>
     </SettingsCard>
   );
 };

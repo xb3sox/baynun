@@ -1,5 +1,5 @@
-import { SegmentLoading } from "~/modules/common/states/segment-loading";
+import { ContactsSkeleton } from "~/modules/contacts/components/contacts-skeleton";
 
 export default function Loading() {
-  return <SegmentLoading shape="leads" />;
+  return <ContactsSkeleton />;
 }

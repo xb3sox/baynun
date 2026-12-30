@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import {
@@ -22,6 +24,8 @@ interface ListToolbarProps {
     readonly onChange: (value: string) => void;
     /** What it looks through: "Search contacts". */
     readonly label: string;
+    /** What to type, when it says more than the label: "Name, phone, email". */
+    readonly placeholder?: string;
     readonly maxLength?: number;
   };
   /** Views of the list, before the search: `Segmented`, a saved view. */
@@ -33,7 +37,10 @@ interface ListToolbarProps {
   readonly extraFilters?: React.ReactNode;
   readonly extraApplied?: readonly AppliedFilter[];
   readonly onClear?: () => void;
-  /** Buttons after the filter: columns, export. */
+  /**
+   * Buttons at the end of the line: columns, export, "Save as segment". On a
+   * phone they get a line of their own.
+   */
   readonly children?: React.ReactNode;
   readonly className?: string;
 }
@@ -61,6 +68,19 @@ export function ListToolbar({
   const change = (next: FilterValue) => onFiltersChange?.(next);
   const clear = onClear ?? (() => change({}));
   const hasFilter = groups.length > 0 || Boolean(extraFilters);
+  const chips = useRef<HTMLDivElement>(null);
+  const filterButton = useRef<HTMLDivElement>(null);
+
+  /** A removed chip hands the focus on: the next one, or the Filter button. */
+  const focusAfter = (index: number) =>
+    requestAnimationFrame(() => {
+      const left =
+        chips.current?.querySelectorAll<HTMLElement>("[data-slot=chip]");
+      const next =
+        left?.[Math.min(index, left.length - 1)] ??
+        filterButton.current?.querySelector("button");
+      next?.focus();
+    });
 
   const applied: AppliedFilter[] = groups.flatMap((group) =>
     (filters[group.key] ?? []).map((value) => {
@@ -74,13 +94,15 @@ export function ListToolbar({
   );
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
-      <div className="flex flex-wrap items-center gap-2">
-        {views ? <div className="min-w-0 max-md:w-full">{views}</div> : null}
-        {search ? (
-          <SearchField {...search} className="flex-1 md:max-w-80 md:min-w-56" />
-        ) : null}
-        {hasFilter ? (
+    <div
+      className={cn("flex flex-wrap items-center gap-x-2 gap-y-3", className)}
+    >
+      {views ? <div className="min-w-0 max-md:w-full">{views}</div> : null}
+      {search ? (
+        <SearchField {...search} className="flex-1 md:max-w-80 md:min-w-56" />
+      ) : null}
+      {hasFilter ? (
+        <div ref={filterButton} className="contents">
           <FilterMenu
             groups={groups}
             value={filters}
@@ -93,17 +115,31 @@ export function ListToolbar({
           >
             {extraFilters}
           </FilterMenu>
-        ) : null}
-        {children ? (
-          <div className="flex items-center gap-2 md:ms-auto">{children}</div>
-        ) : null}
+        </div>
+      ) : null}
+      {children ? (
+        // On a phone it follows the chips: first the rules, then what to do.
+        <div className="flex flex-wrap items-center gap-2 max-md:order-last max-md:w-full md:ms-auto">
+          {children}
+        </div>
+      ) : null}
+      <div ref={chips} className="w-full empty:hidden">
+        <AppliedFilters
+          filters={[...applied, ...extraApplied].map((filter, index) => ({
+            ...filter,
+            onRemove: () => {
+              filter.onRemove();
+              focusAfter(index);
+            },
+          }))}
+          removeLabel={(label) => t("ui.removeFilter", { label })}
+          clearLabel={t("ui.clearAll")}
+          onClear={() => {
+            clear();
+            focusAfter(0);
+          }}
+        />
       </div>
-      <AppliedFilters
-        filters={[...applied, ...extraApplied]}
-        removeLabel={(label) => t("ui.removeFilter", { label })}
-        clearLabel={t("ui.clearAll")}
-        onClear={clear}
-      />
     </div>
   );
 }

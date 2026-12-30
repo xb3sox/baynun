@@ -21,9 +21,12 @@ const DONE_KEY = {
 export function useConversationActions({
   organizationId,
   conversationId,
+  currentUserId,
 }: {
   organizationId: string;
   conversationId: string;
+  /** Needed where a teammate can be picked, to say who was. */
+  currentUserId?: string;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -76,12 +79,22 @@ export function useConversationActions({
 
   const assign = useMutation({
     ...inbox.mutations.assign,
-    onSuccess: async (data) => {
+    onSuccess: async (data, { userId }) => {
       queryClient.setQueryData(
         inbox.queries.conversation(organizationId, conversationId).queryKey,
         data,
       );
-      toast.add({ title: t("inbox.actionDone.assignMe"), type: "success" });
+      const { assignee } = data.conversation;
+      const isSomeoneElse = !!currentUserId && userId !== currentUserId;
+      const title =
+        userId === null
+          ? t("inbox.unassigned")
+          : isSomeoneElse
+            ? t("inbox.assignedTo", {
+                name: assignee?.name || assignee?.email,
+              })
+            : t("inbox.actionDone.assignMe");
+      toast.add({ title, type: "success" });
       await refresh();
     },
     onError,

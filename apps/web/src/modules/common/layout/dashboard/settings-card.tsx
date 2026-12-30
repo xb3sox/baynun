@@ -1,15 +1,34 @@
 import { cn } from "@workspace/ui";
 
+import { UnsavedChanges } from "~/modules/common/forms/unsaved";
+
 import type { ComponentProps, ReactNode } from "react";
+
+/** A section's room: sections stack with `gap-6`, a hairline between them. */
+const SECTION =
+  "flex w-full min-w-0 flex-col gap-4 border-bs pt-8 pb-2 first:border-bs-0 first:pt-0 [[data-slot=page-header]+&]:border-bs-0 [[data-slot=page-header]+&]:pt-2 [[role=alert]+&]:border-bs-0 [[role=alert]+&]:pt-2";
+
+/**
+ * A page of settings: one reading width, and one Save for all its fields. A
+ * field joins with `useUnsavedSection`. Switches and pictures save at once
+ * and stay out of it.
+ */
+export function SettingsForm({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="flex w-full max-w-180 min-w-0 flex-col gap-6 pt-2">
+      <UnsavedChanges>{children}</UnsavedChanges>
+    </div>
+  );
+}
 
 interface SettingsCardProps extends ComponentProps<"section"> {
   readonly disabled?: boolean;
 }
 
 /**
- * One labelled settings section: title and description at the inline start,
- * the fields and their one save bar (`SettingsCardFooter`) beside them.
- * Destructive actions go in the page's one `DangerZone` instead (#292).
+ * One settings section: its title and one line of help, then its fields or
+ * its rows (`SettingRow`). Sections are split by a hairline, never boxed.
+ * What deletes or leaves goes in the page's one `DangerZone` instead (#292).
  */
 export function SettingsCard({
   className,
@@ -19,12 +38,7 @@ export function SettingsCard({
   return (
     <section
       data-disabled={disabled || undefined}
-      className={cn(
-        "group/settings grid w-full min-w-0 items-start gap-x-8 gap-y-4 border-bs py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
-        // Right under the header's tab line: no second rule.
-        "[[data-slot=page-header]+&]:border-bs-0 [[data-slot=page-header]+&]:pt-2",
-        className,
-      )}
+      className={cn(SECTION, className)}
       {...props}
     />
   );
@@ -34,15 +48,7 @@ export function SettingsCardHeader({
   className,
   ...props
 }: ComponentProps<"header">) {
-  return (
-    <header
-      className={cn(
-        "min-w-0 space-y-1.5 lg:col-start-1 lg:row-span-2",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <header className={cn("min-w-0 space-y-1", className)} {...props} />;
 }
 
 export function SettingsCardTitle({
@@ -52,10 +58,7 @@ export function SettingsCardTitle({
 }: ComponentProps<"h2">) {
   return (
     <h2
-      className={cn(
-        "font-heading group-data-[disabled=true]/settings:text-muted-foreground text-base font-semibold",
-        className,
-      )}
+      className={cn("font-heading text-base font-semibold", className)}
       {...props}
     >
       {children}
@@ -68,7 +71,13 @@ export function SettingsCardDescription({
   ...props
 }: ComponentProps<"p">) {
   return (
-    <p className={cn("text-muted-foreground text-sm", className)} {...props} />
+    <p
+      className={cn(
+        "text-muted-foreground max-w-prose text-sm text-pretty",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 
@@ -76,12 +85,12 @@ export function SettingsCardContent({
   className,
   ...props
 }: ComponentProps<"div">) {
-  return <div className={cn("min-w-0 lg:col-start-2", className)} {...props} />;
+  return <div className={cn("min-w-0", className)} {...props} />;
 }
 
 /**
- * The section's one save bar: a hint at the inline start, the save button at
- * the inline end. Capped so the button stays near the fields it saves.
+ * The last line of a section: a hint, and the section's own button where it
+ * is not part of the page's one Save (`SettingsForm`).
  */
 export function SettingsCardFooter({
   className,
@@ -91,7 +100,7 @@ export function SettingsCardFooter({
     <div
       data-slot="settings-save-bar"
       className={cn(
-        "text-muted-foreground flex w-full max-w-xl min-w-0 flex-col items-start gap-3 text-sm lg:col-start-2",
+        "text-muted-foreground flex w-full max-w-prose min-w-0 flex-col items-start gap-3 text-sm",
         className,
       )}
       {...props}
@@ -105,9 +114,9 @@ interface DangerZoneProps extends Omit<ComponentProps<"section">, "title"> {
 }
 
 /**
- * The page's one danger zone, last on the page (#292): a quiet bordered list
- * of destructive actions (`DangerZoneItem`), each behind a confirm dialog.
- * No tinted boxes; the outline destructive button carries the warning.
+ * The page's one danger zone, last on the page (#292): one row per action
+ * (`DangerZoneItem`), each behind a confirm dialog. The outline destructive
+ * button carries the warning, not a tinted box.
  */
 export function DangerZone({
   title,
@@ -120,21 +129,16 @@ export function DangerZone({
     <section
       data-slot="danger-zone"
       aria-label={title}
-      className={cn(
-        "grid w-full min-w-0 items-start gap-x-8 gap-y-4 border-bs py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
-        className,
-      )}
+      className={cn(SECTION, className)}
       {...props}
     >
-      <header className="min-w-0 space-y-1.5">
+      <header className="min-w-0 space-y-1">
         <h2 className="font-heading text-base font-semibold">{title}</h2>
         {description ? (
           <p className="text-muted-foreground text-sm">{description}</p>
         ) : null}
       </header>
-      <ul className="divide-border min-w-0 divide-y rounded-lg border lg:col-start-2">
-        {children}
-      </ul>
+      <ul className="divide-border min-w-0 divide-y">{children}</ul>
     </section>
   );
 }
@@ -159,19 +163,17 @@ export function DangerZoneItem({
   return (
     <li
       className={cn(
-        "flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
         className,
       )}
       {...props}
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="text-sm font-medium">{title}</h3>
-        <p className="text-muted-foreground text-sm">{description}</p>
-        {note ? (
-          <div className="text-muted-foreground text-sm">{note}</div>
-        ) : null}
+      <div className="flex max-w-prose min-w-0 flex-col gap-0.5 text-sm">
+        <h3 className="font-medium">{title}</h3>
+        <p className="text-muted-foreground text-pretty">{description}</p>
+        {note ? <div className="mt-1.5 text-pretty">{note}</div> : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="shrink-0 max-sm:*:w-full">{action}</div> : null}
     </li>
   );
 }

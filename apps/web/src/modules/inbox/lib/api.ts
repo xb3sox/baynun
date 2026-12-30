@@ -10,7 +10,7 @@ import { NOTIFICATION_PAGE } from "./notifications";
 
 import type { SlaPolicyFields } from "./sla";
 import type { InboxView } from "./state";
-import type { TranslationLanguage } from "./types";
+import type { ConversationListFilters, TranslationLanguage } from "./types";
 import type { InferRequestType } from "hono/client";
 import type { TelegramExtras } from "~/modules/channels/lib/telegram";
 
@@ -54,14 +54,10 @@ export async function unwrap<T>(request: Promise<ApiResponse<T>>): Promise<T> {
   return body as T;
 }
 
-interface ListParams {
+interface ListParams extends ConversationListFilters {
+  organizationId: string;
   view: InboxView;
-  userId: string;
   search: string;
-  labelId?: string;
-  teamId?: string;
-  /** A workspace-defined status (issue #518). */
-  customStatusId?: string;
 }
 
 /** Maps a saved-view chip to the inbox API's filters. */
@@ -93,7 +89,11 @@ const queries = {
     labelId,
     teamId,
     customStatusId,
-  }: Omit<ListParams, "userId"> & { organizationId: string }) =>
+    channel,
+    agentId,
+    assignee,
+    unread,
+  }: ListParams) =>
     infiniteQueryOptions({
       queryKey: [
         KEY,
@@ -104,6 +104,10 @@ const queries = {
         labelId,
         teamId,
         customStatusId,
+        channel,
+        agentId,
+        assignee,
+        unread,
       ],
       initialPageParam: undefined as string | undefined,
       queryFn: ({ pageParam }) =>
@@ -111,11 +115,16 @@ const queries = {
           api.organizations[":id"].inbox.conversations.$get({
             param: { id: organizationId },
             query: {
+              // First, so the Mine and Unassigned views keep their own person.
+              ...(assignee ? { assignee } : {}),
               ...viewQuery(view),
               ...(search ? { q: search } : {}),
               ...(labelId ? { labelId } : {}),
               ...(teamId ? { teamId } : {}),
               ...(customStatusId ? { customStatusId } : {}),
+              ...(channel ? { channel } : {}),
+              ...(agentId ? { agentId } : {}),
+              ...(unread ? { unread: "true" } : {}),
               ...(pageParam ? { cursor: pageParam } : {}),
               limit: String(LIST_LIMIT),
             },

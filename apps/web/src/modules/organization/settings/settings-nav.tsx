@@ -1,10 +1,11 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { useId } from "react";
+import { usePathname } from "next/navigation";
+import { useId, useRef } from "react";
 
 import { cn } from "@workspace/ui";
-import { tabsListVariants } from "@workspace/ui-web/tabs";
+import { Icons } from "@workspace/ui-web/icons";
+import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { TurboLink } from "~/modules/common/turbo-link";
 
@@ -13,14 +14,16 @@ export interface SettingsSection {
   readonly label: string;
   /** Localized href. */
   readonly href: string;
+  /** A little space before it: the sections come in small groups. */
+  readonly isGroupStart?: boolean;
 }
 
 /**
- * The one settings sub-nav, below the page title (#292): line tabs on
- * desktop (the agent pages' style), a native select on phones. Sections come
- * from the nav config, already filtered by role on the server. The section
- * whose href is the longest prefix of the path is the current one, so a
- * sub-page keeps its section selected.
+ * The one settings sub-nav: a list beside the page, or a native select above
+ * the title where there is no room for it (see `SettingsFrame`). Sections
+ * come from the nav config, already filtered by role on the server. The
+ * section whose href is the longest prefix of the path is the current one, so
+ * a sub-page keeps its section selected.
  */
 export function SettingsNav({
   label,
@@ -32,37 +35,35 @@ export function SettingsNav({
   hint: string;
   sections: readonly SettingsSection[];
 }) {
-  const router = useRouter();
   const pathname = usePathname();
+  const listRef = useRef<HTMLUListElement>(null);
   const selectId = useId();
   const hintId = useId();
   const active = activeSection(sections, pathname);
 
   return (
     <nav aria-label={label} className="w-full min-w-0">
-      {/* The inline end fades so a clipped tab reads as "scroll for more". */}
-      <div className="hidden overflow-x-auto md:block ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]">
-        <ul
-          className={cn(
-            tabsListVariants({ variant: "line" }),
-            "min-w-full justify-start ps-1 pe-8 pt-1",
-          )}
-        >
-          {sections.map((section) => (
-            <li key={section.id}>
-              <TurboLink
-                href={section.href}
-                aria-current={section.id === active?.id ? "page" : undefined}
-                className="text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-primary focus-visible:outline-ring flex min-h-10 items-center border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-micro) focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-solid"
-              >
-                {section.label}
-              </TurboLink>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <ul
+        ref={listRef}
+        className="hidden flex-col gap-0.5 @4xl/settings:-mt-0.5 @4xl/settings:flex"
+      >
+        {sections.map((section) => (
+          <li
+            key={section.id}
+            className={cn(section.isGroupStart && "not-first:mt-3")}
+          >
+            <TurboLink
+              href={section.href}
+              aria-current={section.id === active?.id ? "page" : undefined}
+              className="text-muted-foreground hover:bg-secondary hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground focus-visible:outline-ring flex min-h-9 items-center rounded-lg px-3 text-sm transition-colors duration-(--duration-micro) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid aria-[current=page]:font-medium motion-reduce:transition-none"
+            >
+              {section.label}
+            </TurboLink>
+          </li>
+        ))}
+      </ul>
 
-      <div className="md:hidden">
+      <div className="relative sm:max-w-xs @4xl/settings:hidden">
         <label htmlFor={selectId} className="sr-only">
           {label}
         </label>
@@ -73,8 +74,13 @@ export function SettingsNav({
           id={selectId}
           aria-describedby={hintId}
           value={active?.href ?? ""}
-          onChange={(event) => router.push(event.target.value)}
-          className="border-input bg-background h-11 w-full rounded-md border px-3 text-base"
+          // Follows the section's own link, so a page with unsaved changes
+          // asks first, as it does for every other link.
+          onChange={(event) => {
+            const links = listRef.current?.querySelectorAll("a");
+            links?.item(event.target.selectedIndex)?.click();
+          }}
+          className="border-input bg-card focus-visible:outline-ring h-11 w-full cursor-pointer appearance-none rounded-md border ps-3 pe-10 text-base font-medium outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid md:h-9 md:text-sm"
         >
           {sections.map((section) => (
             <option key={section.id} value={section.href}>
@@ -82,8 +88,30 @@ export function SettingsNav({
             </option>
           ))}
         </select>
+        <Icons.ChevronDown
+          aria-hidden
+          className="text-muted-foreground pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2"
+        />
       </div>
     </nav>
+  );
+}
+
+const SKELETON_WIDTHS = ["w-20", "w-12", "w-16", "w-24"] as const;
+
+/** Holds the room of the list, or of the select, while the role loads. */
+export function SettingsNavSkeleton() {
+  return (
+    <div aria-hidden>
+      <div className="hidden flex-col gap-0.5 @4xl/settings:-mt-0.5 @4xl/settings:flex">
+        {SKELETON_WIDTHS.map((width) => (
+          <div key={width} className="flex h-9 items-center px-3">
+            <Skeleton className={cn("h-3 rounded-full", width)} />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-11 w-full rounded-md sm:max-w-xs md:h-9 @4xl/settings:hidden" />
+    </div>
   );
 }
 

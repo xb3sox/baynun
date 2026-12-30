@@ -6,30 +6,27 @@ import { Controller, useForm } from "react-hook-form";
 
 import { updateOrganizationSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
-import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
-import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsCardDescription,
-  SettingsCardFooter,
-  SettingsCardHeader,
-  SettingsCardTitle,
-} from "~/modules/common/layout/dashboard/settings-card";
+import { useUnsavedSection } from "~/modules/common/forms/unsaved";
 import { organization } from "~/modules/organization/lib/api";
 import { onPromise } from "~/utils";
 
 import { usePermission } from "../hooks/use-permission";
 
+const HINT_ID = "organization-edit-name-hint";
+
+/** The workspace name: a field of the page's one Save. */
 export const EditName = ({ organizationId }: { organizationId: string }) => {
   const { t } = useTranslation(["common", "organization"]);
   const permission = usePermission({ organization: ["update"] });
-
   const queryClient = useQueryClient();
   const { data: activeOrganization } = useQuery(
     organization.queries.get({ id: organizationId }),
@@ -39,10 +36,11 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
     resolver: standardSchemaResolver(
       updateOrganizationSchema.pick({ name: true }),
     ),
-    defaultValues: {
-      name: activeOrganization?.name ?? "",
-    },
+    values: { name: activeOrganization?.name ?? "" },
+    // A refetch never overwrites what is being typed.
+    resetOptions: { keepDirtyValues: true },
   });
+  const { isDirty, isSubmitting } = form.formState;
 
   const updateOrganization = useMutation({
     ...organization.mutations.update,
@@ -61,86 +59,87 @@ export const EditName = ({ organizationId }: { organizationId: string }) => {
       ]);
       toast.add({ title: t("name.edit.success"), type: "success" });
     },
+    // The field says it: a toast would cover the Save button.
+    onError: () => undefined,
+  });
+
+  const handleSave = async () => {
+    let isSaved = false;
+    await form.handleSubmit(async (data) => {
+      if (!permission.allowed) return;
+      try {
+        await updateOrganization.mutateAsync({ data, organizationId });
+      } catch {
+        form.setError("name", { type: "server" }, { shouldFocus: true });
+        return;
+      }
+      form.reset(data, { keepDirtyValues: false });
+      isSaved = true;
+    })();
+    return isSaved;
+  };
+
+  useUnsavedSection("name", {
+    isDirty,
+    save: handleSave,
+    reset: () => form.reset(undefined, { keepDirtyValues: false }),
   });
 
   if (!activeOrganization) {
     return null;
   }
 
-  const hasUpdatePermission = permission.allowed;
-  const isDenied = !permission.isLoading && !hasUpdatePermission;
+  const isDenied = !permission.isLoading && !permission.allowed;
 
   return (
-    <SettingsCard disabled={isDenied}>
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("common:name")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("name.edit.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-      <SettingsCardContent>
-        <form
-          id="organization-edit-name-form"
-          onSubmit={onPromise(
-            form.handleSubmit(async (data) => {
-              if (!hasUpdatePermission) return;
-              await updateOrganization.mutateAsync({ data, organizationId });
-            }),
-          )}
-        >
-          <Controller
-            name="name"
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor="organization-edit-name">
-                  {t("common:name")}
-                </FieldLabel>
-                <Input
-                  {...field}
-                  id="organization-edit-name"
-                  spellCheck={false}
-                  required
-                  type="text"
-                  minLength={2}
-                  maxLength={32}
-                  aria-invalid={fieldState.invalid}
-                  readOnly={permission.isLoading}
-                  disabled={isDenied || form.formState.isSubmitting}
-                  className="max-w-xs"
-                />
-                {fieldState.invalid && (
-                  <FieldError errors={[fieldState.error]} />
-                )}
-              </Field>
-            )}
-          />
-        </form>
-      </SettingsCardContent>
-
-      <SettingsCardFooter>
-        {permission.isLoading ? (
-          <Skeleton className="h-8 w-full" />
-        ) : hasUpdatePermission ? (
-          <>
-            {t("name.edit.info")}
-            <Button
-              form="organization-edit-name-form"
-              type="submit"
-              size="sm"
-              disabled={form.formState.isSubmitting}
-            >
-              {form.formState.isSubmitting ? (
-                <Spinner className="size-4" />
-              ) : (
-                t("common:save")
-              )}
-            </Button>
-          </>
-        ) : (
-          t("name.edit.missingPermission")
+    <form
+      id="organization-edit-name-form"
+      noValidate
+      // Enter in the field saves too.
+      onSubmit={onPromise(async (event: React.FormEvent) => {
+        event.preventDefault();
+        if (isDirty) await handleSave();
+      })}
+    >
+      <Controller
+        name="name"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor="organization-edit-name">
+              {t("common:name")}
+            </FieldLabel>
+            <Input
+              {...field}
+              id="organization-edit-name"
+              dir="auto"
+              spellCheck={false}
+              autoComplete="organization"
+              required
+              type="text"
+              minLength={2}
+              maxLength={32}
+              aria-invalid={fieldState.invalid}
+              aria-describedby={HINT_ID}
+              readOnly={permission.isLoading || isSubmitting}
+              disabled={isDenied}
+              className="max-w-md"
+            />
+            {fieldState.error ? (
+              <FieldError>
+                {fieldState.error.type === "server"
+                  ? t("settings.saveError")
+                  : t("name.edit.length")}
+              </FieldError>
+            ) : null}
+            <FieldDescription id={HINT_ID}>
+              {isDenied
+                ? t("name.edit.missingPermission")
+                : t("name.edit.info")}
+            </FieldDescription>
+          </Field>
         )}
-      </SettingsCardFooter>
-    </SettingsCard>
+      />
+    </form>
   );
 };

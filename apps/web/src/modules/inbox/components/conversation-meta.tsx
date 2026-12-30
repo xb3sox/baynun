@@ -20,16 +20,16 @@ type Channel =
   | "voice";
 
 const CHANNEL_ICONS = {
-  widget: Icons.MessageCircle,
-  hosted: Icons.Globe2,
+  widget: Icons.Globe2,
+  hosted: Icons.Link2,
   api: Icons.Code,
-  whatsapp: Icons.Phone,
+  whatsapp: Icons.MessageCircle,
   telegram: Icons.Send,
   messenger: Icons.MessagesSquare,
   instagram: Icons.Camera,
   email: Icons.Mail,
   chatwoot: Icons.Inbox,
-  voice: Icons.Headset,
+  voice: Icons.Phone,
   playground: Icons.Atom,
 } satisfies Record<Channel, React.ComponentType<{ className?: string }>>;
 
@@ -38,27 +38,28 @@ export function ChannelIcon({ channel }: { channel: Channel }) {
   const { t } = useTranslation("dashboard");
   const Icon = CHANNEL_ICONS[channel];
   return (
-    <span className="text-muted-foreground inline-flex shrink-0 items-center">
-      <Icon aria-hidden className="size-3.5" />
+    <span
+      title={t(`inbox.channels.${channel}`)}
+      className="text-muted-foreground inline-flex shrink-0 items-center"
+    >
+      <Icon aria-hidden className="size-4" />
       <span className="sr-only">{t(`inbox.channels.${channel}`)}</span>
     </span>
   );
 }
 
+/** Colour only where it asks for something, or says a person has it. */
 const HANDLING_STYLE = {
-  ai: { color: "text-muted-foreground", Icon: Icons.Bot },
-  waiting: { color: "text-warning", Icon: Icons.Headset },
-  human: { color: "text-success", Icon: Icons.UserCheck },
-  external: { color: "text-muted-foreground", Icon: Icons.Plug },
-  closed: { color: "text-muted-foreground", Icon: Icons.CircleCheck },
-} satisfies Record<
-  HandlingState,
-  { color: string; Icon: React.ComponentType<{ className?: string }> }
->;
+  ai: { text: "text-muted-foreground", dot: "bg-muted-foreground/60" },
+  waiting: { text: "text-warning", dot: "bg-warning" },
+  human: { text: "text-foreground", dot: "bg-success" },
+  external: { text: "text-muted-foreground", dot: "bg-muted-foreground/60" },
+  closed: { text: "text-muted-foreground", dot: "bg-muted-foreground/60" },
+} satisfies Record<HandlingState, { text: string; dot: string }>;
 
 /**
  * Who answers now: AI, waiting for a human, a human, external, resolved. A
- * word in the status colour with an icon (BRAND §4.5). `children` replaces the
+ * dot and a word, never colour alone (BRAND §4.5). `children` replaces the
  * short word where a sentence fits; `detail` (since when, or who) follows it
  * and is the last part to be cut.
  */
@@ -75,17 +76,16 @@ export function HandlingStatus({
 }) {
   const { t } = useTranslation("dashboard");
   const state = handlingStateOf(status);
-  const { color, Icon } = HANDLING_STYLE[state];
+  const { text, dot } = HANDLING_STYLE[state];
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-center gap-1 text-xs font-medium",
-        color,
-        state === "waiting" && "bg-warning-tint rounded-full px-2 py-0.5",
+        "inline-flex min-w-0 items-center gap-1.5 text-xs font-medium",
+        text,
         className,
       )}
     >
-      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />
       <span className="truncate">
         {children ?? t(`inbox.handling.${state}`)}
       </span>

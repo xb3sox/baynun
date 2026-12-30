@@ -20,7 +20,12 @@
     "header": {
       "title": "Workspace settings",
       "description": "Your workspace name, logo, time zone and security."
-    }
+    },
+    "details": {
+      "title": "Name and logo"
+    },
+    "loadError": "This setting didn't load",
+    "saveError": "This change wasn't saved. Try again."
   },
   "invitations": {
     "title": "Invitations",
@@ -115,8 +120,9 @@
     "edit": {
       "description": "The name your team and your customers see.",
       "success": "Workspace name updated.",
-      "info": "Up to 32 characters.",
-      "missingPermission": "Only owners and admins can change the workspace name."
+      "info": "Your team and your customers see this name. Up to 32 characters.",
+      "missingPermission": "Only owners and admins can change the name and logo.",
+      "length": "Use 2 to 32 characters."
     }
   },
   "twoFactorPolicy": {
@@ -130,7 +136,7 @@
       "blocked": "This workspace requires two-factor authentication for owners and admins. Enable it to continue.",
       "enableLink": "Enable two-factor authentication",
       "info": "Every change is recorded in the audit log.",
-      "missingPermission": "You need additional permissions to change this setting."
+      "missingPermission": "Only owners and admins can change this setting."
     }
   },
   "timeZone": {
@@ -140,8 +146,10 @@
       "description": "Appointment times use this zone when an appointment has none of its own.",
       "success": "Time zone updated.",
       "info": "Agents with business hours keep their own zone.",
-      "missingPermission": "You need additional permissions to change the time zone."
-    }
+      "missingPermission": "Only owners and admins can change the time zone."
+    },
+    "search": "Search time zones",
+    "noMatch": "No time zone matches"
   },
   "logo": {
     "description": "Shown next to the workspace name in the dashboard.\nClick the logo to upload an image.",
@@ -152,7 +160,8 @@
     },
     "remove": {
       "success": "Logo removed."
-    }
+    },
+    "upload": "Upload logo"
   },
   "leave": {
     "title": "Leave workspace",
@@ -205,10 +214,10 @@
       "description": "New workspaces delete conversations automatically after 90 days without activity. You can choose a longer window, or keep conversations while the workspace is active.",
       "label": "Keep conversations",
       "options": {
-        "off": "While the workspace is active",
         "90": "Delete after 90 days without activity (default)",
         "180": "Delete after 180 days without activity",
-        "365": "Delete after 365 days without activity"
+        "365": "Delete after 365 days without activity",
+        "off": "While the workspace is active"
       },
       "warningTitle": "This deletes conversations permanently",
       "warningBody": "Within about an hour of saving, every conversation with no activity in the last {{days}} days is deleted with its messages, attachments and appointment requests. Leads stay, without the conversation. This cannot be undone.",
@@ -604,8 +613,8 @@
   },
   "weeklyReport": {
     "edit": {
-      "title": "Weekly report email",
-      "description": "Get a Sunday summary of conversations, resolution rate and top topics. Each owner and admin opts in separately.",
+      "title": "Your weekly report",
+      "description": "A summary every Sunday: conversations, resolution rate and top topics.",
       "enabled": "Email me the weekly report",
       "language": "Report language",
       "languages": {

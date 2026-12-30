@@ -37,9 +37,9 @@ function EmptyState({
         </span>
       ) : null}
       <div className="flex flex-col gap-1">
-        <h2 className="text-base">{title}</h2>
+        <h2 className="text-base font-semibold text-balance">{title}</h2>
         {description ? (
-          <p className="text-muted-foreground max-w-md text-sm">
+          <p className="text-muted-foreground max-w-md text-sm text-pretty">
             {description}
           </p>
         ) : null}

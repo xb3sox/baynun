@@ -10,9 +10,11 @@ export function Notice({
 }) {
   return (
     <div className="flex flex-col items-center gap-2 p-8 text-center">
-      <p className="font-medium">{title}</p>
+      <p className="font-semibold text-balance">{title}</p>
       {description ? (
-        <p className="text-muted-foreground text-sm">{description}</p>
+        <p className="text-muted-foreground max-w-sm text-sm text-pretty">
+          {description}
+        </p>
       ) : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

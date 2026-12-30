@@ -6,10 +6,6 @@ import { formatSlaDuration, slaBadgeStyle } from "../lib/sla";
 
 import type { ConversationSummary } from "../lib/types";
 
-/** Same opaque tint as the badge's success and destructive variants. */
-const WARNING_TINT =
-  "text-warning border-transparent bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--warning)_15%,var(--card))]";
-
 /**
  * Business time left on the conversation's running SLA target (issue #521):
  * calm while running, amber near the deadline, red once overdue, and a moon
@@ -42,13 +38,11 @@ export function SlaBadge({
   ]
     .filter(Boolean)
     .join(" · ");
-  const style = slaBadgeStyle(current.state);
   const Icon = current.paused ? Icons.Moon : Icons.ClockFading;
 
   return (
     <Badge
-      variant={style === "warning" ? "outline" : style}
-      className={style === "warning" ? WARNING_TINT : undefined}
+      variant={slaBadgeStyle(current.state)}
       title={description}
       data-sla-state={current.state}
     >
