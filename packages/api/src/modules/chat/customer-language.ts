@@ -30,18 +30,17 @@ function countLetters(text: string): { arabic: number; latin: number } {
  */
 export function detectCustomerLanguage(text: string): AgentLanguage | null {
   const prose = text.replace(/\S*(?:[@/]|\.\w)\S*/g, " ");
-  const { arabic, latin } = countLetters(prose);
+  const hasArabic = /\p{Script=Arabic}/u.test(prose);
   const words = prose.toLowerCase().match(/\p{L}+/gu) ?? [];
-  const common = words.filter((word) => NON_TOPIC_WORDS.has(word));
+  const common = words.filter(
+    (word) => NON_TOPIC_WORDS.has(word) || ENGLISH_SHOP_WORDS.has(word),
+  );
   if (common.some((word) => /\p{Script=Arabic}/u.test(word))) return "ar";
-  // Two English everyday words outweigh a long Arabic product name; one may
-  // belong to an English name ("متوفر Call of Duty؟").
-  if (arabic > 0 && arabic >= latin && common.length < 2) return "ar";
+  // Beside Arabic text it takes two English everyday words: one may belong to
+  // an English name ("هاتف Call of Duty؟").
+  if (hasArabic) return common.length < 2 ? "ar" : "en";
   if (isArabizi(prose)) return "ar";
-  if (common.length > 0 || words.some((w) => ENGLISH_SHOP_WORDS.has(w))) {
-    return "en";
-  }
-  return arabic > 0 ? "ar" : null;
+  return common.length > 0 ? "en" : null;
 }
 
 /**

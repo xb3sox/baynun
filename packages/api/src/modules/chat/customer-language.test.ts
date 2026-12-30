@@ -19,6 +19,8 @@ describe("detectCustomerLanguage (issue #1250)", () => {
     ["عندكم Best Burger؟", "ar"],
     ["متوفر Call of Duty؟", "ar"],
     ["Do you sell زيت الزيتون البكر الممتاز?", "en"],
+    ["هاتف Call of Duty؟", "ar"],
+    ["What is the price of بخور?", "en"],
     ["Refund policy?", "en"],
     ["Opening hours?", "en"],
     ["Track order", "en"],
