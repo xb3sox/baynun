@@ -1865,28 +1865,33 @@ async function runGroundedChatTurn(
         agentLanguage: input.foundAgent.branding?.language,
         requestLocale: input.locale,
       });
-      if (isPushChannel(input.channel) || input.channel === "chatwoot") {
+      const isPushed =
+        isPushChannel(input.channel) || input.channel === "chatwoot";
+      if (isPushed || input.channel === "hosted") {
         // A WhatsApp / Telegram / Chatwoot customer never sees the streamed
         // response: the notice is stored and sent like any agent reply, at
         // most once per conversation per UTC month (the row lock in
-        // withAiTurnGuard serialises concurrent turns).
+        // withAiTurnGuard serialises concurrent turns). The hosted chat
+        // shows the stored history, so it keeps one per turn (#1133).
         const stored = await withAiTurnGuard(aiTurn, async (tx) => {
-          const monthStart = new Date(
-            Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
-          );
-          const [alreadySent] = await tx
-            .select({ id: message.id })
-            .from(message)
-            .where(
-              and(
-                eq(message.conversationId, convId),
-                eq(message.senderType, "agent"),
-                gte(message.createdAt, monthStart),
-                sql`(${message.metadata}->>'quotaExceeded') = 'true'`,
-              ),
-            )
-            .limit(1);
-          if (alreadySent) return alreadySent;
+          if (isPushed) {
+            const monthStart = new Date(
+              Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+            );
+            const [alreadySent] = await tx
+              .select({ id: message.id })
+              .from(message)
+              .where(
+                and(
+                  eq(message.conversationId, convId),
+                  eq(message.senderType, "agent"),
+                  gte(message.createdAt, monthStart),
+                  sql`(${message.metadata}->>'quotaExceeded') = 'true'`,
+                ),
+              )
+              .limit(1);
+            if (alreadySent) return alreadySent;
+          }
           const [saved] = await tx
             .insert(message)
             .values({

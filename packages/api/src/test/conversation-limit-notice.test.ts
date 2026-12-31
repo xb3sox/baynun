@@ -154,6 +154,7 @@ async function sendTurn(
   ws: Workspace,
   thread: { id: string; visitorId: string },
   waitUntil?: (task: Promise<unknown>) => void,
+  channel?: "hosted",
 ) {
   const res = await appRouter.request(
     `${ORIGIN}/api/widget/${ws.agentId}/chat/stream`,
@@ -172,6 +173,7 @@ async function sendTurn(
         ),
       },
       body: JSON.stringify({
+        channel,
         conversationId: thread.id,
         messages: [{ role: "user", content: "What are your opening hours?" }],
       }),
@@ -322,6 +324,48 @@ describe("Issue #1028: the warning follows the closer limit", () => {
     );
     expect(inbox.status).toBe(200);
     expect(JSON.stringify(await inbox.json())).toContain(fresh.id);
+  });
+
+  it("a hosted chat reload still shows each refused turn's notice (#1133)", async () => {
+    const ws = await createWorkspace();
+    await answered(ws, 50, { credits: 0.25 });
+    const fresh = await openThread(ws);
+
+    const first = await sendTurn(ws, fresh, undefined, "hosted");
+    const second = await sendTurn(ws, fresh, undefined, "hosted");
+    expect(first.isBlocked && second.isBlocked).toBe(true);
+
+    // What the page reads after a reload.
+    const res = await appRouter.request(
+      `${ORIGIN}/api/widget/${ws.agentId}/conversations/${fresh.id}/messages`,
+      {
+        headers: {
+          origin: SITE,
+          "x-visitor-token": issueVisitorToken(
+            {
+              workspaceId: ws.id,
+              agentId: ws.agentId,
+              conversationId: fresh.id,
+            },
+            fresh.visitorId,
+          ),
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    const { messages } = (await res.json()) as {
+      messages: { senderType: string; content: string }[];
+    };
+    expect(messages.map((row) => row.senderType)).toEqual([
+      "visitor",
+      "agent",
+      "visitor",
+      "agent",
+    ]);
+    expect(first.text).toContain(messages[1]!.content.split(" ")[0]);
+    // The notice is not an answer: it uses neither limit.
+    const quota = await checkWorkspaceChatQuota(ws.id);
+    expect(quota).toMatchObject({ conversationsUsed: 50, used: 13 });
   });
 
   it.each([
