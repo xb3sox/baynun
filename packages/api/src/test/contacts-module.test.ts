@@ -4,7 +4,7 @@
  * WhatsApp and email ingest paths, against Postgres. No provider is called.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray, sql } from "@workspace/db";
@@ -498,6 +498,33 @@ describe("contacts (issue #480)", () => {
       .where(eq(lead.conversationId, conversationId));
     await json(submit({ email: "noor@a.example" }), 200);
     expect((await shown()).typedPhone).toBe("0500000841");
+
+    // A merge or an erase locks the contact, then its chats: while one runs,
+    // the form waits for the contact and holds no chat (#1118).
+    await db
+      .update(lead)
+      .set({ contactId: null })
+      .where(eq(lead.conversationId, conversationId));
+    let waiting: Promise<Response> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select 1 from contact where id = ${known?.id} for update`,
+      );
+      const [me] = await tx.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      );
+      waiting = Promise.resolve(submit({ email: "sara@a.example" }));
+      await vi.waitFor(async () => {
+        const blocked = await db.execute(
+          sql`select pid from pg_stat_activity where ${me?.pid}::int = any(pg_blocking_pids(pid))`,
+        );
+        expect(blocked.length).toBeGreaterThan(0);
+      }, 5000);
+      await tx.execute(
+        sql`select 1 from conversation where id = ${conversationId} for update nowait`,
+      );
+    });
+    expect((await waiting)?.status).toBe(200);
   });
 
   it("never identifies a WhatsApp sender by a typed number, or shows another workspace's lead (#1257)", async () => {
