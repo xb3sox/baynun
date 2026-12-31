@@ -91,22 +91,27 @@ export function Thread({
   const scrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<ComposerHandle>(null);
   const announce = useAnnounce();
-  // Last acknowledgement sent (newest id + unread count). Owned here, not by
-  // the list, so it survives the list remounting after a failed poll. Thread
-  // is keyed by conversation, so it resets when the conversation changes.
-  const lastAcknowledged = useRef<string | null>(null);
+  // Last acknowledgement sent. Owned here, not by the list, so it survives the
+  // list remounting after a failed poll. Thread is keyed by conversation, so it
+  // resets when the conversation changes.
+  const lastAcknowledged = useRef<Acknowledgement | null>(null);
   const { mutate: sendRead } = markRead;
   const acknowledge = useCallback(
-    (throughMessageId: string, unread: number) => {
-      const key = `${throughMessageId}:${unread}`;
-      if (lastAcknowledged.current === key) return;
-      lastAcknowledged.current = key;
+    (throughMessageId: string | null, next: Acknowledgement) => {
+      const last = lastAcknowledged.current;
+      if (
+        last?.customerMessageId === next.customerMessageId &&
+        (next.unread === 0 || next.unread === last.unread)
+      ) {
+        return;
+      }
+      lastAcknowledged.current = next;
       sendRead(
         { organizationId, conversationId, throughMessageId },
         {
           // Let a later remount retry after a transient failure.
           onError: () => {
-            if (lastAcknowledged.current === key)
+            if (lastAcknowledged.current === next)
               lastAcknowledged.current = null;
           },
         },
@@ -477,13 +482,16 @@ export function Thread({
                 ) : null}
                 {messages.length === 0 ? (
                   <Notice title={t("inbox.noMessages")} />
-                ) : (
-                  <AcknowledgeRead
-                    unread={conversation.unreadCount}
-                    newestId={messages[messages.length - 1]!.id}
-                    acknowledge={acknowledge}
-                  />
-                )}
+                ) : null}
+                <AcknowledgeRead
+                  unread={conversation.unreadCount}
+                  newestId={messages.at(-1)?.id ?? null}
+                  customerMessageId={
+                    messages.findLast((m) => m.senderType === "visitor")?.id ??
+                    null
+                  }
+                  acknowledge={acknowledge}
+                />
                 {messages.map((message, index) => {
                   const previous = messages[index - 1];
                   const newDay =
@@ -626,20 +634,30 @@ function MessagesSkeleton() {
  * rendered message list, so it only exists while that message is on screen:
  * nothing can be acknowledged from cache behind an error state. The server
  * counts only visitor messages after the id, and the call is idempotent.
+ * Opening the thread and each new customer message count even with nothing
+ * unread: the unread count is shared by the team, but the bell alerts about
+ * the conversation are this user's own (issue #1061). For the same reason a
+ * thread without messages, such as a new child ticket, is acknowledged too.
  */
 function AcknowledgeRead({
   unread,
   newestId,
+  customerMessageId,
   acknowledge,
-}: {
-  unread: number;
-  newestId: string;
-  acknowledge: (throughMessageId: string, unread: number) => void;
+}: Acknowledgement & {
+  newestId: string | null;
+  acknowledge: (throughMessageId: string | null, next: Acknowledgement) => void;
 }) {
   useEffect(() => {
-    if (unread > 0) acknowledge(newestId, unread);
-  }, [unread, newestId, acknowledge]);
+    acknowledge(newestId, { customerMessageId, unread });
+  }, [unread, newestId, customerMessageId, acknowledge]);
   return null;
+}
+
+interface Acknowledgement {
+  /** The newest customer message on screen, if any. */
+  customerMessageId: string | null;
+  unread: number;
 }
 
 /** Which held send a reply collision belongs to (issue #517). */

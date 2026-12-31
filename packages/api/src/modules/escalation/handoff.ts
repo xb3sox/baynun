@@ -41,6 +41,11 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
 import { isDemoWorkspace } from "../demo/config";
+import {
+  alertCustomerReply,
+  alertHandoff,
+  readConversationAlerts,
+} from "../inbox/alerts";
 import { routeHandoff } from "../inbox/assignment";
 import { endSlaCycle, startSlaCycle } from "../inbox/sla";
 import { lockChatAfterContact } from "../privacy/contact-links";
@@ -264,6 +269,20 @@ async function applyLockedTransition(
       workspaceId: input.workspaceId,
       conversationId: input.conversationId,
     });
+    // Once routed, so the teammate it went to is the one alerted (#1061).
+    await alertHandoff(tx, {
+      workspaceId: input.workspaceId,
+      conversationId: input.conversationId,
+      reason: input.reason,
+    });
+  }
+  // Whoever takes it over has seen what its alerts were about.
+  if (input.event === "takeover" && input.actor.id) {
+    await readConversationAlerts(tx, {
+      workspaceId: input.workspaceId,
+      conversationId: input.conversationId,
+      userId: input.actor.id,
+    });
   }
 
   // Inbox SLAs (issue #521): a stay in the human queue is one SLA cycle.
@@ -352,9 +371,9 @@ export async function recordVisitorMessage(input: {
       )
       .limit(1);
     const mergedInto = peek?.mergedIntoId ?? null;
-    const targetLocked =
-      mergedInto !== null &&
-      (await lockConversation(tx, input.workspaceId, mergedInto)) !== undefined;
+    const target = mergedInto
+      ? await lockConversation(tx, input.workspaceId, mergedInto)
+      : undefined;
     const row = await lockConversation(
       tx,
       input.workspaceId,
@@ -401,7 +420,8 @@ export async function recordVisitorMessage(input: {
     // The target's thread shows this message too: it counts it unread
     // (unless the conversation was re-pointed meanwhile, to a target that
     // is not locked here).
-    if (mergedInto && targetLocked && row.mergedIntoId === mergedInto) {
+    const thread = row.mergedIntoId === mergedInto ? target : undefined;
+    if (mergedInto && thread) {
       await tx
         .update(conversation)
         .set({ unreadCount: sql`${conversation.unreadCount} + 1` })
@@ -411,6 +431,18 @@ export async function recordVisitorMessage(input: {
             eq(conversation.workspaceId, input.workspaceId),
           ),
         );
+    }
+
+    // Also while it waits: staff may have read, or answered, the handoff alert.
+    // A merged conversation can wait while its target does not.
+    const isOnPerson = [state.status, thread?.status].some(
+      (status) => status === "waiting" || status === "human_handling",
+    );
+    if (isOnPerson) {
+      await alertCustomerReply(tx, {
+        workspaceId: input.workspaceId,
+        conversationId: input.conversationId,
+      });
     }
 
     return {

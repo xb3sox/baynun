@@ -57,6 +57,12 @@ import {
 } from "../whatsapp/outbox";
 import { findTemplate, renderTemplateBody } from "../whatsapp/templates";
 import { getWhatsAppThreadState } from "../whatsapp/window";
+import {
+  alertAssignment,
+  clearAnsweredAlerts,
+  readConversationAlerts,
+  visibleAlerts,
+} from "./alerts";
 import { autoAssignInTeam, openConversationCount } from "./assignment";
 import { assertNoReplyCollision } from "./collision";
 import { toExportCsv, toExportJson } from "./export-format";
@@ -997,11 +1003,12 @@ export async function listConversationMessages(input: {
  * becomes the number of visitor messages created after it. Exact, so a
  * visitor message that arrived after the snapshot stays unread, and
  * idempotent (the count never goes up, repeating the call is a no-op).
+ * Null when the thread had no message: every visitor message came after.
  */
 export async function markConversationRead(
   actor: InboxActor,
   conversationId: string,
-  throughMessageId: string,
+  throughMessageId: string | null,
 ) {
   await db.transaction(async (tx) => {
     const row = await assertConversation(
@@ -1016,17 +1023,21 @@ export async function markConversationRead(
       actor.workspaceId,
       conversationId,
     );
-    const [through] = await tx
-      .select({ createdAt: sql<string>`${message.createdAt}::text` })
-      .from(message)
-      .where(
-        and(
-          eq(message.id, throughMessageId),
-          inArray(message.conversationId, threadIds),
-        ),
-      )
-      .limit(1);
-    if (!through) throw notFound("Message");
+    let isUnseen: SQL | undefined;
+    if (throughMessageId !== null) {
+      const [through] = await tx
+        .select({ createdAt: sql<string>`${message.createdAt}::text` })
+        .from(message)
+        .where(
+          and(
+            eq(message.id, throughMessageId),
+            inArray(message.conversationId, threadIds),
+          ),
+        )
+        .limit(1);
+      if (!through) throw notFound("Message");
+      isUnseen = sql`(${message.createdAt}, ${message.id}) > (${through.createdAt}::timestamp, ${throughMessageId})`;
+    }
 
     const [after] = await tx
       .select({ count: sql<number>`count(*)::int` })
@@ -1035,9 +1046,18 @@ export async function markConversationRead(
         and(
           inArray(message.conversationId, threadIds),
           eq(message.senderType, "visitor"),
-          sql`(${message.createdAt}, ${message.id}) > (${through.createdAt}::timestamp, ${throughMessageId})`,
+          isUnseen,
         ),
       );
+    // A newer customer message was not seen: an unread alert stands for it too
+    // (a burst alerts once), so the alerts stay until the agent reads it.
+    if (!after?.count) {
+      await readConversationAlerts(tx, {
+        workspaceId: actor.workspaceId,
+        conversationId,
+        userId: actor.userId,
+      });
+    }
     const unread = Math.min(row.unreadCount, after?.count ?? 0);
     if (unread === row.unreadCount) return;
     await tx
@@ -1155,6 +1175,14 @@ export async function saveAssignment(
       { from: row.assignedUserId, to: assigneeId },
       tx,
     );
+    if (assigneeId) {
+      await alertAssignment(tx, {
+        workspaceId: actor.workspaceId,
+        conversationId,
+        assigneeId,
+        actorId: actor.userId,
+      });
+    }
   });
 }
 
@@ -1210,12 +1238,20 @@ export async function saveConversationTeam(
       );
     }
     if (teamId && !row.assignedUserId && ROUTABLE_STATUSES.has(row.status)) {
-      await autoAssignInTeam(tx, {
+      const assigneeId = await autoAssignInTeam(tx, {
         workspaceId: actor.workspaceId,
         conversationId,
         teamId,
         actor: { type: "user", id: actor.userId },
       });
+      if (assigneeId) {
+        await alertAssignment(tx, {
+          workspaceId: actor.workspaceId,
+          conversationId,
+          assigneeId,
+          actorId: actor.userId,
+        });
+      }
     }
   });
 }
@@ -1731,6 +1767,11 @@ export async function sendStaffReply(
       // The window closed since the check above: refuse, store nothing.
       if (!queued.queued) throw policyConflict(queued.code);
     }
+    await clearAnsweredAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
 
     await tx
       .update(conversation)
@@ -1922,6 +1963,12 @@ export async function retryMessageSend(
       // Rolls back: the message keeps its earlier failure.
       if (!queued.queued) throw policyConflict(queued.code);
     }
+    // Sent again by this person: their reply.
+    await clearAnsweredAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
     await audit(
       actor,
       "conversation.retry_send",
@@ -2020,6 +2067,11 @@ export async function sendTemplateMessage(
       messageId: saved.id,
     });
     if (!queued.queued) throw policyConflict(queued.code);
+    await clearAnsweredAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
 
     await tx
       .update(conversation)
@@ -2340,6 +2392,7 @@ export function listNotifications(input: {
     .where(
       and(
         eq(notification.workspaceId, input.workspaceId),
+        visibleAlerts(input.userId),
         input.unreadOnly
           ? and(
               isNull(notification.readAt),
@@ -2369,6 +2422,7 @@ export function markNotificationsRead(
           and(
             eq(notification.workspaceId, actor.workspaceId),
             eq(notification.id, notificationId),
+            visibleAlerts(actor.userId),
           ),
         )
         .limit(1);
@@ -2380,6 +2434,7 @@ export function markNotificationsRead(
       from ${notification}
       where ${notification.workspaceId} = ${actor.workspaceId}
         and ${notification.readAt} is null
+        and ${visibleAlerts(actor.userId)}
         ${notificationId ? sql`and ${notification.id} = ${notificationId}` : sql``}
       on conflict do nothing
       returning "notification_id" as id`);

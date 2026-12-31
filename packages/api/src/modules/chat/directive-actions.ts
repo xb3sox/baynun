@@ -13,15 +13,11 @@
  * Appointment fields are grounded the same way (`appointmentFromVisitor`).
  */
 import { and, eq } from "@workspace/db";
-import {
-  contact,
-  conversation,
-  message,
-  notification,
-} from "@workspace/db/schema";
+import { contact, conversation, message } from "@workspace/db/schema";
 
 import { createAppointmentFromDirective } from "../appointments/service";
 import { transitionConversation } from "../escalation/handoff";
+import { alertHandoff } from "../inbox/alerts";
 import { upsertConversationLead } from "../leads/service";
 import {
   extractEmailCandidates,
@@ -403,13 +399,15 @@ export async function applyChatDirectives(
       },
       tx,
     );
-    await tx.insert(notification).values({
-      workspaceId: input.workspaceId,
-      type: "escalation",
-      title: "A conversation needs a person",
-      body: `Reason: ${reason}`,
-      resourceRef: input.conversationId,
-    });
+    // The built-in handoff alerts staff itself; Chatwoot's agents are alerted
+    // there, and this workspace here.
+    if (conv.channel === "chatwoot") {
+      await alertHandoff(tx, {
+        workspaceId: input.workspaceId,
+        conversationId: input.conversationId,
+        reason,
+      });
+    }
     outcome.escalated = true;
     outcome.escalationReason = reason;
   }

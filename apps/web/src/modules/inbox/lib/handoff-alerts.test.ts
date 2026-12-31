@@ -4,9 +4,10 @@ import { freshHandoffs, parseAlertsSetting } from "./handoff-alerts";
 
 const row = (
   id: string,
-  type: "escalation" | "lead" = "escalation",
+  type: "escalation" | "lead" | "system" = "escalation",
   readAt: string | null = null,
-) => ({ id, type, readAt });
+  title = "A conversation needs a person",
+) => ({ id, type, title, readAt });
 
 describe("freshHandoffs", () => {
   it("stays quiet on the first load so old handoffs do not ring", () => {
@@ -25,6 +26,15 @@ describe("freshHandoffs", () => {
     expect(fresh.map((item) => item.id)).toEqual(["b"]);
     expect(seen.has("b")).toBe(true);
     expect(seen.has("c")).toBe(true);
+  });
+
+  it("rings for a conversation on this teammate, not for other notices", () => {
+    const { fresh } = freshHandoffs(new Set<string>(), [
+      row("a", "system", null, "A conversation was assigned to you"),
+      row("b", "system", null, "A customer wrote in a conversation you handle"),
+      row("c", "system", null, "SLA breached"),
+    ]);
+    expect(fresh.map((item) => item.id)).toEqual(["a", "b"]);
   });
 
   it("does not ring twice for the same handoff", () => {

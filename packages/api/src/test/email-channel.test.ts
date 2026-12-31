@@ -48,7 +48,12 @@ import {
   createEmailChannelRouter,
   createEmailInboundRouter,
 } from "../modules/channels/email/router";
+import {
+  recordVisitorMessage,
+  transitionConversation,
+} from "../modules/escalation/handoff";
 import { createEscalationRouter } from "../modules/escalation/webhook";
+import { retryMessageSend } from "../modules/inbox/service";
 import { onError } from "../utils/on-error";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
@@ -727,6 +732,162 @@ describe("Issue #108: email channel", () => {
     );
     expect(conflict.code).toBe("email.address_taken");
   });
+
+  it.each([
+    { act: "approving", isMerged: false },
+    { act: "approving", isMerged: true },
+    { act: "re-sending", isMerged: false },
+    { act: "re-sending", isMerged: true },
+  ])(
+    "$act a draft clears the sender's alert, so the next message alerts again (issue #1061, merged: $isMerged)",
+    async ({ act, isMerged }) => {
+      const key = `alerts-${act}-${isMerged}-${RUN_ID}`;
+      const receive = async (from: string, id: string) => {
+        const { conversationId } = await json<{ conversationId: string }>(
+          postInbound(token, {
+            from: `${from}-${key}@example.com`,
+            subject: "Hours",
+            text: "When do you open?",
+            messageId: `<${from}-${id}-${key}@mail.example.com>`,
+          }),
+          200,
+        );
+        return conversationId;
+      };
+      const source = await receive("lama", "1");
+      const draft = (await messagesOf(source)).find(
+        (m) => m.senderType === "agent",
+      );
+      // The thread staff see: the merge target, once merged.
+      const target = isMerged ? await receive("lama2", "1") : source;
+      if (isMerged) {
+        await db
+          .update(conversation)
+          .set({ mergedIntoId: target })
+          .where(eq(conversation.id, source));
+      }
+      await db
+        .update(conversation)
+        .set({
+          status: "human_handling",
+          handlingMode: "human",
+          assignedUserId: member.id,
+        })
+        .where(eq(conversation.id, target));
+      const write = () =>
+        recordVisitorMessage({
+          workspaceId: orgA,
+          conversationId: source,
+          content: "Hello?",
+        });
+      const alerts = async () => {
+        const { notifications } = await json<{
+          notifications: Array<{ title: string; resourceRef: string | null }>;
+        }>(
+          appRouter.request(
+            `${ORIGIN}/api/organizations/${orgA}/inbox/notifications?unread=true&limit=100`,
+            { headers: { cookie: member.cookie, origin: ORIGIN } },
+          ),
+          200,
+        );
+        return notifications
+          .filter((row) => row.resourceRef === target)
+          .map((row) => row.title);
+      };
+      const replied = "A customer wrote in a conversation you handle";
+      await write();
+      expect(await alerts()).toEqual([replied]);
+      if (act === "approving") {
+        await json(call(member, "POST", approvePath(orgA, draft!.id), {}), 200);
+      } else {
+        await db
+          .update(message)
+          .set({ deliveryStatus: "failed" })
+          .where(eq(message.id, draft!.id));
+        await retryMessageSend(
+          { workspaceId: orgA, userId: member.id },
+          source,
+          draft!.id,
+        );
+      }
+      expect(await alerts()).toEqual([]);
+      await write();
+      expect(await alerts()).toEqual([replied]);
+    },
+  );
+
+  it.each(["approving", "re-sending"])(
+    "%s a draft in a waiting chat: the customer's next message alerts again (issue #1061)",
+    async (act) => {
+      const key = `waiting-${act}-${RUN_ID}`;
+      const receive = (id: string) =>
+        json<{ conversationId: string }>(
+          postInbound(token, {
+            from: `${key}@example.com`,
+            subject: "Hours",
+            text: "When do you open?",
+            messageId: `<${id}-${key}@mail.example.com>`,
+            ...(id === "1" ? {} : { inReplyTo: `<1-${key}@mail.example.com>` }),
+          }),
+          200,
+        );
+      const { conversationId } = await receive("1");
+      const draft = (await messagesOf(conversationId)).find(
+        (m) => m.senderType === "agent",
+      );
+      await transitionConversation({
+        workspaceId: orgA,
+        conversationId,
+        event: "escalate",
+        actor: { type: "system" },
+      });
+      const alertsOf = async (actor: Actor) => {
+        const { notifications } = await json<{
+          notifications: Array<{ title: string; resourceRef: string | null }>;
+        }>(
+          appRouter.request(
+            `${ORIGIN}/api/organizations/${orgA}/inbox/notifications?unread=true&limit=100`,
+            { headers: { cookie: actor.cookie, origin: ORIGIN } },
+          ),
+          200,
+        );
+        return notifications
+          .filter((row) => row.resourceRef === conversationId)
+          .map((row) => row.title);
+      };
+      const handoff = "A conversation needs a person";
+      expect(await alertsOf(member)).toEqual([handoff]);
+      if (act === "approving") {
+        await json(call(member, "POST", approvePath(orgA, draft!.id), {}), 200);
+      } else {
+        await db
+          .update(message)
+          .set({ deliveryStatus: "failed" })
+          .where(eq(message.id, draft!.id));
+        await retryMessageSend(
+          { workspaceId: orgA, userId: member.id },
+          conversationId,
+          draft!.id,
+        );
+      }
+      expect(await alertsOf(member)).toEqual([]);
+      expect(await receive("2")).toMatchObject({ conversationId });
+      await receive("3");
+      expect(await alertsOf(member)).toEqual([
+        "A customer wrote in a conversation you handle",
+      ]);
+      // Who had not looked yet keeps the one alert they had.
+      expect(await alertsOf(owner)).toEqual([handoff]);
+      const [chat] = await db
+        .select({
+          status: conversation.status,
+          assignedUserId: conversation.assignedUserId,
+        })
+        .from(conversation)
+        .where(eq(conversation.id, conversationId));
+      expect(chat).toEqual({ status: "waiting", assignedUserId: null });
+    },
+  );
 
   it("auto mode sends the reply right away; auto-replies are never answered", async () => {
     await json(
