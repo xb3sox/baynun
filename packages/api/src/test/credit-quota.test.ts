@@ -183,6 +183,8 @@ describe("Issue #415: credit-weighted monthly AI quota", () => {
         limit: enforced.limit,
         planLimit: enforced.planLimit,
         credits: 5,
+        paused: null,
+        resetsAt: new Date("2030-07-01T00:00:00.000Z"),
       });
       expect(enforced.limit).toBe(enforced.planLimit + 5);
     });

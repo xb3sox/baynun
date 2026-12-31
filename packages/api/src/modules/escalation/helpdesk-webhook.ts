@@ -1,12 +1,11 @@
 import { Hono } from "hono";
 
-import { and, eq, sql } from "@workspace/db";
+import { and, eq } from "@workspace/db";
 import {
   chatwootMapping,
   conversation,
   helpdeskConnection,
   helpdeskTicket,
-  message,
   webhookDelivery,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -18,11 +17,7 @@ import { env } from "../../env";
 import { localize } from "../../middleware";
 import { onError } from "../../utils/on-error";
 import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
-import { staffReplyEnvelope } from "../channels/email/outbound";
-import { deliverPendingChannelReplies } from "../channels/push";
-import { STORED_READ_CHANNELS } from "../inbox/guards";
-import { sendWhatsAppMessage } from "../whatsapp/outbox";
-import { safeErrorInfo } from "../whatsapp/service";
+import { pushAgentReply, storeAgentReply } from "./agent-reply";
 import {
   FRESHDESK_SECRET_HEADER,
   parseFreshdeskWebhook,
@@ -207,45 +202,11 @@ async function applyEvent(
     );
 
     if (event.type === "agent_reply") {
-      // Delivered like a staff reply from the inbox: widget and hosted
-      // visitors read stored replies; other channels need their sender, so
-      // the reply waits `pending` (WhatsApp queues its send job here,
-      // Telegram, Meta and email are pushed once this commits).
-      const email =
-        locked.channel === "email"
-          ? await staffReplyEnvelope(tx, row.workspaceId, ticket.conversationId)
-          : null;
-      const [saved] = await tx
-        .insert(message)
-        .values({
-          conversationId: ticket.conversationId,
-          senderType: "human",
-          content: event.body,
-          deliveryStatus: STORED_READ_CHANNELS.has(locked.channel)
-            ? "sent"
-            : "pending",
-          ...(email ? { metadata: { email } } : {}),
-          createdAt: sql`clock_timestamp()`,
-        })
-        .returning({ id: message.id });
-      if (!saved) throw new Error("Failed to store helpdesk reply");
-      if (locked.channel === "whatsapp") {
-        // Outside the 24h window the reply is stored `failed` with the
-        // reason (staff are notified) instead of queued.
-        await sendWhatsAppMessage(tx, {
-          workspaceId: row.workspaceId,
-          messageId: saved.id,
-        });
-      }
-      await tx
-        .update(conversation)
-        .set({ lastMessageAt: sql`clock_timestamp()` })
-        .where(
-          and(
-            eq(conversation.id, ticket.conversationId),
-            eq(conversation.workspaceId, row.workspaceId),
-          ),
-        );
+      await storeAgentReply(tx, {
+        workspaceId: row.workspaceId,
+        conversation: locked,
+        content: event.body,
+      });
       return "applied";
     }
 
@@ -270,18 +231,10 @@ async function applyEvent(
     return "applied";
   });
 
-  // A Telegram, Messenger, Instagram or email reply is a network call, made
-  // after the commit (a no-op for other channels); a failed push is settled on
-  // the message, never thrown.
   if (outcome === "applied" && event.type === "agent_reply") {
-    await deliverPendingChannelReplies({
+    await pushAgentReply({
       workspaceId: row.workspaceId,
       conversationId: ticket.conversationId,
-    }).catch((error: unknown) => {
-      logger.error(
-        { ...safeErrorInfo(error), conversationId: ticket.conversationId },
-        "Pushing the helpdesk reply failed",
-      );
     });
   }
   return outcome;

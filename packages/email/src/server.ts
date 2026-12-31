@@ -1,3 +1,4 @@
+import { reportOutage } from "@workspace/monitoring-web/server";
 import { logger } from "@workspace/shared/logger";
 
 import { strategy } from "./providers";
@@ -7,6 +8,27 @@ import { getTemplate } from "./templates";
 import type { EmailThreadingHeaders } from "./providers/types";
 import type { EmailTemplate, EmailVariables } from "./types";
 import type { EmailHeaders } from "./utils/headers";
+
+/** Hands an email to the mail service; a failure is reported (#1071). */
+const deliver: typeof strategy.send = async (email) => {
+  try {
+    await strategy.send(email);
+  } catch (error) {
+    await reportOutage("email", error, mailFailure(error));
+    throw error;
+  }
+};
+
+/** The mail client's code and SMTP status; its message holds addresses. */
+const mailFailure = (error: unknown) => {
+  if (!(error instanceof Error)) return {};
+  const code = "code" in error ? error.code : undefined;
+  const status = "responseCode" in error ? error.responseCode : undefined;
+  return {
+    ...(typeof code === "string" && /^E[A-Z]+$/.test(code) ? { code } : {}),
+    ...(typeof status === "number" ? { statusCode: status } : {}),
+  };
+};
 
 const sendEmail = async <T extends EmailTemplate>({
   to,
@@ -31,7 +53,7 @@ const sendEmail = async <T extends EmailTemplate>({
       locale,
     });
 
-    const result = await strategy.send({ to, subject, html, text, headers });
+    const result = await deliver({ to, subject, html, text, headers });
     logger.info(`Email sent successfully to ${to}`);
 
     return result;
@@ -56,7 +78,7 @@ const sendRawEmail = async ({
   headers?: EmailHeaders;
 } & EmailThreadingHeaders) => {
   logger.info(`Sending raw email to ${to}`);
-  return strategy.send({ to, subject, html, text, headers, ...threading });
+  return deliver({ to, subject, html, text, headers, ...threading });
 };
 
 /**

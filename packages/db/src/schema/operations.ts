@@ -159,6 +159,41 @@ export const deletedUsage = pgTable(
 );
 
 /**
+ * Charged WhatsApp template sends of deleted conversations and messages
+ * (issue #1101), so deleting content never lowers the month's fees: the
+ * billing page and the margin report add it to the live messages
+ * (`countWhatsAppTemplates`). Written only by database triggers (migration
+ * 0120), whichever path deletes. Counts per workspace, UTC month and template
+ * category, nothing else: no text, name or number, and no contact or
+ * conversation, so contact erase leaves it alone. It goes with the workspace.
+ */
+export const deletedTemplateSend = pgTable(
+  "deleted_template_send",
+  {
+    // Database default: the triggers insert these rows.
+    id: text()
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    workspaceId: text()
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    // The UTC month the messages were sent in, `YYYY-MM`.
+    period: text().notNull(),
+    // Null when it was not known any more: charged as for a live message.
+    category: text(),
+    count: integer().notNull(),
+  },
+  (t) => [
+    index("deleted_template_send_workspace_period_idx").on(
+      t.workspaceId,
+      t.period,
+    ),
+    // Platform-wide month totals (admin AI margins, #588).
+    index("deleted_template_send_period_idx").on(t.period),
+  ],
+);
+
+/**
  * AI margin alerts sent to the platform admins (#588): one row per UTC month
  * (`YYYY-MM`), kind and workspace (`workspace_margin`), or per month with no
  * workspace (`total_spend`, the platform-wide cap). The unique key (nulls not

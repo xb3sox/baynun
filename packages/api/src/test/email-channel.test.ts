@@ -48,6 +48,7 @@ import {
   createEmailChannelRouter,
   createEmailInboundRouter,
 } from "../modules/channels/email/router";
+import { recordVisitorMessage } from "../modules/escalation/handoff";
 import { createEscalationRouter } from "../modules/escalation/webhook";
 import { onError } from "../utils/on-error";
 import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
@@ -763,6 +764,72 @@ describe("Issue #108: email channel", () => {
     });
     expect((await staffStateOf(stored!.conversationId)).alerts).toEqual([]);
   });
+
+  it.each([false, true])(
+    "approving a draft clears the approver's alert, so the next message alerts again (issue #1061, merged: %s)",
+    async (isMerged) => {
+      const key = `alerts-${isMerged}-${RUN_ID}`;
+      const receive = async (from: string, id: string) => {
+        const { conversationId } = await json<{ conversationId: string }>(
+          postInbound(token, {
+            from: `${from}-${key}@example.com`,
+            subject: "Hours",
+            text: "When do you open?",
+            messageId: `<${from}-${id}-${key}@mail.example.com>`,
+          }),
+          200,
+        );
+        return conversationId;
+      };
+      const source = await receive("lama", "1");
+      const draft = (await messagesOf(source)).find(
+        (m) => m.senderType === "agent",
+      );
+      // The thread staff see: the merge target, once merged.
+      const target = isMerged ? await receive("lama2", "1") : source;
+      if (isMerged) {
+        await db
+          .update(conversation)
+          .set({ mergedIntoId: target })
+          .where(eq(conversation.id, source));
+      }
+      await db
+        .update(conversation)
+        .set({
+          status: "human_handling",
+          handlingMode: "human",
+          assignedUserId: member.id,
+        })
+        .where(eq(conversation.id, target));
+      const write = () =>
+        recordVisitorMessage({
+          workspaceId: orgA,
+          conversationId: source,
+          content: "Hello?",
+        });
+      const alerts = async () => {
+        const { notifications } = await json<{
+          notifications: Array<{ title: string; resourceRef: string | null }>;
+        }>(
+          appRouter.request(
+            `${ORIGIN}/api/organizations/${orgA}/inbox/notifications?unread=true&limit=100`,
+            { headers: { cookie: member.cookie, origin: ORIGIN } },
+          ),
+          200,
+        );
+        return notifications
+          .filter((row) => row.resourceRef === target)
+          .map((row) => row.title);
+      };
+      const replied = "A customer wrote in a conversation you handle";
+      await write();
+      expect(await alerts()).toEqual([replied]);
+      await json(call(member, "POST", approvePath(orgA, draft!.id), {}), 200);
+      expect(await alerts()).toEqual([]);
+      await write();
+      expect(await alerts()).toEqual([replied]);
+    },
+  );
 
   it("auto mode sends the reply right away; auto-replies are never answered", async () => {
     await json(

@@ -19,6 +19,7 @@ import {
 } from "../../../middleware";
 import { extractRequestAuditMeta } from "../../audit/service";
 import { enqueueInlineSource } from "../../knowledge/router";
+import { returnToStartOnFailure } from "../connect-return";
 import {
   connectorReturnPathSchema,
   connectorReturnUrl,
@@ -197,6 +198,17 @@ async function requireGrant(
 export const googleDriveCallbackRouter = new Hono().get(
   "/callback",
   requireDriveEnabled,
+  // An expired state still names the page to go back to (`now` = 0).
+  returnToStartOnFailure(
+    "google_drive",
+    (raw) =>
+      verifyConnectorState(
+        raw,
+        getDriveConfig().clientSecret,
+        "google_drive",
+        0,
+      ).returnPath ?? "/dashboard",
+  ),
   enforceAuth,
   (c, next) =>
     enforceOrganizationPermission({

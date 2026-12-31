@@ -67,11 +67,15 @@ measured against.
   owner and legal decision (the policy text changes with it).
 - The worker sweep (`runRetentionSweepLoop`, hourly, 100 per pass, a full
   batch runs the next pass at once, SKIP LOCKED so replicas can share it;
-  conversations held by a contact erase or merge are left out until the next
-  hour while the run goes on with the others)
+  conversations held by a contact erase or merge, or of a workspace being
+  deleted (#1237), are left out until the next hour while the run goes on
+  with the others)
   deletes a conversation once every activity is older than the window: its
   last message time, each message and attachment, and each appointment
   change. A pending outbound message or an upcoming appointment keeps it.
+  A chat merged into another one is deleted only once that chat's own
+  activity is older than the window too, because the main chat still shows it
+  (#1179). A main chat is never kept for the chats merged into it.
 - Stored attachment files are deleted first; a thread is deleted only once
   all its files are gone, so a storage failure leaves it for the next pass.
   Messages, attachment rows, feedback, labels, Chatwoot links and appointment
@@ -98,7 +102,11 @@ measured against.
   data: erase and retention leave it, and it is not in the export.
 - AI usage events (`ai_cost_event`) hold model, tokens and cost only. They
   outlive the agent, without its id.
-- Both go with the workspace.
+- Its charged WhatsApp template messages leave one `deleted_template_send`
+  row per UTC month and template category: workspace, month, category, count
+  (issue #1101). No text, template name, number, contact or conversation id,
+  so the same rules apply.
+- All of these go with the workspace.
 
 ### Phone calls (issues #526, #529)
 
@@ -127,7 +135,9 @@ measured against.
 - Workspace erase — Better Auth `/organization/delete` (owners): every
   stored object under the workspace's prefixes, then `workspace.erased` and
   the organization row (every workspace-scoped table cascades). Audit,
-  billing and tax records are kept.
+  billing and tax records are kept. It waits for a contact erase or an agent
+  delete already running there; one that starts later is refused (409,
+  #1265).
 
 #### What a contact erase covers (#1027)
 
@@ -187,7 +197,9 @@ Kept on purpose:
   open, then any other skip. One follow-up goes on per number, bot or Page,
   and a reply not judged yet in any of the person's chats there is judged
   before the next message, also when it came after its mission ended (#1120).
-  Campaign and call-campaign rows of the merged contact are deleted.
+  WhatsApp campaign places move too (#1123): a campaign that had both keeps one
+  row, a sent one first, then one still to send, so nobody gets it twice.
+  Call-campaign rows of the merged contact are deleted.
 - Inbound webhook bodies are never stored, so there is nothing to erase.
 - Work in flight: a message, tool call, question or reply event of an erased
   conversation waits for the erase, then stores nothing. An inbound message

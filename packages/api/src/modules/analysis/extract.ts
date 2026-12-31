@@ -15,6 +15,7 @@ import {
   CONVERSATION_SENTIMENTS,
 } from "@workspace/db/schema";
 
+import { reportModelFailure } from "../ai/outage";
 import { estimateTokens } from "../chat/model-gateway";
 import { scrubPii } from "../core/adapters/trace-adapter";
 import { redactContactDetails } from "../privacy/redact-contact";
@@ -344,7 +345,8 @@ export async function extractConversationAnalysis(input: {
         completionTokens: res.usage.outputTokens ?? estimateTokens(res.text),
       },
     };
-  } catch {
+  } catch (error) {
+    await reportModelFailure(error);
     return {
       ok: false,
       status: timeout.aborted ? "aborted" : "errored",
