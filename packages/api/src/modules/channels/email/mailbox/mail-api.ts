@@ -147,10 +147,14 @@ function headerText(value: string): string {
     .join(FOLD);
 }
 
+/** Whether an address can be written into a reply's headers. */
+export function isReplyAddress(value: string): boolean {
+  return PLAIN_ADDRESS.test(value.trim());
+}
+
 function address(value: string): string {
-  const trimmed = value.trim();
-  if (!PLAIN_ADDRESS.test(trimmed)) throw new Error("Invalid reply address");
-  return trimmed;
+  if (!isReplyAddress(value)) throw new Error("Invalid reply address");
+  return value.trim();
 }
 
 function messageIds(values: Array<string | null | undefined>): string[] {

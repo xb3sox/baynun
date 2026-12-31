@@ -992,6 +992,9 @@ importers:
       '@workspace/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@workspace/monitoring-web':
+        specifier: workspace:*
+        version: link:../monitoring/web
       '@workspace/ui':
         specifier: workspace:*
         version: link:../ui/shared

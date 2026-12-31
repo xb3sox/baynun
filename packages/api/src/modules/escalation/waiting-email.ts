@@ -252,7 +252,7 @@ async function recipientsOf(tx: AuditTx, handoff: DueHandoff) {
 }
 
 /** The member's inbox language, else their report's, else the default. */
-const localeOf = (recipient: {
+export const memberEmailLocale = (recipient: {
   inboxLanguage: string | null;
   reportLocale: string | null;
 }): string =>
@@ -276,7 +276,7 @@ async function emailsFor(
   };
   return recipients.map((recipient) => ({
     to: recipient.email,
-    locale: localeOf(recipient),
+    locale: memberEmailLocale(recipient),
     variables,
   }));
 }

@@ -4,7 +4,12 @@ import { order, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { monthlyRevenue, pricedVariant } from "../funnel/mrr";
-import { computeMarginReport, marginConfigFromEnv, monthBounds } from "./calc";
+import {
+  computeMarginReport,
+  marginConfigFromEnv,
+  marginPeriod,
+  monthBounds,
+} from "./calc";
 
 import type {
   CashRevenue,
@@ -99,13 +104,16 @@ async function getAiCosts(executor: Executor, start: Date, end: Date) {
   }));
 }
 
-/** Delivered (charged) template sends on WhatsApp, by template category. */
+/**
+ * Delivered (charged) template sends on WhatsApp, by template category, with
+ * those of deleted chats (`deleted_template_send`, #1101).
+ */
 function getWhatsAppTemplateCounts(
   executor: Executor,
   start: Date,
   end: Date,
 ): Promise<WhatsAppTemplateCount[]> {
-  return countWhatsAppTemplates(executor, start, end, sql`true`);
+  return countWhatsAppTemplates(executor, start, end, () => sql`true`);
 }
 
 /**
@@ -123,35 +131,52 @@ export async function getWorkspaceWhatsAppTemplateCounts(
     executor,
     start,
     end,
-    sql`c.workspace_id = ${workspaceId}`,
+    (column) => sql`${column} = ${workspaceId}`,
   );
 }
 
+/**
+ * Live and kept rows in one statement, so a delete in between is counted
+ * once. The triggers of migration 0120 repeat what counts as charged and its
+ * category: change both together. `start` and `end` are month bounds.
+ */
 async function countWhatsAppTemplates(
   executor: Executor,
   start: Date,
   end: Date,
-  scope: SQL,
+  scope: (workspaceId: SQL) => SQL,
 ): Promise<WhatsAppTemplateCount[]> {
   const rows = await executor.execute<{
     workspaceId: string;
     category: string | null;
     count: string;
   }>(sql`
-    select c.workspace_id as "workspaceId",
-      t.category::text as "category",
-      count(*)::text as "count"
-    from message m
-    join conversation c on c.id = m.conversation_id
-    left join whatsapp_template t
-      on t.id = m.metadata -> 'whatsappTemplate' ->> 'templateId'
-      and t.workspace_id = c.workspace_id
-    where m.created_at >= ${utc(start)} and m.created_at < ${utc(end)}
-      and c.channel = 'whatsapp'
-      and m.metadata ? 'whatsappTemplate'
-      and m.delivery_status in ('delivered', 'read')
-      and ${scope}
-    group by c.workspace_id, t.category
+    select sent.workspace_id as "workspaceId", sent.category as "category",
+      sum(sent.count)::text as "count"
+    from (
+      select c.workspace_id,
+        coalesce(
+          m.metadata -> 'whatsappTemplate' ->> 'category', t.category::text
+        ) as category,
+        1 as count
+      from message m
+      join conversation c on c.id = m.conversation_id
+      left join whatsapp_template t
+        on t.id = m.metadata -> 'whatsappTemplate' ->> 'templateId'
+        and t.workspace_id = c.workspace_id
+      where m.created_at >= ${utc(start)} and m.created_at < ${utc(end)}
+        and c.channel = 'whatsapp'
+        and m.metadata ? 'whatsappTemplate'
+        and m.delivery_status in ('delivered', 'read')
+        and ${scope(sql`c.workspace_id`)}
+      union all
+      select d.workspace_id, d.category, d.count
+      from deleted_template_send d
+      where d.period >= ${marginPeriod(start)}
+        and d.period < ${marginPeriod(end)}
+        and ${scope(sql`d.workspace_id`)}
+    ) sent
+    group by 1, 2
   `);
   return rows.map((row) => ({
     workspaceId: row.workspaceId,

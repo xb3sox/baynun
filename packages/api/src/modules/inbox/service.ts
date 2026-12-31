@@ -81,6 +81,7 @@ import {
   storeReplyOriginal,
   translateStaffReply,
 } from "./translation";
+import { isLastMessageUnanswered } from "./unanswered";
 
 import type { AuditTx } from "../audit/service";
 import type { TelegramReplyExtras } from "../channels/telegram/outbound";
@@ -770,6 +771,10 @@ export async function getConversation(
     ...records,
     ...links,
     procedure,
+    lastMessageUnanswered: await isLastMessageUnanswered(
+      workspaceId,
+      conversationId,
+    ),
     whatsapp: state
       ? {
           connectionId: state.connectionId,
@@ -1923,6 +1928,11 @@ export async function retryMessageSend(
       isEmailReply && !msg.hasEmail
         ? await staffReplyEnvelope(tx, actor.workspaceId, conversationId)
         : null;
+    // Kept on the email: a later try that sends nothing does not undo it.
+    const kept =
+      isEmailReply && msg.hasEmail && msg.errorCode === "delivery_unconfirmed"
+        ? sql`jsonb_set(${message.metadata}, '{email,mayHaveArrived}', 'true'::jsonb)`
+        : sql`${message.metadata}`;
     const [updated] = await tx
       .update(message)
       .set({
@@ -1938,8 +1948,8 @@ export async function retryMessageSend(
                 ? sql`(${message.metadata} - 'deliveryError') || ${JSON.stringify({ email })}::jsonb`
                 : isEmailReply && msg.senderType === "agent"
                   ? // Whose reply it is now: the outbox sends it.
-                    sql`jsonb_set(${message.metadata} - 'deliveryError', '{email,approvedBy}', ${JSON.stringify(actor.userId)}::jsonb)`
-                  : sql`${message.metadata} - 'deliveryError'`,
+                    sql`jsonb_set(${kept} - 'deliveryError', '{email,approvedBy}', ${JSON.stringify(actor.userId)}::jsonb)`
+                  : sql`${kept} - 'deliveryError'`,
       })
       .where(eq(message.id, messageId))
       .returning();
@@ -2037,6 +2047,7 @@ export async function sendTemplateMessage(
             templateId: template.id,
             name: template.name,
             languageCode: template.languageCode,
+            category: template.category,
             parameters: input.parameters,
           },
         },
