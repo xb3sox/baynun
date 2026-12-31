@@ -1718,6 +1718,36 @@ describe("Issue #523: mailbox push ingest", () => {
         expect(fixtures.sent).toEqual([]);
       });
 
+      it("may still have been sent when a re-send of an unconfirmed reply cannot renew the sign-in (#1235)", async () => {
+        const reply = await aiDraft("ai-unsure");
+        fixtures.duringSend = async () => {
+          throw new Error("connection lost");
+        };
+        await expect(approve(reply.id)).rejects.toMatchObject({
+          code: "email.delivery_unconfirmed",
+        });
+        await db
+          .update(emailMailbox)
+          .set({ accessTokenExpiresAt: new Date(Date.now() - 1000) })
+          .where(eq(emailMailbox.id, gmailMailboxId));
+        fixtures.refreshStatus = 503;
+        const actor = { workspaceId: orgId, userId: ownerId };
+        await pushChannelReply(
+          actor,
+          await retryMessageSend(actor, reply.conversationId, reply.id, {
+            acceptDuplicateRisk: true,
+          }),
+        );
+        // This try sent nothing; the first one may have.
+        expect(await rowOf(reply.id)).toMatchObject({
+          deliveryStatus: "failed",
+          metadata: { deliveryError: { code: "delivery_unconfirmed" } },
+        });
+        await expect(
+          retryMessageSend(actor, reply.conversationId, reply.id),
+        ).rejects.toMatchObject({ status: 409 });
+      });
+
       it("ignores a late notice about an earlier attempt (#1235)", async () => {
         const reply = await aiDraft("ai-late");
         const mimes: string[] = [];

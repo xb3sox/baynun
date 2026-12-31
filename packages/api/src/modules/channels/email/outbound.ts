@@ -58,6 +58,8 @@ export interface EmailReplyMetadata {
   /** The claim, on the database clock. */
   sendingAt?: string;
   lastError?: string;
+  /** Staff re-sent it after a send nobody confirmed. */
+  mayHaveArrived?: boolean;
   /** The send this is about; its retries share the Message-ID. */
   attemptId?: string;
   /** Message-IDs of the bounce notices that failed it. */
@@ -313,6 +315,7 @@ export async function recordEmailReplySent(
   };
   delete sent.lastError;
   delete sent.sendingAt;
+  delete sent.mayHaveArrived;
   await db
     .update(message)
     .set({
@@ -528,9 +531,14 @@ const pendingReply = and(
   sql`(${message.metadata} -> 'appointmentNotice') is null`,
 );
 
-function failureCodeOf(error: unknown): EmailFailureCode {
+function failureCodeOf(
+  error: unknown,
+  { mayHaveArrived }: EmailReplyMetadata,
+): EmailFailureCode {
   if (isRevoked(error)) return "channel_disconnected";
-  if (isMailboxUnreachable(error)) return "mailbox_unreachable";
+  if (isMailboxUnreachable(error)) {
+    return mayHaveArrived ? "delivery_unconfirmed" : "mailbox_unreachable";
+  }
   return isRefused(error) ? "refused" : "delivery_unconfirmed";
 }
 
@@ -546,7 +554,7 @@ async function failClaimedReply(
   claimed: ClaimedEmailReply,
   error: unknown,
 ): Promise<void> {
-  const code = failureCodeOf(error);
+  const code = failureCodeOf(error, claimed.meta);
   logger.warn(
     { messageId: claimed.id, code, errorName: (error as Error)?.name },
     "Email reply was not sent",
@@ -564,7 +572,7 @@ export async function settleFailedDraft(
   claimed: ClaimedEmailReply,
   error: unknown,
 ): Promise<boolean> {
-  if (failureCodeOf(error) === "delivery_unconfirmed") {
+  if (failureCodeOf(error, claimed.meta) === "delivery_unconfirmed") {
     await failClaimedReply(claimed, error);
     return true;
   }
