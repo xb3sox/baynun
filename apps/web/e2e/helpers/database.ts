@@ -439,3 +439,32 @@ export const forgetAgreement = async (email: string) =>
       delete from agreement_acceptance
       where user_id = (select id from "user" where email = ${email})`;
   });
+
+/**
+ * Waitlist entries in each state, with a long address and store link. The
+ * table belongs to no workspace: remove them with `removeWaitlistEntries`.
+ */
+export const seedWaitlistEntries = async () =>
+  withSql(async (sql) => {
+    const suffix = Math.random().toString(36).slice(2, 10);
+    const states = [
+      { key: "confirmed", confirmedAt: new Date(), invitedAt: null },
+      { key: "invited", confirmedAt: new Date(), invitedAt: new Date() },
+      { key: "pending", confirmedAt: null, invitedAt: null },
+    ];
+    for (const { key, confirmedAt, invitedAt } of states) {
+      await sql`
+        insert into waitlist_entry (id, email, store_url, platform, heard_from,
+          locale, consented_at, confirmed_at, invited_at)
+        values (${`e2e-waitlist-${key}-${suffix}`},
+          ${`e2e-${key}-${suffix}@a-long-store-name.test`},
+          ${`https://a-long-store-name-${suffix}.test`}, 'salla', 'friend',
+          'ar', now(), ${confirmedAt}, ${invitedAt})`;
+    }
+    return suffix;
+  });
+
+export const removeWaitlistEntries = async (suffix: string) =>
+  withSql(async (sql) => {
+    await sql`delete from waitlist_entry where id like ${`e2e-waitlist-%-${suffix}`}`;
+  });

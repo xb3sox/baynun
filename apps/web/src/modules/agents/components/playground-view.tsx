@@ -3,7 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { useQuery } from "@tanstack/react-query";
 import { DefaultChatTransport } from "ai";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
@@ -47,7 +47,9 @@ import { Switch } from "@workspace/ui-web/switch";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { agentBehaviourQuery } from "../behaviour/behaviour";
+import { fetchVersions, versionsKey } from "../flows/flows-api";
 import { useApiErrorText } from "../hooks/use-api-error-text";
+import { useTestDraft } from "../hooks/use-test-draft";
 import { apiErrorFromChatError } from "../lib/api-error";
 import { citationLabel } from "../lib/hosted-chat";
 import { correctionDraft } from "../lib/playground";
@@ -113,7 +115,12 @@ export function PlaygroundView({
   const [fixIndex, setFixIndex] = useState<number | null>(null);
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
-  const storageKey = `baynun:playground:${orgId}:${agentId}`;
+  const [wantsDraft, setWantsDraft] = useTestDraft();
+  const testsDraft = withPanel && wantsDraft;
+  // Each has its own conversation: one is never answered by two versions.
+  const liveKey = `baynun:playground:${orgId}:${agentId}`;
+  const draftKey = `${liveKey}:draft`;
+  const storageKey = testsDraft ? draftKey : liveKey;
   const behaviourQuery = useQuery({
     ...agentBehaviourQuery(orgId, agentId),
     enabled: withPanel && !suggestionsProp && !!orgId,
@@ -123,21 +130,32 @@ export function PlaygroundView({
 
   const [input, setInput] = useState("");
   const [strictGrounding, setStrictGrounding] = useState(false);
+  const versionsQuery = useQuery({
+    queryKey: versionsKey(orgId, agentId),
+    queryFn: () => fetchVersions(orgId, agentId),
+    enabled: withPanel && !!orgId,
+  });
+  // The newest version is a draft while another one is live.
+  const newest = versionsQuery.data?.versions[0];
+  const hasDraft = !!newest && !newest.isLive;
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [turnSources, setTurnSources] = useState<CitationSource[][]>([]);
   const [selectedCitation, setSelectedCitation] =
     useState<CitationSource | null>(null);
+  // Counts the new conversations: details asked for before one are dropped.
+  const resets = useRef(0);
 
   const fetchConversationDetails = useCallback(
     async (convId: string): Promise<UIMessage[]> => {
       if (!orgId) return [];
+      const startedAt = resets.current;
       const res = await fetch(
         `/api/organizations/${orgId}/agents/${agentId}/chat/conversations/${convId}`,
         { credentials: "include" },
       );
       if (!res.ok) return [];
       const parsed = conversationDetailSchema.safeParse(await res.json());
-      if (!parsed.success) return [];
+      if (!parsed.success || startedAt !== resets.current) return [];
 
       const byAssistantTurn: CitationSource[][] = [];
       const uiMsgs: UIMessage[] = parsed.data.messages.map((m) => {
@@ -185,7 +203,7 @@ export function PlaygroundView({
       }
       const res = await fetch(url, nextInit);
       const headerConvId = res.headers.get("X-Conversation-Id");
-      if (headerConvId) {
+      if (headerConvId && !init?.signal?.aborted) {
         setConversationId(headerConvId);
         if (typeof window !== "undefined") {
           window.sessionStorage.setItem(storageKey, headerConvId);
@@ -200,24 +218,68 @@ export function PlaygroundView({
       body: {
         minScoreThreshold: strictGrounding ? 0.75 : 0.25,
         locale,
+        ...(testsDraft ? { draft: true } : {}),
       },
     });
-  }, [orgId, agentId, strictGrounding, storageKey, conversationId, locale]);
+  }, [
+    orgId,
+    agentId,
+    strictGrounding,
+    storageKey,
+    conversationId,
+    locale,
+    testsDraft,
+  ]);
 
-  const { messages, setMessages, sendMessage, status, error, regenerate } =
-    useChat({
-      transport,
-      onFinish: () => {
-        const activeConvId =
-          conversationId ??
-          (typeof window !== "undefined"
-            ? window.sessionStorage.getItem(storageKey)
-            : null);
-        if (activeConvId) {
-          void fetchConversationDetails(activeConvId);
-        }
-      },
-    });
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    status,
+    error,
+    regenerate,
+    stop,
+  } = useChat({
+    // Another id is another chat: a running answer stays in the old one.
+    id: storageKey,
+    transport,
+    onFinish: ({ isAbort }) => {
+      if (isAbort) return;
+      const activeConvId =
+        conversationId ??
+        (typeof window !== "undefined"
+          ? window.sessionStorage.getItem(storageKey)
+          : null);
+      if (activeConvId) {
+        void fetchConversationDetails(activeConvId);
+      }
+    },
+  });
+
+  const resetConversation = () => {
+    void stop();
+    resets.current += 1;
+    setConversationId(null);
+    setMessages([]);
+    setTurnSources([]);
+    setSelectedCitation(null);
+    setFixIndex(null);
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(liveKey);
+      window.sessionStorage.removeItem(draftKey);
+    }
+  };
+
+  // The switch, a link, back or the address: each change starts a new
+  // conversation. Runs before the saved one is read below.
+  const lastRender = useRef({ testsDraft, stop });
+  useEffect(() => {
+    const last = lastRender.current;
+    lastRender.current = { testsDraft, stop };
+    if (last.testsDraft === testsDraft) return;
+    void last.stop();
+    resetConversation();
+  });
 
   useEffect(() => {
     if (!orgId || typeof window === "undefined") return;
@@ -254,16 +316,6 @@ export function PlaygroundView({
     if (!value || isLoading) return;
     void sendMessage({ text: value });
     setInput("");
-  };
-
-  const resetConversation = () => {
-    setConversationId(null);
-    setMessages([]);
-    setTurnSources([]);
-    setSelectedCitation(null);
-    if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(storageKey);
-    }
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -304,6 +356,25 @@ export function PlaygroundView({
     </div>
   );
 
+  const draftToggle = (id: string) => (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col">
+        <Label htmlFor={id} className="font-medium">
+          {t("agents.draftToggle")}
+        </Label>
+        <span className="text-muted-foreground text-xs">
+          {t("agents.draftHint")}
+        </span>
+      </div>
+      <Switch
+        id={id}
+        checked={wantsDraft}
+        disabled={isLoading}
+        onCheckedChange={(checked) => void setWantsDraft(checked)}
+      />
+    </div>
+  );
+
   const passage = selectedCitation && (
     <blockquote className="bg-muted text-muted-foreground rounded border-s-2 p-2 text-xs">
       {selectedCitation.quotedContent}
@@ -329,6 +400,7 @@ export function PlaygroundView({
         label={t("agents.playgroundLanguage.label")}
         hint={t("agents.playgroundLanguage.hint")}
       />
+      {hasDraft && draftToggle(`${idPrefix}-draft`)}
       {strictToggle(`${idPrefix}-strict`)}
       <section
         aria-labelledby={`${idPrefix}-sources`}

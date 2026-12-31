@@ -2,7 +2,8 @@
  * Emails a stored reply: the claim, headers and record every email reply
  * shares, and the staff replies' outbox.
  *
- * An AI draft goes out through `sendEmailReply` (service.ts) once approved.
+ * An AI draft goes out through `sendEmailReply` (service.ts) once approved,
+ * and through the outbox when staff send a failed one again (issue #1093).
  * A staff reply is stored `pending` with its email envelope
  * (`metadata.email`, state `draft` until it is claimed) and sent once its
  * transaction commits, or by the worker's sweep when that send never ran. It
@@ -54,9 +55,13 @@ export interface EmailReplyMetadata {
   messageId?: string;
   approvedBy?: string;
   sentAt?: string;
-  /** A staff reply's claim, on the database clock. */
+  /** The claim, on the database clock. */
   sendingAt?: string;
   lastError?: string;
+  /** Staff re-sent it after a send nobody confirmed. */
+  mayHaveArrived?: boolean;
+  /** Message-ID of the bounce notice that failed it last. */
+  bounceId?: string;
 }
 
 export interface EmailSender {
@@ -156,7 +161,7 @@ export interface ClaimedEmailReply {
   emailMessageId: string;
   replyTo: string;
   mailboxSender: EmailSender | null;
-  /** The claim's stamp (staff replies). */
+  /** The claim's stamp. */
   sendingAt: string | undefined;
 }
 
@@ -167,9 +172,9 @@ export interface UnclaimedEmailReply {
 
 /**
  * Claims one stored reply for sending (`draft` → `sending`), so whoever else
- * tries sends nothing. An approval names its approver; a staff reply keeps
- * one Message-ID across retries, stored before the send so the customer's
- * answer finds the thread even if recording `sent` is lost.
+ * tries sends nothing. An approval names its approver. A reply keeps one
+ * Message-ID across retries, stored before the send so the customer's answer
+ * finds the thread even if recording `sent` is lost.
  */
 export async function claimEmailReply(input: {
   workspaceId: string;
@@ -214,13 +219,14 @@ export async function claimEmailReply(input: {
     return { ok: false, reason: "channel_disabled" };
   }
 
-  const isStaffReply = input.senderType === "human";
   const content = input.content?.trim() || row.content;
-  const emailMessageId =
-    (isStaffReply ? meta.messageId : undefined) ??
-    newMessageId(row.channelAddress);
+  const emailMessageId = meta.messageId ?? newMessageId(row.channelAddress);
   const approvedBy = input.approvedBy;
-  const sending = sql`jsonb_set(${message.metadata}, '{email,state}', '"sending"'::jsonb)`;
+  const claim = sql`${JSON.stringify({
+    state: "sending",
+    messageId: emailMessageId,
+    ...(approvedBy ? { approvedBy } : {}),
+  })}::jsonb || jsonb_build_object('sendingAt', clock_timestamp())`;
   return db.transaction(async (tx) => {
     // The inbox, held until the claim commits: a mailbox disconnect (which
     // pauses the inbox) runs wholly before or after this, so the sender is
@@ -240,19 +246,8 @@ export async function claimEmailReply(input: {
       .update(message)
       .set({
         content,
-        ...(isStaffReply
-          ? {
-              providerMessageId: emailProviderKey(
-                meta.channelId,
-                emailMessageId,
-              ),
-              metadata: sql`jsonb_set(jsonb_set(${sending}, '{email,messageId}', ${JSON.stringify(emailMessageId)}::jsonb), '{email,sendingAt}', to_jsonb(clock_timestamp()))`,
-            }
-          : {
-              metadata: approvedBy
-                ? sql`jsonb_set(${sending}, '{email,approvedBy}', ${JSON.stringify(approvedBy)}::jsonb)`
-                : sending,
-            }),
+        providerMessageId: emailProviderKey(meta.channelId, emailMessageId),
+        metadata: sql`jsonb_set(${message.metadata}, '{email}', ${message.metadata} -> 'email' || ${claim})`,
       })
       .where(
         and(
@@ -307,6 +302,7 @@ export async function recordEmailReplySent(
     ...(approvedBy ? { approvedBy } : {}),
   };
   delete sent.lastError;
+  delete sent.mayHaveArrived;
   await db
     .update(message)
     .set({
@@ -320,7 +316,7 @@ export async function recordEmailReplySent(
 }
 
 // ---------------------------------------------------------------------------
-// Staff replies
+// The outbox: staff replies, and AI drafts whose send was cut off
 // ---------------------------------------------------------------------------
 
 type EmailFailureCode =
@@ -328,7 +324,12 @@ type EmailFailureCode =
   | "delivery_unconfirmed"
   | "channel_disconnected"
   | "no_recipient"
-  | "stale_pending";
+  | "stale_pending"
+  | "mailbox_unreachable"
+  | "bounced_address"
+  | "bounced_sender"
+  | "bounced_blocked"
+  | "bounced";
 
 const FAILURE_MESSAGES: Record<EmailFailureCode, string> = {
   refused: "The mail server refused the email",
@@ -336,6 +337,12 @@ const FAILURE_MESSAGES: Record<EmailFailureCode, string> = {
   channel_disconnected: "The email inbox of this conversation is not connected",
   no_recipient: "This conversation has no email to answer",
   stale_pending: "This reply was stored but never emailed",
+  mailbox_unreachable: "The connected mailbox could not be reached",
+  bounced_address: "The customer's address does not take email",
+  bounced_sender:
+    "The customer's mail server did not accept the sender's address",
+  bounced_blocked: "The customer's mail server blocked the email",
+  bounced: "The customer's mail server returned the email",
 };
 
 /** SMTP failures that end a send before the message is handed over. */
@@ -353,12 +360,23 @@ function isRevoked(error: unknown): boolean {
   return isMailboxProviderError(error) && error.code === "invalid_grant";
 }
 
+/** A mailbox that failed before the email was handed over to it. */
+function isMailboxUnreachable(error: unknown): boolean {
+  return isMailboxProviderError(error) && error.code === "not_sent";
+}
+
+/** A customer address the mailbox cannot write into an email's headers. */
+function isBadRecipient(error: unknown): boolean {
+  return isMailboxProviderError(error) && error.code === "bad_recipient";
+}
+
 /**
  * Whether the email certainly did not go out: the server answered with an
  * error, or was never reached. Anything else (a timeout once connected, a
  * dropped connection) may have been delivered.
  */
 export function isRefused(error: unknown): boolean {
+  if (isMailboxUnreachable(error) || isBadRecipient(error)) return true;
   if (isMailboxProviderError(error)) {
     return error.status !== null && error.status >= 400 && error.status < 500;
   }
@@ -376,14 +394,17 @@ export function isRefused(error: unknown): boolean {
   );
 }
 
-/** Metadata of a failed reply: its error, and the claim released. */
+/**
+ * Metadata of a failed reply: its error, and the claim released (a draft's
+ * approval with it: it is no longer anyone's reply).
+ */
 function failWith(code: EmailFailureCode) {
   const deliveryError = {
     code,
     message: FAILURE_MESSAGES[code],
     at: new Date().toISOString(),
   };
-  const released = sql`case when ${message.metadata} ? 'email' then jsonb_set(${message.metadata} #- '{email,sendingAt}', '{email,state}', '"draft"'::jsonb) else coalesce(${message.metadata}, '{}'::jsonb) end`;
+  const released = sql`case when ${message.metadata} ? 'email' then jsonb_set(${message.metadata} #- '{email,sendingAt}' #- '{email,approvedBy}', '{email,state}', '"draft"'::jsonb) else coalesce(${message.metadata}, '{}'::jsonb) end`;
   return {
     deliveryStatus: "failed" as const,
     metadata: sql`(${released}) || ${JSON.stringify({ deliveryError })}::jsonb`,
@@ -393,61 +414,181 @@ function failWith(code: EmailFailureCode) {
 const claimStamp = sql`${message.metadata} -> 'email' ->> 'sendingAt'`;
 const unclaimed = sql`(${claimStamp}) is null`;
 const staleClaim = sql`(${claimStamp})::timestamptz < clock_timestamp() - make_interval(secs => ${STALE_CLAIM_MS / 1000})`;
+const isSending = sql`${message.metadata} -> 'email' ->> 'state' = 'sending'`;
+
+function bounceCode(status: string | null): EmailFailureCode {
+  // RFC 3463: 1.7 and 1.8 bad sender's address, other 1.x the recipient's,
+  // 2.1 mailbox disabled, 7.x security or policy.
+  if (status === "5.1.7" || status === "5.1.8") return "bounced_sender";
+  if (status?.startsWith("5.1.") || status === "5.2.1") {
+    return "bounced_address";
+  }
+  return status?.startsWith("5.7.") ? "bounced_blocked" : "bounced";
+}
 
 /**
- * A staff reply still to be emailed. Never a note or an AI draft (it waits
- * for approval), nor an appointment notice: that has its own email outbox.
+ * Fails the reply a bounce notice is about (issue #1094). Only one this inbox
+ * sent to the address the notice names: anyone can write such a notice. Null
+ * when there is none; "sending" while its send may still be running.
  */
-const pendingStaffReply = and(
-  eq(message.senderType, "human"),
+export async function recordEmailBounce(
+  channel: { id: string; workspaceId: string },
+  email: InboundEmail,
+): Promise<"recorded" | "sending" | null> {
+  const { bounce } = email;
+  if (!bounce) return null;
+  // One id only: the others are older replies, which may have arrived.
+  const returnedId =
+    bounce.messageId ?? email.inReplyTo ?? email.references.at(-1);
+  if (!returnedId) return null;
+  const [reply] = await db
+    .select({
+      id: message.id,
+      isBeingSent: sql<boolean>`${isSending} and coalesce(not (${staleClaim}), false)`,
+      bounceId: sql<
+        string | null
+      >`${message.metadata} -> 'email' ->> 'bounceId'`,
+    })
+    .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
+    .where(
+      and(
+        eq(conversation.workspaceId, channel.workspaceId),
+        eq(message.providerMessageId, emailProviderKey(channel.id, returnedId)),
+        inArray(message.senderType, ["agent", "human"]),
+        inArray(
+          sql`lower(${message.metadata} -> 'email' ->> 'to')`,
+          bounce.recipients,
+        ),
+      ),
+    )
+    .limit(1);
+  if (!reply) return null;
+  // Read before, and maybe sent again since.
+  if (reply.bounceId === email.messageId) return "recorded";
+  // Minutes at most: the caller holds back the mailbox's later email.
+  if (reply.isBeingSent) return "sending";
+  const failed = failWith(bounceCode(bounce.status));
+  await db
+    .update(message)
+    .set({
+      ...failed,
+      metadata: sql`jsonb_set(${failed.metadata}, '{email,bounceId}', ${JSON.stringify(email.messageId)}::jsonb)`,
+    })
+    .where(
+      and(
+        eq(message.id, reply.id),
+        // Not one waiting to be sent again.
+        or(inArray(message.deliveryStatus, ["sent", "failed"]), isSending),
+      ),
+    );
+  return "recorded";
+}
+
+/** An AI draft being sent; `unclaimed` when that began before claims were dated. */
+const draftInSending = and(
+  eq(message.senderType, "agent"),
+  sql`${message.metadata} -> 'email' ->> 'state' = 'sending'`,
+);
+/**
+ * A staff reply still to be emailed, or an AI draft being sent or that staff
+ * asked to send again. Never a note, a draft that waits for approval, nor an
+ * appointment notice: that has its own email outbox.
+ */
+const pendingReply = and(
+  or(
+    eq(message.senderType, "human"),
+    draftInSending,
+    and(
+      eq(message.senderType, "agent"),
+      sql`${message.metadata} -> 'email' ->> 'approvedBy' is not null`,
+    ),
+  ),
   eq(message.deliveryStatus, "pending"),
   isNull(message.nextAttemptAt),
   sql`(${message.metadata} -> 'appointmentNotice') is null`,
 );
 
-/** Emails one pending staff reply; false when someone else has it. */
-async function sendStaffReplyEmail(
+function failureCodeOf(
+  error: unknown,
+  { mayHaveArrived }: EmailReplyMetadata,
+): EmailFailureCode {
+  if (isRevoked(error)) return "channel_disconnected";
+  const isUnreachable = isMailboxUnreachable(error);
+  if (isUnreachable || isBadRecipient(error)) {
+    // This try sent nothing; an earlier one may have.
+    if (mayHaveArrived) return "delivery_unconfirmed";
+    return isUnreachable ? "mailbox_unreachable" : "stale_pending";
+  }
+  return isRefused(error) ? "refused" : "delivery_unconfirmed";
+}
+
+/** The reply, unless this claim was given up or settled meanwhile. */
+const heldBy = (claimed: ClaimedEmailReply) =>
+  and(
+    eq(message.id, claimed.id),
+    pendingReply,
+    sql`${claimStamp} = ${claimed.sendingAt ?? ""}`,
+  );
+
+async function failClaimedReply(
+  claimed: ClaimedEmailReply,
+  error: unknown,
+): Promise<void> {
+  const code = failureCodeOf(error, claimed.meta);
+  logger.warn(
+    { messageId: claimed.id, code, errorName: (error as Error)?.name },
+    "Email reply was not sent",
+  );
+  await db.update(message).set(failWith(code)).where(heldBy(claimed));
+}
+
+/**
+ * After an approved draft's send failed. One that certainly did not go out is
+ * a draft again (an unapproved one: nobody's reply), ready to be approved.
+ * Any other may have reached the customer: it fails, and staff are asked
+ * before it is sent again. True for the second.
+ */
+export async function settleFailedDraft(
+  claimed: ClaimedEmailReply,
+  error: unknown,
+): Promise<boolean> {
+  if (failureCodeOf(error, claimed.meta) === "delivery_unconfirmed") {
+    await failClaimedReply(claimed, error);
+    return true;
+  }
+  const lastError = (error as Error)?.name || "send_failed";
+  await db
+    .update(message)
+    .set({
+      metadata: sql`jsonb_set(${message.metadata}, '{email}', ((${message.metadata} -> 'email') - 'approvedBy' - 'sendingAt') || ${JSON.stringify({ state: "draft", lastError })}::jsonb)`,
+    })
+    .where(heldBy(claimed));
+  return false;
+}
+
+/** Emails one pending reply; false when someone else has it. */
+async function sendPendingReply(
   workspaceId: string,
   messageId: string,
+  senderType: "agent" | "human",
   send?: EmailSender,
 ): Promise<boolean> {
-  const claimed = await claimEmailReply({
-    workspaceId,
-    messageId,
-    senderType: "human",
-  });
+  const claimed = await claimEmailReply({ workspaceId, messageId, senderType });
   if (!claimed.ok) {
     if (claimed.reason === "not_pending") return false;
     // Disabled, or the inbox is gone.
     const failed = await db
       .update(message)
       .set(failWith("channel_disconnected"))
-      .where(and(eq(message.id, messageId), pendingStaffReply, unclaimed))
+      .where(and(eq(message.id, messageId), pendingReply, unclaimed))
       .returning({ id: message.id });
     return failed.length > 0;
   }
   try {
     await transmitEmailReply(claimed, send);
   } catch (error) {
-    const code = isRevoked(error)
-      ? "channel_disconnected"
-      : isRefused(error)
-        ? "refused"
-        : "delivery_unconfirmed";
-    logger.warn(
-      { messageId, code, errorName: (error as Error)?.name },
-      "Staff email reply was not sent",
-    );
-    await db
-      .update(message)
-      .set(failWith(code))
-      .where(
-        and(
-          eq(message.id, messageId),
-          pendingStaffReply,
-          sql`${claimStamp} = ${claimed.sendingAt ?? ""}`,
-        ),
-      );
+    await failClaimedReply(claimed, error);
     return true;
   }
   try {
@@ -457,15 +598,16 @@ async function sendStaffReplyEmail(
     // claim stays, and the sweep asks them to check before any re-send.
     logger.error(
       { messageId, errorName: (error as Error)?.name },
-      "Staff email reply was sent but not recorded",
+      "Email reply was sent but not recorded",
     );
   }
   return true;
 }
 
 /**
- * Emails the conversation's pending staff replies when it is an email thread
- * (false otherwise, nothing done). Called after the commit that stored them.
+ * Emails the conversation's pending replies (staff's, and AI drafts staff
+ * asked to send again) when it is an email thread (false otherwise, nothing
+ * done). Called after the commit that stored them.
  */
 export async function deliverPendingEmailReplies(
   input: {
@@ -489,7 +631,14 @@ export async function deliverPendingEmailReplies(
     .limit(1);
   if (!conv) return false;
 
-  const ofThread = and(eq(message.conversationId, conv.id), pendingStaffReply);
+  const ofThread = and(eq(message.conversationId, conv.id), pendingReply);
+  // Nobody knows how old this claim is: its few minutes start now.
+  await db
+    .update(message)
+    .set({
+      metadata: sql`jsonb_set(${message.metadata}, '{email,sendingAt}', to_jsonb(clock_timestamp()))`,
+    })
+    .where(and(ofThread, draftInSending, unclaimed));
   const interrupted = await db
     .update(message)
     .set(failWith("delivery_unconfirmed"))
@@ -498,7 +647,11 @@ export async function deliverPendingEmailReplies(
   let isSettled = interrupted.length > 0;
 
   const due = await db
-    .select({ id: message.id, metadata: message.metadata })
+    .select({
+      id: message.id,
+      senderType: message.senderType,
+      metadata: message.metadata,
+    })
     .from(message)
     .where(and(ofThread, unclaimed))
     .orderBy(asc(message.createdAt), asc(message.id))
@@ -506,9 +659,10 @@ export async function deliverPendingEmailReplies(
   for (const reply of due) {
     if (input.signal?.aborted) break;
     if (reply.metadata?.email) {
-      const sent = await sendStaffReplyEmail(
+      const sent = await sendPendingReply(
         input.workspaceId,
         reply.id,
+        reply.senderType === "agent" ? "agent" : "human",
         deps.send,
       );
       isSettled = sent || isSettled;
@@ -521,16 +675,16 @@ export async function deliverPendingEmailReplies(
     await db
       .update(message)
       .set(failWith(hasRecipient ? "stale_pending" : "no_recipient"))
-      .where(and(eq(message.id, reply.id), pendingStaffReply, unclaimed));
+      .where(and(eq(message.id, reply.id), pendingReply, unclaimed));
     isSettled = true;
   }
   return isSettled;
 }
 
 /**
- * Settles staff replies no request is left to send: the process died after
- * the commit, or in the middle of a send. The worker runs this on an
- * interval. Returns the conversations handled.
+ * Settles replies no request is left to send: the process died after the
+ * commit, or in the middle of a send (an AI draft's too). The worker runs
+ * this on an interval. Returns the conversations handled.
  */
 export async function sweepEmailOutbox(
   input: { workspaceId?: string; signal?: AbortSignal } = {},
@@ -548,7 +702,7 @@ export async function sweepEmailOutbox(
         input.workspaceId
           ? eq(conversation.workspaceId, input.workspaceId)
           : undefined,
-        pendingStaffReply,
+        pendingReply,
         or(
           and(
             unclaimed,

@@ -30,9 +30,8 @@ export const MagicLink = async ({ url, locale }: Props) => {
       <Text>{t("login.magicLink.email.body")}</Text>
 
       <Button href={url}>{t("login.magicLink.email.cta")}</Button>
-      <CopyLink url={url} label={t("login.magicLink.email.or")} />
-
       <Text muted>{t("login.magicLink.email.disclaimer")}</Text>
+      <CopyLink url={url} label={t("login.magicLink.email.or")} />
     </Layout>
   );
 };

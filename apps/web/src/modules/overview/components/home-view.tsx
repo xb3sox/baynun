@@ -38,6 +38,7 @@ import {
   PeriodSwitch,
 } from "./overview-parts";
 import { OwnerAssistant } from "./owner-assistant";
+import { RepliesPaused } from "./replies-paused";
 import { SetupHideButton, SetupVisibility } from "./setup-visibility";
 
 import type { OverviewPeriod } from "../lib/format";
@@ -149,6 +150,14 @@ export async function HomeView({
         }
       />
 
+      {hasAgent && (
+        <RepliesPaused
+          t={t}
+          locale={locale}
+          quota={overview.aiReplyQuota}
+          billingHref={paths.settings.billing}
+        />
+      )}
       {hasAgent && (
         <NeedsYou
           t={t}
@@ -737,6 +746,8 @@ function NeedsYou({
   ];
   const open = groups.filter((group) => group.count > 0);
   const total = open.reduce((sum, group) => sum + group.count, 0);
+  // "Nothing needs your attention" is not true under a paused agent.
+  if (open.length === 0 && overview.aiReplyQuota.paused) return null;
 
   return (
     <Card

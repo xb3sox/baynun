@@ -32,6 +32,7 @@ import {
   askOwnerAssistant,
   buildAssistantSystemPrompt,
 } from "../modules/assistant/service";
+import { updateConversationRetentionDays } from "../modules/privacy/retention";
 
 import type { AssistantAnswer } from "../modules/assistant/service";
 
@@ -591,6 +592,55 @@ describe("Issue #512: owner assistant", () => {
       .from(unresolvedInquiry)
       .where(eq(unresolvedInquiry.id, inquiryA));
     expect(qa?.status).toBe("open");
+  });
+
+  /** The earlier period `workspace_summary` gives the model, per call. */
+  async function earlierPeriods(workspaceId: string, periods: number[]) {
+    const fake = scriptedModel([
+      {
+        calls: periods.map((days) => ({
+          toolName: "workspace_summary",
+          args: { days },
+        })),
+      },
+      { text: "Done." },
+    ]);
+    await askOwnerAssistant(
+      {
+        workspaceId,
+        locale: "en",
+        messages: [{ role: "user", content: "Compare the last 90 days" }],
+        now: NOW,
+      },
+      { model: fake.model, modelName: MODEL },
+    );
+    return (
+      fake.prompts[1] as {
+        role: string;
+        content: { output: { value: { previous: object | null } } }[];
+      }[]
+    )
+      .filter((entry) => entry.role === "tool")
+      .flatMap((entry) => entry.content)
+      .map((part) => part.output.value.previous);
+  }
+
+  it("compares with an earlier period only while its chats are kept (#1206)", async () => {
+    // New workspaces keep chats 90 days: the 90 days before are deleted.
+    const { workspaceId } = await createBareWorkspace("retention");
+    const kept = [
+      null,
+      expect.objectContaining({ conversations: 0 }),
+      expect.objectContaining({ conversations: 0 }),
+    ];
+    expect(await earlierPeriods(workspaceId, [90, 30, 7])).toEqual(kept);
+    // Raising it brings no deleted chat back (#1221).
+    await updateConversationRetentionDays({
+      workspaceId,
+      actorId: "owner",
+      retentionDays: 365,
+    });
+    expect(await earlierPeriods(workspaceId, [90, 30, 7])).toEqual(kept);
   });
 
   it("refuses over the AI spend cap without calling the model", async () => {

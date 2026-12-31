@@ -10,6 +10,7 @@ import { WEB_LOOKUP_MODEL_PREFIX } from "../billing/entitlements";
 import { parseAllowedWebUrl } from "../tools/web-search";
 import { neutralizeDirectiveTokens } from "./directives";
 import { screenUntrustedResult } from "./injection-guard";
+import { isRefusalReply } from "./refusal-guard";
 import { UNTRUSTED_DATA_KEY, UNTRUSTED_DATA_NOTICE } from "./untrusted-data";
 
 import type { IWebSearchProvider } from "../core/contracts";
@@ -326,7 +327,7 @@ export function webCitationFooter(input: {
   refusalPhrase: string;
 }): string | null {
   const text = input.visibleText.trim();
-  if (!text || text === input.refusalPhrase.trim()) return null;
+  if (!text || isRefusalReply(text, input.refusalPhrase)) return null;
   const { read, found } = input.sources;
   if (read.length === 0 && found.length === 0) return null;
   if (citedWebSources(text, input.sources).length > 0) return null;

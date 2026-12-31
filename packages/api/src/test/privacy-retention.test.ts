@@ -443,4 +443,146 @@ describe("Issue #76: retention sweep", () => {
     });
     expect(again.deleted).toBe(0);
   });
+
+  describe("merged chats (#1179)", () => {
+    const merge = (source: string, target: string) =>
+      db
+        .update(conversation)
+        .set({ mergedIntoId: ids[target]!, mergedAt: ago(130) })
+        .where(eq(conversation.id, ids[source]!));
+    /** A later sweep: `days` from now, with no new activity in between. */
+    const sweep = async (days = 0) => {
+      const paths: string[] = [];
+      await sweepExpiredConversations({
+        workspaceId: ORG,
+        now: new Date(now.getTime() + days * DAY),
+        deleteObject: (path) => {
+          paths.push(path);
+          return Promise.resolve();
+        },
+      });
+      return paths;
+    };
+
+    it("keeps one, files included, while its main chat is active, then deletes both", async () => {
+      const source = await seedConversation("mergedOld", {
+        lastMessageDaysAgo: 120,
+      });
+      const path = await seedAttachment(source, "merged.png");
+      await seedConversation("mainActive", { lastMessageDaysAgo: 10 });
+      await merge("mergedOld", "mainActive");
+
+      expect(await sweep()).toEqual([]);
+      expect(await existing(["mergedOld", "mainActive"])).toEqual([
+        "mergedOld",
+        "mainActive",
+      ]);
+
+      // 79 days later the main chat is 89 days quiet; at 91 both go.
+      expect(await sweep(79)).toEqual([]);
+      expect(await existing(["mergedOld", "mainActive"])).toHaveLength(2);
+      expect(await sweep(81)).toEqual([path]);
+      expect(await existing(["mergedOld", "mainActive"])).toEqual([]);
+    });
+
+    it("deletes both at once when both are old", async () => {
+      await seedConversation("mergedOld2", { lastMessageDaysAgo: 120 });
+      await seedConversation("mainOld2", { lastMessageDaysAgo: 100 });
+      await merge("mergedOld2", "mainOld2");
+      await sweep();
+      expect(await existing(["mergedOld2", "mainOld2"])).toEqual([]);
+    });
+
+    it("never keeps an old main chat for the chat merged into it", async () => {
+      await seedConversation("mergedActive", { lastMessageDaysAgo: 10 });
+      await seedConversation("mainOld", { lastMessageDaysAgo: 120 });
+      await merge("mergedActive", "mainOld");
+      await sweep();
+      expect(await existing(["mergedActive", "mainOld"])).toEqual([
+        "mergedActive",
+      ]);
+    });
+
+    it("follows whatever keeps the main chat: a message, a file, an appointment", async () => {
+      await seedConversation("mainPending", {
+        lastMessageDaysAgo: 120,
+        pending: true,
+      });
+      const withFile = await seedConversation("mainFile", {
+        lastMessageDaysAgo: 120,
+      });
+      await seedAttachment(withFile, "recent.png");
+      await db
+        .update(messageAttachment)
+        .set({ createdAt: ago(5) })
+        .where(eq(messageAttachment.conversationId, withFile));
+      const booked = await seedConversation("mainBooked", {
+        lastMessageDaysAgo: 120,
+      });
+      await db.insert(appointmentRequest).values({
+        workspaceId: ORG,
+        agentId,
+        conversationId: booked,
+        requestedAt: new Date(now.getTime() + 10 * DAY),
+        createdAt: ago(120),
+        updatedAt: ago(120),
+      });
+      const keys = ["mainPending", "mainFile", "mainBooked"];
+      for (const key of keys) {
+        await seedConversation(`${key}Source`, { lastMessageDaysAgo: 120 });
+        await merge(`${key}Source`, key);
+      }
+      await sweep();
+      const all = keys.flatMap((key) => [key, `${key}Source`]);
+      expect(await existing(all)).toEqual(all);
+      await db.delete(conversation).where(
+        inArray(
+          conversation.id,
+          all.map((key) => ids[key]!),
+        ),
+      );
+    });
+
+    it("keeps a chain only while a chat further along is active", async () => {
+      await seedConversation("chainA", { lastMessageDaysAgo: 200 });
+      await seedConversation("chainB", { lastMessageDaysAgo: 150 });
+      await seedConversation("chainC", { lastMessageDaysAgo: 10 });
+      await merge("chainA", "chainB");
+      await merge("chainB", "chainC");
+      const chain = ["chainA", "chainB", "chainC"];
+      await sweep();
+      expect(await existing(chain)).toEqual(chain);
+      await sweep(81);
+      expect(await existing(chain)).toEqual([]);
+
+      // Active in the middle: the end of the chain is not kept for it.
+      await seedConversation("chainA", { lastMessageDaysAgo: 200 });
+      await seedConversation("chainB", { lastMessageDaysAgo: 10 });
+      await seedConversation("chainC", { lastMessageDaysAgo: 150 });
+      await merge("chainA", "chainB");
+      await merge("chainB", "chainC");
+      await sweep();
+      expect(await existing(chain)).toEqual(["chainA", "chainB"]);
+      await sweep(81);
+      expect(await existing(chain)).toEqual([]);
+    });
+
+    it("does not keep old chats merged into each other forever", async () => {
+      await seedConversation("loopA", { lastMessageDaysAgo: 120 });
+      await seedConversation("loopB", { lastMessageDaysAgo: 120 });
+      await merge("loopA", "loopB");
+      await merge("loopB", "loopA");
+      await sweep();
+      expect(await existing(["loopA", "loopB"])).toEqual([]);
+    });
+
+    it("deletes an old merged chat whose main chat is already gone", async () => {
+      await seedConversation("orphan", { lastMessageDaysAgo: 120 });
+      await seedConversation("goneMain", { lastMessageDaysAgo: 10 });
+      await merge("orphan", "goneMain");
+      await db.delete(conversation).where(eq(conversation.id, ids.goneMain!));
+      await sweep();
+      expect(await existing(["orphan"])).toEqual([]);
+    });
+  });
 });

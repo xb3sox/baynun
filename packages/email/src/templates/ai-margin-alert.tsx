@@ -3,8 +3,10 @@ import * as React from "react";
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
+import { monthName } from "../utils/period";
 import { ltr, personal } from "../utils/personal";
 import { Button } from "./_components/button";
+import { Facts } from "./_components/facts";
 import { Layout } from "./_components/layout/layout";
 import { Heading, Text } from "./_components/text";
 
@@ -30,28 +32,39 @@ export const AiMarginAlert = async ({
   locale,
 }: Props) => {
   const { t, i18n } = await getTranslation({ locale, ns: "common" });
+  const month = { period: monthName(period, i18n.language) };
 
   return (
     <Layout
       origin={getOrigin(url)}
       locale={i18n.language}
-      preview={t(`${KEY}.preview`, { period: ltr(period) })}
+      preview={t(`${KEY}.preview`, month)}
     >
-      <Heading>{t(`${KEY}.heading`, { period: ltr(period) })}</Heading>
-      {workspaces.length > 0 && <Text>{t(`${KEY}.intro`, { threshold })}</Text>}
-      {workspaces.map((workspace) => (
-        <Text key={workspace.name} className="m-0">
-          {`• ${t(
-            workspace.margin ? `${KEY}.workspace` : `${KEY}.workspaceNoRevenue`,
-            {
-              margin: workspace.margin,
-              revenue: ltr(workspace.revenue),
-              cost: ltr(workspace.cost),
-              name: personal(workspace.name),
-            },
-          )}`}
-        </Text>
-      ))}
+      <Heading>{t(`${KEY}.heading`, month)}</Heading>
+      {workspaces.length > 0 && (
+        <>
+          <Text>{t(`${KEY}.intro`, { threshold })}</Text>
+          <Facts
+            locale={i18n.language}
+            items={workspaces.map(({ name, margin, revenue, cost }) => ({
+              label: personal(name),
+              value: margin
+                ? t(`${KEY}.margin`, { margin: ltr(margin) })
+                : t(`${KEY}.noRevenue`),
+              notes: [
+                {
+                  text: margin
+                    ? t(`${KEY}.money`, {
+                        revenue: ltr(revenue),
+                        cost: ltr(cost),
+                      })
+                    : t(`${KEY}.costs`, { cost: ltr(cost) }),
+                },
+              ],
+            }))}
+          />
+        </>
+      )}
       {totalSpend && (
         <Text>
           {t(`${KEY}.totalSpend`, {
@@ -60,7 +73,6 @@ export const AiMarginAlert = async ({
           })}
         </Text>
       )}
-      <Text />
       <Button href={url}>{t(`${KEY}.cta`)}</Button>
       <Text muted>{t(`${KEY}.note`)}</Text>
     </Layout>

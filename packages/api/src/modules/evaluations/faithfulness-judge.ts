@@ -1,3 +1,4 @@
+import { normalizeArabicText } from "./arabic-text";
 import { lexicalSupport } from "./golden-arabic";
 import { analyzeCitations } from "./ragas-evaluator";
 
@@ -27,6 +28,8 @@ export interface ClaimVerifier {
   verify(input: {
     claim: string;
     sources: string[];
+    /** The whole answer: shows what the claim is about, never evidence. */
+    answer?: string;
   }): Promise<{ supported: boolean }>;
 }
 
@@ -75,6 +78,23 @@ const TRAILING_CITATIONS = /([.!?؟;؛،])((?:\[\d+\])+)/g;
 const CLAIM_BOUNDARY =
   /(?<=[.!?؟;؛،])(?<!\b(?:Dr|Mr|Mrs|Ms|St|vs|e\.g|i\.e)\.)(?=\s|$)|\n+/;
 
+/**
+ * An answer to a yes/no question says nothing a source could state: it is
+ * not a claim of its own (#1175). Written as `wordsOf` returns them.
+ */
+const BARE_ANSWERS = new Set([
+  "yes",
+  "no",
+  "نعم",
+  "لا",
+  "ايه",
+  "اي",
+  "ايوه",
+  "ايوا",
+  "اجل",
+  "كلا",
+]);
+
 /** Splits an answer into claims, each with the citation numbers it carries. */
 export function splitClaims(answer: string): Claim[] {
   const body = answer
@@ -89,6 +109,7 @@ export function splitClaims(answer: string): Claim[] {
       .replace(/[.!?؟;؛,،\s]+$/u, "")
       .replace(/\s+/g, " ")
       .trim();
+    if (isBareAnswer(text)) continue;
     const previous = claims.at(-1);
     if (text) claims.push({ text, citations: unique(citations) });
     else if (previous && citations.length > 0) {
@@ -125,6 +146,7 @@ export async function judgeAnswerFaithfulness(
       const { supported } = await verifier.verify({
         claim: claim.text,
         sources,
+        answer: input.answer,
       });
       return { ...claim, supported };
     }),
@@ -138,14 +160,70 @@ export async function judgeAnswerFaithfulness(
   };
 }
 
-/** Offline verifier: lexical overlap of the claim with its sources (Arabic aware). */
+function isBareAnswer(text: string): boolean {
+  const words = wordsOf(text);
+  return words.length === 1 && BARE_ANSWERS.has(words[0]!);
+}
+
+/** Words and numbers as compared: one spelling each. */
+function wordsOf(text: string): string[] {
+  return (
+    plainNumbers(text).match(/\p{N}+(?:[.,:]\p{N}+)*|[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+/** Written onto a number: بـ250, وب250, الـ250. */
+const NUMBER_PREFIX =
+  /(?<![\p{L}\p{N}])(?:[وف]?(?:لل|[بك]?ال|[بلك])|[وف])(?=\d)/gu;
+/** Written onto a number: SAR250. Other letters are a code, as in A250. */
+const NUMBER_CURRENCY = /(?<![\p{L}\p{N}])(sar|usd|aed|ر[يی]ال|ر\.س)(?=\d)/gu;
+
+/** One spelling per number: ١٬٢٠٠ and 1,200 are 1200, 12.50 is 12.5, 09:00 is 9. */
+function plainNumbers(text: string): string {
+  return normalizeArabicText(text)
+    .replace(NUMBER_PREFIX, " ")
+    .replace(NUMBER_CURRENCY, "$1 ")
+    .replace(/(?<=\d)٬(?=\d{3})/g, ",")
+    .replace(/(?<=\d)٫(?=\d)/g, ".")
+    .replace(/\d+(?:[.,:]\d+)*/g, (number) =>
+      (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(number)
+        ? number.replaceAll(",", "")
+        : number
+      )
+        .replace(/^(\d+)\.0+$/, "$1")
+        .replace(/^(\d+\.\d*[1-9])0+$/, "$1")
+        .replace(/^0(?=\d:)/, "")
+        .replace(/^(\d{1,2}):00$/, "$1"),
+    );
+}
+
+/** `lexicalSupport` skips one-character words, so 9 is scored as 09. */
+function scorable(text: string): string {
+  return plainNumbers(text).replace(/(?<!\d)\d(?!\d)/g, "0$&");
+}
+
+/** Whether the sources hold every number of the claim. */
+function hasItsNumbers(claim: string, sources: string[]): boolean {
+  const known = new Set(sources.flatMap(wordsOf));
+  return wordsOf(claim)
+    .filter((word) => /\p{N}/u.test(word))
+    .every((number) => known.has(number));
+}
+
+/**
+ * Offline verifier: lexical overlap of the claim with its sources (Arabic
+ * aware). A number no source has is invented, however much else overlaps.
+ */
 export function createLexicalClaimVerifier(
   threshold = CLAIM_LEXICAL_THRESHOLD,
 ): ClaimVerifier {
   return {
     async verify({ claim, sources }) {
       return {
-        supported: lexicalSupport(claim, sources.join(" ")) >= threshold,
+        supported:
+          hasItsNumbers(claim, sources) &&
+          lexicalSupport(scorable(claim), scorable(sources.join(" "))) >=
+            threshold,
       };
     },
   };

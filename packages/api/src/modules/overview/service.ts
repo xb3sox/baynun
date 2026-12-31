@@ -41,7 +41,7 @@ import { resolveTimeZone } from "@workspace/shared/utils";
 import { getMonthlyMessageQuota } from "../billing/entitlements";
 import { isKnowledgeRefusal } from "../chat/degraded";
 import { getSlaReport } from "../inbox/sla";
-import { getConversationRetentionDays } from "../privacy/retention";
+import { getChatsKeptFrom } from "../privacy/retention";
 import { zonedDay } from "./performance";
 
 /**
@@ -511,20 +511,26 @@ export async function listAnalyzedConversations(
 }
 
 /**
- * The numbers of the equal window before, or null when the workspace deletes
- * chats that old (#1177): a count of what is left is not a comparison.
+ * Whether the workspace still keeps the chats that started at `from`. A count
+ * of what is left of an older window is not a comparison (#1177).
  */
+export async function areChatsKeptSince(
+  workspaceId: string,
+  from: Date,
+  now: Date,
+) {
+  const keptFrom = await getChatsKeptFrom(workspaceId, now);
+  return keptFrom === null || from >= keptFrom;
+}
+
+/** The numbers of the equal window before, or null when not all are kept. */
 async function getPreviousNumbers(
   workspaceId: string,
   { previousFrom, from }: ReturnType<typeof periodWindow>,
   now: Date,
   agentId?: string,
 ) {
-  const retentionDays = await getConversationRetentionDays(workspaceId);
-  const isKept =
-    retentionDays === null ||
-    previousFrom.getTime() >= now.getTime() - retentionDays * DAY_MS;
-  return isKept
+  return (await areChatsKeptSince(workspaceId, previousFrom, now))
     ? getPeriodNumbers(workspaceId, previousFrom, from, agentId)
     : null;
 }
@@ -883,7 +889,7 @@ export async function getWorkspaceOverview(
     getSetup(workspaceId),
     getActivity(workspaceId, window, now, agentId),
     getAttention(workspaceId, now),
-    getMonthlyMessageQuota(workspaceId),
+    getMonthlyMessageQuota(workspaceId, now),
     listWorkspaceAgents(workspaceId),
   ]);
   return {
