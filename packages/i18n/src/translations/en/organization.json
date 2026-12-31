@@ -458,7 +458,7 @@
     "dangerToast": "All data deleted",
     "pdpl": "PDPL principles: data minimization, retention limits, deletion rights — final legal text under review.",
     "colEvent": "Event",
-    "colActor": "Actor",
+    "colActor": "Who",
     "colRef": "Reference",
     "colTime": "Time",
     "actorSystem": "System",
@@ -476,29 +476,60 @@
         "archive": "Agent archived",
         "duplicate": "Agent duplicated",
         "delete": "Agent deleted",
-        "rollback": "Agent version restored"
+        "rollback": "Agent version restored",
+        "demo_claimed": "Demo agent moved to this workspace",
+        "eval_gate_update": "Release check setting changed",
+        "onboarding_completed": "Agent setup completed",
+        "version_restore": "Agent version restored",
+        "web_search_updated": "Web search setting changed",
+        "default_team": "Default team of an agent changed"
       },
       "knowledge": {
         "create": "Knowledge source added",
         "add": "Knowledge source added",
         "reprocess": "Knowledge source reprocessed",
         "update": "Knowledge source updated",
-        "delete": "Knowledge source deleted"
+        "delete": "Knowledge source deleted",
+        "source_removed": "Knowledge source deleted",
+        "source_purged": "Deleted knowledge source erased",
+        "source_published": "Help article published",
+        "source_unpublished": "Help article unpublished",
+        "schedule_updated": "Knowledge refresh schedule changed",
+        "job_enqueued": "Knowledge source queued for processing",
+        "website_crawled": "Website read",
+        "embeddings_migrated": "Knowledge reindexed"
       },
       "conversation": {
         "escalate": "Person requested",
         "assign": "Conversation assigned",
         "takeover": "Conversation taken over",
         "resume_ai": "Automatic replies resumed",
-        "resolve": "Conversation resolved"
+        "resolve": "Conversation resolved",
+        "auto_assign": "Conversation assigned automatically",
+        "unassign": "Conversation unassigned",
+        "bulk": "Several conversations changed",
+        "export": "Conversations exported",
+        "merge": "Conversations merged",
+        "note": "Internal note added",
+        "reply": "Reply sent",
+        "team": "Conversation moved to a team",
+        "template_send": "Template message sent",
+        "update": "Conversation updated",
+        "create": "Conversation started",
+        "retention_deleted": "Old conversations deleted",
+        "label_add": "Label added to a conversation",
+        "label_remove": "Label removed from a conversation"
       },
       "lead": {
         "create": "Lead captured",
-        "update": "Lead updated"
+        "update": "Lead updated",
+        "captured": "Lead captured",
+        "updated": "Lead updated"
       },
       "appointment": {
         "create": "Appointment requested",
-        "update": "Appointment updated"
+        "update": "Appointment updated",
+        "requested": "Appointment requested"
       },
       "channel": {
         "connect": "Channel connected",
@@ -509,14 +540,24 @@
         "invite": "Member invited",
         "role_change": "Member role changed",
         "remove": "Member removed",
-        "revoke": "Invite revoked"
+        "revoke": "Invitation canceled",
+        "join": "Invitation accepted",
+        "leave": "Member left"
       },
       "org": {
         "update": "Workspace settings updated"
       },
       "billing": {
         "subscribe": "Plan activated",
-        "plan_change": "Plan changed"
+        "plan_change": "Plan changed",
+        "checkout": {
+          "created": "Checkout opened"
+        },
+        "subscription": {
+          "cancel_requested": "Plan cancellation requested",
+          "canceled": "Plan canceled",
+          "downgraded": "Plan downgraded"
+        }
       },
       "data": {
         "export": "Data exported",
@@ -528,7 +569,117 @@
       "auth": {
         "login": "Signed in",
         "register": "Account created"
+      },
+      "member": {
+        "availability": "Availability in the inbox changed",
+        "capacity": "Conversation limit of a member changed",
+        "language": "Inbox language of a member changed"
+      },
+      "api_key": {
+        "created": "API key created",
+        "revoked": "API key revoked"
+      },
+      "webhook_endpoint": {
+        "created": "Webhook added",
+        "deleted": "Webhook deleted"
+      },
+      "workspace_secret": {
+        "created": "Secret added",
+        "deleted": "Secret deleted",
+        "rotated": "Secret replaced",
+        "hosts_updated": "Allowed sites of a secret changed"
+      },
+      "widget_identity": {
+        "secret_rotated": "Widget identity key replaced"
+      },
+      "workspace": {
+        "abuse_controls_updated": "Usage protection settings changed",
+        "data_exported": "Workspace data exported",
+        "retention_updated": "Conversation retention changed",
+        "spend_cap_blocked": "Replies stopped at the spending cap",
+        "time_zone_updated": "Time zone changed",
+        "translation_updated": "Inbox translation setting changed",
+        "two_factor_policy_updated": "Two-factor sign-in rule changed"
+      },
+      "contact": {
+        "create": "Contact added",
+        "update": "Contact updated",
+        "merge": "Contacts merged",
+        "erased": "Contact data deleted",
+        "export": "Contacts exported",
+        "import": "Contacts imported",
+        "memory_delete": "Saved detail of a contact deleted",
+        "note_create": "Contact note added",
+        "note_delete": "Contact note deleted"
+      },
+      "source": {
+        "upload_initiated": "File upload started"
+      },
+      "tool": {
+        "created": "Action added",
+        "updated": "Action updated",
+        "deleted": "Action deleted",
+        "executed": "Action run",
+        "failed": "Action failed",
+        "approval_requested": "Approval asked for an action",
+        "invocation_approved": "Action approved",
+        "invocation_rejected": "Action rejected",
+        "invocation_blocked": "Action blocked"
+      },
+      "inquiry": {
+        "dismissed": "Unanswered question dismissed",
+        "resolved_to_knowledge": "Unanswered question added to knowledge"
       }
+    },
+    "auditArea": {
+      "agent": "Change to an agent",
+      "knowledge": "Change to knowledge",
+      "source": "Change to knowledge",
+      "conversation": "Change to a conversation",
+      "message": "Change to a message",
+      "notification": "Change to notifications",
+      "label": "Change to labels",
+      "canned_response": "Change to canned replies",
+      "custom_status": "Change to conversation statuses",
+      "automation_rule": "Change to automation rules",
+      "inbox_macro": "Change to macros",
+      "contact": "Change to a contact",
+      "contact_field": "Change to contact fields",
+      "contact_segment": "Change to contact segments",
+      "lead": "Change to a lead",
+      "appointment": "Change to an appointment",
+      "mission": "Change to a mission",
+      "channel": "Change to a channel",
+      "whatsapp": "Change to WhatsApp",
+      "meta": "Change to Messenger or Instagram",
+      "telegram": "Change to Telegram",
+      "email": "Change to the email channel",
+      "voice": "Change to phone calls",
+      "integration": "Change to an integration",
+      "helpdesk": "Change to the help desk connection",
+      "chatwoot_bot": "Change to the Chatwoot connection",
+      "escalation": "Request for a person updated",
+      "tool": "Change to an action",
+      "mcp": "Workspace data read through MCP",
+      "eval": "Change to agent tests",
+      "inquiry": "Change to unanswered questions",
+      "workspace": "Workspace settings changed",
+      "billing": "Change to billing",
+      "member": "Change to a member",
+      "team": "Change to the team",
+      "other": "Other change"
+    },
+    "actorStaff": "Baynun support",
+    "actorStaffFor": "Baynun support, for {{name}}",
+    "actorGone": "Unknown person",
+    "auditDescription": "Who changed what in this workspace, newest first.",
+    "auditTeamChange": "{{event}}: {{details}}",
+    "auditOlder": "Older events",
+    "auditNewest": "Newest events",
+    "auditError": {
+      "title": "The audit log did not load",
+      "description": "Reload the page. If it keeps happening, contact support.",
+      "retry": "Reload"
     }
   },
   "settingsfix": {

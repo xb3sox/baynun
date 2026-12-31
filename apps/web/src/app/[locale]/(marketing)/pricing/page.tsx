@@ -177,6 +177,18 @@ const PricingPage = async ({ searchParams }: PricingPageProps) => {
                         plan.monthlyConversations.toLocaleString(locale),
                     })}
                   </li>
+                  {/* The free plan's reply ceiling is low enough to matter. */}
+                  {plan.monthly === 0 && (
+                    <li className="flex items-center gap-2">
+                      <Icons.Check className="size-4 shrink-0" />
+                      {t("landing.pricing.replies", {
+                        count: plan.monthlyAiReplies,
+                        formatted: plan.monthlyAiReplies.toLocaleString(
+                          numberLocale(locale),
+                        ),
+                      })}
+                    </li>
+                  )}
                   <li className="flex items-center gap-2">
                     <Icons.Check className="size-4 shrink-0" />
                     {t("landing.pricing.members", {
@@ -344,6 +356,22 @@ const PlanComparison = ({ plans, locale, t, tb }: PlanComparisonProps) => {
                 className="px-2 text-center tabular-nums sm:px-4"
               >
                 {number(plan.monthlyConversations)}
+              </TableCell>
+            ))}
+          </TableRow>
+          <TableRow>
+            <TableHead
+              scope="row"
+              className="px-2 font-normal whitespace-normal sm:px-4"
+            >
+              {t("landing.pricing.compare.replies")}
+            </TableHead>
+            {plans.map((plan) => (
+              <TableCell
+                key={plan.id}
+                className="px-2 text-center tabular-nums sm:px-4"
+              >
+                {number(plan.monthlyAiReplies)}
               </TableCell>
             ))}
           </TableRow>
