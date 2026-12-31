@@ -339,6 +339,7 @@ describe("Issue #1028: the warning follows the closer limit", () => {
         held.push(resolve);
       });
 
+      let finished: Promise<unknown>;
       try {
         // The answer does not wait for the mail provider.
         const { isBlocked } = await sendTurn(ws, fresh, (task) => {
@@ -346,12 +347,20 @@ describe("Issue #1028: the warning follows the closer limit", () => {
         });
         expect(isBlocked).toBe(turn === "refused");
         expect(mail.sent).toHaveLength(0);
+        // An answered turn hands over other work too (usage): the runtime
+        // must still be waiting once that is done, for the held email.
+        finished = Promise.all(tasks);
+        const state = await Promise.race([
+          finished.then(() => "done"),
+          new Promise((resolve) => setTimeout(resolve, 500, "waiting")),
+        ]);
+        expect(state).toBe("waiting");
       } finally {
         held.forEach((release) => release());
       }
 
       // Vercel stops the function once these are done.
-      await Promise.all(tasks);
+      await finished;
       expect(mail.sent).toHaveLength(1);
       expect(mail.sent[0]).toMatchObject({ to: OWNER_EMAIL, template });
     },

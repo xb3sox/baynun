@@ -964,7 +964,8 @@ describe("limits while sign-up is invite-only", () => {
       id: teamId,
       name: "T",
       organizationId: id,
-      memberCount: 1,
+      // Better Auth counted them again when they accepted.
+      memberCount: 2,
       createdAt: new Date(),
     });
     const userId = await insertUser("twice-mate");
@@ -1015,6 +1016,8 @@ describe("limits while sign-up is invite-only", () => {
     expect(
       await db.select().from(teamMember).where(eq(teamMember.teamId, teamId)),
     ).toHaveLength(1);
+    const [row] = await db.select().from(team).where(eq(team.id, teamId));
+    expect(row?.memberCount).toBe(1);
   });
 
   it("puts the token in the invitation email, not in the answer", async () => {
