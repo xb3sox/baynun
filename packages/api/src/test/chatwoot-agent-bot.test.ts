@@ -687,6 +687,27 @@ describe("Issue #525: Chatwoot Agent Bot bridge", () => {
     expect(spy.modelCalls).toBe(0);
   });
 
+  it.each(["paused", "draft"] as const)(
+    "opens a photo without text to a %s agent for the Chatwoot agents, once (issue #1061)",
+    async (agentStatus) => {
+      const conversationId = agentStatus === "paused" ? 63 : 64;
+      const photo = {
+        ...incoming({ id: 1000 + conversationId, content: "", conversationId }),
+        attachments: [{ file_type: "image" }],
+      };
+      await withAgentStatus(agentA, agentStatus, async () => {
+        await json(deliver(token, photo), 200);
+        await json(deliver(token, photo), 200);
+      });
+      const conv = await chatwootConversation(bot.id, conversationId);
+      expect(await staffStateOf(conv!.id)).toEqual(
+        handedOff("agent_not_live", "escalated"),
+      );
+      expect(toggles()).toHaveLength(1);
+      expect(spy.modelCalls).toBe(0);
+    },
+  );
+
   it("hands back to the AI when Chatwoot resolves the conversation", async () => {
     await json(deliver(token, fixture("conversation-resolved")), 200);
     const conv = await chatwootConversation(bot.id);

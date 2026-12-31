@@ -346,7 +346,7 @@ async function handleIncoming(
     }
     return { stored: true, conversationId: conv.id };
   }
-  if (!recorded.aiAnswers || !event.aiText) {
+  if (!recorded.aiAnswers) {
     return { stored: true, conversationId: conv.id };
   }
 
@@ -453,7 +453,8 @@ interface ChatwootTurnInput {
   conversationId: string;
   chatwootConversationId: string;
   recorded: RecordedVisitorMessage;
-  aiText: string;
+  /** Null for a photo, voice note or other file without text. */
+  aiText: string | null;
 }
 
 /**
@@ -495,18 +496,20 @@ export async function runChatwootAiTurn(
     return;
   }
 
-  const res = await executeGroundedChatTurn({
-    foundAgent,
-    workspaceId: conn.workspaceId,
-    visitorId: "",
-    channel: "chatwoot",
-    conversationId: input.conversationId,
-    recordedVisitorMessage: input.recorded,
-    messages: [{ role: "user", content: input.aiText }],
-    waitUntil,
-  });
-  // The reply is persisted when the stream completes.
-  await res.text();
+  if (input.aiText) {
+    const res = await executeGroundedChatTurn({
+      foundAgent,
+      workspaceId: conn.workspaceId,
+      visitorId: "",
+      channel: "chatwoot",
+      conversationId: input.conversationId,
+      recordedVisitorMessage: input.recorded,
+      messages: [{ role: "user", content: input.aiText }],
+      waitUntil,
+    });
+    // The reply is persisted when the stream completes.
+    await res.text();
+  }
 
   await deliverPendingReplies(
     conn,
