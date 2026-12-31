@@ -135,7 +135,9 @@ measured against.
 - Workspace erase — Better Auth `/organization/delete` (owners): every
   stored object under the workspace's prefixes, then `workspace.erased` and
   the organization row (every workspace-scoped table cascades). Audit,
-  billing and tax records are kept.
+  billing and tax records are kept. It waits for a contact erase or an agent
+  delete already running there; one that starts later is refused (409,
+  #1265).
 
 #### What a contact erase covers (#1027)
 
