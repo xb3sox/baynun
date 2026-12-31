@@ -567,8 +567,12 @@ export function PlaygroundView({
         </Card>
       )}
 
-      <InputGroup>
+      {/* Never shorter than its text box, or the placeholder sits on the border;
+          one line on phones, to leave the chat its room. */}
+      <InputGroup className="shrink-0">
         <InputGroupTextarea
+          rows={1}
+          className="max-md:max-h-32 max-md:min-h-11 max-md:py-3"
           aria-label={t("agents.messageLabel")}
           placeholder={t("agents.messagePlaceholder")}
           value={input}
