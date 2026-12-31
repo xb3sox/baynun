@@ -1,8 +1,6 @@
 import { Hono } from "hono";
 import * as z from "zod";
 
-import { eq } from "@workspace/db";
-import { organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
@@ -16,6 +14,7 @@ import {
 } from "../../../middleware";
 import { extractRequestAuditMeta, recordAuditEvent } from "../../audit/service";
 import { claimTrialIdentity } from "../../billing/trial-identity";
+import { returnToStartOnFailure, storeConnectPath } from "../connect-return";
 import { handleSallaCartEvent, parseSallaCartEvent } from "./cart-events";
 import {
   findSallaMerchantOwners,
@@ -100,6 +99,12 @@ function parseSallaEventTime(raw: string | undefined): number | null {
 export const sallaPublicRouter = new Hono()
   .get(
     "/callback",
+    // An expired state still names the page to go back to (`now` = 0).
+    returnToStartOnFailure("salla", (raw) =>
+      storeConnectPath(
+        verifySallaState(raw, getSallaConfig().clientSecret, 0).workspaceId,
+      ),
+    ),
     enforceAuth,
     (c, next) => {
       const config = getSallaConfig();
@@ -198,14 +203,7 @@ export const sallaPublicRouter = new Hono()
       });
 
       // Back to the card the install started from.
-      const [workspace] = await db
-        .select({ slug: organization.slug })
-        .from(organization)
-        .where(eq(organization.id, state.workspaceId))
-        .limit(1);
-      const target = workspace?.slug
-        ? `/dashboard/${encodeURIComponent(workspace.slug)}/settings/integrations`
-        : "/dashboard";
+      const target = await storeConnectPath(state.workspaceId);
       return c.redirect(`${config.baseUrl}${target}?salla=connected`, 302);
     },
   )

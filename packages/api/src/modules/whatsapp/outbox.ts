@@ -106,6 +106,8 @@ export interface WhatsAppTemplatePayload {
   templateId: string;
   name: string;
   languageCode: string;
+  /** Sets the fee; kept here so it outlives the template (#1101). */
+  category?: string;
   parameters: string[];
 }
 
