@@ -46,7 +46,7 @@ test("settings sections share one sub-nav, and old URLs redirect", async ({
     // An unknown settings address keeps the section list around its message.
     await page.goto(localized(`${routes.settings.index}/no-such-page`));
     await expect(page.getByText("Page not found")).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveCount(7);
+    await expect(nav.getByRole("link")).toHaveCount(8);
 
     // Delete workspace unlocks only once the workspace name is typed.
     await page.goto(localized(routes.settings.index));
