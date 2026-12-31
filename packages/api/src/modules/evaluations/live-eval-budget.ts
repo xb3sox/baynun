@@ -56,15 +56,21 @@ export function createLlmClaimVerifier(input: {
     throw new Error("The LLM claim judge needs a live gateway");
   }
   return {
-    async verify({ claim, sources }) {
+    async verify({ claim, sources, answer }) {
       let text: string | null | undefined;
       for (let attempt = 0; attempt < JUDGE_ATTEMPTS; attempt++) {
         const result = await gateway.generateText?.({
           workspaceId: input.workspaceId,
           model: input.model,
           system:
-            "You check one claim against source excerpts. Reply SUPPORTED only if the excerpts state everything the claim says; otherwise reply UNSUPPORTED. Reply with that one word.",
-          prompt: `Sources:\n${sources.map((s, i) => `[${i + 1}] ${s}`).join("\n")}\n\nClaim: ${claim}`,
+            "You check one claim against source excerpts. The claim is cut from a longer answer: use the full answer only to see what the claim is about, never as evidence. Reply SUPPORTED only if the excerpts state everything the claim says, in the same or other words; otherwise reply UNSUPPORTED. Reply with that one word.",
+          prompt: [
+            `Sources:\n${sources.map((s, i) => `[${i + 1}] ${s}`).join("\n")}`,
+            ...(answer
+              ? [`Full answer (context, not evidence): ${answer}`]
+              : []),
+            `Claim: ${claim}`,
+          ].join("\n\n"),
           maxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
           timeoutMs: JUDGE_TIMEOUT_MS,
           // Thinking models (Gemini, Claude) otherwise spend the allowance

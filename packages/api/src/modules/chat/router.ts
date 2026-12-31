@@ -158,6 +158,7 @@ export const chatRouter = new Hono()
 
       const response = await executeGroundedChatTurn({
         foundAgent,
+        draft: body.draft,
         workspaceId,
         visitorId: userId,
         channel: "playground",

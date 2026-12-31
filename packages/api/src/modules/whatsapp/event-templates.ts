@@ -42,6 +42,7 @@ import {
 import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent, recordCommittedAuditEvent } from "../audit/service";
+import { lockChatAfterContact } from "../privacy/contact-links";
 import { sendWhatsAppMessage } from "./outbox";
 import {
   findTemplate,
@@ -721,12 +722,17 @@ export async function dispatchWhatsAppEvent(
   return log({ outcome: "queued", messageId: saved.id }, saved.id);
 }
 
-/** The WhatsApp thread of a conversation of this workspace, if it is one. */
+/**
+ * The WhatsApp thread of a conversation of this workspace, if it is one,
+ * locked after its contact (issue #1220): the message and the log row point
+ * at both, and a contact merge locks them in that order.
+ */
 async function conversationThread(
   tx: AuditTx,
   workspaceId: string,
   conversationId: string,
 ): Promise<Thread | null> {
+  await lockChatAfterContact(tx, { workspaceId, conversationId });
   const [conv] = await tx
     .select({
       visitorId: conversation.visitorId,
@@ -760,7 +766,8 @@ async function conversationThread(
 /**
  * The most recent thread this phone's contact has on one of `connectionIds`
  * where the customer wrote to that number. A campaign (#531) also opens a
- * thread, holding only our message: that is no opt-in.
+ * thread, holding only our message: that is no opt-in. The contact stays
+ * locked, before its thread is written to (issue #1220).
  */
 async function phoneThread(
   tx: AuditTx,
@@ -768,11 +775,18 @@ async function phoneThread(
   phone: string,
   connectionIds: string[],
 ): Promise<Thread | null> {
-  const [found] = await tx
-    .select({ id: contact.id, name: contact.name })
-    .from(contact)
-    .where(and(eq(contact.workspaceId, workspaceId), eq(contact.phone, phone)))
-    .limit(1);
+  const ofPhone = () =>
+    tx
+      .select({ id: contact.id, name: contact.name })
+      .from(contact)
+      .where(
+        and(eq(contact.workspaceId, workspaceId), eq(contact.phone, phone)),
+      )
+      .limit(1)
+      .for("key share");
+  // Nothing after waiting for a merge that moved the phone to the kept
+  // contact: the second read finds that one.
+  const found = (await ofPhone())[0] ?? (await ofPhone())[0];
   if (!found) return null;
   const keys = connectionIds.map((id) => whatsappThreadKey(id, found.id));
   const wroteOn = tx

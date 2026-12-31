@@ -41,6 +41,7 @@ import {
   emailProviderKey,
   recordEmailReplySent,
   replyEnvelope,
+  settleFailedDraft,
   transmitEmailReply,
 } from "./outbound";
 
@@ -419,11 +420,12 @@ function draftNotFound(): HttpException {
 /**
  * Sends one draft reply (staff approval, or `auto` mode): claims it
  * (`draft` → `sending`, so a double click sends once), sends it with
- * threading headers, then records `sent`. A failed send returns it to
- * `draft` with the error, ready to be approved again. A staff approval is a
- * reply: it takes the conversation lock replies take and is checked for a
- * reply collision first (issue #517); the claim names the approver, so a
- * teammate's later reply sees it.
+ * threading headers, then records `sent`. A refused send returns it to
+ * `draft` with the error, ready to be approved again; one that may have
+ * arrived fails, and staff are asked before it is sent again (issue #1093).
+ * A staff approval is a reply: it takes the conversation lock replies take
+ * and is checked for a reply collision first (issue #517); the claim names
+ * the approver, so a teammate's later reply sees it.
  */
 export async function sendEmailReply(
   input: {
@@ -484,18 +486,19 @@ export async function sendEmailReply(
   try {
     await transmitEmailReply(claimed, deps.send);
   } catch (error) {
-    const lastError = (error as Error)?.name || "send_failed";
-    await db
-      .update(message)
-      .set({
-        // Back to an unapproved draft: no longer anyone's reply.
-        metadata: sql`jsonb_set(jsonb_set(${message.metadata} #- '{email,approvedBy}', '{email,state}', '"draft"'::jsonb), '{email,lastError}', ${JSON.stringify(lastError)}::jsonb)`,
-      })
-      .where(eq(message.id, claimed.id));
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
-      code: "email.send_failed",
-      message: "The email could not be sent",
-    });
+    const mayHaveArrived = await settleFailedDraft(claimed, error);
+    throw new HttpException(
+      HttpStatusCode.BAD_GATEWAY,
+      mayHaveArrived
+        ? {
+            code: "email.delivery_unconfirmed",
+            message: "The email may have been sent",
+          }
+        : {
+            code: "email.send_failed",
+            message: "The email could not be sent",
+          },
+    );
   }
 
   await recordEmailReplySent(claimed, approvedBy);

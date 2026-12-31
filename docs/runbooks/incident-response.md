@@ -33,6 +33,10 @@ every 30 min, in Arabic and English) and **G24** (named on-call and backup,
 alerts by phone, escalate to the backup after 15 min without an
 acknowledgement).
 
+For now there is no backup (owner decision, 2026-12-29): only the owner is
+alerted, so these times can slip while they sleep or travel. Wherever this page
+says "backup", there is nobody yet.
+
 ## 2. Roles and escalation
 
 One person can hold more than one role in a small team, but name each role in

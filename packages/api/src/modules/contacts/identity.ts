@@ -6,6 +6,8 @@
  */
 import * as z from "zod";
 
+import { normalizeVisitorPhone } from "@workspace/shared/visitor-details";
+
 const EMAIL = z.email().max(254);
 
 /**
@@ -22,6 +24,15 @@ export function normalizeContactPhone(raw: string): string | null {
   else if (/^[1-9]/.test(compact)) digits = compact;
   else return null;
   return /^[1-9]\d{5,19}$/.test(digits) ? `+${digits}` : null;
+}
+
+/**
+ * One spelling of a number, to compare what customers typed when suggesting
+ * duplicates (issue #1131): a local `05...` reads as its Saudi `+9665...`.
+ * That is a guess, so it never identifies a contact and is never stored.
+ */
+export function phoneMatchKey(raw: string): string | null {
+  return normalizeVisitorPhone(raw) ?? normalizeContactPhone(raw);
 }
 
 /** Trimmed and lower-cased (as the email channel stores senders), or null. */

@@ -40,7 +40,7 @@ import { db } from "@workspace/db/server";
 
 import { resolveAnalysisSettings } from "../analysis/settings";
 import { likePattern } from "../leads/service";
-import { periodWindow } from "../overview/service";
+import { areChatsKeptSince, periodWindow } from "../overview/service";
 import { getWorkspaceReport } from "./report";
 
 import type { ToolSet } from "ai";
@@ -173,13 +173,22 @@ export function buildAssistantTools(input: {
   return {
     workspace_summary: tool({
       description:
-        "Numbers for the last N days: conversations, resolved and the resolution rate (0 to 1), handed to a teammate, AI replies, AI replies that could not answer, leads, appointments, sentiment split and top topics; with the previous equal period to compare.",
+        "Numbers for the last N days: conversations, resolved and the resolution rate (0 to 1), handed to a teammate, AI replies, AI replies that could not answer, leads, appointments, sentiment split and top topics; with the previous equal period to compare. previous is null when the chats of that period are already deleted: say so and do not compare.",
       inputSchema: z.strictObject({ days: daysSchema }),
       execute: async ({ days }) => {
         const window = periodWindow(days, now);
         const [current, previous] = await Promise.all([
           getWorkspaceReport(workspaceId, window.from, window.until),
-          getWorkspaceReport(workspaceId, window.previousFrom, window.from),
+          areChatsKeptSince(workspaceId, window.previousFrom, now).then(
+            (isKept) =>
+              isKept
+                ? getWorkspaceReport(
+                    workspaceId,
+                    window.previousFrom,
+                    window.from,
+                  )
+                : null,
+          ),
         ]);
         return {
           timeZone: "UTC",
@@ -188,7 +197,7 @@ export function buildAssistantTools(input: {
             from: iso(current.from),
             until: iso(current.until),
           },
-          previous: {
+          previous: previous && {
             from: iso(previous.from),
             until: iso(previous.until),
             conversations: previous.conversations,

@@ -174,7 +174,7 @@ const pendingTurns: Promise<void>[] = [];
 const send = async (email: Record<string, unknown>) => {
   if (spy.failNext) {
     spy.failNext = false;
-    throw new Error("SMTP unavailable");
+    throw refusal();
   }
   spy.sent.push(email);
 };

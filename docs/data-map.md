@@ -82,6 +82,9 @@ measured against.
   erase finds them (#1027). Deleting an agent does the same. Each pass that
   deletes
   writes `conversation.retention_deleted` (a count) to the audit log.
+- Home and the assistant compare with an earlier period only when none of it
+  was past the window then or now: `getChatsKeptFrom` reads the earlier
+  settings from the audit log (#1221).
 - Not swept yet: contacts, leads, notifications, usage events. A versioned
   bucket keeps old object versions after a delete; keep versioning off or
   add a lifecycle rule for `workspaces/*/conversations/`.

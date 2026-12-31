@@ -244,6 +244,32 @@ describe("claim judge run", () => {
     );
   });
 
+  it("shows the judge the whole answer, apart from the sources (#1175)", async () => {
+    const prompts: string[] = [];
+    await runClaimJudge({
+      answers: [
+        {
+          answer: "نوصل لباقي المدن، ورسوم الشحن 35 ريال [1].",
+          contexts: ["وإلى باقي المدن برسوم 35 ريالاً."],
+        },
+      ],
+      gateway: fakeGateway((prompt) => {
+        prompts.push(prompt);
+        return "SUPPORTED";
+      }),
+      model: "m",
+      budget: createEvalBudget(),
+    });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toBe(
+      [
+        "Sources:\n[1] وإلى باقي المدن برسوم 35 ريالاً.",
+        "Full answer (context, not evidence): نوصل لباقي المدن، ورسوم الشحن 35 ريال [1].",
+        "Claim: ورسوم الشحن 35 ريال",
+      ].join("\n\n"),
+    );
+  });
+
   it("skips an answer without a verdict and stops on the token cap", async () => {
     const noVerdict = await runClaimJudge({
       answers,

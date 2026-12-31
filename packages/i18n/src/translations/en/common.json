@@ -347,7 +347,8 @@
   "chatTurn": {
     "timedOut": "The agent took too long to reply. Please send your message again.",
     "quotaReached": "Sorry, we can't reply automatically right now. Please try again later.",
-    "webSources": "Sources:"
+    "webSources": "Sources:",
+    "youreWelcome": "You're welcome! If you need anything else, just ask."
   },
   "handoff": {
     "outOfHours": "We're closed right now. Leave your phone number or email and a teammate will get back to you.",

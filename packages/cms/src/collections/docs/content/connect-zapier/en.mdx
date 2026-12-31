@@ -9,7 +9,7 @@ faq:
   - q: Are the triggers instant?
     a: Yes. Baynun sends each event the moment it happens (a webhook), so Zapier does not wait for its next check.
   - q: Which events can start an automation?
-    a: New conversation, new lead, conversation that needs a person, and conversation resolved. A new AI reply (message.created) is also available as a webhook.
+    a: New conversation, new lead, conversation that needs a person, and conversation resolved. The message.created webhook fires only when the agent answers a message your app sent through the API, not in customer chats.
   - q: What happens when I turn a Zap off?
     a: Zapier removes its webhook from Baynun. It also disappears from Settings → Integrations.
   - q: Is there a limit?
