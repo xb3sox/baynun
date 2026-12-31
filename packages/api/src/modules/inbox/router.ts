@@ -108,7 +108,8 @@ const listMessagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
-const readBodySchema = z.object({ throughMessageId: id });
+// Null: the thread was opened with no message in it (a new child ticket).
+const readBodySchema = z.object({ throughMessageId: id.nullable() });
 
 const messageBodySchema = z
   .object({
