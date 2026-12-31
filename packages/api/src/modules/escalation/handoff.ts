@@ -433,7 +433,9 @@ export async function recordVisitorMessage(input: {
         );
     }
 
-    if ((thread ?? state).status === "human_handling") {
+    // Also while it waits: staff may have read, or answered, the handoff alert.
+    const { status } = thread ?? state;
+    if (status === "waiting" || status === "human_handling") {
       await alertCustomerReply(tx, {
         workspaceId: input.workspaceId,
         conversationId: input.conversationId,
