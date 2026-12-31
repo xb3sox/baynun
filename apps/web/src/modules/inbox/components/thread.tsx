@@ -97,7 +97,7 @@ export function Thread({
   const lastAcknowledged = useRef<Acknowledgement | null>(null);
   const { mutate: sendRead } = markRead;
   const acknowledge = useCallback(
-    (throughMessageId: string, next: Acknowledgement) => {
+    (throughMessageId: string | null, next: Acknowledgement) => {
       const last = lastAcknowledged.current;
       if (
         last?.customerMessageId === next.customerMessageId &&
@@ -481,17 +481,16 @@ export function Thread({
                 ) : null}
                 {messages.length === 0 ? (
                   <Notice title={t("inbox.noMessages")} />
-                ) : (
-                  <AcknowledgeRead
-                    unread={conversation.unreadCount}
-                    newestId={messages[messages.length - 1]!.id}
-                    customerMessageId={
-                      messages.findLast((m) => m.senderType === "visitor")
-                        ?.id ?? null
-                    }
-                    acknowledge={acknowledge}
-                  />
-                )}
+                ) : null}
+                <AcknowledgeRead
+                  unread={conversation.unreadCount}
+                  newestId={messages.at(-1)?.id ?? null}
+                  customerMessageId={
+                    messages.findLast((m) => m.senderType === "visitor")?.id ??
+                    null
+                  }
+                  acknowledge={acknowledge}
+                />
                 {messages.map((message, index) => {
                   const previous = messages[index - 1];
                   const newDay =
@@ -636,7 +635,8 @@ function MessagesSkeleton() {
  * counts only visitor messages after the id, and the call is idempotent.
  * Opening the thread and each new customer message count even with nothing
  * unread: the unread count is shared by the team, but the bell alerts about
- * the conversation are this user's own (issue #1061).
+ * the conversation are this user's own (issue #1061). For the same reason a
+ * thread without messages, such as a new child ticket, is acknowledged too.
  */
 function AcknowledgeRead({
   unread,
@@ -644,8 +644,8 @@ function AcknowledgeRead({
   customerMessageId,
   acknowledge,
 }: Acknowledgement & {
-  newestId: string;
-  acknowledge: (throughMessageId: string, next: Acknowledgement) => void;
+  newestId: string | null;
+  acknowledge: (throughMessageId: string | null, next: Acknowledgement) => void;
 }) {
   useEffect(() => {
     acknowledge(newestId, { customerMessageId, unread });

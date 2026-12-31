@@ -433,6 +433,59 @@ describe("Issue #1061: assignment", () => {
       omar: [],
     });
   });
+
+  it("opening a ticket without messages clears its assignment alert", async () => {
+    const parent = await seed({ status: "human_handling" });
+    const { conversation: child } = await call<{
+      conversation: { id: string };
+    }>(
+      owner,
+      "POST",
+      `${one(parent)}/children`,
+      { title: "Refund", assigneeId: sara.id },
+      201,
+    );
+    const openEmpty = (actor: Actor, status = 200) =>
+      call(
+        actor,
+        "POST",
+        `${one(child.id)}/read`,
+        { throughMessageId: null },
+        status,
+      );
+    // Another teammate opening it leaves the alert alone; outsiders cannot.
+    await openEmpty(omar);
+    await openEmpty(ownerB, 403);
+    expect(await bell(sara, child.id)).toEqual([ASSIGNED]);
+    await openEmpty(sara);
+    expect(await bell(sara, child.id)).toEqual([]);
+  });
+
+  it("a thread seen empty keeps the alert for a message that came since", async () => {
+    const id = await seed({ status: "human_handling" });
+    await assign(owner, id, sara.id);
+    await write(id);
+    await call(sara, "POST", `${one(id)}/read`, { throughMessageId: null });
+    expect(await bell(sara, id)).toEqual([ASSIGNED]);
+    const [row] = await db
+      .select({ unread: conversation.unreadCount })
+      .from(conversation)
+      .where(eq(conversation.id, id));
+    expect(row?.unread).toBe(1);
+  });
+
+  it("a workspace cannot mark another one's empty ticket read", async () => {
+    const id = await seed({ status: "human_handling" });
+    await assign(owner, id, sara.id);
+    await call(
+      ownerB,
+      "POST",
+      `/api/organizations/${orgB}/inbox/conversations/${id}/read`,
+      { throughMessageId: null },
+      404,
+    );
+    expect(await bell(sara, id)).toEqual([ASSIGNED]);
+  });
 });
 
 describe("Issue #1061: messages after a takeover", () => {
