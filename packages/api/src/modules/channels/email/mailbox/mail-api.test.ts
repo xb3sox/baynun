@@ -61,6 +61,19 @@ function fakeFetch(routes: Record<string, Route>): {
 
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
 
+function graphMessageWithoutText(hasAttachments: boolean) {
+  return {
+    body: {
+      isDraft: false,
+      subject: "",
+      hasAttachments,
+      from: { emailAddress: { address: "omar@customer.example" } },
+      body: { contentType: "text", content: "" },
+      internetMessageId: "<file@customer.example>",
+    },
+  };
+}
+
 function gmailMessage(overrides: Record<string, unknown> = {}) {
   return {
     id: "m1",
@@ -245,6 +258,33 @@ describe("Gmail mail client", () => {
     });
   });
 
+  it("reads a message that is only a file (#1062)", async () => {
+    const headers = gmailMessage().payload.headers.filter(
+      (h) => h.name !== "Subject",
+    );
+    const photo = gmailMessage({
+      payload: {
+        mimeType: "multipart/mixed",
+        headers,
+        parts: [{ mimeType: "image/jpeg", filename: "a.jpg", body: {} }],
+      },
+    });
+    const empty = gmailMessage({
+      payload: { mimeType: "text/plain", filename: "", headers, body: {} },
+    });
+    const { fetch } = fakeFetch({
+      [`GET ${GMAIL}/messages/f1`]: { body: photo },
+      [`GET ${GMAIL}/messages/e1`]: { body: empty },
+    });
+    const client = createMailboxMailClient(
+      "gmail",
+      { gmailTopic: TOPIC },
+      fetch,
+    );
+    expect(await client.getMessage("tok", "f1")).toMatchObject({ text: "" });
+    expect(await client.getMessage("tok", "e1")).toBe(null);
+  });
+
   it("falls back to the HTML part and skips sent mail", async () => {
     const htmlOnly = gmailMessage({
       payload: {
@@ -348,6 +388,16 @@ describe("Outlook mail client", () => {
     ).startPush("tok", "sub-1");
     expect(recreated.subscriptionId).toBe("sub-2");
     expect(recreated.clientState).not.toBe(null);
+  });
+
+  it("reads a message that is only a file (#1062)", async () => {
+    const { fetch } = fakeFetch({
+      [`GET ${GRAPH}/me/messages/f1`]: graphMessageWithoutText(true),
+      [`GET ${GRAPH}/me/messages/e1`]: graphMessageWithoutText(false),
+    });
+    const client = createMailboxMailClient("outlook", {}, fetch);
+    expect(await client.getMessage("tok", "f1")).toMatchObject({ text: "" });
+    expect(await client.getMessage("tok", "e1")).toBe(null);
   });
 
   it("reads a message as text with its internet headers", async () => {

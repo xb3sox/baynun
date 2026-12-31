@@ -289,7 +289,7 @@ export async function storeInboundEmail(
     const recorded = await recordVisitorMessage({
       workspaceId: channel.workspaceId,
       conversationId,
-      content: email.text,
+      content: email.text || email.subject || "[file]",
       providerMessageId,
       metadata: {
         email: {
@@ -375,18 +375,20 @@ export async function runEmailAiTurn(
     return;
   }
 
-  const res = await executeGroundedChatTurn({
-    foundAgent,
-    workspaceId: channel.workspaceId,
-    visitorId: "",
-    channel: "email",
-    conversationId: stored.conversationId,
-    recordedVisitorMessage: stored.recorded,
-    messages: [{ role: "user", content: stored.email.text }],
-    waitUntil: deps.waitUntil,
-  });
-  // The reply is persisted when the stream completes.
-  await res.text();
+  if (stored.email.text) {
+    const res = await executeGroundedChatTurn({
+      foundAgent,
+      workspaceId: channel.workspaceId,
+      visitorId: "",
+      channel: "email",
+      conversationId: stored.conversationId,
+      recordedVisitorMessage: stored.recorded,
+      messages: [{ role: "user", content: stored.email.text }],
+      waitUntil: deps.waitUntil,
+    });
+    // The reply is persisted when the stream completes.
+    await res.text();
+  }
 
   const drafted = await draftPendingReplies(channel, stored);
   if (channel.replyMode !== "auto") return;

@@ -765,6 +765,39 @@ describe("Issue #108: email channel", () => {
     expect((await staffStateOf(stored!.conversationId)).alerts).toEqual([]);
   });
 
+  it.each([
+    { title: "with only a subject", subject: "Invoice", content: "Invoice" },
+    { title: "with only a file", hasAttachments: true, content: "[file]" },
+  ])(
+    "hands an email $title to an agent that is not live to staff, once (issue #1061)",
+    async ({ title: _title, content, ...parts }) => {
+      const id = `file-paused-${content.length}-${RUN_ID}`;
+      const mail = {
+        ...parts,
+        from: `${id}@example.com`,
+        text: "",
+        messageId: `<${id}@mail.example.com>`,
+      };
+      let conversationId = "";
+      await withAgentStatus(agentA, "paused", async () => {
+        const stored = await json<{ conversationId: string }>(
+          postInbound(token, mail),
+          200,
+        );
+        conversationId = stored.conversationId;
+        await json(postInbound(token, mail), 200);
+      });
+      expect((await messagesOf(conversationId))[0]).toMatchObject({
+        senderType: "visitor",
+        content,
+      });
+      expect(await staffStateOf(conversationId)).toEqual(
+        handedOff("agent_not_live"),
+      );
+      expect(spy.modelCalls).toHaveLength(0);
+    },
+  );
+
   it.each([false, true])(
     "approving a draft clears the approver's alert, so the next message alerts again (issue #1061, merged: %s)",
     async (isMerged) => {
