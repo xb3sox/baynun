@@ -24,6 +24,7 @@ import {
   useNavBadge,
 } from "~/modules/inbox/components/nav-badge";
 
+import { OPEN_PALETTE } from "../palette/open-event";
 import { useMenu } from "./use-menu";
 
 import type { Item, Menu } from "./types";
@@ -149,6 +150,23 @@ export const DashboardSidebar = memo<DashboardSidebarProps>(
         <SidebarHeader>{header ?? <SidebarLogo />}</SidebarHeader>
 
         <SidebarContent>
+          {/* On a phone the inbox has no room for it in the top bar. */}
+          <SidebarGroup className="px-2 py-1.5 md:hidden">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  className="h-11"
+                  onClick={() => {
+                    setOpenMobile(false);
+                    window.dispatchEvent(new Event(OPEN_PALETTE));
+                  }}
+                >
+                  <Icons.Search />
+                  <span>{t("search")}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
           {toSections(menu).map((section, index) => (
             <SidebarGroup
               key={section.label ?? index}

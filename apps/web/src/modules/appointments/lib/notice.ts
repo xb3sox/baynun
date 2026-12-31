@@ -43,6 +43,48 @@ export function noticeFeedback(outcome: AppointmentNoticeOutcome | null): {
   };
 }
 
+/** The reply window of the thread, as the inbox tells it. */
+interface WhatsAppThread {
+  windowOpen: boolean;
+  optedOut: boolean;
+}
+
+interface NoticeTemplate {
+  status: string;
+  appointmentNotice: string | null;
+  variableCount: number;
+}
+
+/**
+ * Whether a WhatsApp customer hears of an action, by the API's own rules
+ * (`customer-notice.ts`): in the reply window always; after it only through the
+ * approved template set for the action, which a rejection has none of.
+ * Undefined when that cannot be told from here.
+ */
+export function willReachOnWhatsApp(
+  thread: WhatsAppThread,
+  action: "confirm" | "reschedule" | "reject" | "cancel",
+  /** Of the thread's number; undefined when they are not known. */
+  templates: readonly NoticeTemplate[] | undefined,
+  /** The template's values, in its own order: time, zone, service. */
+  { hasTime, hasService }: { hasTime: boolean; hasService: boolean },
+): boolean | undefined {
+  if (thread.windowOpen) return true;
+  if (thread.optedOut || action === "reject") return false;
+  if (!templates) return undefined;
+  const values = hasTime ? (hasService ? 3 : 2) : 0;
+  const mapped = templates.filter(
+    ({ status, appointmentNotice }) =>
+      status === "approved" && appointmentNotice === action,
+  );
+  // With several languages the API picks one: they have to agree.
+  const canFill = new Set(
+    mapped.map(({ variableCount }) => variableCount <= values),
+  );
+  if (!canFill.has(true)) return false;
+  return canFill.has(false) ? undefined : true;
+}
+
 /** Where the dialog says the customer will be told, by conversation channel. */
 export function dialogNoticeKey(
   channel: string | undefined,

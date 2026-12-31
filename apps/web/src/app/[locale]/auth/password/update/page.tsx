@@ -33,16 +33,12 @@ const UpdatePassword = async ({ searchParams }: UpdatePasswordPageProps) => {
       }
     >
       <FocusCardHeader
-        {...(token
-          ? {
-              title: t("account.password.update.header.title"),
-              description: t("account.password.update.header.description"),
-            }
-          : {
-              icon: <Icons.TriangleAlert />,
-              title: t("account.password.update.invalidTitle"),
-              description: t("account.password.update.invalid"),
-            })}
+        icon={!token && <Icons.TriangleAlert />}
+        title={
+          token
+            ? t("account.password.update.header.title")
+            : t("account.password.update.invalidTitle")
+        }
       />
       {token ? (
         <UpdatePasswordForm token={token} />

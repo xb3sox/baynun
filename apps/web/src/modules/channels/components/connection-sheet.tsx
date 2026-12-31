@@ -26,6 +26,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
 import { RecordsApiError } from "~/modules/common/records/errors";
 import { formatDateTime } from "~/modules/common/records/format";
 import { TypedConfirmDialog } from "~/modules/common/typed-confirm/typed-confirm-dialog";
@@ -45,7 +46,6 @@ import {
   validateRotateDraft,
 } from "../lib/state";
 import { useChannelsErrorText } from "../lib/use-channels-error";
-import { ConfirmAction } from "./confirm-action";
 import { ModeBadge, StatusBadge } from "./connection-badges";
 import { EventTemplatesSection } from "./event-templates-section";
 import { MetaSetup } from "./meta-setup";
@@ -401,7 +401,7 @@ function ManageForm({
             </Select>
           </div>
           <div>
-            <ConfirmAction
+            <ConfirmDialog
               trigger={
                 <Button
                   type="button"
@@ -509,7 +509,7 @@ function ManageForm({
           ) : null}
           <div>
             {connection.sandbox ? (
-              <ConfirmAction
+              <ConfirmDialog
                 trigger={
                   <Button
                     type="button"
@@ -594,7 +594,7 @@ function ManageForm({
             {t("channels.manage.tokenBody")}
           </p>
           <div>
-            <ConfirmAction
+            <ConfirmDialog
               trigger={
                 <Button type="button" size="sm" variant="outline">
                   {t("channels.manage.regenerate")}

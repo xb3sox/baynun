@@ -81,9 +81,9 @@ export function RatingItems({
           }
         >
           {rating === "up" ? (
-            <Icons.ThumbsUp aria-hidden />
+            <Icons.ThumbsUp aria-hidden className="text-muted-foreground" />
           ) : (
-            <Icons.ThumbsDown aria-hidden />
+            <Icons.ThumbsDown aria-hidden className="text-muted-foreground" />
           )}
           {t(rating === "up" ? "inbox.rating.good" : "inbox.rating.bad")}
         </DropdownMenuCheckboxItem>

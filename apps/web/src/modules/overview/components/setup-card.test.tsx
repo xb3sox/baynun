@@ -69,6 +69,13 @@ describe("SetupCard", () => {
     expect(html).not.toContain("home.setup.finished");
   });
 
+  it("turns a wheel in place of the number while a source is being read", () => {
+    const html = render({ knowledge: { ready: 0, processing: 1 } });
+    expect(html).toContain("home.setup.knowledge.processing");
+    expect(html.match(/animate-spin/g)).toHaveLength(1);
+    expect(render({})).not.toContain("animate-spin");
+  });
+
   it("counts publishing as done once the chat link answers", () => {
     const html = render({ published: true });
     expect(html).toMatch(/data-step="live"[^>]*data-done="true"/);

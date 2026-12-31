@@ -252,7 +252,7 @@ export async function createContactField(
         actor,
         "contact_field.create",
         row.id,
-        { key: row.key, type: row.type },
+        { name: row.label, key: row.key, type: row.type },
         tx,
       );
       return row;
@@ -298,7 +298,11 @@ export async function updateContactField(
       actor,
       "contact_field.update",
       fieldId,
-      { fields: Object.keys(patch) },
+      {
+        name: (updated ?? row).label,
+        key: row.key,
+        fields: Object.keys(patch),
+      },
       tx,
     );
     return updated ?? row;
@@ -316,7 +320,7 @@ export async function deleteContactField(actor: StaffActor, fieldId: string) {
           eq(contactField.workspaceId, actor.workspaceId),
         ),
       )
-      .returning({ key: contactField.key });
+      .returning({ key: contactField.key, label: contactField.label });
     if (!row) throw notFound("Contact field");
     await tx
       .update(contact)
@@ -327,7 +331,13 @@ export async function deleteContactField(actor: StaffActor, fieldId: string) {
           sql`${contact.customFields} ? ${row.key}`,
         ),
       );
-    await audit(actor, "contact_field.delete", fieldId, { key: row.key }, tx);
+    await audit(
+      actor,
+      "contact_field.delete",
+      fieldId,
+      { name: row.label, key: row.key },
+      tx,
+    );
   });
 }
 
@@ -402,7 +412,13 @@ export async function createContactSegment(
         })
         .returning(segmentSelect);
       if (!row) throw new Error("Segment could not be created");
-      await audit(actor, "contact_segment.create", row.id, {}, tx);
+      await audit(
+        actor,
+        "contact_segment.create",
+        row.id,
+        { name: row.name },
+        tx,
+      );
       return row;
     });
   } catch (error) {
@@ -433,7 +449,7 @@ export async function updateContactSegment(
         actor,
         "contact_segment.update",
         segmentId,
-        { fields: Object.keys(patch) },
+        { name: row.name, fields: Object.keys(patch) },
         tx,
       );
       return row;
@@ -457,9 +473,15 @@ export async function deleteContactSegment(
           eq(contactSegment.workspaceId, actor.workspaceId),
         ),
       )
-      .returning({ id: contactSegment.id });
+      .returning({ name: contactSegment.name });
     if (!row) throw notFound("Segment");
-    await audit(actor, "contact_segment.delete", segmentId, {}, tx);
+    await audit(
+      actor,
+      "contact_segment.delete",
+      segmentId,
+      { name: row.name },
+      tx,
+    );
   });
 }
 

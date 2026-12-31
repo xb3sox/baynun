@@ -1,4 +1,7 @@
+import { APPOINTMENT_ACTIONS } from "~/modules/appointments/lib/state";
 import { formatPhone } from "~/modules/common/records/format";
+
+import type { AppointmentAction } from "~/modules/appointments/lib/state";
 
 /**
  * Pure inbox UI rules. The action table mirrors the handoff state machine in
@@ -375,6 +378,32 @@ export function systemEventKey(
 ): SystemEventKey | undefined {
   const key = SYSTEM_EVENTS[content];
   return key === "reopen" && senderRef ? "reopenStaff" : key;
+}
+
+/** What staff did to an appointment, stored as a `system` message. */
+export interface AppointmentEvent {
+  appointmentId: string;
+  action: AppointmentAction;
+  /** The time it was given; none for a change that sets no time. */
+  time: string | null;
+}
+
+export function appointmentEventOf({
+  content,
+  metadata,
+}: {
+  content: string;
+  metadata: unknown;
+}): AppointmentEvent | null {
+  const { appointmentRequestId, action } = (metadata ?? {}) as {
+    appointmentRequestId?: unknown;
+    action?: unknown;
+  };
+  const known = APPOINTMENT_ACTIONS.find((name) => name === action);
+  if (!known || typeof appointmentRequestId !== "string") return null;
+  // Only the sentence has it: "... rescheduled for 2026-01-05T14:00:00.000Z."
+  const time = / for (\S+Z)\.$/.exec(content)?.[1] ?? null;
+  return { appointmentId: appointmentRequestId, action: known, time };
 }
 
 /** What decides whether a failed reply on a push channel may be re-sent. */

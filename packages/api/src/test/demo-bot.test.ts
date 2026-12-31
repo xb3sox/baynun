@@ -348,6 +348,73 @@ describe("demo creation", () => {
     expect(demo).toMatchObject({ origin: "sales", createdBy: adminId });
   });
 
+  it("gives a failed line back with its email", async () => {
+    const adminId = await createUser("sales-line");
+    const line = `${storeHost("sales-line")} owner@${RUN_ID}`;
+    const results = await createSalesDemoBots(
+      { urls: [` ${line} `], locale: "ar", userId: adminId },
+      { deps: PUBLIC_DNS },
+    );
+    expect(results).toMatchObject([
+      { line, token: null, error: "demo.invalid_email" },
+    ]);
+
+    // An address that fails while the demo is made keeps its email too.
+    const email = `owner-${RUN_ID}@example.com`;
+    const blocked = `${storeHost("sales-blocked")} ${email}`;
+    const [failed] = await createSalesDemoBots(
+      { urls: [blocked], locale: "ar", userId: adminId },
+      { deps: PRIVATE_DNS },
+    );
+    expect(failed).toMatchObject({ line: blocked, token: null });
+    expect(failed?.error).toBeTruthy();
+  });
+
+  it("returns the same demos when a list is sent again", async () => {
+    const adminId = await createUser("sales-again");
+    const otherId = await createUser("sales-other");
+    const send = async (userId: string, batchId: string) => {
+      const [result] = await createSalesDemoBots(
+        { urls: [storeHost("sales-again")], locale: "ar", userId, batchId },
+        { deps: PUBLIC_DNS },
+      );
+      tokens.push(result!.token!);
+      return result!;
+    };
+    const batchId = crypto.randomUUID();
+    // The second request lands while the first one is still running.
+    const [first, again] = await Promise.all([
+      send(adminId, batchId),
+      send(adminId, batchId),
+    ]);
+    expect(again).toEqual(first);
+    expect(await send(adminId, batchId)).toEqual(first);
+    const built = () =>
+      db
+        .select({ token: demoBot.token })
+        .from(demoBot)
+        .where(eq(demoBot.domain, storeHost("sales-again")));
+    expect(await built()).toHaveLength(1);
+
+    // The link it gives back is the real key.
+    await markReady((await findDemo(first.token!)).agentId!);
+    const workspaceId = await createWorkspace("sales-other", otherId);
+    await expect(
+      claimDemoBot({
+        token: again.token!,
+        claimToken: again.claimToken,
+        userId: otherId,
+        workspaceId,
+      }),
+    ).resolves.toMatchObject({ workspaceId });
+
+    // Another list, or another admin with the same id, gets its own demo.
+    const next = await send(adminId, crypto.randomUUID());
+    const other = await send(otherId, batchId);
+    expect(new Set([first.token, next.token, other.token]).size).toBe(3);
+    expect(new Set([first, next, other].map((r) => r.claimToken)).size).toBe(3);
+  });
+
   it("gives the demo workspace its own capped limits", async () => {
     const { limits } = await resolveWorkspaceEntitlements(DEMO_WORKSPACE_ID);
     expect(limits).toEqual(DEMO_WORKSPACE_ENTITLEMENTS);

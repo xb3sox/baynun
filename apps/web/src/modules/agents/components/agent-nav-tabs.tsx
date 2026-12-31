@@ -70,8 +70,13 @@ export function AgentTabs({
           </Link>
         ))}
       </div>
-      {/* A phone always has the list; wider, only a group with more pages. */}
-      <div className={cn(SECOND_ROW, !hasPages && "md:hidden")}>
+      {/* A group of one page has no second row: its name is on the tab. */}
+      <div
+        className={cn(
+          SECOND_ROW,
+          !hasPages && (currentGroup && !testButton ? "hidden" : "md:hidden"),
+        )}
+      >
         <div className="flex gap-5 max-md:hidden">
           {currentGroup?.pages.map((page) => (
             <Link
@@ -85,7 +90,9 @@ export function AgentTabs({
             </Link>
           ))}
         </div>
-        <PagePicker groups={pickerGroups} currentPage={currentPage} />
+        {hasPages || !currentGroup ? (
+          <PagePicker groups={pickerGroups} currentPage={currentPage} />
+        ) : null}
         {testButton}
       </div>
     </nav>

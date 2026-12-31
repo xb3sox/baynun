@@ -25,7 +25,8 @@
       "storage": "Up to {{count}} MB of storage",
       "trialTitle": "Current trial limits",
       "trialEnd": "Your trial ends on {{date}}. Without a subscription, your free allowance will be {{credits}} AI credits per month.",
-      "unavailable": "Usage limits are unavailable. Reload the page to check your balance."
+      "unavailable": "Usage limits are unavailable. Reload the page to check your balance.",
+      "freeTitle": "You are on the free plan"
     },
     "information": {
       "title": "Billing information",
@@ -48,7 +49,8 @@
       "value": "{{used}} of {{limit}}",
       "whatsappFees": "WhatsApp template fees this month",
       "whatsappFeesValue_one": "{{amount}} SAR · {{messages}} message",
-      "whatsappFeesValue_other": "{{amount}} SAR · {{messages}} messages"
+      "whatsappFeesValue_other": "{{amount}} SAR · {{messages}} messages",
+      "conversationsNoLimit": "No limit with top-up credits"
     },
     "renewal": {
       "title": "Renewal invoice",
@@ -78,7 +80,7 @@
       "pricePerYearUsd": "{{amount}} USD / year",
       "foundingPriceUsd": "Founding 50: {{amount}} USD",
       "choose": "Choose plan",
-      "chooseLabel": "Choose the {{plan}} plan",
+      "chooseLabel": "Choose plan: {{plan}}",
       "talkToUs": "Talk to us",
       "payNow": "{{total}} SAR to pay now, including {{vat}} SAR VAT",
       "payNowUsd": "{{total}} USD to pay now, no VAT added",
@@ -94,6 +96,12 @@
         "full": "These are list prices: all {{stores}} founding seats are taken.",
         "closed": "These are list prices: the founding offer has ended.",
         "used": "Your founding seat covers the {{plan}} plan until {{date}}. A new subscription costs the price shown here."
+      },
+      "includes": {
+        "conversations": "Conversations a month: {{value}}",
+        "members": "Team members: {{value}}",
+        "label": "Included in {{plan}}",
+        "show": "See what is included"
       }
     },
     "topUp": {
@@ -132,7 +140,12 @@
       "endsOn": "Canceled. Active until {{date}}.",
       "downgradesOn": "Changes to a cheaper plan on {{date}}.",
       "portal": "Finish cancelling in the billing portal."
-    }
+    },
+    "access": {
+      "choose": "Only owners and admins can choose a plan.",
+      "change": "Only an owner can change or cancel the plan."
+    },
+    "reload": "Reload page"
   },
   "additionalUsage": "Additional {{unit}}",
   "forFirst": "for the first {{upTo}} {{unit}}",

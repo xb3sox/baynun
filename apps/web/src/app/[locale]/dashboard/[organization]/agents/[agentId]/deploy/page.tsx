@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { getMetadata } from "~/lib/metadata";
-import { AgentPageSkeleton } from "~/modules/agents/components/agent-page-skeleton";
+import { DeploySkeleton } from "~/modules/agents/components/deploy-skeleton";
 import { DeployView } from "~/modules/agents/components/deploy-view";
 
 export const generateMetadata = getMetadata({
@@ -17,7 +17,7 @@ export default async function AgentDeployPage({
   const { agentId } = await params;
 
   return (
-    <Suspense fallback={<AgentPageSkeleton />}>
+    <Suspense fallback={<DeploySkeleton />}>
       <DeployView agentId={agentId} />
     </Suspense>
   );

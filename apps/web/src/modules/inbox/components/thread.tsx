@@ -12,14 +12,14 @@ import {
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
-import { Marker, MarkerContent } from "@workspace/ui-web/marker";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { emailReplyOf } from "~/modules/channels/lib/email";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
-import { inbox, InboxApiError, neverLoaded } from "../lib/api";
+import { inbox, InboxApiError, isGone, neverLoaded } from "../lib/api";
 import {
   collisionFields,
   isBaselineReady,
@@ -27,12 +27,13 @@ import {
   threadMessagesQuery,
 } from "../lib/collision";
 import { formatDayLabel } from "../lib/format";
-import { groupMessages } from "../lib/message-groups";
+import { groupMessages, splitByDay } from "../lib/message-groups";
 import {
   actionsFor,
   deliveryThreadOf,
   handoverReasonKey,
   isReplyCollision,
+  statusSentence,
   systemEventKey,
 } from "../lib/state";
 import { isTranslating } from "../lib/translation";
@@ -143,8 +144,8 @@ export function Thread({
 
   const conversation = conversationQuery.data?.conversation;
   const channel = conversation?.channel ?? "";
-  const grouped = useMemo(
-    () => groupMessages(messages, { id: conversationId, channel }),
+  const days = useMemo(
+    () => splitByDay(groupMessages(messages, { id: conversationId, channel })),
     [messages, conversationId, channel],
   );
   const waitingDraftId = useMemo(
@@ -365,6 +366,20 @@ export function Thread({
     }
   }, [messages, conversation]);
 
+  // The reply box grows (saved replies, a long text): the end stays in sight.
+  const keepEndInSight = useCallback((el: HTMLDivElement | null) => {
+    scrollRef.current = el;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      scrollRef.current = null;
+    };
+  }, []);
+
   const loadOlder = () => {
     const el = scrollRef.current;
     if (el)
@@ -375,12 +390,8 @@ export function Thread({
   // A failed background poll must not tear down a loaded thread (and the
   // draft in it); only a missing/forbidden conversation or a first-load
   // failure replaces it.
-  const failure = conversationQuery.error;
-  const gone =
-    failure instanceof InboxApiError &&
-    (failure.status === 404 || failure.status === 403);
-  if (gone || neverLoaded(conversationQuery)) {
-    const notFound = gone;
+  const notFound = isGone(conversationQuery.error);
+  if (notFound || neverLoaded(conversationQuery)) {
     return (
       <div className="flex flex-1 flex-col">
         <ThreadBar backHref={backHref} className="lg:hidden" />
@@ -422,6 +433,16 @@ export function Thread({
 
   const busy = action.isPending || assign.isPending;
   const delivery = deliveryThreadOf(conversation);
+  const canDo = actionsFor(conversation.status, conversation.channel);
+  const opener = canDo.takeover ? "takeover" : canDo.reopen ? "reopen" : null;
+  const unblock = opener
+    ? {
+        label: t(`inbox.actions.${opener}`),
+        isBusy: busy,
+        run: () =>
+          action.mutate({ organizationId, conversationId, action: opener }),
+      }
+    : null;
   const handoverReason =
     conversation.status === "waiting" ||
     conversation.status === "human_handling"
@@ -461,7 +482,7 @@ export function Thread({
             then scrolls, and the messages keep some height. */}
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <div
-            ref={scrollRef}
+            ref={keepEndInSight}
             role="log"
             aria-label={t("inbox.thread.label")}
             // A scroll container must take focus so keyboard users can scroll
@@ -475,7 +496,7 @@ export function Thread({
                 el.scrollHeight - el.scrollTop - el.clientHeight <
                 STICK_TO_BOTTOM_PX;
             }}
-            className="focus-visible:outline-ring relative min-h-[min(12rem,30dvh)] flex-1 overflow-y-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
+            className="focus-visible:outline-ring relative min-h-[min(12rem,30dvh)] flex-1 scroll-pt-10 overflow-y-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
           >
             {/* A readable measure, in the middle of a wide screen. A short
                 conversation sits at the bottom, next to the reply box. */}
@@ -512,78 +533,88 @@ export function Thread({
                       acknowledge={acknowledge}
                     />
                   )}
-                  {grouped.map(
-                    (
-                      { message, startsDay, startsGroup, endsGroup, notSeen },
-                      index,
-                    ) => (
-                      <div
-                        key={message.id}
-                        className={cn(
-                          "flex flex-col",
-                          // Older ones are drawn only near the screen.
-                          index < grouped.length - DRAWN_MESSAGES &&
-                            "[contain-intrinsic-block-size:auto_80px] [content-visibility:auto] [overflow-clip-margin:4px]",
-                        )}
+                  {days.map(({ day, startedAt, start, messages: ofDay }) => (
+                    <div
+                      key={day}
+                      className="before:bg-border relative flex flex-col before:absolute before:inset-x-0 before:top-9 before:h-px"
+                    >
+                      {/* It stays in sight while its messages go by. */}
+                      <Badge
+                        variant="outline"
+                        className="bg-background text-muted-foreground pointer-events-none sticky top-2 z-10 mt-6 min-h-6 self-center px-2.5 font-normal"
                       >
-                        {startsDay ? (
-                          <Marker variant="separator" className="mt-6 text-xs">
-                            <MarkerContent>
-                              {formatDayLabel(message.createdAt, i18n.language)}
-                            </MarkerContent>
-                          </Marker>
-                        ) : null}
-                        <MessageItem
-                          message={message}
-                          organizationId={organizationId}
-                          channel={conversation.channel}
-                          currentUserId={currentUserId}
-                          assigneeId={conversation.assignee?.id}
-                          assigneeName={conversation.assignee?.name}
-                          delivery={delivery}
-                          retrying={
-                            retry.isPending &&
-                            retry.variables?.messageId === message.id
-                          }
-                          onRetry={(acceptDuplicateRisk) =>
-                            retry.mutate({
-                              organizationId,
-                              // A merged conversation's message is retried on its
-                              // own conversation (issue #518).
-                              conversationId: message.conversationId,
-                              messageId: message.id,
-                              acceptDuplicateRisk,
-                            })
-                          }
-                          approving={
-                            approveDraft.isPending &&
-                            approveDraft.variables?.messageId === message.id
-                          }
-                          onApprove={(content, acceptCollision) =>
-                            approveEmailDraft(
-                              message.id,
-                              content,
-                              acceptCollision,
-                            )
-                          }
-                          collision={
-                            collision?.kind === "draft" &&
-                            collision.messageId === message.id
-                          }
-                          onReviewCollision={reviewCollision}
-                          notSeen={notSeen}
-                          startsGroup={startsGroup}
-                          endsGroup={endsGroup}
-                          isMainAction={
-                            !hasDraft && message.id === waitingDraftId
-                          }
-                          handoverReason={
-                            message.id === handoverId ? handoverReason : null
-                          }
-                        />
-                      </div>
-                    ),
-                  )}
+                        {formatDayLabel(startedAt, i18n.language)}
+                      </Badge>
+                      {ofDay.map(
+                        (
+                          { message, startsGroup, endsGroup, notSeen },
+                          index,
+                        ) => (
+                          <div
+                            key={message.id}
+                            className={cn(
+                              "flex flex-col",
+                              // Older ones are drawn only near the screen.
+                              start + index <
+                                messages.length - DRAWN_MESSAGES &&
+                                "[contain-intrinsic-block-size:auto_80px] [content-visibility:auto] [overflow-clip-margin:4px]",
+                            )}
+                          >
+                            <MessageItem
+                              message={message}
+                              organizationId={organizationId}
+                              channel={conversation.channel}
+                              currentUserId={currentUserId}
+                              assigneeId={conversation.assignee?.id}
+                              assigneeName={conversation.assignee?.name}
+                              delivery={delivery}
+                              retrying={
+                                retry.isPending &&
+                                retry.variables?.messageId === message.id
+                              }
+                              onRetry={(acceptDuplicateRisk) =>
+                                retry.mutate({
+                                  organizationId,
+                                  // A merged conversation's message is retried on its
+                                  // own conversation (issue #518).
+                                  conversationId: message.conversationId,
+                                  messageId: message.id,
+                                  acceptDuplicateRisk,
+                                })
+                              }
+                              approving={
+                                approveDraft.isPending &&
+                                approveDraft.variables?.messageId === message.id
+                              }
+                              onApprove={(content, acceptCollision) =>
+                                approveEmailDraft(
+                                  message.id,
+                                  content,
+                                  acceptCollision,
+                                )
+                              }
+                              collision={
+                                collision?.kind === "draft" &&
+                                collision.messageId === message.id
+                              }
+                              onReviewCollision={reviewCollision}
+                              notSeen={notSeen}
+                              startsGroup={startsGroup}
+                              endsGroup={endsGroup}
+                              isMainAction={
+                                !hasDraft && message.id === waitingDraftId
+                              }
+                              handoverReason={
+                                message.id === handoverId
+                                  ? handoverReason
+                                  : null
+                              }
+                            />
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  ))}
                 </>
               )}
             </div>
@@ -597,6 +628,11 @@ export function Thread({
             canManage={canManage}
             handleRef={composerRef}
             status={conversation.status}
+            answeredBy={
+              statusSentence(conversation, currentUserId) === "other"
+                ? (conversation.assignee?.name ?? conversation.assignee?.email)
+                : null
+            }
             parentHref={
               conversation.parentConversationId === null
                 ? null
@@ -606,6 +642,7 @@ export function Thread({
             whatsapp={conversation.whatsapp}
             telegram={conversation.channel === "telegram"}
             replyWindowClosed={conversation.meta?.windowOpen === false}
+            unblock={unblock}
             isSending={send.isPending}
             canTranslate={translating}
             templateComposer={

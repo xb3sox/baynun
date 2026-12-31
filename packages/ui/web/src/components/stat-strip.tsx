@@ -40,7 +40,7 @@ function Stat({ label, value, hint, className, render, ...props }: StatProps) {
         children: (
           <>
             <dt className="text-muted-foreground min-w-0 text-sm">{label}</dt>
-            <dd className="text-xl leading-7 font-semibold tracking-tight tabular-nums md:text-2xl md:leading-8">
+            <dd className="text-xl leading-7 font-semibold tracking-tight proportional-nums md:text-2xl md:leading-8">
               {value}
             </dd>
             {hint ? (

@@ -18,7 +18,8 @@ export const AuthCard = ({
     ref={isBack ? focusFirstField : undefined}
     className="flex w-full max-w-100 flex-col gap-6"
   >
-    <FocusCard>{children}</FocusCard>
+    {/* No box on a phone, whatever the page's colour: the set-up is grey. */}
+    <FocusCard className="max-sm:bg-transparent">{children}</FocusCard>
     {footer}
   </div>
 );

@@ -51,17 +51,8 @@ const resolveModule = (
   ].find(files.has);
 };
 
-/** The page itself or a `~/modules` file it imports renders the header. */
-const usesPageHeader = (page: string, files: Files = DISK): boolean => {
-  const source = files.read(page);
-  if (HEADER.test(source)) return true;
-  const imports = [...source.matchAll(/from "(~\/modules\/[^"]+)"/g)];
-  return imports.some(([, specifier]) => {
-    const file = specifier ? resolveModule(specifier, page, files) : undefined;
-    return file ? HEADER.test(files.read(file)) : false;
-  });
-};
-
+/** `ChannelsView` and then `ChannelsFrame`: no page hides it deeper. */
+const PAGE_DEPTH = 2;
 /** `AgentWorkspace` and then `AgentNav`: no layout hides it deeper. */
 const LAYOUT_DEPTH = 2;
 
@@ -87,6 +78,9 @@ const drawsHeader = (file: string, files: Files, depth: number): boolean => {
     return next ? drawsHeader(next, files, depth - 1) : false;
   });
 };
+
+const usesPageHeader = (page: string, files: Files = DISK): boolean =>
+  drawsHeader(page, files, PAGE_DEPTH);
 
 /** A layout between the page and the dashboard's own draws the header. */
 const layoutHasHeader = (page: string, files: Files = DISK): boolean => {
@@ -184,6 +178,32 @@ describe("the rule itself", () => {
         [nav]: `export const Nav = () => <PageHeader title="Things" />;`,
       }),
     ).toBe(true);
+  });
+
+  it("follows the page through its view and frame, and no deeper", () => {
+    const PAGE = `import { Frame } from "~/modules/things/frame";
+      export default () => <Frame />;`;
+    const NAV = `export const Nav = () => <PageHeader title="Things" />;`;
+    expect(check({ [page]: PAGE, [frame]: FRAME, [nav]: NAV })).toBe(true);
+    // Imported by the frame, but not in what it draws.
+    expect(
+      check({
+        [page]: PAGE,
+        [frame]: `import { Nav } from "./nav";
+          export const Frame = () => <div />;`,
+        [nav]: NAV,
+      }),
+    ).toBe(false);
+    expect(
+      check({
+        [page]: PAGE,
+        [frame]: FRAME,
+        [nav]: `import { Deep } from "./deep";
+          export const Nav = () => <Deep />;`,
+        [join(SRC, "modules/things/deep.tsx")]:
+          `export const Deep = () => <PageHeader title="Things" />;`,
+      }),
+    ).toBe(false);
   });
 
   it("fails a header that is imported but never drawn, or beside the page", () => {

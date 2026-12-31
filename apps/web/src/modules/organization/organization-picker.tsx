@@ -8,6 +8,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
+import { normalizeSearchText } from "~/modules/common/records/normalize-search-text";
 import { WorkspaceLogo } from "~/modules/common/records/workspace-logo";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -29,7 +30,7 @@ export const OrganizationPicker = () => {
       <LoadErrorRow
         title={t("list.failed")}
         retryLabel={t("common:tryAgain")}
-        onRetry={() => void refetch()}
+        onRetry={() => refetch()}
       />
     );
   }
@@ -43,6 +44,11 @@ export const OrganizationPicker = () => {
       />
     );
   }
+
+  const names = workspaces?.map(({ name }) => sameName(name)) ?? [];
+  /** Names that look alike are told apart by their address, and only they. */
+  const isAlone = (name: string) =>
+    names.filter((other) => other === sameName(name)).length === 1;
 
   return (
     <nav aria-label={t("list.label")}>
@@ -73,9 +79,11 @@ export const OrganizationPicker = () => {
                 <span className="flex min-w-0 font-medium sm:flex-1">
                   <bdi className="truncate">{workspace.name}</bdi>
                 </span>
-                <span className="text-muted-foreground truncate max-sm:text-[13px] sm:max-w-1/2">
-                  <bdi dir="ltr">{workspace.slug}</bdi>
-                </span>
+                {!isAlone(workspace.name) && (
+                  <span className="text-muted-foreground truncate max-sm:text-[13px] sm:max-w-1/2">
+                    <bdi dir="ltr">{workspace.slug}</bdi>
+                  </span>
+                )}
               </span>
               <Icons.ChevronRight
                 aria-hidden
@@ -88,6 +96,10 @@ export const OrganizationPicker = () => {
     </nav>
   );
 };
+
+/** "Rosecorner" and "Rose Corner" look the same in a hurry. */
+const sameName = (name: string) =>
+  normalizeSearchText(name).replace(/[^\p{L}\p{N}]/gu, "");
 
 /** Beside the page title: a second business is rare, so it is one button. */
 export const CreateWorkspaceButton = () => {

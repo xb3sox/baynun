@@ -2,7 +2,7 @@
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import { Button, buttonVariants } from "@workspace/ui-web/button";
+import { Button } from "@workspace/ui-web/button";
 import {
   Tabs,
   TabsContent,
@@ -10,32 +10,32 @@ import {
   TabsTrigger,
 } from "@workspace/ui-web/tabs";
 
-import { TurboLink } from "~/modules/common/turbo-link";
-
+import { KnowledgeFilesTab } from "../components/knowledge-files-tab";
 import { KnowledgeTextTab } from "../components/knowledge-text-tab";
-import { SeasonPackTab } from "../components/season-pack-tab";
+import { freeName } from "../lib/create-flow";
 import { summarizeKnowledge } from "../lib/knowledge";
+import { summarize } from "../lib/upload-queue";
 import { siteHost } from "./site-host";
+import { StepActions } from "./step-actions";
 import { StepHeading } from "./step-heading";
 import { WebsiteForm } from "./website-form";
 
-import type { AgentLanguage } from "../lib/create-flow";
+import type { useKnowledgeUploads } from "../hooks/use-knowledge-uploads";
 import type { useSiteReading } from "./use-site-reading";
 
-export type KnowledgeTab = "text" | "website";
+export type KnowledgeTab = "text" | "website" | "files";
 
 interface KnowledgeStepProps {
   readonly headingRef: React.Ref<HTMLHeadingElement>;
   readonly orgId: string;
   readonly agentId: string;
-  /** The agent's language (the season pack is added in it). */
-  readonly language: AgentLanguage;
   readonly site: string | null;
   readonly known: ReturnType<typeof useSiteReading>;
+  readonly uploads: ReturnType<typeof useKnowledgeUploads>;
   readonly tab: KnowledgeTab;
+  readonly onTab: (tab: KnowledgeTab) => void;
   /** A text is still being added: leaving now would lose it. */
   readonly isBusy: boolean;
-  readonly knowledgeHref: string;
   readonly onRead: (url: string) => void;
   readonly onNext: () => void;
 }
@@ -45,18 +45,32 @@ export function KnowledgeStep({
   headingRef,
   orgId,
   agentId,
-  language,
   site,
   known,
+  uploads,
   tab,
+  onTab,
   isBusy,
-  knowledgeHref,
   onRead,
   onNext,
 }: KnowledgeStepProps) {
-  const { t, i18n } = useTranslation("dashboard");
-  const { ready, processing } = summarizeKnowledge(known.sources.data ?? []);
+  const { t } = useTranslation("dashboard");
+  const sources = known.sources.data ?? [];
+  const { ready, processing } = summarizeKnowledge(sources);
   const hasKnowledge = ready + processing > 0;
+  const files = summarize(uploads.items);
+
+  const otherwise = (
+    <Button
+      variant={hasKnowledge ? "outline" : "ghost"}
+      disabled={isBusy}
+      onClick={onNext}
+    >
+      {hasKnowledge
+        ? t("agents.create.knowledge.next")
+        : t("agents.create.knowledge.skip")}
+    </Button>
+  );
 
   return (
     <section
@@ -69,7 +83,7 @@ export function KnowledgeStep({
         description={t("agents.create.knowledge.description")}
       />
 
-      <Tabs defaultValue={tab} className="gap-5">
+      <Tabs value={tab} onValueChange={onTab} className="gap-5">
         <TabsList aria-label={t("agents.create.knowledge.tabsLabel")}>
           <TabsTrigger value="text">
             {t("agents.create.knowledge.textTab")}
@@ -77,18 +91,21 @@ export function KnowledgeStep({
           <TabsTrigger value="website">
             {t("agents.create.knowledge.websiteTab")}
           </TabsTrigger>
-          <TabsTrigger value="pack">
-            {t("agents.create.knowledge.packTab")}
-          </TabsTrigger>
+          <TabsTrigger value="files">{t("setup.basics.filesTab")}</TabsTrigger>
         </TabsList>
         <TabsContent value="text" keepMounted>
           <KnowledgeTextTab
             orgId={orgId}
             agentId={agentId}
             firstRun={{
-              name: t("setup.basics.name"),
+              name: freeName(
+                t("setup.basics.name"),
+                sources.map((source) => source.name),
+              ),
+              label: t("setup.basics.label"),
               placeholder: t("setup.basics.placeholder"),
               submit: t("setup.basics.save"),
+              otherwise,
             }}
             onAdded={onNext}
           />
@@ -98,36 +115,22 @@ export function KnowledgeStep({
             initial={site ? siteHost(site) + pathOf(site) : ""}
             isReading={known.isReading}
             onSubmit={onRead}
+            otherwise={otherwise}
           />
         </TabsContent>
-        <TabsContent value="pack" keepMounted>
-          <SeasonPackTab
-            orgId={orgId}
-            agentId={agentId}
-            language={language}
-            uiLanguage={i18n.language === "ar" ? "ar" : "en"}
-            sources={known.sources.data}
-          />
+        <TabsContent value="files" className="flex flex-col gap-4">
+          <KnowledgeFilesTab uploads={uploads} onTest={onNext} />
+          {/* Files that are read bring a way on of their own. */}
+          {(files.ready === 0 || files.active > 0) && (
+            <StepActions
+              // Alone in its row, its words start where the box starts.
+              className={cn(!hasKnowledge && "sm:-ms-3.5")}
+            >
+              {otherwise}
+            </StepActions>
+          )}
         </TabsContent>
       </Tabs>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-        <TurboLink
-          href={knowledgeHref}
-          className={cn(buttonVariants({ variant: "link" }), "px-0")}
-        >
-          {t("setup.basics.files")}
-        </TurboLink>
-        <Button
-          variant={hasKnowledge ? "outline" : "ghost"}
-          disabled={isBusy}
-          onClick={onNext}
-        >
-          {hasKnowledge
-            ? t("agents.create.knowledge.next")
-            : t("agents.create.knowledge.skip")}
-        </Button>
-      </div>
     </section>
   );
 }

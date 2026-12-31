@@ -72,13 +72,15 @@ export const PortalLink = ({
   const canOpenPortal = useMemo(
     () =>
       referenceType === BillingReference.USER ||
+      // Not grey while the role loads: the API checks it again.
+      member.isPending ||
       authClient.organization.checkRolePermission({
         permissions: {
           billing: ["update", "delete"],
         },
         role: toMemberRole(member.data?.role),
       }),
-    [member.data?.role, referenceType],
+    [member.data?.role, member.isPending, referenceType],
   );
 
   if (store && Object.values(MobileStore).includes(store)) {
@@ -130,7 +132,8 @@ export const PortalLink = ({
       }
       disabled={getPortal.isPending || !canOpenPortal || props.disabled}
     >
-      {getPortal.isPending ? <Spinner className="size-5" /> : children}
+      {getPortal.isPending && <Spinner className="size-4" />}
+      {children}
     </Button>
   );
 };

@@ -72,7 +72,8 @@ export default async function WorkspaceHostedAgentChatPage({
     (await headers()).get(HOSTED_CHAT_AGENT_HEADER) ?? undefined;
 
   return (
-    <main className="bg-background flex min-h-svh w-full flex-col">
+    // One surface to the last pixel, also when a short screen has to scroll.
+    <main className="bg-card before:bg-card isolate flex min-h-svh w-full flex-col before:fixed before:inset-0 before:-z-10">
       <Suspense fallback={<HostedChatSkeleton />}>
         <HostedChatView
           key={agent?.id ?? agentSlug}

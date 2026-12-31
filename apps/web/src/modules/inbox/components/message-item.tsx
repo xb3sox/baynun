@@ -28,8 +28,10 @@ import {
 } from "~/modules/channels/lib/voice";
 
 import { formatClock } from "../lib/format";
+import { ONE_LINE } from "../lib/one-line";
 import { answerSourcesOf } from "../lib/sources";
 import {
+  appointmentEventOf,
   deliveryErrorCode,
   deliveryProviderOf,
   emailFailureReasonKey,
@@ -41,6 +43,7 @@ import {
   telegramFailureReasonKey,
 } from "../lib/state";
 import { languageName, translatedText } from "../lib/translation";
+import { AppointmentChange } from "./appointment-change";
 import { CallRecording } from "./call-recording";
 import { CollisionNotice } from "./collision-notice";
 import { MessageAttachments, Thumbnail } from "./message-attachments";
@@ -51,6 +54,9 @@ import type { TranslatedText } from "../lib/translation";
 import type { InboxMessage } from "../lib/types";
 import type { EmailReply } from "~/modules/channels/lib/email";
 import type { TelegramMessageParts } from "~/modules/channels/lib/telegram";
+
+/** The name and the time start where the words in the bubble start. */
+const BUBBLE_EDGE = "px-[0.9375rem]";
 
 export function MessageItem({
   message,
@@ -108,28 +114,37 @@ export function MessageItem({
     const systemEvent = systemEventKey(message.content, message.senderRef);
     const callEvent = voiceCallEventOf(message.metadata);
     const transferEvent = voiceTransferEventOf(message.metadata);
+    const appointmentEvent = appointmentEventOf(message);
     return (
       <>
         <Marker className="mt-4 justify-center px-2 text-xs">
           <MarkerContent dir="auto" className="text-center text-balance">
-            {transferEvent
-              ? t(
-                  transferEvent.status === "connected"
-                    ? "inbox.voiceTransfer.connected"
-                    : transferEvent.callbackNumber
-                      ? "inbox.voiceTransfer.callback"
-                      : "inbox.voiceTransfer.noAnswer",
-                  { number: transferEvent.callbackNumber },
-                )
-              : callEvent
-                ? t(`inbox.voiceCall.${callEvent.status}`, {
-                    duration: formatCallDuration(callEvent.durationSeconds),
-                  })
-                : systemEvent === "handoff" && handoverReason
-                  ? t(`inbox.reason.${handoverReason}`)
-                  : systemEvent
-                    ? t(`inbox.systemEvents.${systemEvent}`)
-                    : message.content}{" "}
+            {appointmentEvent ? (
+              <AppointmentChange
+                event={appointmentEvent}
+                organizationId={organizationId}
+                conversationId={message.conversationId}
+              />
+            ) : transferEvent ? (
+              t(
+                transferEvent.status === "connected"
+                  ? "inbox.voiceTransfer.connected"
+                  : transferEvent.callbackNumber
+                    ? "inbox.voiceTransfer.callback"
+                    : "inbox.voiceTransfer.noAnswer",
+                { number: transferEvent.callbackNumber },
+              )
+            ) : callEvent ? (
+              t(`inbox.voiceCall.${callEvent.status}`, {
+                duration: formatCallDuration(callEvent.durationSeconds),
+              })
+            ) : systemEvent === "handoff" && handoverReason ? (
+              t(`inbox.reason.${handoverReason}`)
+            ) : systemEvent ? (
+              t(`inbox.systemEvents.${systemEvent}`)
+            ) : (
+              message.content
+            )}{" "}
             <span aria-hidden>·</span>{" "}
             <time dateTime={message.createdAt} className="whitespace-nowrap">
               <bdi>{time}</bdi>
@@ -184,6 +199,7 @@ export function MessageItem({
       <MessageContent className="gap-1">
         <MessageHeader
           className={cn(
+            BUBBLE_EDGE,
             "gap-1.5 font-normal",
             isNote && "text-warning font-medium",
             !startsGroup && "sr-only",
@@ -192,7 +208,7 @@ export function MessageItem({
           {isNote ? (
             <Icons.StickyNote aria-hidden className="size-3.5" />
           ) : null}
-          <span className="truncate">
+          <span className={ONE_LINE}>
             {isNote ? `${t("inbox.senders.note")} · ` : null}
             <bdi>{sender}</bdi>
           </span>
@@ -211,7 +227,12 @@ export function MessageItem({
                     ? "ai"
                     : "outline"
             }
-            className={isNote ? "border-dashed" : undefined}
+            // Markdown has its own line height: every bubble keeps the bubble's.
+            className={cn(
+              isNote && "border-dashed",
+              isAi &&
+                "[&_.typeset-chat,&_.typeset-chat_[dir=rtl]]:leading-[inherit]",
+            )}
             // Agent replies are markdown; everything else is shown as typed.
             markdown={isAi}
           />
@@ -238,7 +259,11 @@ export function MessageItem({
         ) : null}
         {sources ? <AnswerSources sources={sources} /> : null}
         <MessageFooter
-          className={cn("gap-2 font-normal", !endsGroup && "sr-only")}
+          className={cn(
+            BUBBLE_EDGE,
+            "gap-2 font-normal",
+            !endsGroup && "sr-only",
+          )}
         >
           <time dateTime={message.createdAt}>{time}</time>
           {message.deliveryStatus === "pending" &&
@@ -473,8 +498,8 @@ function AnswerSources({ sources }: { sources: AnswerSource[] }) {
   const open = sources.find((source) => source.key === openKey);
   if (sources.length === 0) return null;
   return (
-    <div className="flex max-w-[80%] flex-col items-end gap-1.5 self-end">
-      <div className="flex max-w-full flex-wrap justify-end gap-1.5">
+    <div className="mt-1 flex max-w-[80%] flex-col items-end gap-1.5 self-end">
+      <div className="flex max-w-full flex-wrap justify-end gap-1.5 pointer-coarse:gap-y-4">
         {sources.map((source) => {
           const name = source.name ?? t("inbox.sources.heading");
           const label = t("inbox.sources.sourceLabel", {
@@ -492,6 +517,8 @@ function AnswerSources({ sources }: { sources: AnswerSource[] }) {
                   : `${label}, ${t("inbox.sources.page", { page: source.page })}`
               }
               aria-pressed={isOpen}
+              // Quieter than the answer. A finger still gets 44 px around it.
+              className="border-panel-edge bg-card relative h-7 gap-1.5 px-2.5 text-[0.8125rem] pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.25"
               onClick={() => setOpenKey(isOpen ? null : source.key)}
             />
           );
@@ -632,7 +659,7 @@ function TelegramParts({
             target="_blank"
             rel="noopener noreferrer"
             dir="ltr"
-            className="truncate underline-offset-4 hover:underline"
+            className={cn(ONE_LINE, "underline-offset-4 hover:underline")}
           >
             {parts.imageUrl}
           </a>

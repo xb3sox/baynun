@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 
 import { getMetadata } from "~/lib/metadata";
-import { AgentPageSkeleton } from "~/modules/agents/components/agent-page-skeleton";
 import { UnansweredQueue } from "~/modules/agents/components/unanswered-queue";
+import { UnansweredSkeleton } from "~/modules/agents/components/unanswered-skeleton";
 
 export const generateMetadata = getMetadata({
   title: "dashboard:agents.unanswered.title",
@@ -17,7 +17,7 @@ export default async function AgentUnansweredPage({
   const { agentId } = await params;
 
   return (
-    <Suspense fallback={<AgentPageSkeleton />}>
+    <Suspense fallback={<UnansweredSkeleton />}>
       <UnansweredQueue agentId={agentId} />
     </Suspense>
   );

@@ -24,6 +24,8 @@ const versionsSchema = z.object({
       versionNumber: z.number(),
       createdAt: z.string(),
       flowCount: z.number(),
+      /** Missing from an older API: the reader then shows no count. */
+      procedureCount: z.number().optional(),
       isLive: z.boolean(),
     }),
   ),

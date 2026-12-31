@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Disclosure } from "@workspace/ui-web/disclosure";
@@ -36,6 +37,7 @@ import { isolate } from "~/modules/common/records/format";
 import { RowMenu } from "~/modules/common/records/row-menu";
 
 import { inbox } from "../lib/api";
+import { ONE_LINE } from "../lib/one-line";
 import {
   EMPTY_SLA_DRAFT,
   formatSlaDuration,
@@ -96,7 +98,7 @@ export function ManageSlaDialog({
   return (
     <Sheet open={open} {...form.windowProps(onOpenChange)}>
       <SheetContent size="sm">
-        <div ref={form.root} className="flex min-h-0 flex-1 flex-col">
+        <div id={form.id} className="flex min-h-0 flex-1 flex-col">
           <ResponseTimes organizationId={organizationId} form={form} />
         </div>
       </SheetContent>
@@ -167,7 +169,7 @@ function ResponseTimes({
             title={t("inbox.sla.loadError")}
             description={t("loadError.fix")}
             retryLabel={t("inbox.retry")}
-            onRetry={() => void query.refetch()}
+            onRetry={() => query.refetch()}
           />
         ) : (
           <div role="status" aria-label={t("records.loading")}>
@@ -212,7 +214,7 @@ function PolicyList({
               <span className="flex min-w-0 flex-1">
                 <bdi
                   title={policy.name}
-                  className="min-w-0 truncate font-medium"
+                  className={cn(ONE_LINE, "font-medium")}
                 >
                   {policy.name}
                 </bdi>

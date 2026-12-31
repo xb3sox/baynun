@@ -85,18 +85,20 @@ const conversationParam = (id: string, conversationId: string) => ({
   conversationId,
 });
 
-/**
- * A refusal ("no access", "not found") is an answer: the screen says so at
- * once. Everything else is tried three more times.
- */
-export function shouldRetryRead(failures: number, error: Error): boolean {
-  if (
+/** A refusal: "not found", or not (or no longer) for this reader. */
+export function isGone(error: Error | null): boolean {
+  return (
     error instanceof InboxApiError &&
     (error.status === 403 || error.status === 404)
-  ) {
-    return false;
-  }
-  return failures < 3;
+  );
+}
+
+/**
+ * A refusal is an answer: the screen says so at once. Everything else is
+ * tried three more times.
+ */
+export function shouldRetryRead(failures: number, error: Error): boolean {
+  return !isGone(error) && failures < 3;
 }
 
 /**

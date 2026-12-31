@@ -14,7 +14,7 @@ const copy = {
     expired: "لم تعد هذه الدعوة صالحة",
   },
   en: {
-    heading: "You're invited to a workspace",
+    heading: "You’re invited to a workspace",
     expired: "This invitation no longer works",
   },
 } as const;

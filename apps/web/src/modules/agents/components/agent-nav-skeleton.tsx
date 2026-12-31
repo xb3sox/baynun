@@ -49,7 +49,7 @@ export const SECOND_ROW =
 const TAB_WIDTHS = ["w-10", "w-18", "w-18", "w-14"] as const;
 
 function AgentTabsSkeleton({ tab }: { tab: AgentTab }) {
-  // On a phone every page has the second row; wider, all but these two.
+  // Deploy has no second row; version history has one on a phone only.
   const hasPages = tab !== "deploy" && tab !== "releases";
   return (
     <>
@@ -63,7 +63,13 @@ function AgentTabsSkeleton({ tab }: { tab: AgentTab }) {
           </div>
         ))}
       </div>
-      <div aria-hidden className={cn(SECOND_ROW, !hasPages && "md:hidden")}>
+      <div
+        aria-hidden
+        className={cn(
+          SECOND_ROW,
+          !hasPages && (tab === "deploy" ? "hidden" : "md:hidden"),
+        )}
+      >
         <div className="flex gap-5">
           <Skeleton className="h-3 w-18 rounded-full" />
           <Skeleton className="h-3 w-12 rounded-full max-md:hidden" />

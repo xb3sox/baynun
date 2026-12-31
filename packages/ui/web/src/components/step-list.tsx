@@ -49,7 +49,7 @@ function Step({
           state === "done" &&
             "text-success bg-[color-mix(in_oklab,var(--success)_12%,var(--card))]",
           state === "current" && "bg-primary text-primary-foreground",
-          state === "later" && "bg-muted text-muted-foreground",
+          state === "later" && "border-input text-muted-foreground border",
         )}
       >
         {state === "done" ? <Icons.Check /> : number}

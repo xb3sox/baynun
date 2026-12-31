@@ -87,13 +87,13 @@ Abbreviations:
 
 ## ZATCA, operations and support
 
-| ID  | Where                                    | Claim                                        | Evidence                                                                                                                       | Verdict |
-| --- | ---------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| C31 | L terms:18                               | "We issue ZATCA-compliant tax invoices"      | `zatcaLive = false`; only a phase 1 format invoice exists                                                                      | FIXED   |
-| C32 | D `billing-and-plans`                    | "tax invoice (ZATCA phase 1 format)"         | Matches `MARKETING_HONESTY.md`                                                                                                 | PASS    |
-| C35 | L terms:58                               | "post incidents on our status page"          | There is no status page in `apps/web/src/config/paths.ts`, and no incident email in code, so the sentence now promises neither | FIXED   |
-| C37 | M `contact.description`; D `get-support` | Reply within 4 hours in Saudi business hours | Nothing measures this                                                                                                          | OWNER   |
-| C38 | M `waitlist.description`                 | "inviting stores in small batches"           | Sign-up is open: the hero button goes straight to registration                                                                 | OWNER   |
+| ID  | Where                                    | Claim                                   | Evidence                                                                                                                       | Verdict |
+| --- | ---------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| C31 | L terms:18                               | "We issue ZATCA-compliant tax invoices" | `zatcaLive = false`; only a phase 1 format invoice exists                                                                      | FIXED   |
+| C32 | D `billing-and-plans`                    | "tax invoice (ZATCA phase 1 format)"    | Matches `MARKETING_HONESTY.md`                                                                                                 | PASS    |
+| C35 | L terms:58                               | "post incidents on our status page"     | There is no status page in `apps/web/src/config/paths.ts`, and no incident email in code, so the sentence now promises neither | FIXED   |
+| C37 | M `contact.description`; D `get-support` | "We reply during Saudi business hours"  | No time is promised any more                                                                                                   | FIXED   |
+| C38 | M `waitlist.description`                 | "inviting stores in small batches"      | Sign-up is open: the hero button goes straight to registration                                                                 | OWNER   |
 
 ## Owner decisions
 

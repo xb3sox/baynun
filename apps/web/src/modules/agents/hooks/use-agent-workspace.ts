@@ -9,6 +9,7 @@ export interface AgentWorkspaceState {
   readonly detail: AgentDetail | undefined;
   /** The version customers get; null while nothing is published. */
   readonly liveVersion: number | null;
+  /** The live one too when the newest is the same as it. */
   readonly newestVersion: number | null;
   /** Edits that customers do not get yet, on an agent that is live. */
   readonly hasDraft: boolean;

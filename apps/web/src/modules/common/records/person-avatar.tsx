@@ -15,7 +15,11 @@ const SIZES = {
   sm: "size-7 text-xs",
   default: "size-9 text-sm",
   lg: "size-11 text-base",
+  xl: "size-14 text-xl",
 } as const;
+
+/** Letters with a tail or a bowl under the line: centred, they look low. */
+const LOW_LETTER = /[بجحخرزسشصضعغقمنوي]/;
 
 /**
  * A customer's first letter on their own soft colour, in lists, panels and Home.
@@ -41,6 +45,7 @@ export function PersonAvatar({
         className={cn(
           "border-0 text-[length:inherit] font-semibold",
           toneOf(name),
+          initial && LOW_LETTER.test(initial) && "pb-[0.35em]",
         )}
       >
         {initial?.toUpperCase() ?? <Icons.UserRound className="size-[1.2em]" />}

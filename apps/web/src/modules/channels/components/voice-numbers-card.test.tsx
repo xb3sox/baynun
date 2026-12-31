@@ -170,13 +170,13 @@ describe("VoiceNumbersCard", () => {
       expect(host.textContent).toContain("channels.voice.unconfiguredTitle"),
     );
     expect(host.textContent).toContain("channels.voice.noMinutesTitle");
-    expect(host.textContent).toContain("channels.voice.empty");
+    expect(host.textContent).toContain("channels.voice.formTitle");
   });
 
   it("checks the number before sending anything", async () => {
     await render({ numbers: [], minutes: MINUTES, providersConfigured: true });
     await vi.waitFor(() =>
-      expect(host.textContent).toContain("channels.voice.empty"),
+      expect(host.textContent).toContain("channels.voice.formTitle"),
     );
     const submit = host.querySelector<HTMLButtonElement>(
       'form button[type="submit"]',

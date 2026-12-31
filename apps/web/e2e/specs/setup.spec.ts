@@ -148,7 +148,7 @@ for (const locale of ["ar", "en"] as const) {
         .click();
       await expect(heading("agents.create.knowledge.title")).toBeFocused();
       await page
-        .getByRole("textbox", { name: t("agents.sources.text.contentLabel") })
+        .getByRole("textbox", { name: t("setup.basics.label") })
         .fill("9 am to 10 pm");
       await page
         .getByRole("button", { name: t("setup.basics.save"), exact: true })

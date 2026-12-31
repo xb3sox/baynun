@@ -26,6 +26,7 @@ vi.mock("@workspace/ui-web/toast", () => ({
   toast: { add: vi.fn<() => void>() },
 }));
 const replace = vi.fn<(href: string) => void>();
+const navigate = vi.fn<(url: string) => void>();
 let search = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
@@ -101,6 +102,7 @@ describe("MetaPagesCard", () => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     fetchMock.mockReset();
     replace.mockReset();
+    navigate.mockReset();
     search = new URLSearchParams();
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("matchMedia", (query: string) => ({
@@ -124,6 +126,11 @@ describe("MetaPagesCard", () => {
     vi.unstubAllGlobals();
   });
 
+  const reconnectButton = () =>
+    [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "channels.metaPages.reconnect.action",
+    );
+
   const render = async (list: {
     pages: unknown[];
     oauthConfigured: boolean;
@@ -134,6 +141,9 @@ describe("MetaPagesCard", () => {
         return methodOf(input, init) === "POST"
           ? Response.json({ outcome: OUTCOME })
           : Response.json({ selection: SELECTION });
+      }
+      if (urlOf(input).endsWith("/oauth/start")) {
+        return Response.json({ url: "https://www.facebook.com/dialog/oauth" });
       }
       if (
         urlOf(input).endsWith("/simulate") &&
@@ -158,7 +168,7 @@ describe("MetaPagesCard", () => {
             agents={[{ id: "agent-1", name: "Support" }]}
             agentsReady
             nameOf={() => "Support"}
-            navigate={() => undefined}
+            navigate={navigate}
           />
         </QueryClientProvider>,
       ),
@@ -206,7 +216,7 @@ describe("MetaPagesCard", () => {
         "channels.metaPages.unconfiguredTitle",
       ),
     );
-    expect(host.textContent).toContain("channels.metaPages.empty");
+    expect(host.textContent).toContain("channels.metaPages.formHint");
     const submit = host.querySelector<HTMLButtonElement>(
       'form button[type="submit"]',
     );
@@ -217,7 +227,7 @@ describe("MetaPagesCard", () => {
   it("asks for the agent before going to Facebook", async () => {
     await render({ pages: [], oauthConfigured: true, simulatorEnabled: false });
     await vi.waitFor(() =>
-      expect(host.textContent).toContain("channels.metaPages.empty"),
+      expect(host.textContent).toContain("channels.metaPages.formHint"),
     );
     const submit = host.querySelector<HTMLButtonElement>(
       'form button[type="submit"]',
@@ -303,7 +313,52 @@ describe("MetaPagesCard", () => {
       expect(host.textContent).toContain("channels.metaPages.reconnect.badge"),
     );
     expect(host.textContent).toContain("channels.metaPages.reconnect.body");
+    // Mending the broken Page is the one filled button, before adding another.
+    expect(reconnectButton()?.className).toContain("bg-primary");
+    const add = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "channels.metaPages.add",
+    );
+    expect(add?.className).not.toContain("bg-primary");
     expect(host.textContent).not.toContain("channels.status.connected");
+
+    // The row's own button goes straight to Facebook, for the same agent.
+    await act(async () => reconnectButton()?.click());
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        "https://www.facebook.com/dialog/oauth",
+      ),
+    );
+    const post = fetchMock.mock.calls.find(
+      ([req, init]) => methodOf(req, init) === "POST",
+    );
+    const [req, init] = post ?? [];
+    const body: unknown = JSON.parse(
+      req instanceof Request
+        ? await req.clone().text()
+        : typeof init?.body === "string"
+          ? init.body
+          : "",
+    );
+    expect(body).toEqual({ agentId: "agent-1" });
+  });
+
+  it("offers a reconnect only where it is needed and possible", async () => {
+    await render({
+      pages: [PAGE],
+      oauthConfigured: true,
+      simulatorEnabled: false,
+    });
+    await vi.waitFor(() => expect(host.textContent).toContain("Baynun Cafe"));
+    expect(reconnectButton()).toBeUndefined();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await render({
+      pages: [{ ...PAGE, status: "disabled", disabledReason: "token_revoked" }],
+      oauthConfigured: false,
+      simulatorEnabled: false,
+    });
+    await vi.waitFor(() => expect(reconnectButton()).toBeDefined());
+    expect(reconnectButton()?.disabled).toBe(true);
   });
 
   it("sends a test message to a test Page and shows the agent's reply", async () => {
@@ -314,7 +369,17 @@ describe("MetaPagesCard", () => {
     });
     await vi.waitFor(() => expect(host.textContent).toContain("Test cafe"));
     expect(host.textContent).toContain("channels.metaPages.testPage");
-    expect(host.textContent).toContain("channels.metaPages.addTestPage");
+    // With a Page connected, adding another is behind the header button.
+    await act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((b) => b.textContent === "channels.metaPages.add")
+        ?.click(),
+    );
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(
+        "channels.metaPages.addTestPage",
+      ),
+    );
     // A test Page links nowhere.
     expect(
       host.querySelector('a[href^="https://www.facebook.com"]'),

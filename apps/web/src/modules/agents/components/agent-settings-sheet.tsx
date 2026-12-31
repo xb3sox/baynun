@@ -242,6 +242,13 @@ export function AgentSettingsSheet({
               />
               <FieldDescription id="agent-settings-instructions-hint">
                 {t("agents.create.settings.instructionsHint")}
+                {instructions.includes("{company_name}") && (
+                  <>
+                    {" "}
+                    <code dir="ltr">{"{{company_name}}"}</code>{" "}
+                    {t("agents.behaviour.variables.builtin")}
+                  </>
+                )}
               </FieldDescription>
             </Field>
             <LanguageField

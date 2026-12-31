@@ -108,6 +108,27 @@ export function deployChannelFromHash(hash: string): DeployChannel {
   return hash === "#channels" ? "whatsapp" : "website";
 }
 
+/** The Deploy page's tabs, in order: `?tab=`. */
+export const DEPLOY_TABS = ["install", "appearance", "access"] as const;
+export type DeployTab = (typeof DEPLOY_TABS)[number];
+
+type StepState = "done" | "current" | "later";
+
+/**
+ * Address, code, check. Nothing tells us that the code was pasted, only that
+ * the widget was seen, so the code is done together with the check.
+ */
+export function websiteSteps({
+  hasAddress,
+  isSeen,
+}: {
+  hasAddress: boolean;
+  isSeen: boolean;
+}): readonly [StepState, StepState, StepState] {
+  if (!hasAddress) return ["current", "later", "later"];
+  return isSeen ? ["done", "done", "done"] : ["done", "current", "later"];
+}
+
 /** Clipboard API first; a hidden textarea + execCommand where it is blocked. */
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {

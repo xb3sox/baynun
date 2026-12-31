@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
+import { RetryButton } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
 
 /**
@@ -17,7 +17,7 @@ export function LoadErrorRow({
   title: string;
   fix?: string;
   retryLabel: string;
-  onRetry: () => void;
+  onRetry: () => unknown;
 }) {
   const { t } = useTranslation("dashboard");
   return (
@@ -37,14 +37,11 @@ export function LoadErrorRow({
           </p>
         </div>
       </div>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={onRetry}
+      <RetryButton
+        label={retryLabel}
+        onRetry={onRetry}
         className="max-sm:w-full"
-      >
-        {retryLabel}
-      </Button>
+      />
     </div>
   );
 }

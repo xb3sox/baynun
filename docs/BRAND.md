@@ -52,13 +52,15 @@ The shared parts are in the code (#1056), except some cases of the evidence line
 
 ### 1.2 Message
 
-|                   | Arabic                                                | English                                                        |
-| ----------------- | ----------------------------------------------------- | -------------------------------------------------------------- |
-| **What we are**   | وكيل ذكي لخدمة العملاء                                | AI customer agent for your website                             |
-| **Headline**      | وكيل ذكي يردّ على عملائك، ويضع أمامك ما ينتظر متابعتك | Your AI agent replies to customers. You see what needs you.    |
-| **Main button**   | اطلب دعوة للانضمام (اطلب دعوة where space is tight)   | Request an invite                                              |
-| **Second button** | شاهد كيف يعمل                                         | See how it works                                               |
-| **Footer line**   | وكيل ذكي يخدم عملاءك، وفريقك يُكمل ما بدأه.           | An AI agent for your customers. Your team takes it from there. |
+|                   | Arabic                                  | English                                                  |
+| ----------------- | --------------------------------------- | -------------------------------------------------------- |
+| **What we are**   | وكيل ذكي لخدمة العملاء                  | AI customer agent for your website                       |
+| **Headline**      | عميلك يسأل، وكيلك يرد                   | Customers ask. Your agent answers.                       |
+| **Main button**   | جربه على متجرك                          | Try it on your shop                                      |
+| **Second button** | اطلب دعوة                               | Request an invite                                        |
+| **Footer line**   | وكيل ذكي يخدم عملاءك، وفريقك يكمل معهم. | An AI agent for your customers. Your team can take over. |
+
+The owner approved these words with the new home page on 31 December 2026. The website speaks simple Saudi Arabic.
 
 - **Who it is for:** owners of Saudi businesses with 1 to 20 people whose customers use their website. Online stores first, then salons and other service businesses. Clinics wait for legal advice. Stores that depend on Salla or WhatsApp join when those work.
 - **Position:** the agent takes a customer's question to the next step on the business's own website. The team sees what needs a person.
@@ -67,23 +69,17 @@ The shared parts are in the code (#1056), except some cases of the evidence line
 
 **Under the headline**
 
-> على موقعك، يمكنه أن يحفظ رقم جوال العميل، ويسجّل طلب الموعد، ويتبع خطوات طلب الإرجاع التي كتبتها، ويجيب من المعلومات التي أضفتها. وتجد في لوحة التحكم العملاء الذين ينتظرون فريقك، والأسئلة بلا إجابة، وطلبات المواعيد، والعملاء المحتملين الجدد.
+> وكيلك الذكي يرد على أسئلة عملائك في موقعك، ويحولهم لك إذا احتاجوك.
 >
-> On your website, it can save a mobile number, take an appointment request, follow the return steps you wrote and answer from the information you add. Your dashboard shows customers waiting for a person, unanswered questions, appointment requests and new leads.
-
-On a phone:
-
-> يمكنه حفظ رقم الجوال وتسجيل طلب الموعد، ويجيب على موقعك من المعلومات التي أضفتها.
->
-> It can save a mobile number, take appointment requests and answer from what you add.
+> Your AI agent answers customers on your website, from your shop’s own information, and hands over to you when they need a person.
 
 **Other approved lines**
 
-| Where                         | Arabic                                                                                    | English                                                                                                                                                         |
-| ----------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One-liner; search description | بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم. | An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one. |
-| Page title                    | بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك                                                | Baynun: AI customer agent for your website                                                                                                                      |
-| Share image                   | وكيل ذكي على موقعك: يجيب، ويمكنه حفظ رقم الجوال وتسجيل طلب الموعد                         | An AI agent for your website: it answers, and it can save a mobile number and take an appointment request                                                       |
+| Where                         | Arabic                                                                                              | English                                                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| One-liner; search description | وكيل ذكي على موقعك، يرد على عملائك من صفحات متجرك وياخذ طلبات المواعيد. جرّبه على متجرك بدون تسجيل. | An AI agent on your website that answers customers from your shop’s pages and takes appointment requests. Try it on your shop, no sign-up. |
+| Page title                    | بينون: وكيلك الذكي لخدمة عملائك                                                                     | Baynun: your AI agent for customer service                                                                                                 |
+| Share image                   | وكيل ذكي على موقعك: يجيب، ويمكنه حفظ رقم الجوال وتسجيل طلب الموعد                                   | An AI agent for your website: it answers, and it can save a mobile number and take an appointment request                                  |
 
 **Proof:** the home panel «بانتظار متابعتك» / "Needs your attention" shows four groups:
 
@@ -94,12 +90,16 @@ On a phone:
 
 **Section headlines**
 
-| Arabic                                      | English                                                       |
-| ------------------------------------------- | ------------------------------------------------------------- |
-| يردّ من المعلومات التي أضفتها               | It answers from what you add                                  |
-| يسجّل طلب الموعد، وفريقك يؤكده              | It takes the appointment request. Your team confirms.         |
-| يتبع الخطوات التي كتبتها                    | It follows the steps you wrote                                |
-| يخبر العميل حين لا يجد إجابة، ثم تضيفها أنت | It tells the customer when it has no answer. Then you add it. |
+| Arabic                          | English                              |
+| ------------------------------- | ------------------------------------ |
+| جربه على متجرك                  | Try it on your shop                  |
+| يرد من معلوماتك أنت             | It answers from what you give it     |
+| اللي ما يعرفه، علمه مرة وحدة    | If it doesn’t know, teach it once    |
+| ياخذ طلبات المواعيد             | It takes appointment requests        |
+| وإذا طلب يكلم أحد، تكمل أنت معه | If they want a person, you take over |
+| أسعار واضحة بالريال             | Simple pricing in riyals             |
+| قبل ما تبدأ                     | Before you start                     |
+| مشغول؟ موقعك يرد عنك            | Too busy to reply? Your website can. |
 
 **Before publishing this message:** the live AI model (#136), the worker (#1037), appointment requests on every plan (#1032) and the owner's written claims approval (#121) must be in place.
 

@@ -72,7 +72,9 @@ for (const locale of ["ar", "en"] as const) {
       await expect(businessName).toHaveValue(`E2E Agreement ${locale}`);
       await expect(box).not.toBeChecked();
 
-      await box.click();
+      // The whole sentence ticks, not only the small box.
+      await form.locator('label[for="setup-agreement"]').click();
+      await expect(box).toBeChecked();
       await submit.click();
       const workspace = new RegExp(`/${locale}/setup/(e2e-[^/?]+)\\?`);
       await expect(page).toHaveURL(workspace, { timeout: 15_000 });

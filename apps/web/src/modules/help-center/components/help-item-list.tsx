@@ -7,51 +7,51 @@ import type { HelpCenter } from "@workspace/api/schema";
 
 type HelpItem = Pick<HelpCenter["articles"][number], "slug" | "title" | "kind">;
 
+interface HelpItemListProps {
+  readonly workspaceSlug: string;
+  readonly items: readonly (HelpItem & { excerpt?: string })[];
+  /** Beside a set of questions; an article needs no name for what it is. */
+  readonly qaLabel: string;
+}
+
 /** Published items (or search results) as links to their pages. */
-export function HelpItemList({
+export const HelpItemList = ({
   workspaceSlug,
   items,
-  kindLabel,
-}: {
-  workspaceSlug: string;
-  items: readonly (HelpItem & { excerpt?: string })[];
-  kindLabel: (kind: HelpItem["kind"]) => string;
-}) {
-  return (
-    <ul className="divide-y rounded-lg border">
-      {items.map((item) => {
-        const Icon =
-          item.kind === "qa" ? Icons.MessageCircleQuestion : Icons.FileText;
-        return (
-          <li key={item.slug}>
-            <TurboLink
-              href={helpCenterPath(workspaceSlug, item.slug)}
-              className="hover:bg-muted/50 focus-visible:outline-ring flex items-start gap-3 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2"
+  qaLabel,
+}: HelpItemListProps) => (
+  <ul className="divide-y">
+    {items.map((item) => (
+      <li key={item.slug}>
+        <TurboLink
+          href={helpCenterPath(workspaceSlug, item.slug)}
+          className="group focus-visible:outline-ring flex min-h-12 items-center gap-3 rounded-sm py-3 focus-visible:outline-2"
+        >
+          <span className="flex min-w-0 flex-1 flex-col items-start gap-x-4 gap-y-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between">
+            <span
+              className="min-w-0 font-medium wrap-anywhere underline-offset-4 group-hover:underline"
+              dir="auto"
             >
-              <Icon
-                aria-hidden
-                className="text-muted-foreground mt-0.5 size-4 shrink-0"
-              />
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="font-medium wrap-anywhere" dir="auto">
-                  {item.title}
-                </span>
-                <span className="text-muted-foreground text-xs">
-                  {kindLabel(item.kind)}
-                </span>
-                {item.excerpt && (
-                  <span
-                    className="text-muted-foreground text-sm break-words"
-                    dir="auto"
-                  >
-                    {item.excerpt}
-                  </span>
-                )}
+              {item.title}
+            </span>
+            {item.kind === "qa" ? (
+              <span className="text-muted-foreground text-xs">{qaLabel}</span>
+            ) : null}
+            {item.excerpt ? (
+              <span
+                className="text-muted-foreground line-clamp-2 basis-full text-sm wrap-anywhere"
+                dir="auto"
+              >
+                {item.excerpt}
               </span>
-            </TurboLink>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
+            ) : null}
+          </span>
+          <Icons.ChevronRight
+            aria-hidden
+            className="text-muted-foreground size-4 shrink-0 rtl:-scale-x-100"
+          />
+        </TurboLink>
+      </li>
+    ))}
+  </ul>
+);

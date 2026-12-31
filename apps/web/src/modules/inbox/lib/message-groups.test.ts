@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { groupMessages, unseenByVisitor } from "./message-groups";
+import { groupMessages, splitByDay, unseenByVisitor } from "./message-groups";
 
 const CHAT = { id: "c1", channel: "whatsapp" };
 
@@ -40,6 +40,41 @@ const turns = (messages: Message[], chat = CHAT) => {
   }
   return out;
 };
+
+describe("splitByDay", () => {
+  const DAY = 24 * 60;
+  const daysOf = (messages: Message[]) =>
+    splitByDay(groupMessages(messages, CHAT)).map(
+      ({ start, startedAt, messages: turns }) => ({
+        start,
+        startedAt,
+        ids: turns.map(({ message: item }) => item.id),
+      }),
+    );
+
+  it("puts each message under its own day, and counts through the thread", () => {
+    const thread = [
+      message("a", 0),
+      staff("b", 5),
+      message("c", DAY),
+      message("d", 3 * DAY),
+      staff("e", 3 * DAY + 1),
+    ];
+    expect(daysOf(thread)).toEqual([
+      { start: 0, startedAt: thread[0]!.createdAt, ids: ["a", "b"] },
+      { start: 2, startedAt: thread[2]!.createdAt, ids: ["c"] },
+      { start: 3, startedAt: thread[3]!.createdAt, ids: ["d", "e"] },
+    ]);
+    expect(daysOf([])).toEqual([]);
+  });
+
+  it("names a day the same after older messages of it load", () => {
+    const names = (messages: Message[]) =>
+      splitByDay(groupMessages(messages, CHAT)).map(({ day }) => day);
+    const late = [message("b", 60), message("c", DAY)];
+    expect(names([message("a", 0), ...late])).toEqual(names(late));
+  });
+});
 
 describe("groupMessages", () => {
   it("puts one name over, and one time under, messages sent together", () => {

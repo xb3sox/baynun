@@ -1,432 +1,186 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Button, buttonVariants } from "@workspace/ui-web/button";
+import { EmptyState } from "@workspace/ui-web/empty-state";
+import { ErrorRetry } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
-import { Label } from "@workspace/ui-web/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui-web/select";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui-web/sheet";
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import { Textarea } from "@workspace/ui-web/textarea";
 
-import { pathsConfig } from "~/config/paths";
-import { AgentEmptyState } from "~/modules/agents/components/agent-empty-state";
-import { CopyValue } from "~/modules/common/records/copy-value";
-import { RecordsApiError } from "~/modules/common/records/errors";
-import { formatDateTime } from "~/modules/common/records/format";
-import { TurboLink as Link } from "~/modules/common/turbo-link";
-import { ChannelIcon } from "~/modules/inbox/components/conversation-meta";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { LeaveGuard } from "~/modules/common/forms/leave-guard";
+import { errorKeyOf } from "~/modules/common/records/errors";
+import { useMembers } from "~/modules/common/records/use-workspace-lookups";
+import { Bone } from "~/modules/common/states/skeletons";
 
 import { leads } from "../lib/api";
-import { LEAD_STATUSES, leadLabel, notesChanged } from "../lib/state";
-import { useLeadUpdate } from "../lib/use-lead-update";
-import { LeadStatusBadge } from "./lead-status";
+import { LeadRecord } from "./lead-record";
+import { LeadSkeleton } from "./leads-skeleton";
 
-import type { LeadDetail } from "../lib/types";
+import type { LeadSummary } from "../lib/types";
 
-const UNASSIGNED = "none";
-
-interface MemberOption {
-  id: string;
-  label: string;
-}
-
-export function LeadSheet({
-  organizationId,
-  organizationSlug,
-  leadId,
-  agentName,
-  members,
-  membersReady,
-  onClose,
-}: {
+interface LeadBodyProps {
   organizationId: string;
   organizationSlug: string;
-  leadId: string | undefined;
+  leadId: string;
+  /** The lead as the list has it, so that the sheet opens filled in. */
+  summary: LeadSummary | undefined;
   agentName: (id: string) => string | undefined;
-  members: readonly MemberOption[];
-  membersReady: boolean;
+  onDirtyChange: (isDirty: boolean) => void;
+}
+
+/** One lead over its list. With something unsaved, every way out asks first. */
+export function LeadSheet({
+  leadId,
+  onOpen,
+  onClose,
+  ...props
+}: Omit<LeadBodyProps, "leadId" | "onDirtyChange"> & {
+  /** The lead in the address. */
+  leadId: string | undefined;
+  onOpen: (leadId: string) => void;
   onClose: () => void;
 }) {
-  // Keep the last id while the sheet animates closed.
+  const { t } = useTranslation("common");
+  // The lead on show stays while the sheet slides out, and while it is held.
   const [shownId, setShownId] = useState(leadId);
-  if (leadId && leadId !== shownId) setShownId(leadId);
+  const [isDirty, setIsDirty] = useState(false);
+  const [isAsking, setIsAsking] = useState(false);
+  /** A new number starts the sheet over, without what was typed. */
+  const [run, setRun] = useState(0);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  // Read ahead: the people to assign to are there when a lead opens.
+  useMembers(props.organizationId);
+  if (leadId && leadId !== shownId && !isDirty) setShownId(leadId);
+  // Back took the lead out of the address with something unsaved.
+  const isHeld = isDirty && leadId !== shownId;
+
+  const handleLeave = () => {
+    setIsAsking(false);
+    setIsDirty(false);
+    setRun(run + 1);
+    if (!isHeld) onClose();
+  };
+  const handleStay = () => {
+    setIsAsking(false);
+    if (isHeld && shownId) onOpen(shownId);
+  };
 
   return (
-    <Sheet open={!!leadId} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="gap-0 max-sm:data-[side=left]:w-full max-sm:data-[side=right]:w-full sm:data-[side=left]:max-w-md sm:data-[side=right]:max-w-md">
+    <Sheet
+      open={Boolean(leadId) || isHeld}
+      onOpenChange={(open) => {
+        if (open) return;
+        if (isDirty) setIsAsking(true);
+        else onClose();
+      }}
+    >
+      <SheetContent
+        ref={sheetRef}
+        size="sm"
+        className="outline-none"
+        // Read first: no small button at the top asks for attention.
+        initialFocus={sheetRef}
+        // A link from another page opens it too: then its row takes the focus.
+        finalFocus={() =>
+          document.querySelector<HTMLElement>(
+            `[data-lead-id="${CSS.escape(shownId ?? "")}"] a`,
+          ) ?? true
+        }
+      >
         {shownId ? (
-          <LeadDetailBody
-            key={shownId}
-            organizationId={organizationId}
-            organizationSlug={organizationSlug}
+          <LeadBody
+            {...props}
+            key={`${shownId}-${run}`}
             leadId={shownId}
-            agentName={agentName}
-            members={members}
-            membersReady={membersReady}
+            onDirtyChange={setIsDirty}
           />
         ) : null}
       </SheetContent>
+      <ConfirmDialog
+        open={isAsking || isHeld}
+        onOpenChange={(open) => {
+          if (!open) handleStay();
+        }}
+        title={t("ui.leaveTitle")}
+        description={t("ui.leaveDescription")}
+        confirmLabel={t("ui.leave")}
+        cancelLabel={t("ui.keepEditing")}
+        destructive
+        keepOpen
+        onConfirm={handleLeave}
+      />
+      {/* The links in the sheet, a reload, and Back to another page. */}
+      <LeaveGuard isDirty={isDirty && !isHeld} />
     </Sheet>
   );
 }
 
-function LeadDetailBody({
-  organizationId,
-  organizationSlug,
-  leadId,
-  agentName,
-  members,
-  membersReady,
-}: {
-  organizationId: string;
-  organizationSlug: string;
-  leadId: string;
-  agentName: (id: string) => string | undefined;
-  members: readonly MemberOption[];
-  membersReady: boolean;
-}) {
+function LeadBody({ leadId, summary, ...props }: LeadBodyProps) {
   const { t } = useTranslation("dashboard");
-  const query = useQuery(leads.queries.detail(organizationId, leadId));
+  // As it was in the list when the sheet opened: enough until the rest is here.
+  const [row] = useState(summary);
+  const query = useQuery({
+    ...leads.queries.detail(props.organizationId, leadId),
+    placeholderData: row && { ...row, contact: null, conversation: null },
+  });
+  if (query.data) return <LeadRecord {...props} lead={query.data} />;
 
-  if (query.isError) {
-    const notFound =
-      query.error instanceof RecordsApiError && query.error.status === 404;
-    return (
-      <>
-        <SheetHeader>
-          <SheetTitle>{t("leads.detail.label")}</SheetTitle>
-          <SheetDescription className="sr-only">
-            {t("leads.detail.label")}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="p-4 sm:p-5">
-          <AgentEmptyState
-            icon={notFound ? <Icons.UserRound /> : <Icons.TriangleAlert />}
-            title={
-              notFound ? t("leads.detail.notFound") : t("leads.detail.error")
-            }
+  const errorKey = errorKeyOf(query.error);
+  return (
+    <>
+      <SheetHeader>
+        <SheetTitle
+          className={query.isError ? "text-base font-semibold" : "sr-only"}
+        >
+          {t("leads.detail.label")}
+        </SheetTitle>
+        <SheetDescription className="sr-only">
+          {t("leads.description")}
+        </SheetDescription>
+        {query.isError ? null : (
+          <>
+            {/* As high as a line of text, which is taller in Arabic. */}
+            <div className="flex h-lh items-center text-base">
+              <Bone className="h-4 w-40 rounded-full" />
+            </div>
+            <div className="flex h-lh items-center text-sm">
+              <Bone className="h-3 w-52 rounded-full" />
+            </div>
+          </>
+        )}
+      </SheetHeader>
+      <SheetBody className={query.isError ? undefined : "pt-0"}>
+        {!query.isError ? (
+          <LeadSkeleton />
+        ) : errorKey === "errorNotFound" ? (
+          <EmptyState
+            icon={<Icons.UserRound />}
+            title={t("leads.detail.notFound")}
+            description={t("leads.detail.notFoundDescription")}
+          />
+        ) : (
+          <ErrorRetry
+            title={t("leads.detail.error")}
             description={
-              notFound
-                ? t("leads.detail.notFoundDescription")
+              errorKey === "errorForbidden"
+                ? t("records.errorForbidden")
                 : t("loadError.fix")
             }
-          >
-            {!notFound && (
-              <Button variant="outline" onClick={() => void query.refetch()}>
-                {t("records.retry")}
-              </Button>
-            )}
-          </AgentEmptyState>
-        </div>
-      </>
-    );
-  }
-
-  if (!query.data) {
-    return (
-      <>
-        <SheetHeader>
-          <SheetTitle>{t("leads.detail.label")}</SheetTitle>
-          <SheetDescription className="sr-only">
-            {t("records.loading")}
-          </SheetDescription>
-        </SheetHeader>
-        <div
-          role="status"
-          aria-label={t("records.loading")}
-          className="flex flex-col gap-4 p-4 sm:p-5"
-        >
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <LeadFields
-      lead={query.data}
-      organizationId={organizationId}
-      organizationSlug={organizationSlug}
-      agentName={agentName}
-      members={members}
-      membersReady={membersReady}
-    />
-  );
-}
-
-function LeadFields({
-  lead,
-  organizationId,
-  organizationSlug,
-  agentName,
-  members,
-  membersReady,
-}: {
-  lead: LeadDetail;
-  organizationId: string;
-  organizationSlug: string;
-  agentName: (id: string) => string | undefined;
-  members: readonly MemberOption[];
-  membersReady: boolean;
-}) {
-  const { t, i18n } = useTranslation("dashboard");
-  const update = useLeadUpdate(organizationId);
-  const [notes, setNotes] = useState(lead.notes ?? "");
-  const [announcement, setAnnouncement] = useState("");
-
-  // Pick up notes saved elsewhere, but never overwrite what is being typed.
-  const [syncedNotes, setSyncedNotes] = useState(lead.notes);
-  if (lead.notes !== syncedNotes) {
-    setSyncedNotes(lead.notes);
-    if (!notesChanged(notes, syncedNotes)) setNotes(lead.notes ?? "");
-  }
-
-  const pending = update.isPending;
-  const pendingPatch = pending ? update.variables.patch : undefined;
-  const status = pendingPatch?.status ?? lead.status;
-  const assignee =
-    pendingPatch && "assignedUserId" in pendingPatch
-      ? (pendingPatch.assignedUserId ?? UNASSIGNED)
-      : (lead.assignedUserId ?? UNASSIGNED);
-
-  const statusItems = LEAD_STATUSES.map((value) => ({
-    value,
-    label: t(`leads.status.${value}`),
-  }));
-  const assigneeItems = [
-    { value: UNASSIGNED, label: t("records.unassigned") },
-    ...members.map((m) => ({ value: m.id, label: m.label })),
-  ];
-  // An assignee outside the list still needs a label: a former member once
-  // the list is fully loaded, otherwise just "assigned member".
-  if (
-    lead.assignedUserId &&
-    !assigneeItems.some((item) => item.value === lead.assignedUserId)
-  ) {
-    assigneeItems.push({
-      value: lead.assignedUserId,
-      label: membersReady
-        ? t("records.formerMember")
-        : t("records.assignedMember"),
-    });
-  }
-
-  const name = leadLabel(lead, t("leads.guest"));
-  const agent = agentName(lead.agentId);
-  const idBase = `lead-${lead.id}`;
-
-  return (
-    <>
-      <SheetHeader className="bg-card border-b px-4 py-5 pe-14 sm:ps-5">
-        <SheetTitle className="font-heading text-lg font-semibold wrap-anywhere">
-          <bdi>{name}</bdi>
-        </SheetTitle>
-        <SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <LeadStatusBadge status={lead.status} />
-          <ChannelIcon channel={lead.source} />
-          <time dateTime={lead.createdAt}>
-            {formatDateTime(lead.createdAt, i18n.language)}
-          </time>
-        </SheetDescription>
-      </SheetHeader>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:p-5">
-        <div className="bg-card grid gap-4 rounded-lg border p-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${idBase}-status`}>
-              {t("leads.fields.status")}
-            </Label>
-            <Select
-              items={statusItems}
-              value={status}
-              disabled={pending}
-              onValueChange={(next) => {
-                if (!next || next === lead.status) return;
-                update.mutate(
-                  {
-                    organizationId,
-                    leadId: lead.id,
-                    patch: { status: next },
-                  },
-                  {
-                    // Announced only once the server accepted it.
-                    onSuccess: () =>
-                      setAnnouncement(
-                        t("leads.updated.status", {
-                          status: t(`leads.status.${next}`),
-                        }),
-                      ),
-                  },
-                );
-              }}
-            >
-              <SelectTrigger id={`${idBase}-status`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {statusItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${idBase}-assignee`}>
-              {t("leads.fields.assignee")}
-            </Label>
-            <Select
-              items={assigneeItems}
-              value={assignee}
-              disabled={pending}
-              onValueChange={(next) => {
-                if (!next || next === (lead.assignedUserId ?? UNASSIGNED)) {
-                  return;
-                }
-                update.mutate({
-                  organizationId,
-                  leadId: lead.id,
-                  patch: { assignedUserId: next === UNASSIGNED ? null : next },
-                });
-              }}
-            >
-              <SelectTrigger id={`${idBase}-assignee`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {assigneeItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <span role="status" aria-live="polite" className="sr-only">
-          {announcement}
-        </span>
-
-        <dl className="bg-card grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-x-3 gap-y-2 rounded-lg border p-3 text-sm">
-          <Field label={t("leads.fields.phone")}>
-            {lead.phone ? (
-              <CopyValue value={lead.phone} label={t("leads.fields.phone")} />
-            ) : null}
-          </Field>
-          <Field label={t("leads.fields.email")}>
-            {lead.email ? (
-              <CopyValue value={lead.email} label={t("leads.fields.email")} />
-            ) : null}
-          </Field>
-          <Field label={t("leads.fields.company")}>
-            {lead.company ? <bdi>{lead.company}</bdi> : null}
-          </Field>
-          <Field label={t("leads.fields.interest")}>
-            {lead.interest ? (
-              <span className="whitespace-pre-wrap">
-                <bdi>{lead.interest}</bdi>
-              </span>
-            ) : null}
-          </Field>
-          <Field label={t("leads.fields.source")}>
-            {t(`inbox.channels.${lead.source}`)}
-          </Field>
-          <Field label={t("leads.fields.agent")}>
-            {agent && <bdi>{agent}</bdi>}
-          </Field>
-          <Field label={t("leads.fields.created")}>
-            {formatDateTime(lead.createdAt, i18n.language)}
-          </Field>
-          <Field label={t("leads.fields.updated")}>
-            {formatDateTime(lead.updatedAt, i18n.language)}
-          </Field>
-        </dl>
-
-        <form
-          className="bg-card flex flex-col gap-2 rounded-lg border p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            update.mutate({
-              organizationId,
-              leadId: lead.id,
-              patch: { notes: notes.trim() || null },
-            });
-          }}
-        >
-          <Label htmlFor={`${idBase}-notes`}>{t("leads.fields.notes")}</Label>
-          <Textarea
-            id={`${idBase}-notes`}
-            dir="auto"
-            rows={5}
-            maxLength={4000}
-            value={notes}
-            placeholder={t("leads.notesPlaceholder")}
-            onChange={(e) => setNotes(e.target.value)}
+            retryLabel={t("records.retry")}
+            onRetry={() => query.refetch()}
           />
-          <Button
-            type="submit"
-            size="sm"
-            className="self-start"
-            disabled={pending || !notesChanged(notes, lead.notes)}
-          >
-            {t("leads.saveNotes")}
-          </Button>
-        </form>
-
-        {lead.conversationId ? (
-          <Link
-            href={pathsConfig.dashboard
-              .organization(organizationSlug)
-              .inbox.conversation(lead.conversationId)}
-            className={buttonVariants({ variant: "outline" }) + " self-start"}
-          >
-            <Icons.MessageCircle aria-hidden />
-            {t("leads.openConversation")}
-          </Link>
-        ) : null}
-      </div>
-    </>
-  );
-}
-
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children?: React.ReactNode;
-}) {
-  const { t } = useTranslation("dashboard");
-  return (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">
-        {children || (
-          <span className="text-muted-foreground">
-            {t("records.notProvided")}
-          </span>
         )}
-      </dd>
+      </SheetBody>
     </>
   );
 }

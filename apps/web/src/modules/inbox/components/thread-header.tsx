@@ -23,6 +23,7 @@ import { isolate } from "~/modules/agents/lib/knowledge";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
 import { formatRelativeTime } from "../lib/format";
+import { ONE_LINE } from "../lib/one-line";
 import { SLA_PRIORITIES } from "../lib/sla";
 import {
   actionsFor,
@@ -40,7 +41,7 @@ import { LabelPicker } from "./thread-labels";
 import { RatingItems, SaveCaseDialog } from "./thread-rating";
 
 import type { HandoffAction } from "../lib/api";
-import type { ThreadAction } from "../lib/state";
+import type { StatusSentence, ThreadAction } from "../lib/state";
 import type { ConversationSummary } from "../lib/types";
 
 /** `focusableWhenDisabled` keeps focus on a button that just became inert, but
@@ -146,50 +147,77 @@ export function ThreadHeader({
   const [savingCase, setSavingCase] = useState(false);
   const now = useNow();
   const sentence = statusSentence(conversation, currentUserId);
-  const assigneeName =
-    conversation.assignee?.name ?? conversation.assignee?.email;
+  const assignee = isolate(
+    conversation.assignee?.name ?? conversation.assignee?.email ?? "",
+  );
+  // What the short word of the state does not say.
+  const statusWords: Partial<Record<StatusSentence, React.ReactNode>> = {
+    ai: t("inbox.status.ai"),
+    mine: (
+      <ShortWhenNarrow short={t("inbox.status.withYou")}>
+        {t("inbox.status.mine")}
+      </ShortWhenNarrow>
+    ),
+    // Isolated, so a name in the other script keeps its place.
+    other: (
+      <ShortWhenNarrow short={t("inbox.status.with", { name: assignee })}>
+        {t("inbox.status.other", { name: assignee })}
+      </ShortWhenNarrow>
+    ),
+    waiting: (
+      <ShortWhenNarrow
+        short={
+          // The list's word, down to the smallest phones.
+          <>
+            <span className="@max-[10.5rem]:hidden">
+              {t("inbox.handling.waitingShort")}
+            </span>
+            <span className="@[10.5rem]:hidden">
+              {t("inbox.status.waiting")}
+            </span>
+          </>
+        }
+      >
+        {t("inbox.handling.waiting")}
+      </ShortWhenNarrow>
+    ),
+  };
   const slaState = conversation.sla?.current?.state;
 
   return (
     <ThreadBar backHref={backHref}>
       {/* The name keeps some width; larger text moves the actions below it. */}
-      <div className="flex min-w-0 flex-1 basis-20 flex-col">
-        {/* On a phone the waiting time goes below the name when both do not fit (#1183). */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 lg:flex-nowrap">
-          <h2
-            ref={titleRef}
-            tabIndex={-1}
-            dir="auto"
-            title={name}
-            className="type-title max-w-max min-w-0 grow basis-25 truncate outline-none"
-          >
-            {name}
-          </h2>
-          {/* Beside the name, so the waiting state has a line of its own. */}
-          {conversation.waitingSince ? (
-            <time
-              dateTime={conversation.waitingSince}
-              className="text-warning shrink-0 text-xs font-medium whitespace-nowrap"
-            >
-              {formatRelativeTime(
-                conversation.waitingSince,
-                i18n.language,
-                now,
-                "narrow",
-              )}
-            </time>
-          ) : null}
-        </div>
+      <div className="@container flex min-w-0 flex-1 basis-16 flex-col">
+        <h2
+          ref={titleRef}
+          tabIndex={-1}
+          dir="auto"
+          title={name}
+          className={cn(
+            ONE_LINE,
+            "type-title max-w-full self-start outline-none",
+          )}
+        >
+          {name}
+        </h2>
         <div className="flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
-          <HandlingStatus status={conversation.status} className="max-w-full">
-            {sentence === "other"
-              ? // Isolated, so a name in the other script keeps its place.
-                t("inbox.status.other", { name: isolate(assigneeName ?? "") })
-              : sentence === "ai" ||
-                  sentence === "mine" ||
-                  sentence === "external"
-                ? t(`inbox.status.${sentence}`)
-                : undefined}
+          <HandlingStatus
+            status={conversation.status}
+            className="max-w-full"
+            detail={
+              conversation.waitingSince ? (
+                <time dateTime={conversation.waitingSince}>
+                  {formatRelativeTime(
+                    conversation.waitingSince,
+                    i18n.language,
+                    now,
+                    "narrow",
+                  )}
+                </time>
+              ) : null
+            }
+          >
+            {statusWords[sentence]}
           </HandlingStatus>
           {/* Only when it asks for something; the record column has it too. */}
           {slaState === "at_risk" || slaState === "breached" ? (
@@ -209,7 +237,7 @@ export function ThreadHeader({
         ref={groupRef}
         role="group"
         aria-label={t("inbox.actionsLabel")}
-        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 max-sm:gap-0 lg:gap-2"
+        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 max-sm:gap-0"
       >
         {layout.primary ? (
           <Button
@@ -220,7 +248,7 @@ export function ThreadHeader({
             }
             focusableWhenDisabled
             // On a phone the waiting state needs the room.
-            className={cn(disabledStyle, "max-sm:px-2.5 max-[22rem]:px-1.5")}
+            className={cn(disabledStyle, "max-sm:px-2 max-[23rem]:px-1.5")}
             disabled={busy}
             onClick={actionItems[layout.primary].run}
           >
@@ -273,10 +301,7 @@ export function ThreadHeader({
               </Button>
             }
           />
-          <DropdownMenuContent
-            align="end"
-            className="w-60 max-md:**:[[role^=menuitem]]:min-h-11"
-          >
+          <DropdownMenuContent align="end" className="w-60">
             {layout.overflow.map((key) => (
               <DropdownMenuItem
                 key={key}
@@ -338,6 +363,22 @@ export function ThreadHeader({
   );
 }
 
+/** Fewer words where the header is narrow, so none of them is cut. */
+function ShortWhenNarrow({
+  short,
+  children,
+}: {
+  short: React.ReactNode;
+  children: string;
+}) {
+  return (
+    <>
+      <span className="@max-[17rem]:hidden">{children}</span>
+      <span className="@[17rem]:hidden">{short}</span>
+    </>
+  );
+}
+
 /** Pin and priority: the whole team sees them, and the list sorts by them. */
 function FlagItems({
   organizationId,
@@ -359,18 +400,18 @@ function FlagItems({
         }
       >
         {conversation.pinned ? (
-          <Icons.ArrowDown aria-hidden />
+          <Icons.PinOff aria-hidden />
         ) : (
-          <Icons.ArrowUp aria-hidden />
+          <Icons.Pin aria-hidden />
         )}
         {conversation.pinned ? t("inbox.unpin") : t("inbox.pin")}
       </DropdownMenuItem>
       <DropdownMenuSub>
         <DropdownMenuSubTrigger disabled={flagConversation.isPending}>
-          <Icons.Gauge aria-hidden />
+          <Icons.Flag aria-hidden className="text-muted-foreground" />
           {t("inbox.priority")}
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="w-44 max-md:**:[[role^=menuitem]]:min-h-11">
+        <DropdownMenuSubContent className="w-44">
           <DropdownMenuRadioGroup
             value={conversation.priority}
             onValueChange={(next) => {
@@ -419,7 +460,7 @@ export function ThreadBar({
         aria-label={t("inbox.back")}
         className={
           buttonVariants({ variant: "ghost", size: "icon-sm" }) +
-          " max-sm:-me-1 lg:hidden"
+          " max-sm:-ms-1 max-sm:-me-2 lg:hidden"
         }
       >
         <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />

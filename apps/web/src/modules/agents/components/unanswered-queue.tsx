@@ -1,26 +1,38 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
+import { Accordion } from "@workspace/ui-web/accordion";
 import { Button } from "@workspace/ui-web/button";
+import { EmptyState } from "@workspace/ui-web/empty-state";
+import { ErrorRetry } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
-import { pathsConfig } from "~/config/paths";
-import { LoadErrorRow } from "~/modules/common/states/load-error-row";
-import { formatRelativeTime } from "~/modules/inbox/lib/format";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { LeaveGuard } from "~/modules/common/forms/leave-guard";
+import { neverLoaded } from "~/modules/inbox/lib/api";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
-import { formatCount } from "~/modules/overview/lib/format";
+import { checkPermission } from "~/modules/organization/hooks/use-permission";
 
+import { useAgentWorkspace } from "../hooks/use-agent-workspace";
 import { inquiriesPath, openInquiriesQuery } from "../lib/inquiries";
+import { isolate } from "../lib/knowledge";
+import { useAddedToast } from "./knowledge-form";
+import {
+  AnswerableQuestion,
+  ConversationLink,
+  questionId,
+  QuestionText,
+} from "./unanswered-question";
+import { UnansweredSkeleton } from "./unanswered-skeleton";
 
 import type { Inquiry } from "../lib/inquiries";
+
+/** Never everything at once: this many rows, and as many more on request. */
+const PAGE_SIZE = 20;
 
 /**
  * Issue #90: questions the agent could not answer, grouped by a normalised
@@ -29,209 +41,239 @@ import type { Inquiry } from "../lib/inquiries";
  */
 export function UnansweredQueue({ agentId }: { agentId: string }) {
   const { t } = useTranslation("dashboard");
-  const { activeOrganization } = useActiveOrganization();
-  const queryClient = useQueryClient();
-  const orgId = activeOrganization?.id ?? "";
-  const orgSlug = activeOrganization?.slug ?? "";
-  const openQuery = openInquiriesQuery(orgId, agentId);
-  const inquiriesQuery = useQuery(openQuery);
-  const { queryKey } = openQuery;
-  const base = inquiriesPath(orgId, agentId);
+  const organization = useActiveOrganization();
+  const orgId = organization.activeOrganization?.id ?? "";
+  const mayAnswer = checkPermission(organization, {
+    knowledge: ["create"],
+  }).allowed;
+  const { openTest } = useAgentWorkspace();
+  const query = useQuery(openInquiriesQuery(orgId, agentId));
+  const { answer, ignore } = useQuestionActions(orgId, agentId, openTest);
 
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey }),
-      queryClient.invalidateQueries({
-        queryKey: ["agent-analytics", orgId, agentId],
-      }),
-      queryClient.invalidateQueries({ queryKey: ["sources", orgId, agentId] }),
-    ]);
+  // Until somebody opens or closes one, the first is open.
+  const [chosen, setChosen] = useState<string | null>();
+  // Kept here, so a half-written answer stays while another question is open.
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [ignoring, setIgnoring] = useState<Inquiry | null>(null);
+  const [isAskingIgnore, setIsAskingIgnore] = useState(false);
+  const testButton = useRef<HTMLButtonElement>(null);
 
-  const answerMutation = useMutation({
-    mutationFn: async (input: { inquiryId: string; answer: string }) => {
-      const res = await fetch(`${base}/${input.inquiryId}/resolve-qa`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ answer: input.answer }),
-      });
-      if (!res.ok) throw new Error(`Failed to answer (${res.status})`);
-    },
-    onSuccess: async () => {
-      toast.add({ title: t("agents.unanswered.answered"), type: "success" });
-      await refresh();
-    },
-    onError: () => {
-      toast.add({ title: t("agents.unanswered.answerError"), type: "error" });
-    },
-  });
+  /** The question that left the list last, and the one whose turn it is. */
+  const [turn, setTurn] = useState<{ after: string; id?: string }>();
+  const isNextTurn =
+    turn !== undefined &&
+    !query.data?.inquiries.some(({ id }) => id === turn.after);
+  // The focus moves on once the page shows the list without it.
+  useEffect(() => {
+    if (!isNextTurn) return;
+    const next = turn?.id
+      ? document.getElementById(questionId(turn.id))
+      : testButton.current;
+    next?.focus();
+  }, [turn, isNextTurn]);
 
-  const ignoreMutation = useMutation({
-    mutationFn: async (inquiryId: string) => {
-      const res = await fetch(`${base}/${inquiryId}/dismiss`, {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error(`Failed to ignore (${res.status})`);
-    },
-    onSuccess: async () => {
-      toast.add({ title: t("agents.unanswered.ignored"), type: "success" });
-      await refresh();
-    },
-    onError: () => {
-      toast.add({ title: t("agents.unanswered.ignoreError"), type: "error" });
-    },
-  });
+  if (neverLoaded(query)) {
+    return (
+      <ErrorRetry
+        title={t("agents.unanswered.error")}
+        description={t("loadError.fix")}
+        retryLabel={t("records.retry")}
+        onRetry={() => query.refetch()}
+      />
+    );
+  }
+  if (!query.data || organization.isMemberLoading) {
+    return <UnansweredSkeleton />;
+  }
 
-  const inquiries = [...(inquiriesQuery.data?.inquiries ?? [])].sort(
+  const questions = [...query.data.inquiries].sort(
     (a, b) => b.occurrenceCount - a.occurrenceCount,
   );
-  const pendingId =
-    (answerMutation.isPending && answerMutation.variables?.inquiryId) ||
-    (ignoreMutation.isPending && ignoreMutation.variables) ||
-    null;
+  const shown = questions.slice(0, limit);
+  const open = chosen === undefined ? questions[0]?.id : chosen;
+
+  /** The question left the list: the next one opens and takes the focus. */
+  const moveOn = (id: string) => {
+    const index = questions.findIndex((question) => question.id === id);
+    const next = questions[index + 1] ?? questions[index - 1];
+    setChosen(next?.id ?? null);
+    setDrafts(({ [id]: _done, ...rest }) => rest);
+    setTurn({ after: id, id: next?.id });
+  };
 
   return (
-    <section aria-labelledby="unanswered-title" className="flex flex-col gap-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h2 id="unanswered-title" className="text-lg font-semibold">
-            {t("agents.unanswered.title")}
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            {t("agents.unanswered.description")}
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          className="w-full sm:w-auto"
-          nativeButton={false}
-          render={
-            <Link
-              href={pathsConfig.dashboard
-                .organization(orgSlug)
-                .agents.knowledge(agentId)}
-            />
-          }
+    <section
+      aria-labelledby="unanswered-title"
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <h2 id="unanswered-title" className="sr-only">
+        {t("agents.unanswered.title")}
+      </h2>
+      {questions.length === 0 ? (
+        <EmptyState
+          icon={<Icons.CircleCheck />}
+          title={t("agents.unanswered.empty")}
+          description={t("agents.unanswered.emptyBody")}
         >
-          <Icons.ArrowLeft aria-hidden className="rtl:rotate-180" />
-          {t("agents.unanswered.back")}
-        </Button>
-      </div>
-
-      {inquiriesQuery.isPending ? (
-        <Skeleton className="h-32 w-full" />
-      ) : inquiriesQuery.isError ? (
-        <LoadErrorRow
-          title={t("agents.unanswered.error")}
-          retryLabel={t("agents.retry")}
-          onRetry={() => void inquiriesQuery.refetch()}
-        />
-      ) : inquiries.length === 0 ? (
-        <p className="bg-card text-muted-foreground rounded-lg border p-4 text-sm">
-          {t("agents.unanswered.empty")}
-        </p>
+          <Button ref={testButton} variant="outline" onClick={openTest}>
+            {t("agents.unanswered.openTest")}
+          </Button>
+        </EmptyState>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {inquiries.map((inquiry) => (
-            <InquiryItem
-              key={inquiry.id}
-              inquiry={inquiry}
-              isPending={pendingId === inquiry.id}
-              onAnswer={(answer) =>
-                answerMutation.mutate({ inquiryId: inquiry.id, answer })
-              }
-              onIgnore={() => ignoreMutation.mutate(inquiry.id)}
-            />
-          ))}
-        </ul>
+        <>
+          <p className="text-muted-foreground text-sm">
+            {mayAnswer
+              ? t("agents.unanswered.description")
+              : t("agents.unanswered.member")}
+          </p>
+          {mayAnswer ? (
+            <Accordion
+              render={<ul />}
+              className="bg-card rounded-xl border"
+              value={open ? [open] : []}
+              onValueChange={([id]) => setChosen(id ?? null)}
+            >
+              {shown.map((question) => (
+                <AnswerableQuestion
+                  key={question.id}
+                  question={question}
+                  isOpen={question.id === open}
+                  draft={drafts[question.id] ?? ""}
+                  onDraftChange={(draft) =>
+                    setDrafts((all) => ({ ...all, [question.id]: draft }))
+                  }
+                  isSaving={
+                    answer.isPending && answer.variables.id === question.id
+                  }
+                  hasFailed={
+                    answer.isError && answer.variables.id === question.id
+                  }
+                  onSave={(text) =>
+                    answer.mutate(
+                      { id: question.id, text },
+                      { onSuccess: () => moveOn(question.id) },
+                    )
+                  }
+                  onIgnore={() => {
+                    ignore.reset();
+                    setIgnoring(question);
+                    setIsAskingIgnore(true);
+                  }}
+                />
+              ))}
+            </Accordion>
+          ) : (
+            <ul className="bg-card rounded-xl border">
+              {shown.map((question) => (
+                <li
+                  key={question.id}
+                  id={questionId(question.id)}
+                  className="flex min-h-14 gap-x-3 gap-y-1.5 px-4 py-2.5 not-last:border-b max-md:flex-col md:items-center md:py-1.5"
+                >
+                  <QuestionText question={question} />
+                  <ConversationLink question={question} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {questions.length > limit ? (
+            <Button
+              variant="outline"
+              className="self-center"
+              onClick={() => setLimit(limit + PAGE_SIZE)}
+            >
+              {t("records.loadMore")}
+            </Button>
+          ) : null}
+        </>
       )}
+      <ConfirmDialog
+        open={isAskingIgnore}
+        onOpenChange={setIsAskingIgnore}
+        title={t("agents.unanswered.ignoreTitle")}
+        description={`${isolate(ignoring?.sampleQuestion ?? "")}\n${t("agents.unanswered.ignoreBody")}`}
+        confirmLabel={t("agents.unanswered.ignore")}
+        destructive
+        keepOpen
+        pending={ignore.isPending}
+        error={ignore.isError ? t("agents.unanswered.ignoreError") : null}
+        onConfirm={() => {
+          if (!ignoring) return;
+          ignore.mutate(ignoring.id, {
+            onSuccess: () => {
+              setIsAskingIgnore(false);
+              moveOn(ignoring.id);
+            },
+          });
+        }}
+      />
+      <LeaveGuard
+        isDirty={Object.values(drafts).some((draft) => draft.trim() !== "")}
+      />
     </section>
   );
 }
 
-function InquiryItem({
-  inquiry,
-  isPending,
-  onAnswer,
-  onIgnore,
-}: {
-  inquiry: Inquiry;
-  isPending: boolean;
-  onAnswer: (answer: string) => void;
-  onIgnore: () => void;
-}) {
-  const { t, i18n } = useTranslation("dashboard");
-  const [answer, setAnswer] = useState("");
-  const answerId = `answer-${inquiry.id}`;
-  const trimmed = answer.trim();
+/** Answers or ignores a question. Either way it leaves the list at once. */
+function useQuestionActions(
+  orgId: string,
+  agentId: string,
+  onTest: () => void,
+) {
+  const { t } = useTranslation("dashboard");
+  const queryClient = useQueryClient();
+  const sayAdded = useAddedToast(onTest);
+  const { queryKey } = openInquiriesQuery(orgId, agentId);
 
-  return (
-    <li className="bg-card flex flex-col gap-3 rounded-lg border p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <p
-          id={`${answerId}-question`}
-          className="min-w-0 font-medium break-words"
-        >
-          <bdi dir="auto">{inquiry.sampleQuestion}</bdi>
-        </p>
-        <Badge variant="secondary" className="tabular-nums">
-          {t("agents.unanswered.timesAsked", {
-            count: inquiry.occurrenceCount,
-            formatted: formatCount(inquiry.occurrenceCount, i18n.language),
-          })}
-        </Badge>
-      </div>
-      <p className="text-muted-foreground text-xs">
-        {t("agents.unanswered.lastAsked")}{" "}
-        <time dateTime={inquiry.lastSeenAt}>
-          {formatRelativeTime(inquiry.lastSeenAt, i18n.language)}
-        </time>
-      </p>
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!trimmed || isPending) return;
-          onAnswer(trimmed);
-        }}
-      >
-        <label htmlFor={answerId} className="text-sm font-medium">
-          {t("agents.unanswered.answerLabel")}
-        </label>
-        <Textarea
-          id={answerId}
-          aria-describedby={`${answerId}-question`}
-          dir="auto"
-          value={answer}
-          maxLength={7500}
-          placeholder={t("agents.unanswered.answerPlaceholder")}
-          onChange={(event) => setAnswer(event.target.value)}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={!trimmed || isPending}>
-            {t("agents.unanswered.answer")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={isPending}
-            onClick={() => {
-              if (
-                window.confirm(
-                  t("agents.unanswered.confirmIgnore", {
-                    question: inquiry.sampleQuestion,
-                  }),
-                )
-              )
-                onIgnore();
-            }}
-          >
-            {t("agents.unanswered.ignore")}
-          </Button>
-        </div>
-      </form>
-    </li>
-  );
+  const send = async (id: string, action: string, body?: object) => {
+    const res = await fetch(inquiriesPath(orgId, agentId, `/${id}/${action}`), {
+      method: "POST",
+      credentials: "include",
+      ...(body && {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    });
+    if (!res.ok) throw new Error(`Failed to ${action} (${res.status})`);
+  };
+
+  const leave = async (id: string) => {
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(
+      queryKey,
+      (data) =>
+        data && {
+          inquiries: data.inquiries.filter((inquiry) => inquiry.id !== id),
+        },
+    );
+    for (const key of [
+      queryKey,
+      ["agent-analytics", orgId, agentId],
+      ["sources", orgId, agentId],
+    ]) {
+      void queryClient.invalidateQueries({ queryKey: key });
+    }
+  };
+
+  const answer = useMutation({
+    mutationFn: ({ id, text }: { id: string; text: string }) =>
+      send(id, "resolve-qa", { answer: text }),
+    // Said in place, so the shared error message stays out.
+    onError: () => undefined,
+    onSuccess: async (_, { id }) => {
+      await leave(id);
+      sayAdded(t("agents.unanswered.answered"));
+    },
+  });
+  const ignore = useMutation({
+    mutationFn: (id: string) => send(id, "dismiss"),
+    onError: () => undefined,
+    onSuccess: async (_, id) => {
+      await leave(id);
+      toast.add({ title: t("agents.unanswered.ignored"), type: "success" });
+    },
+  });
+
+  return { answer, ignore };
 }

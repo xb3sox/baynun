@@ -5,6 +5,7 @@ import {
   getContentItemBySlug,
   getContentItems,
 } from "@workspace/cms";
+import { Icons } from "@workspace/ui-web/icons";
 
 import { appConfig } from "~/config/app";
 import { pathsConfig } from "~/config/paths";
@@ -16,13 +17,16 @@ import { getMetadata, seoOptions } from "~/lib/metadata";
 import { toAbsoluteUrl } from "~/lib/seo";
 import { Mdx } from "~/modules/common/mdx";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { ArticleNav } from "~/modules/marketing/docs/article-list";
+import styles from "~/modules/marketing/docs/docs.module.css";
+import { getArticles, isNotOpen } from "~/modules/marketing/docs/library";
 import {
-  Section,
-  SectionBadge,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "~/modules/marketing/layout/section";
+  PageBand,
+  PageOpening,
+  SitePage,
+} from "~/modules/marketing/layout/page";
+import pageStyles from "~/modules/marketing/layout/page.module.css";
+import reading from "~/modules/marketing/layout/reading.module.css";
 
 interface PageParams {
   params: Promise<{
@@ -47,60 +51,100 @@ export default async function Page({ params }: PageParams) {
   const url = (path: string) => toAbsoluteUrl(seoOptions, locale, path);
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: appConfig.name, url: url(pathsConfig.index) },
-    { name: t("docs.label"), url: url(pathsConfig.marketing.docs.index) },
+    { name: t("helpGuides"), url: url(pathsConfig.marketing.docs.index) },
     {
       name: item.title,
       url: url(pathsConfig.marketing.docs.article(item.slug)),
     },
   ]);
 
+  const articles = getArticles(locale);
+  const at = articles.findIndex((article) => article.slug === slug);
+  const next = articles
+    .slice(at + 1)
+    .find((article) => !isNotOpen(article.slug));
+
   return (
-    <Section>
+    <SitePage className={reading.reader}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: toJsonLdScript(breadcrumb) }}
       />
-      <SectionHeader>
-        <SectionBadge>{t(`docs.category.${item.category}`)}</SectionBadge>
-        <SectionTitle as="h1">{item.title}</SectionTitle>
-        <SectionDescription>{item.description}</SectionDescription>
-      </SectionHeader>
-      <div className="mx-auto w-full max-w-3xl min-w-0 [&_pre]:overflow-x-auto [&_pre]:text-start [&_pre]:[direction:ltr]">
-        <Mdx mdx={item.mdx} />
-      </div>
-      {item.faq.length > 0 && (
-        <section
-          aria-labelledby="docs-faq"
-          className="mx-auto flex w-full max-w-3xl flex-col gap-4"
-        >
-          <h2 id="docs-faq" className="text-xl font-semibold">
-            {t("docs.faq")}
-          </h2>
-          <dl className="flex flex-col gap-4">
-            {item.faq.map(({ q, a }) => (
-              <div key={q} className="flex flex-col gap-1">
-                <dt className="font-medium">{q}</dt>
-                <dd className="text-muted-foreground">{a}</dd>
+      <PageOpening
+        over={
+          <p className={reading.over}>
+            <TurboLink href={pathsConfig.marketing.docs.index}>
+              {t("helpGuides")}
+            </TurboLink>
+            <span aria-hidden>/</span>
+            <span>{t(`docs.category.${item.category}`)}</span>
+          </p>
+        }
+        title={
+          isNotOpen(slug) ? (
+            <>
+              {item.title}{" "}
+              <span className={styles.notOpen}>{t("docs.notOpen")}</span>
+            </>
+          ) : (
+            item.title
+          )
+        }
+        line={item.description}
+      />
+      <PageBand className={reading.reading}>
+        <ArticleNav articles={articles} current={slug} />
+        <div className={reading.main}>
+          <Mdx mdx={item.mdx} className={reading.prose} />
+          {item.faq.length > 0 && (
+            <section aria-labelledby="docs-faq" className={reading.after}>
+              <h2 id="docs-faq">{t("docs.faq")}</h2>
+              <dl className={reading.answers}>
+                {item.faq.map(({ q, a }) => (
+                  <div key={q}>
+                    <dt>{q}</dt>
+                    <dd>{a}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+          <div className={reading.after}>
+            {next && (
+              <div className={reading.rows}>
+                <TurboLink
+                  href={pathsConfig.marketing.docs.article(next.slug)}
+                  className={reading.row}
+                >
+                  <span>
+                    <span>{t("docs.next")}</span>
+                    <b>{next.title}</b>
+                  </span>
+                  <Icons.ArrowRight
+                    aria-hidden
+                    className="size-4 rtl:-scale-x-100"
+                  />
+                </TurboLink>
               </div>
-            ))}
-          </dl>
-        </section>
-      )}
-      <div className="mx-auto flex w-full max-w-3xl flex-wrap justify-between gap-4">
-        <TurboLink
-          href={pathsConfig.marketing.docs.index}
-          className="text-primary text-sm underline-offset-4 hover:underline"
-        >
-          {t("docs.back")}
-        </TurboLink>
-        <TurboLink
-          href={pathsConfig.marketing.contact}
-          className="text-primary text-sm underline underline-offset-4"
-        >
-          {t("docs.support")}
-        </TurboLink>
-      </div>
-    </Section>
+            )}
+            <div className={reading.acts}>
+              <TurboLink
+                href={pathsConfig.marketing.docs.index}
+                className={pageStyles.link}
+              >
+                {t("docs.back")}
+              </TurboLink>
+              <TurboLink
+                href={pathsConfig.marketing.contact}
+                className={pageStyles.link}
+              >
+                {t("docs.support")}
+              </TurboLink>
+            </div>
+          </div>
+        </div>
+      </PageBand>
+    </SitePage>
   );
 }
 

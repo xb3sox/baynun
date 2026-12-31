@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clearDraft, readDraft, saveDraft } from "./draft";
+import { clearDraft, readDraft, saveDraft, templateOf } from "./draft";
 
 const KEY = "baynun:setup:u1";
 
@@ -15,6 +15,12 @@ describe("setup draft", () => {
     const draft = readDraft("u1");
     expect(draft.site).toBeUndefined();
     expect(draft.businessName).toBeUndefined();
+    expect(draft.template).toBeUndefined();
+  });
+
+  it("starts from the agent for any business until a kind is chosen", () => {
+    expect(templateOf(undefined).id).toBe("general");
+    expect(templateOf("restaurant").id).toBe("restaurant");
   });
 
   it("keeps the answers of each person apart, in this tab only", () => {

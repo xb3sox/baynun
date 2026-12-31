@@ -1,8 +1,6 @@
 import { usePathname } from "next/navigation";
 
 import { getPathname, useTranslation } from "@workspace/i18n";
-import { cn } from "@workspace/ui";
-import { navigationMenuTriggerStyle } from "@workspace/ui-web/navigation-menu";
 
 import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -14,56 +12,65 @@ import type { NavigationProps } from "./types";
 export const Navigation = ({
   links,
   onNavigate,
-}: NavigationProps & { onNavigate?: () => void }) => {
+  className,
+}: NavigationProps & { onNavigate?: () => void; className?: string }) => {
   const { t, i18n } = useTranslation(["common", "marketing"]);
   const pathname = usePathname();
-  const home = getPathname({ locale: i18n.language, path: pathsConfig.index });
-  const inSheet = !!onNavigate;
 
   return (
-    <nav
-      aria-label={t("a11y.mainNav")}
-      className={inSheet ? "w-full py-2" : "hidden max-w-max flex-1 lg:flex"}
-    >
-      <ul
-        className={cn(
-          "flex w-full list-none items-center justify-center",
-          inSheet && "flex-col gap-1",
-        )}
-      >
-        {links.map(({ label, href }) => {
-          // Native jumps from the open sheet fire hashchange so deferred
-          // sections can finish rendering before the final scroll.
-          const fragment =
-            inSheet &&
-            pathname === home &&
-            href.startsWith(`${pathsConfig.index}#`)
-              ? href.slice(pathsConfig.index.length)
-              : null;
-          const Link = fragment ? "a" : TurboLink;
-          return (
-            <li key={label} className={inSheet ? "w-full" : undefined}>
-              <Link
-                href={fragment ?? href}
-                aria-current={
-                  pathname ===
-                  getPathname({ locale: i18n.language, path: href })
-                    ? "page"
-                    : undefined
-                }
-                className={cn(
-                  navigationMenuTriggerStyle(),
-                  "aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground",
-                  inSheet && "min-h-11 w-full justify-start text-base",
-                )}
-                onClick={onNavigate}
-              >
-                {i18n.t(label)}
-              </Link>
-            </li>
-          );
-        })}
+    <nav aria-label={t("a11y.mainNav")} className={className}>
+      <ul>
+        {links.map(({ label, href }) => (
+          <li key={label}>
+            <NavigationLink
+              href={href}
+              onNavigate={onNavigate}
+              aria-current={
+                pathname === getPathname({ locale: i18n.language, path: href })
+                  ? "page"
+                  : undefined
+              }
+            >
+              {i18n.t(label)}
+            </NavigationLink>
+          </li>
+        ))}
       </ul>
     </nav>
+  );
+};
+
+/** One link of the header, or of the open sheet (`onNavigate` closes it). */
+export const NavigationLink = ({
+  href,
+  onNavigate,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"a">, "href" | "ref"> & {
+  href: string;
+  onNavigate?: () => void;
+}) => {
+  const { i18n } = useTranslation("common");
+  const pathname = usePathname();
+  const home = getPathname({ locale: i18n.language, path: pathsConfig.index });
+  // Native jumps from the open sheet fire hashchange so deferred
+  // sections can finish rendering before the final scroll.
+  const isJump =
+    !!onNavigate &&
+    pathname === home &&
+    href.startsWith(`${pathsConfig.index}#`);
+
+  return isJump ? (
+    <a
+      {...props}
+      href={href.slice(pathsConfig.index.length)}
+      onClick={onNavigate}
+    >
+      {children}
+    </a>
+  ) : (
+    <TurboLink {...props} href={href} onClick={onNavigate}>
+      {children}
+    </TurboLink>
   );
 };

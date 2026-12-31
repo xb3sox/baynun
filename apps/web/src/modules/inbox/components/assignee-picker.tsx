@@ -12,9 +12,8 @@ import {
 } from "@workspace/ui-web/select";
 import { StatusDot } from "@workspace/ui-web/status-dot";
 
-import { isolate } from "~/modules/common/records/format";
-
 import { inbox } from "../lib/api";
+import { ONE_LINE } from "../lib/one-line";
 import { useConversationActions } from "../lib/use-conversation-actions";
 import { QUIET_MENU, QUIET_TRIGGER } from "./details-parts";
 
@@ -45,26 +44,26 @@ export function AssigneePicker({
     conversationId: conversation.id,
     currentUserId,
   });
-  const nameOf = (id: string, name: string) =>
-    id === currentUserId
-      ? t("inbox.assign.you", { name: isolate(name) })
-      : name;
-
-  const assigneeId = conversation.assignee?.id ?? null;
-  const current = assigneeId
-    ? nameOf(
-        assigneeId,
-        conversation.assignee?.name || conversation.assignee?.email || "",
-      )
-    : t("inbox.assign.nobody");
-  if (readOnly || !data) return <span dir="auto">{current}</span>;
-
   const isMe = (id: string) => id === currentUserId;
+
+  const { assignee } = conversation;
+  const assigneeId = assignee?.id ?? null;
+  const current =
+    assignee && assigneeId ? (
+      <PersonName
+        name={assignee.name || assignee.email}
+        isMe={isMe(assigneeId)}
+      />
+    ) : (
+      t("inbox.assign.nobody")
+    );
+  if (readOnly || !data) return current;
+
   const people = data.staff
     .toSorted((a, b) => Number(isMe(b.userId)) - Number(isMe(a.userId)))
     .map((person) => ({
       value: person.userId,
-      label: nameOf(person.userId, person.name || person.email),
+      label: person.name || person.email,
       online: person.online,
     }));
 
@@ -89,18 +88,17 @@ export function AssigneePicker({
         aria-label={t("inbox.contact.assignee")}
       >
         {/* Not looked up in the list: someone who left still has a name. */}
-        <SelectValue>
-          <span dir="auto">{current}</span>
-        </SelectValue>
+        <SelectValue>{current}</SelectValue>
       </SelectTrigger>
       <SelectContent align="start" className={QUIET_MENU}>
         {people.map((person) => (
           <SelectItem key={person.value} value={person.value}>
-            <span dir="auto" className="min-w-0 truncate">
-              {person.label}
-            </span>
+            <PersonName name={person.label} isMe={isMe(person.value)} />
             {person.online ? (
-              <StatusDot tone="success" className="text-muted-foreground">
+              <StatusDot
+                tone="success"
+                className="text-muted-foreground shrink-0"
+              >
                 {t("inbox.assign.online")}
               </StatusDot>
             ) : null}
@@ -109,5 +107,22 @@ export function AssigneePicker({
         <SelectItem value={NOBODY}>{t("inbox.assign.nobody")}</SelectItem>
       </SelectContent>
     </Select>
+  );
+}
+
+/** The name reads its own way; "(you)" follows it in the page's direction. */
+function PersonName({ name, isMe }: { name: string; isMe: boolean }) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <span className="flex min-w-0">
+      <bdi title={name} className={ONE_LINE}>
+        {name}
+      </bdi>
+      {isMe ? (
+        <span className="shrink-0 whitespace-pre">
+          {` ${t("inbox.assign.you")}`}
+        </span>
+      ) : null}
+    </span>
   );
 }

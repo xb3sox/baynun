@@ -60,7 +60,7 @@ function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="drawer-header"
       className={cn(
-        "flex flex-col items-center gap-2 px-6 pt-6 pb-5 text-center",
+        "flex flex-col items-start gap-2 px-6 pt-6 pb-5 text-start",
         className,
       )}
       {...props}

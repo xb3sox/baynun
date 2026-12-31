@@ -105,9 +105,11 @@ test("switching currency and language keeps the selected annual prices", async (
   await page.goto(localized(pathsConfig.index, "ar"));
   const header = page.getByRole("banner");
   await header.getByRole("link", { name: "الأسعار" }).click();
+  await expect(page).toHaveURL(/\/ar#pricing$/);
+  const main = page.getByRole("main");
+  await main.getByRole("link", { name: "كل تفاصيل الأسعار" }).click();
   await expect(page).toHaveURL(/\/ar\/pricing$/);
 
-  const main = page.getByRole("main");
   await main.getByRole("button", { name: /سنوي/ }).click();
   await expect(page).toHaveURL(/period=year/);
   await main.locator('a[href*="currency=usd"]').click();

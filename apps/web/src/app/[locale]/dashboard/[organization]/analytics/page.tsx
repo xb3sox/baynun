@@ -1,9 +1,7 @@
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 
 import { getOrganization } from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
-import { AnalyticsSkeleton } from "~/modules/analytics/components/analytics-skeleton";
 import { AnalyticsView } from "~/modules/analytics/components/analytics-view";
 import { parseResolutionChannel } from "~/modules/analytics/lib/resolution";
 import { ANALYTICS_PERIODS, parsePeriod } from "~/modules/overview/lib/format";
@@ -37,17 +35,10 @@ export default async function AnalyticsPage({
   const channel = parseResolutionChannel(rawChannel);
 
   return (
-    <Suspense
-      key={`${period}:${agentId}:${channel}`}
-      fallback={<AnalyticsSkeleton />}
-    >
-      <AnalyticsView
-        slug={organization}
-        organizationId={activeOrganization.id}
-        period={period}
-        agentId={agentId}
-        channel={channel}
-      />
-    </Suspense>
+    <AnalyticsView
+      slug={organization}
+      organizationId={activeOrganization.id}
+      query={{ period, agentId, channel }}
+    />
   );
 }

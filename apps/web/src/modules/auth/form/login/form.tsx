@@ -78,7 +78,8 @@ export const LoginForm = ({
           <TabsTrigger
             key={provider}
             value={provider}
-            className="relative w-full min-w-0 px-1.5 text-center leading-snug whitespace-normal"
+            // As tall as the fields: 36 px with a mouse, 44 for a finger.
+            className="relative w-full min-w-0 px-1.5 text-center leading-snug whitespace-normal md:group-data-[variant=static]/tabs-list:min-h-8"
           >
             {t(LABELS[provider])}
 

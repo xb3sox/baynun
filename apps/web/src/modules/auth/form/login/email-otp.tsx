@@ -14,7 +14,12 @@ import { onPromise } from "~/utils";
 
 import { AFTER_SIGN_IN } from "../../lib/after-sign-in";
 import { auth } from "../../lib/api";
-import { shownInForm, useFormProblem } from "../../lib/form-problem";
+import {
+  isInviteRequired,
+  shownInForm,
+  useFormProblem,
+} from "../../lib/form-problem";
+import { keepRefusedEmail } from "../../lib/refused-email";
 import { useEmailSend } from "../../lib/use-email-send";
 import { CheckInbox } from "../check-inbox";
 import { CodeInput, FormError, SubmitButton } from "../parts";
@@ -51,7 +56,10 @@ export const EmailCodeStep = ({
   });
   const signIn = useMutation({
     ...auth.mutations.signIn.emailOtp,
-    ...shownInForm,
+    onError: (error, { email: refused }) => {
+      if (isInviteRequired(error)) keepRefusedEmail(refused);
+      shownInForm.onError(error);
+    },
     onSuccess: () => router.replace(redirectTo),
   });
   const problem = useFormProblem(signIn.error);
@@ -76,6 +84,7 @@ export const EmailCodeStep = ({
       send={send}
       resendLabel={t("inbox.resendCode")}
       onChangeEmail={onChangeEmail}
+      opensMail={false}
     >
       <form
         method="post"

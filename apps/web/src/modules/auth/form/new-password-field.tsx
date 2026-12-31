@@ -4,6 +4,8 @@ import { useTranslation } from "@workspace/i18n";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { PasswordInput } from "@workspace/ui-web/input";
 
+import { CALM_FIELD, CALM_INPUT } from "./parts";
+
 interface NewPasswordFieldProps extends Omit<
   React.ComponentProps<typeof PasswordInput>,
   "id" | "value"
@@ -34,7 +36,7 @@ export const NewPasswordField = ({
     : t("register.passwordMissing");
 
   return (
-    <Field data-invalid={hasError}>
+    <Field data-invalid={hasError} className={CALM_FIELD}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <PasswordInput
         {...props}
@@ -43,6 +45,7 @@ export const NewPasswordField = ({
         autoComplete="new-password"
         required
         aria-invalid={hasError}
+        className={CALM_INPUT}
         aria-describedby={hasError ? `${id}-error` : `${id}-rule`}
       />
       {hasError ? (

@@ -1,9 +1,10 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useId } from "react";
+import { startTransition, useOptimistic } from "react";
 
 import { localizeHref } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import {
   Select,
   SelectContent,
@@ -20,57 +21,59 @@ export interface AgentFilterOption {
 }
 
 /**
- * Analytics agent filter (issue #105): the shared Select (#271, as on the
- * leads list) whose choice is a URL, so the period and the agent stay in the
- * address bar and the page is rendered on the server. Also the resolution
- * rate's channel filter (#607).
+ * Analytics agent filter (issue #105): the shared Select (#271) whose choice
+ * is a URL, so the period and the agent stay in the address bar and the page
+ * is rendered on the server. Also the channel filter of how conversations
+ * ended (#607). Its first choice ("All agents") says what it filters.
  */
 export function AgentFilter({
   label,
   value,
   options,
   testId = "analytics-agent-filter",
+  className,
 }: {
+  /** For screen readers. */
   label: string;
   value: string;
   options: readonly AgentFilterOption[];
   testId?: string;
+  className?: string;
 }) {
   const router = useRouter();
   const { locale } = useParams<{ locale?: string }>();
-  const selectId = useId();
+  // The choice shows at once, not when its numbers have arrived.
+  const [shown, setShown] = useOptimistic(value);
   return (
-    <div className="flex items-center gap-2">
-      <label htmlFor={selectId} className="text-muted-foreground text-sm">
-        {label}
-      </label>
-      <Select
-        items={options.map((option) => ({
-          value: option.value,
-          label: option.label,
-        }))}
-        value={value}
-        onValueChange={(next) => {
-          const href = options.find((option) => option.value === next)?.href;
-          if (href) router.push(localizeHref(href, locale));
-        }}
+    <Select
+      items={options.map((option) => ({
+        value: option.value,
+        label: option.label,
+      }))}
+      value={shown}
+      onValueChange={(next) => {
+        const chosen = options.find((option) => option.value === next);
+        if (!chosen) return;
+        startTransition(() => {
+          setShown(chosen.value);
+          router.push(localizeHref(chosen.href, locale), { scroll: false });
+        });
+      }}
+    >
+      <SelectTrigger
+        aria-label={label}
+        data-testid={testId}
+        className={cn("min-w-36 md:max-w-60", className)}
       >
-        <SelectTrigger
-          id={selectId}
-          size="sm"
-          data-testid={testId}
-          className="max-w-48 min-w-36"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="start">
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+        <SelectValue className="min-w-0 truncate" />
+      </SelectTrigger>
+      <SelectContent align="start">
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            <bdi>{option.label}</bdi>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

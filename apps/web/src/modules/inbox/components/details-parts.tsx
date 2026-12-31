@@ -9,6 +9,8 @@ import { Icons } from "@workspace/ui-web/icons";
 import { formatPhone } from "~/modules/common/records/format";
 import { useCopyFeedback } from "~/modules/common/records/use-copy-feedback";
 
+import { ONE_LINE } from "../lib/one-line";
+
 /** One titled part of the details column. */
 export function DetailsSection({
   title,
@@ -36,12 +38,16 @@ export const CONTROL_ROW = "items-center py-0.5 max-md:py-0";
 
 /**
  * A select that reads as plain text until it is pointed at. It hangs 8 px out
- * on both sides, so its words line up with the plain values around it.
+ * on both sides, so its words line up with the plain values around it, and
+ * its line is as tall as the label's.
  */
 export const QUIET_TRIGGER =
-  "hover:bg-secondary data-popup-open:bg-secondary -mx-2 w-[calc(100%+1rem)] border-transparent bg-transparent px-[0.4375rem] dark:bg-transparent";
+  "leading-6 hover:bg-secondary data-popup-open:bg-secondary -mx-2 w-[calc(100%+1rem)] border-transparent bg-transparent px-[0.4375rem] dark:bg-transparent";
 
-/** As wide as its words need, and never narrower than its trigger. */
+/**
+ * As wide as its words need, and never narrower than its trigger. A name too
+ * long for it is cut before the check mark, not under it.
+ */
 export const QUIET_MENU = "w-auto min-w-(--anchor-width) max-w-72";
 
 /** A phone or an email with its copy button. Copies the number as stored. */
@@ -62,7 +68,7 @@ export function ContactLine({
     <div className="flex min-h-8 items-center gap-2 text-sm max-md:min-h-11">
       <Icon aria-hidden className="text-muted-foreground size-4 shrink-0" />
       <span className="sr-only">{label}: </span>
-      <bdi dir="ltr" title={value} className="min-w-0 truncate">
+      <bdi dir="ltr" title={value} className={ONE_LINE}>
         {kind === "phone" ? formatPhone(value) : value}
       </bdi>
       <Button

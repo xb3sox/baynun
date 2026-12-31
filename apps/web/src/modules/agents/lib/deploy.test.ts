@@ -8,6 +8,7 @@ import {
   isValidDomain,
   normalizeDomainInput,
   siteDomain,
+  websiteSteps,
 } from "./deploy";
 
 describe("deploy helpers", () => {
@@ -115,5 +116,31 @@ describe("deploy helpers", () => {
         allowedAt: 0,
       }),
     ).toBe(false);
+  });
+});
+
+describe("websiteSteps", () => {
+  it("asks for the address, then the code, and is done once it was seen", () => {
+    expect(websiteSteps({ hasAddress: false, isSeen: false })).toEqual([
+      "current",
+      "later",
+      "later",
+    ]);
+    expect(websiteSteps({ hasAddress: true, isSeen: false })).toEqual([
+      "done",
+      "current",
+      "later",
+    ]);
+    expect(websiteSteps({ hasAddress: true, isSeen: true })).toEqual([
+      "done",
+      "done",
+      "done",
+    ]);
+    // Seen before the address was removed: refused again now.
+    expect(websiteSteps({ hasAddress: false, isSeen: true })).toEqual([
+      "current",
+      "later",
+      "later",
+    ]);
   });
 });

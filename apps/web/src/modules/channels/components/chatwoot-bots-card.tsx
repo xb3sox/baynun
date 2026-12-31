@@ -4,11 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
+import {
+  RecordActions,
+  RecordCell,
+  RecordList,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
 import {
   Select,
   SelectContent,
@@ -16,18 +22,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui-web/select";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
-import { CopyButton } from "~/modules/agents/components/copy-button";
-import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsCardDescription,
-  SettingsCardHeader,
-  SettingsCardTitle,
-} from "~/modules/common/layout/dashboard/settings-card";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { LeaveGuard } from "~/modules/common/forms/leave-guard";
+import { CopyRow } from "~/modules/common/records/copy-row";
+import { RowMenu } from "~/modules/common/records/row-menu";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
 import { channels } from "../lib/api";
@@ -39,7 +40,13 @@ import {
   validateChatwootCredentialsDraft,
 } from "../lib/chatwoot";
 import { useChannelsErrorText } from "../lib/use-channels-error";
-import { ConfirmAction } from "./confirm-action";
+import {
+  AddSheet,
+  ChannelPage,
+  fieldsClass,
+  formClass,
+  RowsSkeleton,
+} from "./channel-page";
 import { StatusBadge } from "./connection-badges";
 import { SecretInput } from "./secret-input";
 
@@ -101,66 +108,85 @@ export function ChatwootBotsCard({
   const showWebhookUrl = (token: string) =>
     setWebhookUrl(buildChatwootBotWebhookUrl(publicUrl, token));
 
-  return (
-    <SettingsCard id="channel-chatwoot" tabIndex={-1} className="scroll-mt-20">
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("channels.chatwoot.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("channels.chatwoot.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-      <SettingsCardContent className="flex flex-col gap-4">
-        {!roleKnown ? (
-          <Skeleton className="h-20 w-full" />
-        ) : !canManage ? (
-          <p className="text-muted-foreground text-sm">
-            {t("channels.chatwoot.restrictedBody")}
-          </p>
-        ) : (
-          <>
-            {webhookUrl ? (
-              <WebhookUrl url={webhookUrl} onDone={() => setWebhookUrl(null)} />
-            ) : (
-              <CreateBotForm
-                organizationId={organizationId}
-                agents={agents}
-                agentsReady={agentsReady}
-                onCreated={showWebhookUrl}
-              />
-            )}
+  const [isAdding, setIsAdding] = useState(false);
+  const hasBots = bots.length > 0;
+  const form = (inSheet: boolean) => (
+    <CreateBotForm
+      organizationId={organizationId}
+      agents={agents}
+      agentsReady={agentsReady}
+      inSheet={inSheet}
+      onCreated={(token) => {
+        setIsAdding(false);
+        showWebhookUrl(token);
+      }}
+    />
+  );
 
-            {query.isPending ? (
-              <Skeleton className="h-16 w-full" aria-hidden="true" />
-            ) : query.isError ? (
-              <LoadErrorRow
-                title={t("channels.chatwoot.loadError")}
-                retryLabel={t("channels.retry")}
-                onRetry={() => void query.refetch()}
-              />
-            ) : bots.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                {t("channels.chatwoot.empty")}
-              </p>
-            ) : (
-              <ul
-                aria-label={t("channels.chatwoot.listLabel")}
-                className="flex flex-col gap-2"
-              >
-                {bots.map((bot) => (
-                  <BotRow
-                    key={bot.id}
-                    organizationId={organizationId}
-                    bot={bot}
-                    agentName={nameOf(bot.agentId)}
-                    onWebhookToken={showWebhookUrl}
-                  />
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </SettingsCardContent>
-    </SettingsCard>
+  return (
+    <ChannelPage
+      channel="chatwoot"
+      secretOpen={webhookUrl !== null}
+      gate={{
+        roleKnown,
+        canManage,
+        restricted: t("channels.chatwoot.restrictedBody"),
+      }}
+      action={
+        hasBots && !webhookUrl ? (
+          <Button type="button" onClick={() => setIsAdding(true)}>
+            <Icons.Plus aria-hidden="true" />
+            {t("channels.chatwoot.add")}
+          </Button>
+        ) : null
+      }
+    >
+      {webhookUrl ? (
+        <WebhookUrl url={webhookUrl} onDone={() => setWebhookUrl(null)} />
+      ) : null}
+
+      {query.isPending ? (
+        <RowsSkeleton />
+      ) : query.isError ? (
+        <LoadErrorRow
+          title={t("channels.chatwoot.loadError")}
+          retryLabel={t("channels.retry")}
+          onRetry={() => query.refetch()}
+        />
+      ) : null}
+
+      {hasBots ? (
+        <RecordList
+          columns="minmax(0,1.5fr) minmax(0,1fr) 8rem 2.5rem"
+          headers={[
+            t("channels.columns.bot"),
+            t("channels.columns.agent"),
+            t("channels.columns.status"),
+            null,
+          ]}
+          aria-label={t("channels.chatwoot.listLabel")}
+        >
+          {bots.map((bot) => (
+            <BotRow
+              key={bot.id}
+              organizationId={organizationId}
+              bot={bot}
+              agentName={nameOf(bot.agentId)}
+              onWebhookToken={showWebhookUrl}
+            />
+          ))}
+        </RecordList>
+      ) : null}
+
+      {query.isSuccess && !hasBots && !webhookUrl ? form(false) : null}
+      <AddSheet
+        open={isAdding}
+        onOpenChange={setIsAdding}
+        title={t("channels.chatwoot.formTitle")}
+      >
+        {form(true)}
+      </AddSheet>
+    </ChannelPage>
   );
 }
 
@@ -168,11 +194,13 @@ function CreateBotForm({
   organizationId,
   agents,
   agentsReady,
+  inSheet,
   onCreated,
 }: {
   organizationId: string;
   agents: readonly AgentOption[];
   agentsReady: boolean;
+  inSheet: boolean;
   onCreated: (webhookToken: string) => void;
 }) {
   const { t } = useTranslation("dashboard");
@@ -263,7 +291,7 @@ function CreateBotForm({
     const error = fieldError(field);
     const id = `chatwoot-bot-${field}`;
     return (
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         <Label htmlFor={id}>{label}</Label>
         <Input
           id={id}
@@ -300,12 +328,14 @@ function CreateBotForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-labelledby="chatwoot-bot-form-title"
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      aria-label={t("channels.chatwoot.formTitle")}
+      className={formClass(inSheet)}
     >
-      <h3 id="chatwoot-bot-form-title" className="font-semibold">
-        {t("channels.chatwoot.formTitle")}
-      </h3>
+      {inSheet ? null : (
+        <h2 className="text-base font-semibold">
+          {t("channels.chatwoot.formTitle")}
+        </h2>
+      )}
       <p className="text-muted-foreground text-sm">
         {t("channels.chatwoot.steps")}
       </p>
@@ -320,7 +350,7 @@ function CreateBotForm({
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={fieldsClass(inSheet)}>
         {textField(
           "baseUrl",
           t("channels.chatwoot.fields.baseUrl"),
@@ -335,7 +365,7 @@ function CreateBotForm({
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         <Label htmlFor="chatwoot-bot-agentId">
           {t("channels.fields.agent")}
         </Label>
@@ -346,7 +376,7 @@ function CreateBotForm({
         >
           <SelectTrigger
             id="chatwoot-bot-agentId"
-            className="sm:w-72"
+            className={inSheet ? "w-full" : "sm:w-72"}
             aria-invalid={agentError ? true : undefined}
             aria-describedby={
               agentError ? "chatwoot-bot-agentId-error" : undefined
@@ -373,7 +403,7 @@ function CreateBotForm({
         ) : null}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={fieldsClass(inSheet)}>
         <SecretInput
           id="chatwoot-bot-accessToken"
           label={t("channels.chatwoot.fields.accessToken")}
@@ -393,12 +423,8 @@ function CreateBotForm({
       </div>
 
       <div>
-        <Button type="submit" size="sm" disabled={create.isPending}>
-          {create.isPending ? (
-            <Spinner aria-hidden="true" />
-          ) : (
-            <Icons.Plus aria-hidden="true" />
-          )}
+        <Button type="submit" disabled={create.isPending}>
+          {create.isPending ? <Spinner aria-hidden="true" /> : null}
           {t("channels.chatwoot.create")}
         </Button>
       </div>
@@ -411,45 +437,44 @@ function WebhookUrl({ url, onDone }: { url: string; onDone: () => void }) {
   const { t } = useTranslation("dashboard");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
-  const label = t("channels.chatwoot.webhookUrl");
 
   return (
     <section
       aria-labelledby="chatwoot-webhook-title"
-      className="flex flex-col gap-3 rounded-lg border p-4"
+      className="bg-card flex flex-col gap-3 rounded-xl border p-4 sm:p-5"
     >
-      <h3
+      <LeaveGuard isDirty />
+      <h2
         id="chatwoot-webhook-title"
         ref={heading}
         tabIndex={-1}
-        className="font-semibold outline-none"
+        className="text-base font-semibold outline-none"
       >
         {t("channels.chatwoot.doneTitle")}
-      </h3>
+      </h2>
       <p className="text-muted-foreground text-sm">
         {t("channels.chatwoot.doneBody")}
       </p>
-      <p className="text-sm font-medium">{label}</p>
-      <bdi dir="ltr" className="block">
-        <code
-          dir="ltr"
-          aria-label={label}
-          className="bg-muted block rounded-lg border p-3 text-start font-mono text-xs break-all"
-        >
-          {url}
-        </code>
-      </bdi>
-      <div className="flex flex-wrap items-center gap-2">
-        <CopyButton text={url} label={t("channels.chatwoot.copyWebhookUrl")} />
-        <Button type="button" size="sm" variant="outline" onClick={onDone}>
-          {t("channels.email.finish")}
-        </Button>
-      </div>
-      <Alert variant="primary">
-        <Icons.Info aria-hidden="true" />
-        <AlertTitle>{t("channels.email.onceTitle")}</AlertTitle>
-        <AlertDescription>{t("channels.chatwoot.onceBody")}</AlertDescription>
-      </Alert>
+      <CopyRow label={t("channels.chatwoot.webhookUrl")} value={url} />
+      <p className="text-warning flex items-start gap-2 text-sm">
+        <Icons.TriangleAlert
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0"
+        />
+        <span>
+          <span className="font-medium">{t("channels.email.onceTitle")}</span>
+          {". "}
+          {t("channels.chatwoot.onceBody")}
+        </span>
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        className="self-start"
+        onClick={onDone}
+      >
+        {t("channels.email.finish")}
+      </Button>
     </section>
   );
 }
@@ -470,6 +495,7 @@ function BotRow({
   const errorText = useChannelsErrorText();
   const formId = useId();
   const [editing, setEditing] = useState(false);
+  const [isRenewing, setIsRenewing] = useState(false);
   const disabled = bot.status === "disabled";
   const update = useMutation({
     ...channels.mutations.updateChatwootBot,
@@ -506,80 +532,45 @@ function BotRow({
     );
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border p-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <bdi dir="ltr" className="font-medium break-all">
-              {bot.baseUrl}
-            </bdi>
-            <span className="text-muted-foreground text-sm">{account}</span>
-            <StatusBadge status={bot.status} />
-          </div>
-          <p className="text-muted-foreground text-sm">
-            {t("channels.whatsapp.routedTo")}{" "}
-            <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
-            {" · "}
-            {t(
-              bot.hasWebhookSecret
-                ? "channels.chatwoot.signed"
-                : "channels.chatwoot.unsigned",
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-expanded={editing}
-            aria-controls={editing ? formId : undefined}
-            aria-label={t("channels.chatwoot.updateCredentialsFor", {
-              account,
-            })}
-            onClick={() => setEditing((current) => !current)}
-          >
+    <RecordRow>
+      <div className="flex min-w-0 flex-col">
+        <bdi
+          dir="ltr"
+          title={bot.baseUrl}
+          className="truncate text-start font-medium"
+        >
+          {bot.baseUrl}
+        </bdi>
+        <span className="text-muted-foreground">
+          {account}
+          {" · "}
+          {t(
+            bot.hasWebhookSecret
+              ? "channels.chatwoot.signed"
+              : "channels.chatwoot.unsigned",
+          )}
+        </span>
+      </div>
+      <RecordCell phone="below" label={t("channels.columns.agent")}>
+        <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
+      </RecordCell>
+      <RecordCell phone="below">
+        <StatusBadge status={bot.status} />
+      </RecordCell>
+      <RecordActions>
+        {update.isPending ? <Spinner aria-hidden="true" /> : null}
+        <RowMenu name={account}>
+          <DropdownMenuItem onClick={() => setEditing(true)}>
             {t("channels.chatwoot.updateCredentials")}
-          </Button>
-          <ConfirmAction
-            trigger={
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={update.isPending}
-                aria-label={t("channels.chatwoot.newWebhookUrlFor", {
-                  account,
-                })}
-              >
-                {t("channels.chatwoot.newWebhookUrl")}
-              </Button>
-            }
-            title={t("channels.chatwoot.newWebhookUrlTitle")}
-            description={t("channels.chatwoot.newWebhookUrlBody")}
-            confirmLabel={t("channels.chatwoot.newWebhookUrl")}
-            pending={update.isPending}
-            onConfirm={() =>
-              save(
-                { regenerateWebhookToken: true },
-                t("channels.chatwoot.newWebhookUrlCreated"),
-                (data) => {
-                  if (data.webhookToken) onWebhookToken(data.webhookToken);
-                },
-              )
-            }
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
+          </DropdownMenuItem>
+          <DropdownMenuItem
             disabled={update.isPending}
-            aria-label={t(
-              disabled
-                ? "channels.chatwoot.enableFor"
-                : "channels.chatwoot.disableFor",
-              { account },
-            )}
+            onClick={() => setIsRenewing(true)}
+          >
+            {t("channels.chatwoot.newWebhookUrl")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={update.isPending}
             onClick={() =>
               save(
                 { status: disabled ? "connected" : "disabled" },
@@ -591,29 +582,52 @@ function BotRow({
               )
             }
           >
-            {update.isPending ? <Spinner aria-hidden="true" /> : null}
             {t(
               disabled
                 ? "channels.chatwoot.enable"
                 : "channels.chatwoot.disable",
             )}
-          </Button>
-        </div>
-      </div>
-      {editing ? (
+          </DropdownMenuItem>
+        </RowMenu>
+      </RecordActions>
+      <ConfirmDialog
+        open={isRenewing}
+        onOpenChange={setIsRenewing}
+        title={t("channels.chatwoot.newWebhookUrlTitle")}
+        description={t("channels.chatwoot.newWebhookUrlBody")}
+        confirmLabel={t("channels.chatwoot.newWebhookUrl")}
+        pending={update.isPending}
+        onConfirm={() =>
+          save(
+            { regenerateWebhookToken: true },
+            t("channels.chatwoot.newWebhookUrlCreated"),
+            (data) => {
+              if (data.webhookToken) onWebhookToken(data.webhookToken);
+            },
+          )
+        }
+      />
+      <AddSheet
+        open={editing}
+        onOpenChange={setEditing}
+        title={t("channels.chatwoot.updateCredentials")}
+      >
         <CredentialsForm
           id={formId}
           hasWebhookSecret={bot.hasWebhookSecret}
           pending={update.isPending}
           onSave={(patch, done) =>
-            save(patch, t("channels.chatwoot.credentialsSaved"), done)
+            save(patch, t("channels.chatwoot.credentialsSaved"), () => {
+              done();
+              setEditing(false);
+            })
           }
           onRemoveSecret={() =>
             save({ webhookSecret: null }, t("channels.chatwoot.secretRemoved"))
           }
         />
-      ) : null}
-    </li>
+      </AddSheet>
+    </RecordRow>
   );
 }
 
@@ -677,16 +691,13 @@ function CredentialsForm({
       id={id}
       onSubmit={submit}
       noValidate
-      aria-labelledby={`${id}-title`}
-      className="flex flex-col gap-3 border-t pt-3"
+      aria-label={t("channels.chatwoot.updateCredentials")}
+      className={formClass(true)}
     >
-      <h4 id={`${id}-title`} className="text-sm font-semibold">
-        {t("channels.chatwoot.updateCredentials")}
-      </h4>
       <p className="text-muted-foreground text-sm">
         {t("channels.chatwoot.credentialsBody")}
       </p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={fieldsClass(true)}>
         <SecretInput
           id={fieldId("accessToken")}
           label={t("channels.chatwoot.fields.accessToken")}
@@ -706,19 +717,14 @@ function CredentialsForm({
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={pending}>
+        <Button type="submit" disabled={pending}>
           {pending ? <Spinner aria-hidden="true" /> : null}
           {t("channels.chatwoot.saveCredentials")}
         </Button>
         {hasWebhookSecret ? (
-          <ConfirmAction
+          <ConfirmDialog
             trigger={
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={pending}
-              >
+              <Button type="button" variant="outline" disabled={pending}>
                 {t("channels.chatwoot.removeSecret")}
               </Button>
             }

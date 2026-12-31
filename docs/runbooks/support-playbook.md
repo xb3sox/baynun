@@ -15,8 +15,8 @@ the macro and the matching help article in the same PR
 - **Where questions arrive:** the contact page (`/contact`) and the support
   address in `CONTACT_EMAIL` (shown in every email footer). The Baynun-run
   support inbox and its owner handoff are owner work (#353).
-- **Reply target:** first reply within **4 hours** in KSA business hours, as
-  published in the help center (`get-support`).
+- **Reply target:** first reply within **4 hours** in KSA business hours.
+  Internal only: nothing measures it, so the site and help center name no time.
 - **Language:** reply in the language the owner wrote in. Use the glossary
   in [`docs/BRAND.md`](../BRAND.md) §6 (وكيل، مساحة العمل، محادثة، صندوق
   الوارد) and no exclamation marks (§7.1).

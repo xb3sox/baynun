@@ -6,19 +6,20 @@ import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui-web/card";
-import { Icons } from "@workspace/ui-web/icons";
-import { Skeleton } from "@workspace/ui-web/skeleton";
+import { Disclosure } from "@workspace/ui-web/disclosure";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { api } from "~/lib/api/client";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import {
+  SettingsCard,
+  SettingsCardDescription,
+  SettingsCardHeader,
+  SettingsCardTitle,
+} from "~/modules/common/layout/dashboard/settings-card";
+import { CodeBlock } from "~/modules/common/records/code-block";
+import { CopyRow } from "~/modules/common/records/copy-row";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
 import { IDENTITY_SIGNING_GUIDE } from "../lib/identity";
@@ -75,112 +76,94 @@ export function IdentityVerificationCard({
       setIsRevealed(true);
       toast.add({ title: t("agents.identity.rotated"), type: "success" });
     },
-    onError: () => {
-      toast.add({ title: t("agents.identity.rotateError"), type: "error" });
-    },
   });
 
+  if (!canManage) {
+    return (
+      <SettingsCard>
+        <SettingsCardHeader>
+          <SettingsCardTitle>{t("agents.identity.title")}</SettingsCardTitle>
+          <SettingsCardDescription>
+            {t("agents.identity.restricted")}
+          </SettingsCardDescription>
+        </SettingsCardHeader>
+      </SettingsCard>
+    );
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("agents.identity.title")}</CardTitle>
-        <CardDescription>{t("agents.identity.description")}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {canManage ? (
-          <>
+    <SettingsCard className="pt-4">
+      <Disclosure
+        label={t("agents.identity.title")}
+        contentClassName="flex flex-col gap-6 text-sm"
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-muted-foreground">
+            {t("agents.identity.description")}
+          </p>
+          <div className="flex flex-col gap-2">
+            <p className="font-medium">{t("agents.identity.secretLabel")}</p>
             <SecretRow
               isRevealed={isRevealed}
-              isPending={query.isFetching && !query.data}
               isError={query.isError}
               secret={query.data}
               onReveal={() => setIsRevealed(true)}
               onHide={() => {
                 setIsRevealed(false);
-                // Another admin may rotate it meanwhile: reveal fetches afresh.
+                // Another admin may replace it meanwhile: Show asks afresh.
                 queryClient.removeQueries({ queryKey: secretKey(orgId) });
               }}
-              onRetry={() => void query.refetch()}
+              onRetry={() => query.refetch()}
             />
-            {isConfirming ? (
-              <div
-                role="alert"
-                className="bg-muted/60 flex flex-col gap-3 rounded-lg p-3"
-              >
-                <p className="text-sm">{t("agents.identity.rotateWarning")}</p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    disabled={rotate.isPending}
-                    onClick={() => rotate.mutate()}
-                  >
-                    {rotate.isPending ? <Spinner /> : null}
-                    {t("agents.identity.rotateConfirm")}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={rotate.isPending}
-                    onClick={() => setIsConfirming(false)}
-                  >
-                    {t("agents.identity.rotateCancel")}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsConfirming(true)}
-                >
-                  <Icons.RotateCcw aria-hidden="true" />
-                  {t("agents.identity.rotate")}
-                </Button>
-              </div>
-            )}
-          </>
-        ) : (
-          <p className="text-muted-foreground text-sm">
-            {t("agents.identity.restricted")}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium">
-            {t("agents.identity.guideTitle")}
-          </p>
-          <p className="text-muted-foreground text-sm">
-            {t("agents.identity.guideBody")}
-          </p>
-          <pre
-            dir="ltr"
-            aria-label={t("agents.identity.guideLabel")}
-            className="bg-muted text-foreground rounded-lg border p-3 text-start font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
-          >
-            <code>{IDENTITY_SIGNING_GUIDE}</code>
-          </pre>
-          {canManage ? (
-            <div>
-              <CopyButton
-                text={IDENTITY_SIGNING_GUIDE}
-                label={t("agents.identity.copyGuide")}
-              />
-            </div>
-          ) : null}
+            <p className="text-muted-foreground">
+              {t("agents.identity.shared")}
+            </p>
+          </div>
+          <ConfirmDialog
+            trigger={
+              <Button type="button" variant="outline" className="w-fit">
+                {t("agents.identity.rotate")}
+              </Button>
+            }
+            open={isConfirming}
+            onOpenChange={(open) => {
+              setIsConfirming(open);
+              if (open) rotate.reset();
+            }}
+            title={t("agents.identity.rotateTitle")}
+            description={t("agents.identity.rotateWarning")}
+            confirmLabel={t("agents.identity.rotateConfirm")}
+            destructive
+            keepOpen
+            pending={rotate.isPending}
+            error={rotate.isError ? t("agents.identity.rotateError") : null}
+            onConfirm={() => rotate.mutate()}
+          />
         </div>
-      </CardContent>
-    </Card>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h3 className="font-medium">{t("agents.identity.guideTitle")}</h3>
+            <p className="text-muted-foreground">
+              {t("agents.identity.guideBody")}
+            </p>
+          </div>
+          <CodeBlock
+            code={IDENTITY_SIGNING_GUIDE}
+            label={t("agents.identity.guideLabel")}
+          />
+          <CopyButton
+            text={IDENTITY_SIGNING_GUIDE}
+            label={t("agents.identity.copyGuide")}
+            size="default"
+          />
+        </div>
+      </Disclosure>
+    </SettingsCard>
   );
 }
 
 function SecretRow({
   isRevealed,
-  isPending,
   isError,
   secret,
   onReveal,
@@ -188,33 +171,15 @@ function SecretRow({
   onRetry,
 }: {
   isRevealed: boolean;
-  isPending: boolean;
   isError: boolean;
   secret: string | undefined;
   onReveal: () => void;
   onHide: () => void;
-  onRetry: () => void;
+  onRetry: () => unknown;
 }) {
   const { t } = useTranslation("dashboard");
 
-  if (!isRevealed) {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <code
-          dir="ltr"
-          aria-label={t("agents.identity.secretLabel")}
-          className="bg-muted rounded-md px-2 py-1 font-mono text-xs"
-        >
-          ••••••••••••••••
-        </code>
-        <Button type="button" size="sm" variant="outline" onClick={onReveal}>
-          <Icons.Eye aria-hidden="true" />
-          {t("agents.identity.reveal")}
-        </Button>
-      </div>
-    );
-  }
-  if (isError) {
+  if (isRevealed && isError) {
     return (
       <LoadErrorRow
         title={t("agents.identity.loadError")}
@@ -223,20 +188,26 @@ function SecretRow({
       />
     );
   }
-  if (isPending || !secret) return <Skeleton className="h-8 w-full" />;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <code
-        dir="ltr"
-        aria-label={t("agents.identity.secretLabel")}
-        className="bg-muted min-w-0 rounded-md px-2 py-1 font-mono text-xs break-all"
+    <div className="flex items-center gap-2">
+      {isRevealed && secret ? (
+        <CopyRow
+          value={secret}
+          label={t("agents.identity.secretLabel")}
+          className="flex-1"
+        />
+      ) : (
+        <div className="bg-muted/60 text-muted-foreground flex h-10.5 min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 font-mono text-xs max-md:h-13.5">
+          <span aria-hidden>••••••••••••</span>
+          {isRevealed && <Spinner className="size-4" />}
+        </div>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        onClick={isRevealed ? onHide : onReveal}
       >
-        {secret}
-      </code>
-      <CopyButton text={secret} label={t("agents.identity.copySecret")} />
-      <Button type="button" size="sm" variant="ghost" onClick={onHide}>
-        <Icons.EyeOff aria-hidden="true" />
-        {t("agents.identity.hide")}
+        {t(isRevealed ? "agents.identity.hide" : "agents.identity.reveal")}
       </Button>
     </div>
   );

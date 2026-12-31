@@ -97,11 +97,11 @@ test("user creates an organization and an agent, and opens the inbox", async ({
       page.getByRole("navigation", { name: "Setup steps" }),
     ).toBeVisible();
 
-    // Step 1: no website, the default type ("Any business"), a name, create.
+    // Step 1: no website, no kind of business chosen, a name, create.
     await answerNoWebsite(page, translator("en"));
-    await expect(
-      page.getByRole("radio", { name: "Any business" }),
-    ).toBeChecked();
+    const kinds = page.getByRole("radiogroup", { name: "Type of business" });
+    await expect(kinds.getByRole("radio")).toHaveCount(6);
+    await expect(kinds.getByRole("radio", { checked: true })).toHaveCount(0);
     await page.getByLabel("Agent name").fill("E2E Support Bot");
     await page.getByRole("button", { name: "Create my agent" }).click();
 
@@ -110,7 +110,7 @@ test("user creates an organization and an agent, and opens the inbox", async ({
       page.getByRole("heading", { name: "Tell your agent the basics" }),
     ).toBeFocused();
     await expect(page).toHaveURL(/step=knowledge&agent=/);
-    await page.getByRole("button", { name: "Skip for now" }).click();
+    await page.getByRole("button", { name: "Skip this step" }).click();
 
     // Step 2: the real test chat, with the template's questions.
     await expect(
@@ -131,9 +131,9 @@ test("user creates an organization and an agent, and opens the inbox", async ({
     // Step 3: publish, see the embed code, then add a website in Deploy.
     await page.getByRole("button", { name: "Go live", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Put your agent to work" }),
+      page.getByRole("heading", { name: "Publish your agent" }),
     ).toBeFocused();
-    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await page.getByRole("button", { name: "Publish agent" }).click();
     await expect(
       page.getByRole("heading", { name: "Your agent is live" }),
     ).toBeFocused();
@@ -154,12 +154,19 @@ test("user creates an organization and an agent, and opens the inbox", async ({
     const allowCard = page.getByTestId("allow-site-domain");
     await expect(allowCard).toContainText(host);
     await allowCard.getByRole("button", { name: "Allow address" }).click();
-    await expect(allowCard.getByRole("status")).toHaveText("Allowed");
+    // With and without "www.", each kept left to right by marks around it.
+    const allowed = new RegExp(
+      `^The chat can load on .?${host}.? and .?www\\.${host}.?\\.$`,
+    );
+    await expect(allowCard.getByRole("status")).toHaveText(allowed);
     await expect(allowCard.getByRole("status")).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "Copy code", exact: true }),
+    ).toBeVisible();
     await page.reload();
     await expect(
       page.getByTestId("allow-site-domain").getByRole("status"),
-    ).toHaveText("Allowed");
+    ).toHaveText(allowed);
 
     await page.goto(localized(organization.agents.index));
     await expect(page.getByText("E2E Support Bot").first()).toBeVisible();

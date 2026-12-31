@@ -58,7 +58,11 @@ export function AgentWorkspace({
   const { openTest } = test;
   const workspace = useMemo((): AgentWorkspaceState => {
     const liveVersion = detail?.publishedVersionNumber ?? null;
-    const newestVersion = detail?.latestVersion?.versionNumber ?? null;
+    // A copy of what is live, such as after "Restore live", changes nothing.
+    const isSame = liveVersion !== null && detail?.changedFields.length === 0;
+    const newestVersion = isSame
+      ? liveVersion
+      : (detail?.latestVersion?.versionNumber ?? null);
     const hasNewer = newestVersion !== null && newestVersion !== liveVersion;
     return {
       detail,

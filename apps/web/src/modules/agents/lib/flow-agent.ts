@@ -1,5 +1,11 @@
 import * as z from "zod";
 
+import { AGENT_TEMPLATES } from "@workspace/shared/constants";
+
+import { isolate } from "~/modules/common/records/format";
+
+import type { AgentTemplateLanguage } from "@workspace/shared/constants";
+
 /** How the agent writes Arabic replies (issue #101); mirrors the API. */
 export const AGENT_REPLY_STYLES = ["mirror", "saudi", "msa"] as const;
 export type AgentReplyStyle = (typeof AGENT_REPLY_STYLES)[number];
@@ -51,3 +57,21 @@ export const isUpToDate = ({
   publishedVersionNumber,
 }: Pick<FlowAgent, "latestVersion" | "publishedVersionNumber">) =>
   !!latestVersion && latestVersion.versionNumber === publishedVersionNumber;
+
+/** The first questions to try: never none, or a new owner faces a blank chat. */
+export const starterQuestions = (
+  suggestedPrompts: readonly string[] | null,
+  language: AgentTemplateLanguage,
+) =>
+  suggestedPrompts?.length
+    ? suggestedPrompts
+    : AGENT_TEMPLATES[0].questions[language];
+
+/**
+ * The instructions with the business by name: the server puts it in the place
+ * of `{{company_name}}` before each reply.
+ */
+export const namedInstructions = (systemPrompt: string, businessName: string) =>
+  systemPrompt.replaceAll(/\{?\{company_name\}\}?/g, () =>
+    isolate(businessName),
+  );

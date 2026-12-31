@@ -1,406 +1,321 @@
-import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import {
-  useMutation,
-  useMutationState,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { Controller, useForm } from "react-hook-form";
+import { useId, useState } from "react";
 
-import { banUserSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Calendar } from "@workspace/ui-web/calendar";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@workspace/ui-web/field";
+import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
+import { Input } from "@workspace/ui-web/input";
 import {
   Modal,
-  ModalTrigger,
+  ModalBody,
+  ModalClose,
   ModalContent,
-  ModalHeader,
-  ModalTitle,
   ModalDescription,
   ModalFooter,
-  ModalClose,
-  ModalBody,
+  ModalHeader,
+  ModalTitle,
 } from "@workspace/ui-web/modal";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@workspace/ui-web/popover";
-import { ScrollArea, ScrollBar } from "@workspace/ui-web/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui-web/select";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
 import { admin } from "~/modules/admin/lib/api";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { formatDate, isolate } from "~/modules/common/records/format";
 
-import type { BanUserPayload } from "@workspace/auth";
-import type { ComponentProps } from "react";
+import { errorMessage } from "../../table/error-message";
+
+const ENDS = ["never", "day", "week", "month", "date"] as const;
+type Ends = (typeof ENDS)[number];
+
+const DAYS = { day: 1, week: 7, month: 30 } as const;
+const REASON_MAX = 1000;
 
 interface BanProps {
-  readonly id: string;
+  readonly user: { id: string; name: string };
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
 }
 
-export const Ban = ({ id }: BanProps) => {
-  const { data: user } = useQuery(admin.queries.users.get({ id }));
+export const BanUser = ({ user, open, onOpenChange }: BanProps) => {
+  const { t } = useTranslation(["common", "admin"]);
+  const queryClient = useQueryClient();
+  const formId = useId();
+  const [reason, setReason] = useState("");
+  const [ends, setEnds] = useState<Ends>("never");
+  const [date, setDate] = useState<Date>();
+  const [time, setTime] = useState("23:59");
+  const [isPast, setIsPast] = useState(false);
 
-  if (user?.banned) {
-    return <Unban userId={id} />;
-  }
+  const ban = useMutation({
+    ...admin.mutations.users.ban,
+    onError: () => undefined,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries(
+        admin.queries.users.get({ id: user.id }),
+      );
+      toast.add({ title: t("admin:users.user.ban.success"), type: "success" });
+      handleOpenChange(false);
+    },
+  });
 
-  return <BanModal id={id} render={<BanTrigger userId={id} />} />;
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      setReason("");
+      setEnds("never");
+      setDate(undefined);
+      setTime("23:59");
+      setIsPast(false);
+      ban.reset();
+    }
+    onOpenChange(next);
+  };
+
+  const secondsUntilEnd = () => {
+    if (ends === "never") return undefined;
+    if (ends !== "date") return DAYS[ends] * 24 * 60 * 60;
+    const [hours = 23, minutes = 59] = time.split(":").map(Number);
+    return dayjs(date).hour(hours).minute(minutes).diff(dayjs(), "second");
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (ban.isPending) return;
+    const seconds = secondsUntilEnd();
+    if ((ends === "date" && !date) || (seconds !== undefined && seconds <= 0)) {
+      setIsPast(true);
+      return;
+    }
+    ban.mutate({
+      userId: user.id,
+      banReason: reason.trim() || undefined,
+      banExpiresIn: seconds,
+    });
+  };
+
+  const options = ENDS.map((value) => ({
+    value,
+    label: t(`admin:users.user.ban.ends.${value}`),
+  }));
+  const failure = errorMessage(ban.error, t("common:error.general"));
+
+  return (
+    <Modal
+      open={open}
+      dialog={{ onOpenChange: handleOpenChange }}
+      drawer={{ onOpenChange: handleOpenChange }}
+    >
+      <ModalContent>
+        <ModalHeader className="max-md:items-start max-md:text-start">
+          <ModalTitle>
+            {t("admin:users.user.ban.title", { name: isolate(user.name) })}
+          </ModalTitle>
+          <ModalDescription>
+            {t(
+              ends === "never"
+                ? "admin:users.user.ban.descriptionForever"
+                : "admin:users.user.ban.description",
+            )}
+          </ModalDescription>
+        </ModalHeader>
+        <ModalBody>
+          <form
+            id={formId}
+            noValidate
+            onSubmit={handleSubmit}
+            className="flex flex-col gap-4"
+          >
+            <Field>
+              <div className="flex justify-between">
+                <FieldLabel htmlFor={`${formId}-reason`}>
+                  {t("admin:users.user.ban.reason")}
+                </FieldLabel>
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {reason.length}/{REASON_MAX}
+                </span>
+              </div>
+              <Textarea
+                id={`${formId}-reason`}
+                dir="auto"
+                // The same fill as the select below it.
+                className="bg-card"
+                value={reason}
+                maxLength={REASON_MAX}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor={`${formId}-ends`}>
+                {t("admin:users.user.ban.ends.label")}
+              </FieldLabel>
+              <Select
+                items={options}
+                value={ends}
+                onValueChange={(value) => {
+                  setEnds(ENDS.find((entry) => entry === value) ?? "never");
+                  setIsPast(false);
+                }}
+              >
+                <SelectTrigger id={`${formId}-ends`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+
+            {ends === "date" && (
+              <Field data-invalid={isPast}>
+                <div className="flex gap-2">
+                  <DatePicker
+                    date={date}
+                    onSelect={(next) => {
+                      setDate(next);
+                      setIsPast(false);
+                    }}
+                  />
+                  <Input
+                    type="time"
+                    dir="ltr"
+                    aria-label={t("admin:users.user.ban.ends.time")}
+                    className="w-32 shrink-0"
+                    value={time}
+                    onChange={(event) => {
+                      setTime(event.target.value);
+                      setIsPast(false);
+                    }}
+                  />
+                </div>
+                {isPast && (
+                  <FieldError>{t("admin:users.user.ban.ends.past")}</FieldError>
+                )}
+              </Field>
+            )}
+            {failure && (
+              <p role="alert" className="text-destructive text-sm">
+                {failure}
+              </p>
+            )}
+          </form>
+        </ModalBody>
+        <ModalFooter>
+          <ModalClose
+            render={
+              <Button type="button" variant="outline" disabled={ban.isPending}>
+                {t("common:cancel")}
+              </Button>
+            }
+          />
+          <Button
+            type="submit"
+            form={formId}
+            variant="destructive"
+            disabled={ban.isPending}
+          >
+            {ban.isPending && <Spinner />}
+            {t("admin:users.user.ban.action")}
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
 };
 
-const Unban = ({
-  userId,
-  ...props
-}: ComponentProps<typeof Button> & { userId: string }) => {
+function DatePicker({
+  date,
+  onSelect,
+}: {
+  date: Date | undefined;
+  onSelect: (date: Date | undefined) => void;
+}) {
+  const { t, i18n } = useTranslation("admin");
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            className="min-w-0 flex-1 justify-start font-normal"
+          >
+            <Icons.Calendar aria-hidden />
+            {date
+              ? formatDate(date, i18n.language)
+              : t("users.user.ban.ends.pickDate")}
+          </Button>
+        }
+      />
+      <PopoverContent className="w-auto p-0">
+        <Calendar
+          mode="single"
+          selected={date}
+          onSelect={(next) => {
+            onSelect(next);
+            setIsOpen(false);
+          }}
+          disabled={(day) => dayjs(day).isBefore(dayjs().startOf("day"))}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export const LiftBan = ({ user, open, onOpenChange }: BanProps) => {
   const { t } = useTranslation(["common", "admin"]);
   const queryClient = useQueryClient();
 
   const unban = useMutation({
     ...admin.mutations.users.unban,
+    onError: () => undefined,
     onSuccess: async () => {
       await queryClient.invalidateQueries(
-        admin.queries.users.get({ id: userId }),
+        admin.queries.users.get({ id: user.id }),
       );
-      toast.add({ title: t("users.user.unban.success"), type: "success" });
-    },
-  });
-
-  const isPending = unban.isPending && unban.variables.userId === userId;
-
-  return (
-    <Button
-      variant="outline"
-      disabled={isPending}
-      onClick={() => unban.mutate({ userId })}
-      {...props}
-    >
-      {isPending ? <Spinner /> : <Icons.Undo2 />}
-      {t("unban")}
-    </Button>
-  );
-};
-
-const BanTrigger = ({
-  userId,
-  ...props
-}: ComponentProps<typeof Button> & { userId: string }) => {
-  const { t } = useTranslation("common");
-  const [mutation] = useMutationState({
-    filters: {
-      mutationKey: admin.mutations.users.ban.mutationKey,
-    },
-    select: (mutation) => ({
-      status: mutation.state.status,
-      variables: mutation.state.variables as { userId: string },
-    }),
-  });
-
-  const isPending =
-    mutation?.status === "pending" && mutation.variables.userId === userId;
-
-  return (
-    <Button variant="outline" disabled={isPending} {...props}>
-      {isPending ? <Spinner /> : <Icons.Ban />}
-      {t("ban")}
-    </Button>
-  );
-};
-
-const BanModal = ({
-  id,
-  render,
-}: {
-  id: string;
-  render: React.ReactElement;
-}) => {
-  const { t, i18n } = useTranslation(["common", "admin"]);
-  const { data: user } = useQuery(admin.queries.users.get({ id }));
-  const queryClient = useQueryClient();
-
-  const form = useForm({
-    resolver: standardSchemaResolver(banUserSchema),
-    defaultValues: {
-      reason: "",
-      expiresIn: undefined,
-    },
-  });
-
-  const ban = useMutation({
-    ...admin.mutations.users.ban,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries(admin.queries.users.get({ id }));
-      toast.add({ title: t("users.user.ban.success"), type: "success" });
-    },
-  });
-
-  const onSubmit = ({ expiresIn, reason }: BanUserPayload) => {
-    ban.mutate({
-      userId: id,
-      banReason: reason,
-      banExpiresIn: expiresIn
-        ? Math.max(0, dayjs(expiresIn).diff(dayjs(), "second"))
-        : undefined,
-    });
-  };
-
-  const isPending = ban.isPending && ban.variables.userId === id;
-
-  function handleDateSelect(date: Date | undefined) {
-    if (date) {
-      form.setValue("expiresIn", date, {
-        shouldDirty: true,
-        shouldValidate: true,
+      toast.add({
+        title: t("admin:users.user.unban.success"),
+        type: "success",
       });
-    }
-  }
-
-  function handleTimeChange(type: "hour" | "minute" | "ampm", value: string) {
-    const currentDate = form.getValues("expiresIn") ?? new Date();
-    const newDate = new Date(currentDate);
-
-    if (type === "hour") {
-      const hour = parseInt(value, 10);
-      newDate.setHours(newDate.getHours() >= 12 ? hour + 12 : hour);
-    } else if (type === "minute") {
-      newDate.setMinutes(parseInt(value, 10));
-    } else {
-      const hours = newDate.getHours();
-      if (value === "AM" && hours >= 12) {
-        newDate.setHours(hours - 12);
-      } else if (value === "PM" && hours < 12) {
-        newDate.setHours(hours + 12);
-      }
-    }
-
-    form.setValue("expiresIn", newDate, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-  }
+      onOpenChange(false);
+    },
+  });
 
   return (
-    <Modal>
-      <ModalTrigger render={render} />
-      <ModalContent>
-        <ModalHeader>
-          <ModalTitle>
-            {t("ban")} {user?.name}
-          </ModalTitle>
-          <ModalDescription>{t("users.user.ban.description")}</ModalDescription>
-        </ModalHeader>
-        <ModalBody>
-          <form
-            id="ban-user-form"
-            onSubmit={form.handleSubmit(onSubmit)}
-            className="flex flex-col gap-4"
-          >
-            <Controller
-              name="reason"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <div className="flex justify-between">
-                    <FieldLabel htmlFor="ban-reason">{t("reason")}</FieldLabel>
-                    <span className="text-muted-foreground text-xs">
-                      {field.value?.length ?? 0}/1000
-                    </span>
-                  </div>
-                  <Textarea
-                    {...field}
-                    id="ban-reason"
-                    aria-invalid={fieldState.invalid}
-                    maxLength={1000}
-                    disabled={form.formState.isSubmitting}
-                  />
-                  <FieldDescription>
-                    {t("users.user.ban.form.reason.info")}
-                  </FieldDescription>
-                  {fieldState.invalid && (
-                    <FieldError errors={[fieldState.error]} />
-                  )}
-                </Field>
-              )}
-            />
-
-            <Controller
-              name="expiresIn"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="ban-expires-in">
-                    {t("expiresIn")}
-                  </FieldLabel>
-                  <div>
-                    <Popover>
-                      <PopoverTrigger
-                        render={
-                          <Button
-                            id="ban-expires-in"
-                            type="button"
-                            variant="outline"
-                            disabled={form.formState.isSubmitting}
-                            aria-invalid={fieldState.invalid}
-                            className={cn(
-                              "w-full ps-3 text-start font-normal",
-                              !field.value && "text-muted-foreground",
-                            )}
-                          >
-                            {field.value
-                              ? field.value.toLocaleString(i18n.language)
-                              : t("never")}
-                            <Icons.Calendar className="ms-auto h-4 w-4 opacity-50" />
-                          </Button>
-                        }
-                      />
-
-                      <PopoverContent className="w-auto p-0">
-                        <div className="sm:flex">
-                          <Calendar
-                            mode="single"
-                            selected={field.value}
-                            onSelect={(date) => {
-                              handleDateSelect(date);
-                              field.onChange(date);
-                            }}
-                            disabled={(date) =>
-                              dayjs(date).isBefore(
-                                dayjs().add(1, "day").startOf("day"),
-                              )
-                            }
-                            captionLayout="dropdown"
-                          />
-                          <div className="flex flex-col divide-y sm:h-[300px] sm:flex-row sm:divide-x sm:divide-y-0">
-                            <ScrollArea className="w-64 sm:w-auto">
-                              <div className="flex p-2 sm:flex-col">
-                                {Array.from({ length: 12 }, (_, i) => i + 1)
-                                  .reverse()
-                                  .map((hour) => (
-                                    <Button
-                                      key={hour}
-                                      type="button"
-                                      size="icon"
-                                      disabled={form.formState.isSubmitting}
-                                      variant={
-                                        field.value &&
-                                        field.value.getHours() % 12 ===
-                                          hour % 12
-                                          ? "default"
-                                          : "ghost"
-                                      }
-                                      className="aspect-square shrink-0 sm:w-full"
-                                      onClick={() =>
-                                        handleTimeChange(
-                                          "hour",
-                                          hour.toString(),
-                                        )
-                                      }
-                                    >
-                                      {hour}
-                                    </Button>
-                                  ))}
-                              </div>
-                              <ScrollBar
-                                orientation="horizontal"
-                                className="sm:hidden"
-                              />
-                            </ScrollArea>
-                            <ScrollArea className="w-64 sm:w-auto">
-                              <div className="flex p-2 sm:flex-col">
-                                {Array.from(
-                                  { length: 12 },
-                                  (_, i) => i * 5,
-                                ).map((minute) => (
-                                  <Button
-                                    key={minute}
-                                    size="icon"
-                                    type="button"
-                                    disabled={form.formState.isSubmitting}
-                                    variant={
-                                      field.value?.getMinutes() === minute
-                                        ? "default"
-                                        : "ghost"
-                                    }
-                                    className="aspect-square shrink-0 sm:w-full"
-                                    onClick={() =>
-                                      handleTimeChange(
-                                        "minute",
-                                        minute.toString(),
-                                      )
-                                    }
-                                  >
-                                    {minute.toString().padStart(2, "0")}
-                                  </Button>
-                                ))}
-                              </div>
-                              <ScrollBar
-                                orientation="horizontal"
-                                className="sm:hidden"
-                              />
-                            </ScrollArea>
-                            <ScrollArea className="">
-                              <div className="flex p-2 sm:flex-col">
-                                {["AM", "PM"].map((ampm) => (
-                                  <Button
-                                    key={ampm}
-                                    size="icon"
-                                    type="button"
-                                    disabled={form.formState.isSubmitting}
-                                    variant={
-                                      field.value &&
-                                      ((ampm === "AM" &&
-                                        field.value.getHours() < 12) ||
-                                        (ampm === "PM" &&
-                                          field.value.getHours() >= 12))
-                                        ? "default"
-                                        : "ghost"
-                                    }
-                                    className="aspect-square shrink-0 sm:w-full"
-                                    onClick={() =>
-                                      handleTimeChange("ampm", ampm)
-                                    }
-                                  >
-                                    {ampm}
-                                  </Button>
-                                ))}
-                              </div>
-                            </ScrollArea>
-                          </div>
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-                  </div>
-                  <FieldDescription>
-                    {t("users.user.ban.form.expiresIn.info")}
-                  </FieldDescription>
-                  {fieldState.invalid && (
-                    <FieldError errors={[fieldState.error]} />
-                  )}
-                </Field>
-              )}
-            />
-          </form>
-        </ModalBody>
-        <ModalFooter>
-          <ModalClose
-            render={<Button variant="outline">{t("cancel")}</Button>}
-          />
-          <Button type="submit" form="ban-user-form" disabled={isPending}>
-            {isPending ? <Spinner /> : t("ban")}
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) unban.reset();
+        onOpenChange(next);
+      }}
+      keepOpen
+      pending={unban.isPending}
+      error={errorMessage(unban.error, t("common:error.general"))}
+      title={t("admin:users.user.unban.title", { name: isolate(user.name) })}
+      description={t("admin:users.user.unban.description")}
+      confirmLabel={t("admin:users.user.unban.action")}
+      onConfirm={() => unban.mutate({ userId: user.id })}
+    />
   );
 };

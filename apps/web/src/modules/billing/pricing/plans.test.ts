@@ -37,6 +37,13 @@ describe("getPricingPlans", () => {
     expect(plans.map((p) => p.monthlyConversations)).toEqual([50, 500, 2_000]);
   });
 
+  it("shows the AI reply limit the product enforces (#1160)", () => {
+    expect(plans.map((p) => p.monthlyAiReplies)).toEqual(
+      plans.map((p) => PLAN_ENTITLEMENTS[p.id].maxMonthlyMessages),
+    );
+    expect(plans[0]!.monthlyAiReplies).toBe(100);
+  });
+
   it("lists a claim-backed feature only while its claim holds", () => {
     const off = { ...claims, whatsappLive: false };
     const on = { ...claims, whatsappLive: true };

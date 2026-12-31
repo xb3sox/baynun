@@ -22,15 +22,19 @@ const draftSchema = z.object({
   /** The checked address, `null` for "I don't have a website". */
   site: z.string().nullable().optional(),
   businessName: z.string().optional(),
-  template: z
-    .enum(AGENT_TEMPLATES.map(({ id }) => id))
-    .default(DEFAULT_AGENT_TEMPLATE),
+  /** Left out until a kind of business is chosen; see `templateOf`. */
+  template: z.enum(AGENT_TEMPLATES.map(({ id }) => id)).optional(),
   agentName: z.string().optional(),
   language: z.enum(AGENT_LANGUAGES).optional(),
   tone: z.enum(AGENT_TONES).default(DEFAULT_AGENT_TONE),
 });
 
 export type SetupDraft = z.infer<typeof draftSchema>;
+
+/** What the agent starts from: the one for any business until one is chosen. */
+export const templateOf = (chosen: SetupDraft["template"]) =>
+  AGENT_TEMPLATES.find(({ id }) => id === (chosen ?? DEFAULT_AGENT_TEMPLATE)) ??
+  AGENT_TEMPLATES[0];
 
 const EMPTY: SetupDraft = draftSchema.parse({});
 

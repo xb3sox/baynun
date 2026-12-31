@@ -3,10 +3,7 @@
 import { useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import {
-  AGENT_TEMPLATES,
-  CURRENT_AGREEMENT,
-} from "@workspace/shared/constants";
+import { CURRENT_AGREEMENT } from "@workspace/shared/constants";
 import { Button } from "@workspace/ui-web/button";
 import { ChoiceChips } from "@workspace/ui-web/choice-chips";
 import { Disclosure } from "@workspace/ui-web/disclosure";
@@ -33,6 +30,7 @@ import {
   nameFromHost,
 } from "./business-name";
 import { errorCode } from "./create-workspace";
+import { templateOf } from "./draft";
 import { AGREEMENT_CHANGED, SetupProblem } from "./setup-problem";
 
 import type { AgentLanguage } from "../agents/lib/create-flow";
@@ -40,14 +38,18 @@ import type { SetupAnswers, SetupPhase } from "./create-everything";
 import type { SetupDraft } from "./draft";
 import type { AgentTemplateId } from "@workspace/shared/constants";
 
-const TEMPLATE_ICONS: Record<AgentTemplateId, typeof Icons.Store> = {
-  general: Icons.Store,
-  clinic: Icons.Stethoscope,
-  restaurant: Icons.UtensilsCrossed,
-  store: Icons.ShoppingBag,
-  "real-estate": Icons.Building2,
-  services: Icons.Briefcase,
-};
+/** In the order most people find themselves; "Other" closes the list. */
+const BUSINESS_TYPES = [
+  { id: "store", Icon: Icons.Store },
+  { id: "restaurant", Icon: Icons.UtensilsCrossed },
+  { id: "clinic", Icon: Icons.Stethoscope },
+  { id: "real-estate", Icon: Icons.Building2 },
+  { id: "services", Icon: Icons.Briefcase },
+  { id: "general", Icon: Icons.Ellipsis },
+] as const satisfies readonly {
+  readonly id: AgentTemplateId;
+  readonly Icon: typeof Icons.Store;
+}[];
 
 interface DetailsQuestionProps {
   readonly draft: SetupDraft;
@@ -93,9 +95,7 @@ export function DetailsQuestion({
   const isPending = phase !== null;
   const asksAgreement =
     isNewBusiness && !hasAcceptedAgreement && CURRENT_AGREEMENT !== null;
-  const template =
-    AGENT_TEMPLATES.find(({ id }) => id === draft.template) ??
-    AGENT_TEMPLATES[0];
+  const template = templateOf(draft.template);
 
   const submit = (form: HTMLFormElement) => {
     if (isPending) return;
@@ -121,7 +121,7 @@ export function DetailsQuestion({
       agent: {
         name: agentName.trim(),
         language,
-        template: draft.template,
+        template: template.id,
         tone: draft.tone,
       },
       site,
@@ -173,6 +173,7 @@ export function DetailsQuestion({
 
   return (
     <form
+      method="post"
       noValidate
       aria-labelledby="create-step-heading"
       onSubmit={(event) => {
@@ -226,24 +227,36 @@ export function DetailsQuestion({
           </span>
           <ChoiceChips
             labelledBy="create-template-label"
-            value={draft.template}
+            value={draft.template ?? null}
             onChange={(next) => onChange({ template: next })}
-            options={AGENT_TEMPLATES.map((item) => {
-              const Icon = TEMPLATE_ICONS[item.id];
-              return {
-                value: item.id,
-                label: item.name[pageLanguage],
-                description: item.tagline[pageLanguage],
-                icon: <Icon aria-hidden />,
-              };
-            })}
+            // Two equal columns; one where a name would not fit.
+            className="grid grid-cols-[repeat(auto-fit,minmax(10.75rem,1fr))]"
+            options={BUSINESS_TYPES.map(({ id, Icon }) => ({
+              value: id,
+              label: t(`setup.details.type.${id}`),
+              description: templateOf(id).tagline[pageLanguage],
+              icon: <Icon aria-hidden />,
+            }))}
           />
           {/* The picture beside the form shows them, where there is one. */}
-          <p className="text-muted-foreground mt-1 text-sm text-pretty lg:sr-only">
-            {t("setup.details.firstQuestions")}
-            {": "}
-            <bdi lang={language}>{template.questions[language].join(" ")}</bdi>
-          </p>
+          <div className="text-muted-foreground mt-2 flex flex-col gap-1 text-sm lg:sr-only">
+            <p
+              id="first-questions-label"
+              className="text-foreground font-medium"
+            >
+              {t("setup.details.firstQuestions")}
+            </p>
+            <ul
+              aria-labelledby="first-questions-label"
+              className="flex flex-col gap-1"
+            >
+              {template.questions[language].map((question) => (
+                <li key={question}>
+                  <bdi lang={language}>{question}</bdi>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         {isNewBusiness ? (

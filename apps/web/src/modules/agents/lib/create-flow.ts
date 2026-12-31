@@ -67,6 +67,15 @@ export function normalizeWebsiteUrl(raw: string): WebsiteUrlCheck {
   return { ok: true, url: parsed.toString(), hostname };
 }
 
+/** "About us", then "About us 2": nobody can tell two of one name apart. */
+export function freeName(name: string, taken: readonly string[]): string {
+  let free = name;
+  for (let number = 2; taken.includes(free); number += 1) {
+    free = `${name} ${number}`;
+  }
+  return free;
+}
+
 export function isAgentLanguage(value: unknown): value is AgentLanguage {
   return value === "ar" || value === "en";
 }

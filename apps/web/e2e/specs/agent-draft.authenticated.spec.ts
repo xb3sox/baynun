@@ -77,8 +77,32 @@ for (const locale of ["ar", "en"] as const) {
       ).toBeVisible();
       await expect(draft).toHaveCount(0);
 
-      await save("Second instructions");
-      await page.reload();
+      // The instructions are edited on Behaviour, with the other settings.
+      await page.goto(localized(routes.agents.behaviour(agentId), locale));
+      const instructions = page.getByRole("textbox", {
+        name: t("agents.behaviour.instructions.title"),
+      });
+      await expect(instructions).toHaveValue("First instructions");
+      const saveBar = page.getByRole("button", {
+        name: translator(locale, "common")("ui.saveChanges"),
+      });
+      await expect(saveBar).toHaveCount(0);
+      await fillWhenHydrated(
+        page,
+        instructions,
+        "Second instructions",
+        saveBar,
+      );
+      expect.soft(await violations(page)).toEqual([]);
+      await saveBar.click();
+      await expect(saveBar).toHaveCount(0);
+      const saved = await page.request.get(api);
+      expect(await saved.json()).toMatchObject({
+        latestVersion: { systemPrompt: "Second instructions" },
+        publishedVersionNumber: 2,
+      });
+
+      await page.goto(localized(routes.agents.detail(agentId), locale));
       await expect(draft).not.toBeChecked();
       await fillWhenHydrated(page, composer, "Hi", send);
       await send.click();

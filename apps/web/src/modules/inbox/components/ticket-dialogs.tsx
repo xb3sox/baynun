@@ -167,7 +167,7 @@ export function MergeDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { t, i18n } = useTranslation("dashboard");
+  const { t, i18n } = useTranslation(["dashboard", "common"]);
   const message = useErrorMessage();
   const refresh = useRefreshTickets(organizationId);
   const legendId = useId();
@@ -177,6 +177,7 @@ export function MergeDialog({
     enabled: open,
   });
   const candidates = query.data?.conversations ?? [];
+  const canMerge = query.isPending || candidates.length > 0;
   const merge = useMutation({
     ...inbox.mutations.merge,
     onSuccess: async () => {
@@ -236,7 +237,7 @@ export function MergeDialog({
             <LoadErrorRow
               title={t("inbox.tickets.candidatesError")}
               retryLabel={t("inbox.retry")}
-              onRetry={() => void query.refetch()}
+              onRetry={() => query.refetch()}
             />
           ) : candidates.length === 0 ? (
             <p className="text-muted-foreground text-sm">
@@ -285,9 +286,9 @@ export function MergeDialog({
           ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>
-              {t("inbox.cancel")}
+              {canMerge ? t("inbox.cancel") : t("common:close")}
             </Button>
-            {query.isPending || candidates.length > 0 ? (
+            {canMerge ? (
               <Button type="submit" disabled={!sourceId || merge.isPending}>
                 {t("inbox.tickets.mergeConfirm")}
               </Button>

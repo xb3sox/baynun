@@ -18,6 +18,7 @@ import { LiveStep } from "../agents/create/live-step";
 import { PreviewStep } from "../agents/create/preview-step";
 import { useFlowAgent } from "../agents/create/use-flow-agent";
 import { useSiteReading } from "../agents/create/use-site-reading";
+import { useKnowledgeUploads } from "../agents/hooks/use-knowledge-uploads";
 import { ApiError } from "../agents/lib/api-error";
 import { buildFlowSearch, parseFlowParams } from "../agents/lib/create-flow";
 import { clearDraft, readDraft } from "./draft";
@@ -89,6 +90,11 @@ function AgentSetup({
   const known = useSiteReading(workspace.id, agentId, site);
   const isAddingText =
     useIsMutating({ mutationKey: addTextSourceKey(workspace.id, agentId) }) > 0;
+  // Kept here, so that going to another step does not stop a file.
+  const uploads = useKnowledgeUploads(workspace.id, agentId);
+  const isSendingFile = uploads.items.some(
+    ({ stage }) => stage === "queued" || stage === "uploading",
+  );
 
   // The answers did their work once there is an agent. Whoever just gave them
   // was on another screen a moment ago; a reload has none.
@@ -132,12 +138,12 @@ function AgentSetup({
       headingRef={headingRef}
       orgId={workspace.id}
       agentId={agentId}
-      language={language}
       site={site}
       known={known}
+      uploads={uploads}
       tab={tab}
+      onTab={setTab}
       isBusy={isAddingText}
-      knowledgeHref={paths.agents.knowledge(agentId)}
       onRead={(url) => {
         known.read(url);
         goTo({ step: "preview", site: url });
@@ -167,6 +173,7 @@ function AgentSetup({
       headingRef={headingRef}
       orgId={workspace.id}
       workspaceSlug={workspace.slug}
+      businessName={workspace.name}
       site={site}
       agentQuery={agentQuery}
       homeHref={paths.index}
@@ -193,9 +200,11 @@ function AgentSetup({
         isBusy: isAddingText,
         onGoTo: (next) => goTo({ step: next }),
       }}
-      // Once it is live there is nothing left for later.
+      // Once it is live there is nothing left for later, and a file on its way
+      // would be lost.
       laterHref={
-        step === "live" && agentQuery.data?.agent.currentReleaseId
+        isSendingFile ||
+        (step === "live" && agentQuery.data?.agent.currentReleaseId)
           ? undefined
           : paths.index
       }

@@ -28,6 +28,7 @@ import {
   EMPTY_TELEGRAM_EXTRAS,
   validateTelegramExtras,
 } from "~/modules/channels/lib/telegram";
+import { isolate } from "~/modules/common/records/format";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { usePublishedHeight } from "~/modules/common/use-published-height";
 
@@ -41,6 +42,7 @@ import { composerModeFor, replyAccessFor } from "../lib/state";
 import { CannedPicker, cannedOptionId } from "./canned-picker";
 import { CollisionNotice } from "./collision-notice";
 import { ManageCannedDialog } from "./manage-canned-dialog";
+import { Key } from "./shortcuts";
 import { TelegramExtrasFields } from "./telegram-extras";
 
 import type { CannedReply, SlashToken } from "../lib/canned";
@@ -72,11 +74,13 @@ export function Composer({
   organizationId,
   canManage,
   status,
+  answeredBy = null,
   parentHref = null,
   channel,
   whatsapp,
   telegram = false,
   replyWindowClosed = false,
+  unblock = null,
   isSending,
   canTranslate = false,
   onSend,
@@ -91,6 +95,8 @@ export function Composer({
   /** Admins and owners may manage canned replies from the picker. */
   canManage: boolean;
   status: ConversationStatus;
+  /** The teammate who has this conversation, when it is not the reader. */
+  answeredBy?: string | null;
   /**
    * Set on a child ticket (issue #518), which takes internal notes only: the
    * conversation where the customer is answered.
@@ -106,6 +112,8 @@ export function Composer({
    * no reply can reach the customer until they message again.
    */
   replyWindowClosed?: boolean;
+  /** What opens the reply box while the status keeps it closed. */
+  unblock?: { label: string; isBusy: boolean; run: () => void } | null;
   isSending: boolean;
   /** Auto-translate is on for this member (issue #516): offer it on replies. */
   canTranslate?: boolean;
@@ -157,6 +165,11 @@ export function Composer({
     access === "blocked_external" ||
     access === "blocked_child" ||
     access === "blocked_chatwoot";
+  // The other reasons are answered somewhere else, with no button for it here.
+  const opener =
+    !note && (access === "blocked_ai" || access === "blocked_closed")
+      ? unblock
+      : null;
   const windowClosed = replyWindowClosed && !blocked;
   const disabled = !note && (blocked || windowClosed);
   // Outside the WhatsApp 24h window only an approved template can be sent.
@@ -244,6 +257,14 @@ export function Composer({
   useEffect(() => {
     if (focusTick > 0) textareaRef.current?.focus();
   }, [focusTick]);
+  // The button that opened the reply box goes away with it: go on typing there.
+  const opening = useRef(false);
+  useEffect(() => {
+    if (disabled || !opening.current) return;
+    opening.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) textareaRef.current?.focus();
+  }, [disabled]);
   useImperativeHandle(
     handleRef,
     () => ({
@@ -287,9 +308,11 @@ export function Composer({
         ? t("inbox.composer.metaWindowClosed")
         : access === "takeover"
           ? t("inbox.composer.takeoverHint")
-          : translate
-            ? t("inbox.translation.replyHint")
-            : null;
+          : answeredBy
+            ? t("inbox.composer.answeredByHint", { name: isolate(answeredBy) })
+            : translate
+              ? t("inbox.translation.replyHint")
+              : null;
 
   const withExtras = telegram && !note && extrasOpen;
   const submit = async ({ acceptCollision = false } = {}) => {
@@ -441,31 +464,30 @@ export function Composer({
             onReview={() => onReviewCollision?.()}
           />
         ) : null}
-        {/* Over the messages, so they keep their place while it is open. */}
+        {/* It takes its own room: the messages move up, so the one to answer
+            stays in sight. */}
         {pickerOpen && token ? (
-          <div className="absolute inset-x-3 bottom-full z-20 md:inset-x-5">
-            <CannedPicker
-              listId={listId}
-              status={
-                cannedQuery.data !== undefined
-                  ? "ready"
-                  : cannedQuery.isError
-                    ? "error"
-                    : "loading"
-              }
-              replies={matches}
-              query={token.query}
-              activeIndex={activeIndex}
-              canManage={canManage}
-              onPick={pick}
-              onRetry={() => void cannedQuery.refetch()}
-              onManage={() => {
-                setBrowsing(false);
-                if (slash) setDismissedAt(slash.start);
-                setManageOpen(true);
-              }}
-            />
-          </div>
+          <CannedPicker
+            listId={listId}
+            status={
+              cannedQuery.data !== undefined
+                ? "ready"
+                : cannedQuery.isError
+                  ? "error"
+                  : "loading"
+            }
+            replies={matches}
+            query={token.query}
+            activeIndex={activeIndex}
+            canManage={canManage}
+            onPick={pick}
+            onRetry={() => cannedQuery.refetch()}
+            onManage={() => {
+              setBrowsing(false);
+              if (slash) setDismissedAt(slash.start);
+              setManageOpen(true);
+            }}
+          />
         ) : null}
         {/* One box: who reads it, the text, then its tools and send. A note
             never looks like a reply: the whole box changes. */}
@@ -477,30 +499,57 @@ export function Composer({
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {audience}
-            {hint && !templateOnly ? (
-              <p
-                id={hintId}
-                className={cn(
-                  "min-w-0 px-2.5 pb-1 text-xs text-pretty max-sm:basis-full sm:flex-1 sm:p-0",
-                  disabled || note
-                    ? "text-foreground"
-                    : "text-muted-foreground",
-                )}
-              >
-                {hint}
-                {disabled && parentHref ? (
-                  <>
-                    {" "}
-                    <Link
-                      href={parentHref}
-                      className="text-primary inline-flex min-h-6 items-center font-medium underline-offset-4 hover:underline max-md:min-h-11"
-                    >
-                      {t("inbox.tickets.openParent")}
-                    </Link>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
+            {/* Beside the tabs. Why nobody can reply is longer: on a phone it
+                has its own line, with the button that changes it at the end. */}
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 basis-32 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden",
+                opener && "basis-64",
+                disabled && "max-sm:basis-full max-sm:ps-2.5",
+              )}
+            >
+              {hint && !templateOnly ? (
+                <p
+                  id={hintId}
+                  className={cn(
+                    "min-w-0 flex-1 basis-32 text-xs text-pretty",
+                    disabled && !opener && "max-sm:pe-2.5 max-sm:pb-1",
+                    disabled || note
+                      ? "text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {hint}
+                  {disabled && parentHref ? (
+                    <>
+                      {" "}
+                      <Link
+                        href={parentHref}
+                        className="text-primary inline-flex min-h-6 items-center font-medium underline-offset-4 hover:underline max-md:min-h-11"
+                      >
+                        {t("inbox.tickets.openParent")}
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+              {opener ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="ms-auto data-disabled:pointer-events-none data-disabled:opacity-50"
+                  focusableWhenDisabled
+                  disabled={opener.isBusy}
+                  onClick={() => {
+                    opening.current = true;
+                    opener.run();
+                  }}
+                >
+                  {opener.label}
+                </Button>
+              ) : null}
+            </div>
           </div>
           {whatsapp?.optedOut && !note ? (
             <p role="note" className="text-muted-foreground px-2.5 text-xs">
@@ -565,9 +614,21 @@ export function Composer({
                     onClick={openPicker}
                   >
                     <Icons.FileText aria-hidden />
-                    <span className="max-sm:sr-only">
+                    {/* With both other tools a phone has no room for words. */}
+                    <span
+                      className={cn(
+                        telegram && canTranslate && "max-sm:sr-only",
+                      )}
+                    >
                       {t("inbox.canned.open")}
                     </span>
+                    {/* Typing it in the box opens them too. */}
+                    <Key
+                      aria-hidden
+                      className="max-sm:hidden pointer-coarse:hidden"
+                    >
+                      /
+                    </Key>
                   </Button>
                 )}
                 {canTranslate && !note ? (

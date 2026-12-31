@@ -165,10 +165,11 @@ function InboxShell({
   const canManage = canManageInbox(activeMember?.role);
 
   return (
+    // Contained: a long link in a message must not push the page frame wider.
     <div
       data-inbox-root
       data-inbox-thread={selectedId ? "" : undefined}
-      className="bg-background relative flex h-[calc(100dvh-var(--shell-top,0px))] min-h-80 w-full overflow-hidden data-inbox-thread:max-md:h-[calc(100dvh-var(--shell-banners,0px))] md:h-[calc(100dvh-1rem-var(--shell-top,0px))] md:rounded-b-xl"
+      className="bg-background relative flex h-[calc(100dvh-var(--shell-top,0px))] min-h-80 w-full overflow-hidden contain-inline-size data-inbox-thread:max-md:h-[calc(100dvh-var(--shell-banners,0px))] md:h-[calc(100dvh-1rem-var(--shell-top,0px))] md:rounded-b-xl"
     >
       <aside
         aria-label={t("inbox.listLabel")}

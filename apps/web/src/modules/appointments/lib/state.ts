@@ -3,6 +3,7 @@ import {
   APPOINTMENT_TRANSITIONS,
 } from "@workspace/shared/constants";
 
+import type { AppointmentDetail, AppointmentSummary } from "./types";
 import type {
   AppointmentAction,
   AppointmentStatus,
@@ -12,12 +13,12 @@ import type { StatusTone } from "~/modules/common/records/status-badge";
 export { APPOINTMENT_STATUSES };
 export type { AppointmentAction, AppointmentStatus };
 
-/** Open requests read as "info", a moved slot as "warning" (#289). */
+/** Amber waits for staff, green is agreed, grey is over. */
 const STATUS_TONE = {
-  requested: "info",
+  requested: "warning",
   confirmed: "success",
   rescheduled: "warning",
-  rejected: "danger",
+  rejected: "neutral",
   cancelled: "neutral",
   completed: "neutral",
 } satisfies Record<AppointmentStatus, StatusTone>;
@@ -26,13 +27,13 @@ export function appointmentStatusTone(status: AppointmentStatus): StatusTone {
   return STATUS_TONE[status];
 }
 
-/** The order buttons appear in. */
+/** The order of a menu: the good end first, the two that close it last. */
 export const APPOINTMENT_ACTIONS = [
   "confirm",
+  "complete",
   "reschedule",
   "reject",
   "cancel",
-  "complete",
 ] as const satisfies readonly AppointmentAction[];
 
 /** Which staff actions the API allows from this status (the API still decides). */
@@ -48,34 +49,6 @@ export function allowedActions(
   return result;
 }
 
-/** The row's inline primary action per status (the forward move): confirm a
- * request, complete a confirmed slot. Everything else folds into the
- * overflow menu (#289). */
-const PRIMARY_BY_STATUS: Partial<Record<AppointmentStatus, AppointmentAction>> =
-  {
-    requested: "confirm",
-    rescheduled: "confirm",
-    confirmed: "complete",
-  };
-
-export function primaryAction(
-  status: AppointmentStatus,
-): AppointmentAction | undefined {
-  const action = PRIMARY_BY_STATUS[status];
-  return action && allowedActions(status)[action] ? action : undefined;
-}
-
-/** The allowed staff actions that are not the primary, in display order. */
-export function overflowActions(
-  status: AppointmentStatus,
-): AppointmentAction[] {
-  const allowed = allowedActions(status);
-  const primary = primaryAction(status);
-  return APPOINTMENT_ACTIONS.filter(
-    (action) => allowed[action] && action !== primary,
-  );
-}
-
 /**
  * Until staff confirm, it is only a request. "Rescheduled" also stays a
  * request: nobody has told the customer yet.
@@ -84,11 +57,22 @@ export function isConfirmedAppointment(status: AppointmentStatus): boolean {
   return status === "confirmed" || status === "completed";
 }
 
-/** Open requests are the ones staff still have to deal with. */
-export function isOpenAppointment(status: AppointmentStatus): boolean {
-  return (
-    status === "requested" || status === "confirmed" || status === "rescheduled"
-  );
+/** Waits for staff, whatever its time: a new request, or a moved one. */
+function isToConfirm(status: AppointmentStatus): boolean {
+  return status === "requested" || status === "rescheduled";
+}
+
+/** One appointment loaded by itself, in the shape a row of the list has. */
+export function summaryOf({
+  contact,
+  conversation,
+  ...appointment
+}: AppointmentDetail): AppointmentSummary {
+  return {
+    ...appointment,
+    channel: conversation.channel,
+    contactName: contact?.name ?? null,
+  };
 }
 
 interface Timed {
@@ -117,51 +101,122 @@ export function isAiReadTime(appointment: Timed): boolean {
   );
 }
 
-/**
- * Confirm is one click only for a time staff already set (a reschedule).
- * Otherwise staff confirm or adjust the time in the picker; the API never
- * confirms the AI-read time implicitly.
- */
-export function canConfirmDirectly(appointment: Timed): boolean {
-  return appointment.confirmedAt !== null;
+/** Staff still have to hold the time ahead against the customer's own words. */
+export function isTimeUnchecked(appointment: Timed, now: number): boolean {
+  return (
+    isToConfirm(appointment.status) &&
+    isAiReadTime(appointment) &&
+    !isPastAppointment(appointment, now)
+  );
 }
 
-export type AppointmentGroupId = "upcoming" | "noTime" | "earlier";
+/**
+ * Confirm is one click only for a time staff already set (a reschedule) that
+ * is still ahead. Otherwise staff confirm or adjust the time in the picker; the API never
+ * confirms the AI-read time implicitly.
+ */
+export function canConfirmDirectly(appointment: Timed, now: number): boolean {
+  return (
+    appointment.confirmedAt !== null && !isPastAppointment(appointment, now)
+  );
+}
+
+const ts = (value: string) => new Date(value).getTime();
+
+/** Its time is gone. One without a time never is. */
+export function isPastAppointment(appointment: Timed, now: number): boolean {
+  const time = effectiveTime(appointment);
+  return time !== null && ts(time) < now;
+}
+
+/**
+ * The one button on a row: confirm a request, or complete a confirmed
+ * appointment once its time is gone. Everything else is in the "..." menu.
+ */
+export function primaryAction(
+  appointment: Timed,
+  now: number,
+): AppointmentAction | undefined {
+  const { status } = appointment;
+  if (isToConfirm(status)) return "confirm";
+  return status === "confirmed" && isPastAppointment(appointment, now)
+    ? "complete"
+    : undefined;
+}
+
+/**
+ * It waits for staff, and there is no time ahead to agree to: the button asks
+ * for one, instead of confirming what is missing or gone.
+ */
+export function needsNewTime(appointment: Timed, now: number): boolean {
+  return (
+    isToConfirm(appointment.status) &&
+    (effectiveTime(appointment) === null || isPastAppointment(appointment, now))
+  );
+}
+
+/** The words on that button. */
+export function primaryLabelKey(
+  appointment: Timed,
+  action: AppointmentAction,
+  now: number,
+) {
+  return action === "confirm" && needsNewTime(appointment, now)
+    ? ("appointments.setTime" as const)
+    : (`appointments.actions.${action}` as const);
+}
+
+/** The allowed staff actions that are not the row's button, in menu order. */
+export function overflowActions(
+  appointment: Timed,
+  now: number,
+): AppointmentAction[] {
+  const allowed = allowedActions(appointment.status);
+  const primary = primaryAction(appointment, now);
+  return APPOINTMENT_ACTIONS.filter(
+    (action) => allowed[action] && action !== primary,
+  );
+}
+
+export type AppointmentGroupId = "toConfirm" | "upcoming" | "past" | "closed";
 
 export interface AppointmentGroup<T> {
   id: AppointmentGroupId;
   items: T[];
 }
 
-const ts = (value: string) => new Date(value).getTime();
+function groupOf(appointment: Timed, now: number): AppointmentGroupId {
+  if (isToConfirm(appointment.status)) return "toConfirm";
+  if (appointment.status !== "confirmed") return "closed";
+  return isPastAppointment(appointment, now) ? "past" : "upcoming";
+}
+
+/** Soonest first; without a time last, the one that has waited longest first. */
+function bySoonest(a: Timed, b: Timed): number {
+  const [timeA, timeB] = [effectiveTime(a), effectiveTime(b)];
+  if (timeA && timeB) return ts(timeA) - ts(timeB);
+  if (timeA || timeB) return timeA ? -1 : 1;
+  return ts(a.createdAt) - ts(b.createdAt);
+}
+
+const byLatest = (a: Timed, b: Timed) =>
+  ts(effectiveTime(b) ?? b.createdAt) - ts(effectiveTime(a) ?? a.createdAt);
 
 /**
- * Upcoming open requests first (soonest first), then open requests with no
- * parsed time (oldest first, they have waited longest), then everything else
- * (past or closed, most recent first). Empty groups are left out.
+ * What staff do next, in order: requests to confirm, what is coming, what to
+ * mark completed, and what is over. Empty groups are left out.
  */
 export function groupAppointments<T extends Timed>(
   appointments: readonly T[],
   now: number = Date.now(),
 ): AppointmentGroup<T>[] {
-  const upcoming: T[] = [];
-  const noTime: T[] = [];
-  const earlier: T[] = [];
-  for (const appointment of appointments) {
-    const time = effectiveTime(appointment);
-    if (!isOpenAppointment(appointment.status)) earlier.push(appointment);
-    else if (time === null) noTime.push(appointment);
-    else if (ts(time) >= now) upcoming.push(appointment);
-    else earlier.push(appointment);
-  }
-  const timeOf = (a: T) => ts(effectiveTime(a) ?? a.createdAt);
-  upcoming.sort((a, b) => timeOf(a) - timeOf(b));
-  noTime.sort((a, b) => ts(a.createdAt) - ts(b.createdAt));
-  earlier.sort((a, b) => timeOf(b) - timeOf(a));
-  const groups: AppointmentGroup<T>[] = [
-    { id: "upcoming", items: upcoming },
-    { id: "noTime", items: noTime },
-    { id: "earlier", items: earlier },
-  ];
-  return groups.filter((group) => group.items.length > 0);
+  const ids: AppointmentGroupId[] = ["toConfirm", "upcoming", "past", "closed"];
+  return ids
+    .map((id) => ({
+      id,
+      items: appointments
+        .filter((appointment) => groupOf(appointment, now) === id)
+        .sort(id === "closed" ? byLatest : bySoonest),
+    }))
+    .filter((group) => group.items.length > 0);
 }

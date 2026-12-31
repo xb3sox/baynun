@@ -1,29 +1,24 @@
-import { CollectionType, DocsCategory, getContentItems } from "@workspace/cms";
+import { CollectionType } from "@workspace/cms";
 import { getPathname } from "@workspace/i18n";
-import { SortOrder } from "@workspace/shared/constants";
-import { Button } from "@workspace/ui-web/button";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui-web/card";
-import { Input } from "@workspace/ui-web/input";
+import { cn } from "@workspace/ui";
 
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
-import { isContentHidden } from "~/lib/flagged-content";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { ArticleRows } from "~/modules/marketing/docs/article-list";
+import styles from "~/modules/marketing/docs/docs.module.css";
+import { getArticles, groupArticles } from "~/modules/marketing/docs/library";
 import { searchDocs } from "~/modules/marketing/docs/search";
 import {
-  Section,
-  SectionBadge,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "~/modules/marketing/layout/section";
+  PageBand,
+  PageOpening,
+  SitePage,
+} from "~/modules/marketing/layout/page";
+import pageStyles from "~/modules/marketing/layout/page.module.css";
+import reading from "~/modules/marketing/layout/reading.module.css";
+import site from "~/modules/marketing/layout/site.module.css";
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -38,11 +33,8 @@ export default async function Page({ params, searchParams }: PageProps) {
   const results = searchDocs(articles, query);
 
   return (
-    <Section>
-      <SectionHeader>
-        <SectionBadge>{t("docs.label")}</SectionBadge>
-        <SectionTitle as="h1">{t("docs.title")}</SectionTitle>
-        <SectionDescription>{t("docs.description")}</SectionDescription>
+    <SitePage>
+      <PageOpening title={t("docs.title")} line={t("docs.line")}>
         <form
           role="search"
           // Prefixed: an unprefixed URL resolves through the shared locale
@@ -51,114 +43,78 @@ export default async function Page({ params, searchParams }: PageProps) {
             locale,
             path: pathsConfig.marketing.docs.index,
           })}
-          className="mx-auto flex w-full max-w-xl gap-2"
+          data-slot="input-group"
+          className={styles.search}
         >
           <label htmlFor="docs-search" className="sr-only">
             {t("docs.searchLabel")}
           </label>
-          <Input
+          <input
             id="docs-search"
+            data-slot="input-group-control"
             type="search"
             name="q"
             defaultValue={query}
             placeholder={t("docs.searchPlaceholder")}
-            className="flex-1"
           />
-          <Button type="submit">{t("docs.search")}</Button>
+          <button type="submit" className={site.btn}>
+            {t("docs.search")}
+          </button>
         </form>
-      </SectionHeader>
+      </PageOpening>
 
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-10">
-        {query ? (
-          <section
-            aria-labelledby="docs-results"
-            className="flex flex-col gap-4"
-          >
-            <h2 id="docs-results" className="text-xl font-semibold">
-              {t("docs.results", { query })}
-            </h2>
+      {query ? (
+        <PageBand aria-labelledby="docs-results" className={reading.group}>
+          <h2 id="docs-results" className={reading.side}>
+            {t("docs.results", { query })}
+          </h2>
+          <div className={reading.main}>
             {results.length ? (
-              <ArticleList articles={results} />
+              <ArticleRows articles={results} />
             ) : (
-              <p className="text-muted-foreground">
-                {t("docs.noResults", { query })}
-              </p>
+              <p className={styles.empty}>{t("docs.noResults", { query })}</p>
             )}
-            <TurboLink
-              href={pathsConfig.marketing.docs.index}
-              className="text-primary text-sm underline-offset-4 hover:underline"
-            >
-              {t("docs.clear")}
-            </TurboLink>
-            {!results.length && (
+            <div className={reading.acts}>
+              {!results.length && (
+                <TurboLink
+                  data-button
+                  className={cn(site.btn, site.two)}
+                  href={pathsConfig.marketing.contact}
+                >
+                  {t("docs.support")}
+                </TurboLink>
+              )}
               <TurboLink
-                className="text-primary inline-flex min-h-11 items-center text-sm underline"
-                href={pathsConfig.marketing.contact}
+                href={pathsConfig.marketing.docs.index}
+                className={pageStyles.link}
               >
-                {t("docs.support")}
+                {t("docs.clear")}
               </TurboLink>
-            )}
-          </section>
-        ) : (
-          Object.values(DocsCategory).map((category) => {
-            const inCategory = articles.filter(
-              (article) => article.category === category,
-            );
-            if (!inCategory.length) return null;
-
-            return (
-              <section
-                key={category}
-                aria-labelledby={`docs-${category}`}
-                className="flex flex-col gap-4"
-              >
-                <h2 id={`docs-${category}`} className="text-xl font-semibold">
-                  {t(`docs.category.${category}`)}
-                </h2>
-                <ArticleList articles={inCategory} />
-              </section>
-            );
-          })
-        )}
-      </div>
-    </Section>
-  );
-}
-
-function ArticleList({ articles }: { articles: DocsArticle[] }) {
-  return (
-    <ul className="grid gap-3 sm:grid-cols-2">
-      {articles.map((article) => (
-        <li key={article.slug}>
-          <TurboLink
-            href={pathsConfig.marketing.docs.article(article.slug)}
-            className="block h-full rounded-xl focus-visible:outline-2"
+            </div>
+          </div>
+        </PageBand>
+      ) : (
+        groupArticles(articles).map((group) => (
+          <PageBand
+            key={group.category}
+            aria-labelledby={`docs-${group.category}`}
+            className={reading.group}
           >
-            <Card className="hover:border-primary h-full transition-colors">
-              <CardHeader>
-                <CardTitle className="text-base">{article.title}</CardTitle>
-                <CardDescription>{article.description}</CardDescription>
-              </CardHeader>
-            </Card>
-          </TurboLink>
-        </li>
-      ))}
-    </ul>
+            <h2 id={`docs-${group.category}`} className={reading.side}>
+              {t(`docs.category.${group.category}`)}
+            </h2>
+            <div className={reading.main}>
+              <ArticleRows articles={group.articles} />
+            </div>
+          </PageBand>
+        ))
+      )}
+    </SitePage>
   );
 }
-
-const getArticles = (locale: string) =>
-  getContentItems({
-    collection: CollectionType.DOCS,
-    locale,
-    sortBy: "order",
-    sortOrder: SortOrder.ASCENDING,
-  }).items.filter((item) => !isContentHidden(CollectionType.DOCS, item.slug));
 
 const readQuery = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value)?.trim().slice(0, 100) ?? "";
-
-type DocsArticle = ReturnType<typeof getArticles>[number];
 
 export async function generateMetadata({ params, searchParams }: PageProps) {
   const { locale } = await params;
@@ -166,7 +122,7 @@ export async function generateMetadata({ params, searchParams }: PageProps) {
   const { t } = await getTranslation({ ns: "common", locale });
 
   return getMetadata({
-    title: t("docs.label"),
+    title: t("helpGuides"),
     description: t("docs.description"),
     canonical: pathsConfig.marketing.docs.index,
     availableIn: getContentLocales(CollectionType.DOCS),

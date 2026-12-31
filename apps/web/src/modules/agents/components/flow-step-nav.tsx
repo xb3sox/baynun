@@ -120,7 +120,7 @@ function StepMark({
       aria-hidden="true"
       className={cn(
         "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
-        !isCurrent && !isDone && "bg-card",
+        !isCurrent && !isDone && "border-input bg-card",
         isCurrent && "border-primary bg-primary text-primary-foreground",
         isDone && "text-success bg-success/12 border-transparent",
       )}

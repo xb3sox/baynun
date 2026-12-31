@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dialogNoticeKey, noticeFeedback } from "./notice";
+import { dialogNoticeKey, noticeFeedback, willReachOnWhatsApp } from "./notice";
 
 describe("noticeFeedback", () => {
   it("says where the customer was told", () => {
@@ -83,5 +83,61 @@ describe("dialogNoticeKey", () => {
     expect(dialogNoticeKey("telegram")).toBe("dialog.notice.telegram");
     expect(dialogNoticeKey("api")).toBe("dialog.notice.other");
     expect(dialogNoticeKey(undefined)).toBe("dialog.notice.other");
+  });
+});
+
+const mapped = (over = {}) => ({
+  status: "approved",
+  appointmentNotice: "cancel",
+  variableCount: 2,
+  ...over,
+});
+
+describe("willReachOnWhatsApp", () => {
+  const closed = { windowOpen: false, optedOut: false };
+  const all = { hasTime: true, hasService: true };
+
+  it("reaches everyone inside the reply window", () => {
+    for (const action of ["confirm", "reject", "cancel"] as const) {
+      const open = { windowOpen: true, optedOut: true };
+      expect(willReachOnWhatsApp(open, action, undefined, all)).toBe(true);
+    }
+  });
+
+  it("never tells of a rejection after it, whatever is mapped", () => {
+    expect(willReachOnWhatsApp(closed, "reject", [mapped()], all)).toBe(false);
+  });
+
+  it("needs the action's own approved template after it", () => {
+    const answer = (templates: ReturnType<typeof mapped>[]) =>
+      willReachOnWhatsApp(closed, "cancel", templates, all);
+    expect(answer([mapped()])).toBe(true);
+    expect(answer([])).toBe(false);
+    expect(answer([mapped({ status: "rejected" })])).toBe(false);
+    expect(answer([mapped({ appointmentNotice: "confirm" })])).toBe(false);
+    const optedOut = { windowOpen: false, optedOut: true };
+    expect(willReachOnWhatsApp(optedOut, "cancel", [mapped()], all)).toBe(
+      false,
+    );
+  });
+
+  it("sends no template with a value missing", () => {
+    const none = { hasTime: false, hasService: true };
+    expect(willReachOnWhatsApp(closed, "cancel", [mapped()], none)).toBe(false);
+    const noService = { hasTime: true, hasService: false };
+    const long = mapped({ variableCount: 3 });
+    expect(willReachOnWhatsApp(closed, "cancel", [long], noService)).toBe(
+      false,
+    );
+    // Two languages, one of them short enough: the API picks, not we.
+    expect(
+      willReachOnWhatsApp(closed, "cancel", [long, mapped()], noService),
+    ).toBeUndefined();
+  });
+
+  it("promises nothing while the templates are unknown", () => {
+    expect(
+      willReachOnWhatsApp(closed, "cancel", undefined, all),
+    ).toBeUndefined();
   });
 });

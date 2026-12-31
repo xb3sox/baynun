@@ -1,6 +1,5 @@
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
-import { Spinner } from "@workspace/ui-web/spinner";
+import { RetryButton as SharedRetryButton } from "@workspace/ui-web/error-retry";
 
 /** Centered message for empty, error and "nothing selected" states. */
 export function Notice({
@@ -25,21 +24,13 @@ export function Notice({
   );
 }
 
-/** "Try again" under a failed read. It stays put, and focused, while trying. */
-export function RetryButton({
-  query,
-}: {
-  query: { isFetching: boolean; refetch: () => unknown };
-}) {
+/** "Try again" beside a failed read. It stays put, and focused, while trying. */
+export function RetryButton({ query }: { query: { refetch: () => unknown } }) {
   const { t } = useTranslation("dashboard");
   return (
-    <Button
-      variant="outline"
-      aria-busy={query.isFetching}
-      onClick={() => void query.refetch()}
-    >
-      {query.isFetching ? <Spinner /> : null}
-      {t("inbox.retry")}
-    </Button>
+    <SharedRetryButton
+      label={t("inbox.retry")}
+      onRetry={() => query.refetch()}
+    />
   );
 }

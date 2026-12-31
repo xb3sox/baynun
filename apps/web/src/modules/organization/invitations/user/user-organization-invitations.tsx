@@ -13,7 +13,6 @@ import {
   Modal,
   ModalBody,
   ModalContent,
-  ModalDescription,
   ModalHeader,
   ModalTitle,
   ModalTrigger,
@@ -59,16 +58,11 @@ export const UserOrganizationInvitationsBanner = () => {
       className="bg-card flex w-full flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-4"
     >
       <Icons.Mail aria-hidden className="text-muted-foreground size-5" />
-      <div className="min-w-0 flex-1 text-sm">
-        <h2 id={BANNER_TITLE_ID} className="font-medium">
-          {t("invitations.user.banner.title", {
-            count: pendingInvitations.length,
-          })}
-        </h2>
-        <p className="text-muted-foreground">
-          {t("invitations.user.banner.description")}
-        </p>
-      </div>
+      <h2 id={BANNER_TITLE_ID} className="min-w-0 flex-1 text-sm font-medium">
+        {t("invitations.user.banner.title", {
+          count: pendingInvitations.length,
+        })}
+      </h2>
       <UserOrganizationInvitationsListModal
         invitations={pendingInvitations}
         render={
@@ -208,11 +202,8 @@ export const UserOrganizationInvitationsListModal = ({
     >
       <ModalTrigger render={render} />
       <ModalContent>
-        <ModalHeader>
+        <ModalHeader className="max-md:items-start max-md:text-start">
           <ModalTitle>{t("invitations.user.list.title")}</ModalTitle>
-          <ModalDescription>
-            {t("invitations.user.list.description")}
-          </ModalDescription>
         </ModalHeader>
 
         <ModalBody className="min-w-0 max-md:pb-6">

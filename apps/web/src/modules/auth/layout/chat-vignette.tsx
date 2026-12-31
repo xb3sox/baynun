@@ -16,20 +16,25 @@ export const AuthChatVignette = async () => {
       data-testid="auth-chat-vignette"
       className="flex w-full flex-col gap-3"
     >
-      <Bubble align="end" variant="outline">
-        <BubbleContent dir="auto">
-          {t("landing.answers.question")}
-        </BubbleContent>
-      </Bubble>
-      <Bubble variant="ai">
-        <BubbleContent dir="auto">{t("landing.answers.answer")}</BubbleContent>
-      </Bubble>
-      <SourcePill
-        name={t("landing.answers.source")}
-        size="sm"
-        className="bg-card"
-      />
-      <figcaption className="text-muted-foreground mt-1 text-sm">
+      <div className="bg-card flex flex-col gap-3 rounded-xl border p-5">
+        {/* The colours of the chat on a customer's screen. */}
+        <Bubble align="end">
+          <BubbleContent dir="auto" className="text-sm">
+            {t("landing.answers.question")}
+          </BubbleContent>
+        </Bubble>
+        <Bubble variant="secondary">
+          <BubbleContent dir="auto" className="text-sm">
+            {t("landing.answers.answer")}
+          </BubbleContent>
+        </Bubble>
+        <SourcePill
+          name={t("landing.answers.source")}
+          size="sm"
+          className="border-border"
+        />
+      </div>
+      <figcaption className="text-muted-foreground text-center text-sm">
         {t("landing.example")}
       </figcaption>
     </figure>

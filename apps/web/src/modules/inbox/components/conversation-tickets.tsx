@@ -22,6 +22,7 @@ import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { inbox } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { labelDotClass } from "../lib/labels";
+import { ONE_LINE } from "../lib/one-line";
 import { useErrorMessage } from "../lib/use-inbox-mutations";
 import { HandlingStatus } from "./conversation-meta";
 import { DetailsSection, QUIET_MENU, QUIET_TRIGGER } from "./details-parts";
@@ -109,7 +110,7 @@ function StatusName({ name, color }: { name: string; color: string }) {
         aria-hidden
         className={cn("size-2 shrink-0 rounded-full", labelDotClass(color))}
       />
-      <span dir="auto" className="min-w-0 truncate">
+      <span dir="auto" className={ONE_LINE}>
         {name}
       </span>
     </span>
@@ -165,11 +166,11 @@ export function RelatedConversations({
             {children.map((child) => (
               <li key={child.id}>
                 <Link href={hrefOf(child.id)} className={ROW}>
-                  <Icons.CheckSquare
+                  <Icons.Ticket
                     aria-hidden
                     className="text-muted-foreground size-4 shrink-0"
                   />
-                  <span dir="auto" className="min-w-0 flex-1 truncate">
+                  <span dir="auto" className={cn(ONE_LINE, "flex-1")}>
                     {child.title ?? t("inbox.tickets.untitled")}
                   </span>
                   <HandlingStatus status={child.status} />
@@ -187,11 +188,11 @@ export function RelatedConversations({
               {mergedFrom.map((source) => (
                 <li key={source.id}>
                   <Link href={hrefOf(source.id)} className={ROW}>
-                    <Icons.Link2
+                    <Icons.Merge
                       aria-hidden
                       className="text-muted-foreground size-4 shrink-0"
                     />
-                    <span className="min-w-0 flex-1 truncate">
+                    <span className={cn(ONE_LINE, "flex-1")}>
                       {t(`inbox.channels.${source.channel}`)}
                     </span>
                     <time
@@ -253,12 +254,12 @@ export function TicketActions({
     <>
       {conversation.contact?.id ? (
         <ActionRow onClick={() => setMergeOpen(true)}>
-          <Icons.Link2 aria-hidden />
+          <Icons.Merge aria-hidden />
           {t("inbox.tickets.merge")}
         </ActionRow>
       ) : null}
       <ActionRow onClick={() => setChildOpen(true)}>
-        <Icons.CheckSquare aria-hidden />
+        <Icons.Ticket aria-hidden />
         {t("inbox.tickets.newChild")}
       </ActionRow>
       <ChildTicketDialog

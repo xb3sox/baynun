@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   scenariosError: null as Error | null,
   latestRunStatus: "failed" as "running" | "passed" | "failed" | "errored",
   simulator: "fake" as "fake" | "live",
+  error: undefined as string | undefined,
+  liveVersion: 1 as number | null,
 }));
 
 vi.mock("@workspace/i18n", () => ({
@@ -54,6 +56,19 @@ vi.mock("~/lib/auth/client", () => ({
       }) => roles[role].authorize(permissions).success,
     },
   },
+}));
+// The leave guard needs the app's router, which a static render has none of.
+vi.mock("~/modules/common/hooks/use-locale-router", () => ({
+  useLocaleRouter: () => ({ push: () => undefined }),
+}));
+vi.mock("../../hooks/use-agent-workspace", () => ({
+  useAgentWorkspace: () => ({
+    publishWaiting: false,
+    liveVersion: state.liveVersion,
+  }),
+}));
+vi.mock("../../components/agent-page-skeleton", () => ({
+  AgentPageSkeleton: () => null,
 }));
 vi.mock("../../hooks/use-api-error-text", () => ({
   useApiErrorText: () => (error: unknown) =>
@@ -103,12 +118,23 @@ const detail = (): EvalRunDetail => ({
       grounded: true,
       handedOff: false,
       passed: false,
+      error: state.error,
       transcript: [
         { role: "customer", content: "متى تفتحون؟" },
         { role: "agent", content: "ما عندي معلومة عن هذا.", refused: true },
       ],
     },
   ],
+  feedbackComparison: {
+    baselineVersionNumber: 1,
+    changedFields: [],
+    cases: 1,
+    errored: 0,
+    candidatePassed: 0,
+    baselinePassed: 1,
+    regressions: ["Opening hours"],
+    fixes: [],
+  },
 });
 
 vi.mock("@tanstack/react-query", () => ({
@@ -152,6 +178,8 @@ beforeEach(() => {
   state.scenariosError = null;
   state.latestRunStatus = "failed";
   state.simulator = "fake";
+  state.error = undefined;
+  state.liveVersion = 1;
 });
 
 describe("EvalsView permissions", () => {
@@ -163,13 +191,13 @@ describe("EvalsView permissions", () => {
     expect(hasControl(controls, "agents.evals.run.start")).toBe(false);
     expect(hasControl(controls, "agents.evals.scenarios.new")).toBe(false);
     expect(hasControl(controls, "agents.evals.scenarios.edit")).toBe(false);
-    expect(hasControl(controls, "agents.evals.scenarios.delete")).toBe(false);
+    expect(hasControl(controls, "ui.moreActions")).toBe(false);
     // The gate is shown, but only the owner can flip it.
     expect(gate?.getAttribute("aria-checked")).toBe("true");
     expect(gate?.hasAttribute("data-disabled")).toBe(true);
     // The latest run's scored chat is visible to everyone.
-    expect(text).toContain("agents.evals.result.goalMissed");
-    expect(text).toContain("agents.evals.result.grounded");
+    expect(text).toContain("agents.evals.result.reason.noAnswer");
+    expect(text).toContain("agents.evals.run.status.failed");
   });
 
   it("lets an admin manage scenarios and runs, but not the publish gate", () => {
@@ -178,7 +206,8 @@ describe("EvalsView permissions", () => {
     expect(hasControl(controls, "agents.evals.run.start")).toBe(true);
     expect(hasControl(controls, "agents.evals.scenarios.new")).toBe(true);
     expect(hasControl(controls, "agents.evals.scenarios.edit")).toBe(true);
-    expect(hasControl(controls, "agents.evals.scenarios.delete")).toBe(true);
+    // Edit and Delete sit in the row's menu.
+    expect(hasControl(controls, "ui.moreActions")).toBe(true);
     expect(text).toContain("agents.evals.gate.ownerOnly");
     expect(gate?.hasAttribute("data-disabled")).toBe(true);
   });
@@ -201,6 +230,43 @@ describe("EvalsView permissions", () => {
     expect(passed.text).not.toContain("agents.evals.run.offlineNote");
   });
 
+  it("says in the summary itself that a run was only a setup check", () => {
+    const summary = 'agents.evals.run.summary:{"version":2';
+    expect(render(MemberRole.OWNER).text).toContain(
+      `agents.evals.run.setupCheck ${summary}`,
+    );
+    state.simulator = "live";
+    const { text } = render(MemberRole.OWNER);
+    expect(text).toContain(summary);
+    expect(text).not.toContain("agents.evals.run.setupCheck");
+  });
+
+  it("does not call a chat that never ran a failed one", () => {
+    state.error = "The chat could not be played";
+    const { text, controls } = render(MemberRole.ADMIN);
+    // In the table and in the results.
+    expect(text.split("agents.evals.run.status.notPlayed")).toHaveLength(3);
+    expect(text).not.toContain("agents.evals.run.status.failed");
+    expect(text).toContain('agents.evals.feedback.errored:{"errored":1}');
+    expect(text).toContain("agents.evals.result.runAgain");
+    expect(hasControl(controls, "agents.evals.run.status")).toBe(false);
+    // Publishing stays held back: it did not pass either.
+    expect(text).toContain("agents.evals.gate.notPassed");
+    expect(render(MemberRole.MEMBER).text).not.toContain(
+      "agents.evals.result.runAgain",
+    );
+  });
+
+  it("says when the version it was compared with is no longer live", () => {
+    expect(render(MemberRole.OWNER).text).toContain(
+      'agents.evals.feedback.live:{"version":1',
+    );
+    state.liveVersion = 2;
+    expect(render(MemberRole.OWNER).text).toContain(
+      'agents.evals.feedback.liveThen:{"version":1',
+    );
+  });
+
   it("disables the run button while a run plays", () => {
     state.latestRunStatus = "running";
     const { host } = render(MemberRole.ADMIN);
@@ -208,6 +274,14 @@ describe("EvalsView permissions", () => {
       button.textContent?.includes("agents.evals.run.running"),
     );
     expect(run?.disabled).toBe(true);
+  });
+
+  it("points to the results of a finished run, never of one still playing", () => {
+    expect(render(MemberRole.ADMIN).text).toContain("agents.evals.seeResults");
+    state.latestRunStatus = "running";
+    const { text } = render(MemberRole.ADMIN);
+    expect(text).not.toContain("agents.evals.seeResults");
+    expect(text).not.toContain("agents.evals.result.reason.noAnswer");
   });
 
   it("says why the tests did not load and offers a retry (#128)", () => {

@@ -69,7 +69,7 @@ export const EmailForm = ({
       />
       <FormError message={send.problem?.message} />
       <SubmitButton isSubmitting={send.isPending} disabled={seconds > 0}>
-        {seconds > 0 ? t("inbox.wait", { seconds }) : children}
+        {seconds > 0 ? t("inbox.resendIn", { count: seconds }) : children}
       </SubmitButton>
     </form>
   );

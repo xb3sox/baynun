@@ -16,6 +16,7 @@ import {
   KNOWLEDGE_FILE_LABELS,
 } from "../lib/knowledge";
 import { summarize } from "../lib/upload-queue";
+import { FORM, FormBar } from "./knowledge-form";
 
 import type {
   RejectedFile,
@@ -26,7 +27,14 @@ import type { UploadItem } from "../lib/upload-queue";
 type Uploads = ReturnType<typeof useKnowledgeUploads>;
 
 /** Files are accepted by drag and drop or by the picker; both feed one queue. */
-export function KnowledgeFilesTab({ uploads }: { uploads: Uploads }) {
+export function KnowledgeFilesTab({
+  uploads,
+  onTest,
+}: {
+  uploads: Uploads;
+  /** Offers "Test it" once the files are read. */
+  onTest: () => void;
+}) {
   const { t, i18n } = useTranslation("dashboard");
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -46,7 +54,7 @@ export function KnowledgeFilesTab({ uploads }: { uploads: Uploads }) {
     items.length > 0 ? t("agents.sources.files.announce", summary) : "";
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={FORM}>
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
@@ -61,15 +69,22 @@ export function KnowledgeFilesTab({ uploads }: { uploads: Uploads }) {
           accept(event.dataTransfer.files);
         }}
         className={cn(
-          "hover:bg-accent/50 focus-visible:outline-ring flex min-h-36 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+          "hover:bg-secondary focus-visible:outline-ring border-input flex min-h-28 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-4 py-5 text-center text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:min-h-36",
           dragging && "border-primary bg-primary/5",
         )}
       >
-        <Icons.Upload aria-hidden className="text-muted-foreground size-6" />
-        <span className="text-sm font-medium">
-          {t("agents.sources.files.drop")}
+        <Icons.Upload
+          aria-hidden
+          className="text-muted-foreground mb-1 size-5"
+        />
+        <span className="font-medium">
+          {/* Nobody drags a file on a phone. */}
+          <span className="sm:hidden">{t("agents.sources.files.choose")}</span>
+          <span className="max-sm:hidden">
+            {t("agents.sources.files.drop")}
+          </span>
         </span>
-        <span className="text-muted-foreground text-xs">
+        <span className="text-muted-foreground text-[0.8125rem]">
           {t("agents.sources.files.hint", {
             types: KNOWLEDGE_FILE_LABELS.join(", "),
             size,
@@ -93,20 +108,19 @@ export function KnowledgeFilesTab({ uploads }: { uploads: Uploads }) {
       />
 
       {rejected.length > 0 && (
-        <ul
-          role="alert"
-          className="border-destructive/20 bg-destructive/5 text-destructive flex flex-col gap-1 rounded-lg border px-4 py-3 text-sm"
-        >
-          {rejected.map((file, index) => (
-            <li key={`${file.name}-${index}`}>
-              <bdi dir="ltr">{file.name}</bdi>:{" "}
-              {t(`agents.sources.files.rejected.${file.reason}`, {
-                size,
-                types: KNOWLEDGE_FILE_LABELS.join(", "),
-              })}
-            </li>
-          ))}
-        </ul>
+        <div role="alert" className="text-destructive text-sm wrap-anywhere">
+          <ul className="flex flex-col gap-1">
+            {rejected.map((file, index) => (
+              <li key={`${file.name}-${index}`}>
+                <bdi>{file.name}</bdi>:{" "}
+                {t(`agents.sources.files.rejected.${file.reason}`, {
+                  size,
+                  types: KNOWLEDGE_FILE_LABELS.join(", "),
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <div role="status" aria-live="polite" className="sr-only">
@@ -114,9 +128,9 @@ export function KnowledgeFilesTab({ uploads }: { uploads: Uploads }) {
       </div>
 
       {items.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col">
           {items.map((item) => (
-            <FileRow
+            <UploadRow
               key={item.id}
               item={item}
               locale={i18n.language}
@@ -125,21 +139,19 @@ export function KnowledgeFilesTab({ uploads }: { uploads: Uploads }) {
           ))}
         </ul>
       )}
-      {items.some((item) => item.stage === "ready") && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          onClick={uploads.clearFinished}
-        >
-          {t("agents.sources.files.clearFinished")}
-        </Button>
+      {summary.ready > 0 && summary.active === 0 && (
+        <FormBar>
+          <Button onClick={onTest}>{t("agents.dock.testIt")}</Button>
+          <Button variant="outline" onClick={uploads.clearFinished}>
+            {t("agents.sources.files.clearFinished")}
+          </Button>
+        </FormBar>
       )}
     </div>
   );
 }
 
-function FileRow({
+function UploadRow({
   item,
   locale,
   uploads,
@@ -149,43 +161,35 @@ function FileRow({
   uploads: Uploads;
 }) {
   const { t } = useTranslation("dashboard");
-  const stageLabel =
-    item.stage === "uploading"
-      ? t("agents.sources.files.stage.uploading", { percent: item.progress })
-      : t(`agents.sources.files.stage.${item.stage}`);
+  const { stage } = item;
+  const canCancel = stage === "queued" || stage === "uploading";
+  const canRetry = stage === "failed" || stage === "canceled";
 
   return (
-    <li className="bg-card flex flex-col gap-2 rounded-lg border px-3 py-3 text-sm">
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 shrink-0">
-          {item.stage === "uploading" || item.stage === "processing" ? (
-            <Spinner aria-hidden className="text-primary" />
-          ) : item.stage === "ready" ? (
-            <Icons.CircleCheck aria-hidden className="text-success size-4" />
-          ) : item.stage === "failed" ? (
-            <Icons.TriangleAlert
-              aria-hidden
-              className="text-destructive size-4"
-            />
-          ) : (
-            <Icons.FileText
-              aria-hidden
-              className="text-muted-foreground size-4"
-            />
-          )}
+    <li className="flex flex-col gap-2 py-3 text-sm not-last:border-b">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="flex shrink-0 self-start pt-0.5 [&_svg]:size-4"
+        >
+          {STAGE_ICONS[stage]}
         </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="truncate font-medium">
-            <bdi dir="ltr">{item.name}</bdi>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p dir="auto" title={item.name} className="w-fit max-w-full truncate">
+            {item.name}
           </p>
-          <p className="text-muted-foreground text-xs">
-            <bdi dir="ltr">{formatBytes(item.size, locale)}</bdi>
+          <p className="text-muted-foreground text-[0.8125rem] tabular-nums">
+            {formatBytes(item.size, locale)}
             {" · "}
-            {stageLabel}
+            {stage === "uploading"
+              ? t("agents.sources.files.stage.uploading", {
+                  percent: item.progress,
+                })
+              : t(`agents.sources.files.stage.${stage}`)}
           </p>
         </div>
-        <div className="flex shrink-0 gap-1">
-          {(item.stage === "queued" || item.stage === "uploading") && (
+        <div className="-me-2 flex shrink-0 items-center gap-1">
+          {canCancel && (
             <Button
               size="sm"
               variant="ghost"
@@ -194,7 +198,7 @@ function FileRow({
               {t("agents.sources.files.cancel")}
             </Button>
           )}
-          {(item.stage === "failed" || item.stage === "canceled") && (
+          {canRetry && (
             <Button
               size="sm"
               variant="outline"
@@ -203,9 +207,7 @@ function FileRow({
               {t("agents.sources.files.retry")}
             </Button>
           )}
-          {(item.stage === "failed" ||
-            item.stage === "canceled" ||
-            item.stage === "ready") && (
+          {(canRetry || stage === "ready") && (
             <Button
               size="icon-sm"
               variant="ghost"
@@ -217,24 +219,30 @@ function FileRow({
           )}
         </div>
       </div>
-      {item.stage === "uploading" && (
+      {stage === "uploading" && (
         <Progress
+          className="ms-7 w-auto"
           value={item.progress}
           aria-label={t("agents.sources.files.progressLabel", {
             name: item.name,
           })}
         />
       )}
-      {item.stage === "failed" && item.error && (
-        <div className="text-destructive text-xs">
-          <p>{item.error.summary}</p>
-          {item.error.detail && (
-            <p className="text-muted-foreground mt-0.5 break-words" dir="auto">
-              {item.error.detail}
-            </p>
-          )}
-        </div>
+      {/* The line above says that it failed; this one says why. */}
+      {stage === "failed" && item.error && (
+        <p className="text-destructive ms-7 text-[0.8125rem] wrap-anywhere">
+          <bdi>{item.error.detail ?? item.error.summary}</bdi>
+        </p>
       )}
     </li>
   );
 }
+
+const STAGE_ICONS: Record<UploadItem["stage"], React.ReactNode> = {
+  queued: <Icons.Circle className="text-muted-foreground" />,
+  uploading: <Spinner className="text-primary" />,
+  processing: <Spinner className="text-primary" />,
+  ready: <Icons.CircleCheck className="text-success" />,
+  failed: <Icons.CircleX className="text-destructive" />,
+  canceled: <Icons.Ban className="text-muted-foreground" />,
+};

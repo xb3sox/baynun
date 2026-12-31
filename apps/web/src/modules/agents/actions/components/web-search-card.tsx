@@ -1,21 +1,18 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertDescription } from "@workspace/ui-web/alert";
-import { Badge } from "@workspace/ui-web/badge";
-import { Button } from "@workspace/ui-web/button";
-import { Icons } from "@workspace/ui-web/icons";
-import { Input } from "@workspace/ui-web/input";
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import { Spinner } from "@workspace/ui-web/spinner";
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui-web/field";
+import { SettingRow } from "@workspace/ui-web/setting-row";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 import { Switch } from "@workspace/ui-web/switch";
 import { toast } from "@workspace/ui-web/toast";
 
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
+import { Bone } from "~/modules/common/states/skeletons";
 
+import { BehaviourSection } from "../../behaviour/behaviour-section";
 import { useApiErrorText } from "../../hooks/use-api-error-text";
 import { ApiError } from "../../lib/api-error";
 import {
@@ -24,8 +21,11 @@ import {
   saveWebSearch,
   webSearchKey,
 } from "../lib/actions-api";
+import { SavedChips } from "./saved-chips";
 
 import type { WebSearchSettings } from "../lib/actions-api";
+
+const ID = "web-search";
 
 /**
  * Issue #509: the agent may search the web and read a page when its
@@ -52,41 +52,29 @@ export function WebSearchCard({
   });
 
   return (
-    <section
-      aria-labelledby="web-search-title"
-      className="bg-card flex flex-col gap-3 rounded-lg border p-4"
+    <BehaviourSection
+      id={ID}
+      title={t("agents.actions.webSearch.title")}
+      applies={canManage ? "saved" : undefined}
     >
-      <div className="flex flex-col gap-1">
-        <h2
-          id="web-search-title"
-          className="flex items-center gap-2 text-lg font-semibold"
-        >
-          <Icons.Globe2 aria-hidden className="size-4" />
-          {t("agents.actions.webSearch.title")}
-        </h2>
-        <p className="text-muted-foreground text-sm">
-          {t("agents.actions.webSearch.description")}
-        </p>
-      </div>
-
-      {query.isPending ? (
-        <Skeleton className="h-10 w-full" />
-      ) : query.isError ? (
-        <LoadErrorRow
-          title={t("agents.actions.webSearch.loadError")}
-          fix={errorText(query.error)}
-          retryLabel={t("agents.retry")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : (
+      {query.data ? (
         <WebSearchSettingsForm
           orgId={orgId}
           agentId={agentId}
           settings={query.data}
           canManage={canManage}
         />
+      ) : query.isError ? (
+        <LoadErrorRow
+          title={t("agents.actions.webSearch.loadError")}
+          fix={errorText(query.error)}
+          retryLabel={t("agents.retry")}
+          onRetry={() => query.refetch()}
+        />
+      ) : (
+        <Bone className="h-12 w-full" />
       )}
-    </section>
+    </BehaviourSection>
   );
 }
 
@@ -104,11 +92,6 @@ function WebSearchSettingsForm({
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const errorText = useApiErrorText();
-  const [draft, setDraft] = useState("");
-  const [isDraftInvalid, setDraftInvalid] = useState(false);
-  const inputId = `web-search-domain-${agentId}`;
-  const isEditable = canManage && settings.available;
-
   const save = useMutation({
     mutationFn: (next: { enabled: boolean; domains: string[] }) =>
       saveWebSearch(orgId, agentId, next),
@@ -118,165 +101,95 @@ function WebSearchSettingsForm({
         title: t("agents.actions.webSearch.saved"),
         type: "success",
       });
-      setDraft("");
     },
     // Shown translated below; skips the default raw-message toast.
     onError: () => undefined,
   });
-  const hasDomainError = isDraftInvalid || isInvalidDomainError(save.error);
-
-  const addDomain = () => {
-    const domain = draft.trim();
-    const isFull = settings.domains.length >= MAX_WEB_SEARCH_DOMAINS;
-    setDraftInvalid(!domain || isFull);
-    if (!domain || isFull) return;
-    save.mutate({
-      enabled: settings.enabled,
-      domains: [...settings.domains, domain],
-    });
-  };
+  const { available, quota } = settings;
+  const { enabled, domains } =
+    save.isPending && save.variables ? save.variables : settings;
 
   return (
-    <div className="flex flex-col gap-3">
-      {!settings.available && (
-        <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
-          <Icons.Info aria-hidden className="size-3.5 shrink-0" />
-          {t("agents.actions.webSearch.unavailable")}
-        </p>
-      )}
-      {settings.available && !canManage && (
-        <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
-          <Icons.Lock aria-hidden className="size-3.5 shrink-0" />
-          {t("agents.actions.webSearch.readOnly")}
-        </p>
-      )}
-
-      {canManage ? (
-        <label className="flex items-center gap-3 text-sm font-medium">
-          <Switch
-            checked={settings.enabled}
-            disabled={!isEditable || save.isPending}
-            onCheckedChange={(enabled) =>
-              save.mutate({ enabled, domains: settings.domains })
-            }
-          />
-          {t("agents.actions.webSearch.enabled")}
-        </label>
-      ) : (
-        <p className="flex items-center gap-2 text-sm font-medium">
-          {t("agents.actions.webSearch.enabled")}
-          <Badge variant={settings.enabled ? "success" : "outline"}>
-            {t(`agents.actions.state.${settings.enabled ? "on" : "off"}`)}
-          </Badge>
-        </p>
-      )}
-
-      <div className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">
-          {t("agents.actions.webSearch.domainsLabel")}
-        </span>
-        {settings.domains.length > 0 ? (
-          <ul
-            aria-label={t("agents.actions.webSearch.domainsOf")}
-            className="flex flex-wrap gap-1.5"
-          >
-            {settings.domains.map((domain) => (
-              <li
-                key={domain}
-                dir="auto"
-                className="bg-muted flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-xs"
-              >
-                {domain}
-                {isEditable && (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={save.isPending}
-                    aria-label={t("agents.actions.webSearch.removeDomain", {
-                      domain,
-                    })}
-                    onClick={() =>
-                      save.mutate({
-                        enabled: settings.enabled,
-                        domains: settings.domains.filter(
-                          (item) => item !== domain,
-                        ),
-                      })
-                    }
-                  >
-                    <Icons.X />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground text-xs">
-            {t("agents.actions.webSearch.anyDomain")}
-          </p>
+    <div className="flex flex-col gap-4">
+      <SettingRow
+        label={t("agents.actions.webSearch.enabled")}
+        htmlFor={ID}
+        descriptionId={`${ID}-hint`}
+        description={t(
+          available
+            ? "agents.actions.webSearch.description"
+            : "agents.actions.webSearch.unavailable",
         )}
-        <p className="text-muted-foreground text-xs">
-          {t("agents.actions.webSearch.domainsHint")}
+      >
+        {canManage ? (
+          <Switch
+            id={ID}
+            checked={enabled}
+            disabled={!available}
+            aria-describedby={`${ID}-hint`}
+            onCheckedChange={(next) => {
+              if (!save.isPending) save.mutate({ enabled: next, domains });
+            }}
+          />
+        ) : (
+          <StatusDot tone={enabled ? "success" : "neutral"}>
+            {t(`agents.actions.state.${enabled ? "on" : "off"}`)}
+          </StatusDot>
+        )}
+      </SettingRow>
+      {save.error ? (
+        <p role="alert" className="text-destructive text-sm">
+          {isInvalidDomainError(save.error)
+            ? t("agents.actions.webSearch.invalidDomain")
+            : errorText(save.error)}
         </p>
-      </div>
-
-      {isEditable && (
-        <form
-          noValidate
-          className="flex flex-col gap-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!save.isPending) addDomain();
-          }}
-        >
-          <div className="flex gap-2">
-            <Input
-              id={inputId}
-              dir="auto"
-              autoComplete="off"
-              value={draft}
-              placeholder={t("agents.actions.webSearch.domainsPlaceholder")}
-              aria-label={t("agents.actions.webSearch.addDomainLabel")}
-              aria-invalid={hasDomainError}
-              aria-describedby={hasDomainError ? `${inputId}-error` : undefined}
-              className="h-8 max-w-xs"
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <Button
-              type="submit"
-              variant="outline"
-              size="sm"
-              disabled={save.isPending}
-            >
-              {save.isPending ? <Spinner aria-hidden /> : <Icons.Plus />}
-              {t("agents.actions.webSearch.addDomain")}
-            </Button>
-          </div>
-          {hasDomainError && (
-            <p
-              id={`${inputId}-error`}
-              className="text-destructive text-xs"
-              role="alert"
-            >
-              {t("agents.actions.webSearch.invalidDomain")}
-            </p>
-          )}
-        </form>
-      )}
-
-      {save.isError && !isInvalidDomainError(save.error) && (
-        <Alert variant="destructive">
-          <Icons.TriangleAlert />
-          <AlertDescription>{errorText(save.error)}</AlertDescription>
-        </Alert>
-      )}
-
-      <p className="text-muted-foreground text-xs">
-        {t("agents.actions.webSearch.usage", {
-          used: settings.quota.used,
-          limit: settings.quota.limit,
-        })}
-      </p>
+      ) : null}
+      {canManage && available ? (
+        <Field>
+          <FieldLabel htmlFor={`${ID}-sites`}>
+            {t("agents.actions.webSearch.domainsLabel")}
+          </FieldLabel>
+          <SavedChips
+            id={`${ID}-sites`}
+            value={domains}
+            inputMode="url"
+            maxItems={MAX_WEB_SEARCH_DOMAINS}
+            placeholder={t("agents.actions.webSearch.domainsPlaceholder")}
+            removeLabel={(domain) =>
+              t("agents.actions.webSearch.removeDomain", { domain })
+            }
+            isInvalid={isInvalidDomainError(save.error)}
+            describedBy={`${ID}-sites-hint`}
+            onChange={(next) => {
+              if (next.join() !== domains.join()) {
+                save.mutate({ enabled, domains: next });
+              }
+            }}
+          />
+          <FieldDescription id={`${ID}-sites-hint`}>
+            {t("agents.actions.webSearch.domainsHint")}
+          </FieldDescription>
+        </Field>
+      ) : available ? (
+        <div className="text-sm">
+          <p className="font-medium">
+            {t("agents.actions.webSearch.domainsLabel")}
+          </p>
+          <p className="text-muted-foreground flex flex-wrap gap-x-3">
+            {domains.length > 0
+              ? domains.map((domain) => <bdi key={domain}>{domain}</bdi>)
+              : t("agents.actions.webSearch.anyDomain")}
+          </p>
+        </div>
+      ) : null}
+      {available ? (
+        <p className="text-muted-foreground text-sm tabular-nums">
+          {t("agents.actions.webSearch.usage", {
+            used: quota.used,
+            limit: quota.limit,
+          })}
+        </p>
+      ) : null}
     </div>
   );
 }

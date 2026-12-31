@@ -2,6 +2,7 @@ import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Icons } from "@workspace/ui-web/icons";
 
+import { ONE_LINE } from "../lib/one-line";
 import { handlingStateOf } from "../lib/state";
 
 import type { ConversationStatus, HandlingState } from "../lib/state";
@@ -66,8 +67,8 @@ const HANDLING_STYLE = {
 /**
  * Who answers now: AI, waiting for a human, a human, external, resolved. A
  * dot and a word, never colour alone (BRAND §4.5). `children` replaces the
- * short word where a sentence fits; `detail` (since when, or who) follows it
- * and is the last part to be cut.
+ * short word where a sentence fits; `detail` (since when, or who) follows it.
+ * How long somebody waits is never cut: without room it goes below the word.
  */
 export function HandlingStatus({
   status,
@@ -83,28 +84,39 @@ export function HandlingStatus({
   const { t } = useTranslation("dashboard");
   const state = handlingStateOf(status);
   const { text, dot } = HANDLING_STYLE[state];
+  const isWaiting = state === "waiting";
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-center gap-1.5 text-xs font-medium",
+        "inline-flex min-w-0 items-start gap-1.5 text-xs font-medium",
         text,
         className,
       )}
     >
-      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />
-      <span className="truncate">
-        {children ?? t(`inbox.handling.${state}`)}
+      <span aria-hidden className="flex h-lh shrink-0 items-center">
+        <span className={cn("size-2 rounded-full", dot)} />
       </span>
-      {detail ? (
-        <>
-          <span aria-hidden>·</span>
+      <span
+        className={cn(
+          "flex min-w-0 gap-x-3 overflow-x-clip",
+          isWaiting && "flex-wrap",
+        )}
+      >
+        <span className={ONE_LINE}>
+          {children ?? t(`inbox.handling.${state}`)}
+        </span>
+        {detail ? (
           <span
-            className={cn("flex min-w-0", state === "waiting" && "shrink-0")}
+            className={cn("relative flex", isWaiting ? "shrink-0" : "min-w-0")}
           >
+            {/* In the gap; at the start of a line it is outside, so unseen. */}
+            <span aria-hidden className="absolute -start-2">
+              ·
+            </span>
             {detail}
           </span>
-        </>
-      ) : null}
+        ) : null}
+      </span>
     </span>
   );
 }

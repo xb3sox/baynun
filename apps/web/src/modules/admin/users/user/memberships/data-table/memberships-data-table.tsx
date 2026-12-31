@@ -1,32 +1,27 @@
 "use client";
 
+import { useTranslation } from "@workspace/i18n";
 import { pickBy } from "@workspace/shared/utils";
-import { DataTable } from "@workspace/ui-web/data-table/data-table";
-import { DataTableSkeleton } from "@workspace/ui-web/data-table/data-table-skeleton";
-import { DataTableToolbar } from "@workspace/ui-web/data-table/data-table-toolbar";
 
 import { admin } from "~/modules/admin/lib/api";
+import { RelatedTable } from "~/modules/admin/users/table/related-table";
 import { useDataTable } from "~/modules/common/hooks/use-data-table";
 
 import { useColumns } from "./columns";
 
-interface MembershipsDataTableProps {
+export const MembershipsDataTable = ({
+  userId,
+}: {
   readonly userId: string;
-}
-
-export const MembershipsDataTable = ({ userId }: MembershipsDataTableProps) => {
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
   const columns = useColumns();
 
   const { table, query } = useDataTable({
     persistance: "local",
     columns,
     initialState: {
-      sorting: [
-        {
-          id: "organization.name",
-          desc: false,
-        },
-      ],
+      sorting: [{ id: "organization.name", desc: false }],
     },
     enableRowSelection: false,
     query: ({ page, perPage, sorting, filters }) =>
@@ -39,21 +34,16 @@ export const MembershipsDataTable = ({ userId }: MembershipsDataTableProps) => {
       }),
   });
 
-  if (query.isLoading) {
-    return (
-      <DataTableSkeleton
-        columnCount={4}
-        filterCount={3}
-        cellWidths={["20rem", "10rem", "7rem", "4rem"]}
-        shrinkZero
-      />
-    );
-  }
-
   return (
-    <div className="flex w-full flex-col gap-2">
-      <DataTableToolbar table={table} />
-      <DataTable table={table} />
-    </div>
+    <RelatedTable
+      id="account-section-0"
+      title={t("admin:users.user.memberships.title")}
+      isTitleHidden
+      table={table}
+      query={query}
+      emptyText={t("admin:users.user.memberships.empty")}
+      columns={4}
+      plain={["role", "createdAt"]}
+    />
   );
 };

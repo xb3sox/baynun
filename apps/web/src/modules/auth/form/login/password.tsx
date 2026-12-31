@@ -3,10 +3,11 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation } from "@tanstack/react-query";
 import { memo } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { passwordLoginSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { PasswordInput } from "@workspace/ui-web/input";
@@ -15,11 +16,14 @@ import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { onPromise } from "~/utils";
 
+import { TEXT_LINK } from "../../layout/auth-links";
 import { AFTER_SIGN_IN } from "../../lib/after-sign-in";
 import { auth } from "../../lib/api";
 import { shownInForm, useFormProblem } from "../../lib/form-problem";
 import { EmailField } from "../email-field";
-import { FormError, SubmitButton } from "../parts";
+import { CALM_FIELD, CALM_INPUT, FormError, SubmitButton } from "../parts";
+
+const PASSWORD_ERROR = "password-login-password-error";
 
 interface PasswordLoginFormProps {
   readonly redirectTo?: string;
@@ -55,6 +59,15 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
     // Stays busy until the browser has left for the next page.
     const isSubmitting = signIn.isPending || signIn.isSuccess;
 
+    const typed = useWatch({ control: form.control });
+    // About what was sent, not what was typed since.
+    const wrong =
+      problem?.isCredentials &&
+      typed.email === signIn.variables?.email &&
+      typed.password === signIn.variables?.password
+        ? problem.message
+        : undefined;
+
     return (
       <form
         method="post"
@@ -82,6 +95,7 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
               id="password-login-email"
               autoComplete="email webauthn"
               isInvalid={fieldState.invalid}
+              refusedBy={wrong && PASSWORD_ERROR}
               disabled={isSubmitting}
             />
           )}
@@ -91,41 +105,44 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
           <Controller
             name="password"
             control={form.control}
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid}>
-                <FieldLabel
-                  htmlFor="password-login-password"
-                  className="flex min-h-6 w-full items-center justify-between"
-                >
-                  {t("password")}
-                </FieldLabel>
-                <PasswordInput
-                  {...field}
-                  id="password-login-password"
-                  aria-invalid={fieldState.invalid}
-                  aria-describedby={
-                    fieldState.invalid
-                      ? "password-login-password-error"
-                      : undefined
-                  }
-                  autoComplete="current-password webauthn"
-                  required
-                  disabled={isSubmitting}
-                />
-                {fieldState.invalid && (
-                  <FieldError id="password-login-password-error">
-                    {field.value
-                      ? t("auth:register.passwordLength")
-                      : t("auth:register.passwordMissing")}
-                  </FieldError>
-                )}
-              </Field>
-            )}
+            render={({ field, fieldState }) => {
+              const missing = field.value
+                ? t("auth:register.passwordLength")
+                : t("auth:register.passwordMissing");
+              const error = fieldState.invalid ? missing : wrong;
+              return (
+                <Field data-invalid={Boolean(error)} className={CALM_FIELD}>
+                  <FieldLabel
+                    htmlFor="password-login-password"
+                    className="flex min-h-6 w-full items-center justify-between"
+                  >
+                    {t("password")}
+                  </FieldLabel>
+                  <PasswordInput
+                    {...field}
+                    id="password-login-password"
+                    aria-invalid={Boolean(error)}
+                    className={CALM_INPUT}
+                    aria-describedby={error ? PASSWORD_ERROR : undefined}
+                    autoComplete="current-password webauthn"
+                    required
+                    disabled={isSubmitting}
+                  />
+                  {error && (
+                    <FieldError id={PASSWORD_ERROR}>{error}</FieldError>
+                  )}
+                </Field>
+              );
+            }}
           />
 
           <TurboLink
             href={pathsConfig.auth.forgotPassword}
-            className="text-muted-foreground hover:text-foreground focus-visible:outline-ring absolute end-0 top-0 inline-flex min-h-6 items-center rounded-sm text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+            // On the label's line, with room for a finger around it.
+            className={cn(
+              TEXT_LINK,
+              "absolute end-0 top-0 max-md:min-h-6 max-md:after:absolute max-md:after:inset-x-0 max-md:after:-top-3 max-md:after:-bottom-2",
+            )}
           >
             {t("account.password.forgot.label")}
           </TurboLink>
@@ -155,7 +172,9 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
           )}
         />
 
-        <FormError message={problem?.message} />
+        <FormError
+          message={problem?.isCredentials ? undefined : problem?.message}
+        />
         <SubmitButton isSubmitting={isSubmitting}>
           {t("login.cta")}
         </SubmitButton>

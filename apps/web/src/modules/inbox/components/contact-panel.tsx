@@ -19,6 +19,7 @@ import {
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
+import { isolate } from "~/modules/common/records/format";
 import { PersonAvatar } from "~/modules/common/records/person-avatar";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
@@ -51,6 +52,9 @@ interface ContactDetailsProps {
 }
 
 export const CONTACT_PANEL_ID = "inbox-contact-panel";
+
+/** A closed part. Its arrow is under the arrows of the pickers above. */
+const FOLD = "px-4 py-1 [&>button>svg]:me-0";
 
 /**
  * Who the customer is, who answers them, what was saved, and what is needed
@@ -355,7 +359,7 @@ function AboutThisChat({ conversation }: { conversation: ConversationDetail }) {
   return (
     <Disclosure
       label={t("inbox.details.about")}
-      className="px-4 py-1"
+      className={FOLD}
       contentClassName="pt-0 pb-3"
     >
       <DetailList>
@@ -375,15 +379,15 @@ function AboutThisChat({ conversation }: { conversation: ConversationDetail }) {
         </DetailRow>
         {procedure ? (
           <DetailRow label={t("inbox.procedure.label")}>
-            <span dir="auto">
-              {procedure.status === "completed"
-                ? t("inbox.procedure.completed", { name: procedure.name })
-                : t("inbox.procedure.active", {
-                    name: procedure.name,
-                    step: procedure.step,
-                    count: procedure.stepCount,
-                  })}
-            </span>
+            {procedure.status === "completed"
+              ? t("inbox.procedure.completed", {
+                  name: isolate(procedure.name),
+                })
+              : t("inbox.procedure.active", {
+                  name: isolate(procedure.name),
+                  step: procedure.step,
+                  count: procedure.stepCount,
+                })}
           </DetailRow>
         ) : null}
         {csatRating ? (
@@ -418,7 +422,7 @@ function OtherActions({
   return (
     <Disclosure
       label={t("inbox.details.more")}
-      className="px-4 py-1"
+      className={FOLD}
       contentClassName="-mx-2 flex flex-col pt-0 pb-3"
     >
       <ActionRow onClick={() => setExportOpen(true)}>
@@ -483,7 +487,8 @@ export function ContactSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full gap-0 overflow-hidden data-[side=left]:w-full data-[side=right]:w-full max-sm:data-[side=left]:border-r-0 max-sm:data-[side=right]:border-l-0 sm:max-w-sm min-[90rem]:hidden">
-        <SheetHeader className="border-b py-3.5">
+        {/* One line, as tall as the close button needs to stand beside it. */}
+        <SheetHeader className="min-h-13 justify-center border-b py-2 sm:min-h-16">
           <SheetTitle>{t("inbox.contact.title")}</SheetTitle>
           <SheetDescription className="sr-only">
             {t("inbox.contact.description")}

@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   role: "member",
   isMemberLoading: false,
   contacts: [] as ContactSummary[],
+  segments: [] as { id: string; name: string; filter: object }[],
 }));
 
 vi.mock("@workspace/i18n", () => ({
@@ -33,6 +34,7 @@ vi.mock("~/config/paths", () => ({
     dashboard: {
       organization: () => ({
         contacts: { contact: (id: string) => `/contacts/${id}` },
+        newMission: "/missions/new",
       }),
     },
   },
@@ -45,13 +47,11 @@ vi.mock("~/modules/organization/hooks/use-active-organization", () => ({
   }),
 }));
 vi.mock("~/modules/common/turbo-link", () => ({
-  TurboLink: ({
-    href,
-    children,
-  }: {
-    href: string;
-    children?: React.ReactNode;
-  }) => <a href={href}>{children}</a>,
+  TurboLink: ({ href, children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props} href={href}>
+      {children}
+    </a>
+  ),
 }));
 
 const NOURA: ContactSummary = {
@@ -78,10 +78,10 @@ const json = (body: unknown) =>
 let root: Root;
 let box: HTMLDivElement;
 
-const show = async () => {
+const show = async (searchParams = "") => {
   await act(async () => {
     root.render(
-      <NuqsTestingAdapter>
+      <NuqsTestingAdapter searchParams={searchParams}>
         <QueryClientProvider
           client={
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -114,13 +114,14 @@ beforeEach(() => {
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
     const path = new URL(input instanceof Request ? input.url : input).pathname;
     if (path.endsWith("/fields")) return json({ fields: [] });
-    if (path.endsWith("/segments")) return json({ segments: [] });
+    if (path.endsWith("/segments")) return json({ segments: state.segments });
     if (path.endsWith("/labels")) return json({ labels: [] });
     return json({ contacts: state.contacts, nextCursor: null });
   });
   state.role = "member";
   state.isMemberLoading = false;
   state.contacts = [NOURA];
+  state.segments = [];
   box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
@@ -172,5 +173,27 @@ describe("who can do what on the contacts list", () => {
     state.isMemberLoading = true;
     await show();
     expect(buttons()).toEqual(["filter", "ui.moreActions"]);
+  });
+
+  it.each([
+    ["member", []],
+    ["admin", ["/missions/new?segment=seg_1"]],
+  ])("starts a mission with a segment: %s", async (role, links) => {
+    state.role = role;
+    state.segments = [{ id: "seg_1", name: "Renewals", filter: {} }];
+    await show("?segment=seg_1");
+    const trigger = box.querySelector<HTMLElement>(
+      "#contacts-segment ~ [aria-haspopup=menu]",
+    );
+    expect(trigger).not.toBeNull();
+    await act(async () => trigger?.click());
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("contacts.segments.delete"),
+    );
+    expect(
+      [...document.querySelectorAll("a[role=menuitem]")].map((link) =>
+        link.getAttribute("href"),
+      ),
+    ).toEqual(links);
   });
 });

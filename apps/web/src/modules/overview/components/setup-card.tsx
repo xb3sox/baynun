@@ -186,7 +186,7 @@ function SetupRow({
   return (
     <Step
       state={step.done ? "done" : isNext ? "current" : "later"}
-      number={step.optional ? <Icons.Plus /> : number}
+      number={markOf(step, number)}
       title={
         <>
           {href && !isNext ? (
@@ -234,6 +234,14 @@ function SetupRow({
       )}
     </Step>
   );
+}
+
+/** The body says in words what the turning wheel shows. */
+function markOf(step: SetupStep, number: string): React.ReactNode {
+  if (step.state === "processing") {
+    return <Icons.Loader2 className="animate-spin" />;
+  }
+  return step.optional ? <Icons.Plus /> : number;
 }
 
 function actionOf(t: T, step: SetupStep): string {

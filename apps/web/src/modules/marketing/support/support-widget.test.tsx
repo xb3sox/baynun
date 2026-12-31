@@ -172,6 +172,23 @@ describe("SupportWidgetPresence", () => {
     await page.unmount();
   });
 
+  it("waits while the consent card is open, then brings the same one back", async () => {
+    const card = document.createElement("div");
+    card.dataset.testid = "consent-banner-root";
+    document.body.append(card);
+    const page = setup();
+    await page.show();
+    const widget = launcher();
+    document.body.append(widget);
+    await flushObservers();
+    expect(document.getElementById(ROOT_ID)).toBeNull();
+
+    card.remove();
+    await flushObservers();
+    expect(document.getElementById(ROOT_ID)).toBe(widget);
+    await page.unmount();
+  });
+
   it("keeps the launcher in place between pages that show it", async () => {
     const page = setup();
     await page.show("docs");

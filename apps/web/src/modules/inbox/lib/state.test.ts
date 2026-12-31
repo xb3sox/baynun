@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   TELEGRAM_THREAD,
   actionsFor,
+  appointmentEventOf,
   composerModeFor,
   contactLabel,
   deliveryErrorCode,
@@ -216,6 +217,36 @@ describe("inbox state rules", () => {
       ),
     ).toBe("reopenMerged");
     expect(systemEventKey("something else", null)).toBeUndefined();
+  });
+
+  it("reads what staff did to an appointment", () => {
+    const metadata = { appointmentRequestId: "appt_1", action: "reschedule" };
+    expect(
+      appointmentEventOf({
+        content:
+          "Appointment request rescheduled for 2026-01-05T14:00:00.000Z.",
+        metadata,
+      }),
+    ).toEqual({
+      appointmentId: "appt_1",
+      action: "reschedule",
+      time: "2026-01-05T14:00:00.000Z",
+    });
+    // Closing a request sets no time.
+    expect(
+      appointmentEventOf({
+        content: "Appointment request cancelled.",
+        metadata: { ...metadata, action: "cancel" },
+      }),
+    ).toEqual({ appointmentId: "appt_1", action: "cancel", time: null });
+    for (const other of [null, {}, { ...metadata, action: "constructor" }]) {
+      expect(
+        appointmentEventOf({
+          content: "Conversation resolved.",
+          metadata: other,
+        }),
+      ).toBeNull();
+    }
   });
 });
 

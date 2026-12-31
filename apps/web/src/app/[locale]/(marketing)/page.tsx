@@ -1,4 +1,5 @@
 import { config } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 
 import { appConfig } from "~/config/app";
 import { claims } from "~/config/claims";
@@ -7,19 +8,25 @@ import { getLocale, getTranslation } from "~/lib/i18n";
 import { buildLandingJsonLd, toJsonLdScript } from "~/lib/json-ld";
 import { getMetadata, seoOptions } from "~/lib/metadata";
 import { toAbsoluteUrl } from "~/lib/seo";
-import { Answers } from "~/modules/marketing/home/answers";
-import { Booking } from "~/modules/marketing/home/booking";
-import { FinalCta } from "~/modules/marketing/home/closing";
 import { Faq } from "~/modules/marketing/home/faq";
 import { FAQ_ITEMS, faqAnswerKey } from "~/modules/marketing/home/faq-items";
-import { Gaps } from "~/modules/marketing/home/gaps";
+import { alanSans, preloadHeadlineFont } from "~/modules/marketing/home/fonts";
 import { HashScroll } from "~/modules/marketing/home/hash-scroll";
 import { Hero } from "~/modules/marketing/home/hero";
+import { HomeShell } from "~/modules/marketing/home/home-shell";
+import styles from "~/modules/marketing/home/home.module.css";
+import { Invite } from "~/modules/marketing/home/invite";
 import { Pricing } from "~/modules/marketing/home/pricing";
 import { Deferred } from "~/modules/marketing/home/primitives";
-import { Steps } from "~/modules/marketing/home/steps";
+import {
+  Answers,
+  Booking,
+  Gaps,
+  TakeOver,
+} from "~/modules/marketing/home/scenes";
+import { TryDemo } from "~/modules/marketing/home/try-demo";
 import { getCompanyIdentity } from "~/modules/marketing/layout/footer/company";
-import { Waitlist } from "~/modules/marketing/waitlist/section";
+import site from "~/modules/marketing/layout/site.module.css";
 
 import env from "../../../../env.config";
 
@@ -65,46 +72,55 @@ const JsonLd = async () => {
   );
 };
 
+/** Placeholder heights in px (phone, tablet, desktop), close to the real ones. */
+const room = (phone: number, tablet: number, desktop: number) =>
+  ({
+    "--phone": `${phone}px`,
+    "--tablet": `${tablet}px`,
+    "--desktop": `${desktop}px`,
+  }) as React.CSSProperties;
+
 /**
- * The landing (#1057, direction "Evidence"; copy in BRAND §1.2): the opening
- * and its proof, the inbox, one section per ability, plans, questions, the
- * invite form (#582) every main button leads to, and the closing band. Each
+ * The home page, as the owner approved it on 31 December 2026 (copy in BRAND
+ * §1.2): the promise over four shops at work, a try on the visitor's own shop,
+ * one scene per ability, plans, questions and the invite form (#582). Each
  * ability is tied to a working one in `claims.test.ts`.
  *
- * Every block between the opening and the closing band is `Deferred`. The band
- * is not: its text can be taller than a placeholder and would then lie over
- * the footer, which always renders. The placeholder heights
- * (phone, tablet, desktop) are close to the real ones: hash links scroll by
- * them before the blocks render.
+ * Every section after the opening is `Deferred`: hash links scroll by the
+ * placeholder heights before the sections render.
  */
-export default function HomePage() {
+export default async function HomePage() {
+  preloadHeadlineFont(await getLocale());
+
   return (
-    <>
+    <HomeShell className={cn(site.site, styles.home, alanSans.variable)}>
       <JsonLd />
       <Hero />
       <HashScroll />
-      <Deferred className="[contain-intrinsic-size:auto_59rem] sm:[contain-intrinsic-size:auto_46rem] lg:[contain-intrinsic-size:auto_41rem]">
+      <Deferred className={styles.deferred} style={room(820, 700, 472)}>
+        <TryDemo />
+      </Deferred>
+      <Deferred className={styles.deferred} style={room(850, 820, 886)}>
         <Answers />
       </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_65rem] sm:[contain-intrinsic-size:auto_45rem] lg:[contain-intrinsic-size:auto_51rem]">
-        <Booking />
-      </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_70rem] sm:[contain-intrinsic-size:auto_57rem] lg:[contain-intrinsic-size:auto_48rem]">
-        <Steps />
-      </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_49rem] sm:[contain-intrinsic-size:auto_43rem] lg:[contain-intrinsic-size:auto_44rem]">
+      <Deferred className={styles.deferred} style={room(1010, 900, 706)}>
         <Gaps />
       </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_75rem] sm:[contain-intrinsic-size:auto_71rem] lg:[contain-intrinsic-size:auto_50rem]">
+      <Deferred className={styles.deferred} style={room(700, 640, 688)}>
+        <Booking />
+      </Deferred>
+      <Deferred className={styles.deferred} style={room(980, 1100, 766)}>
+        <TakeOver />
+      </Deferred>
+      <Deferred className={styles.deferred} style={room(830, 760, 825)}>
         <Pricing />
       </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_39rem] sm:[contain-intrinsic-size:auto_36rem] lg:[contain-intrinsic-size:auto_36rem]">
+      <Deferred className={styles.deferred} style={room(530, 520, 554)}>
         <Faq />
       </Deferred>
-      <Deferred className="[contain-intrinsic-size:auto_46rem] sm:[contain-intrinsic-size:auto_35rem] lg:[contain-intrinsic-size:auto_37rem]">
-        <Waitlist />
+      <Deferred className={styles.deferred} style={room(1100, 1050, 827)}>
+        <Invite />
       </Deferred>
-      <FinalCta />
-    </>
+    </HomeShell>
   );
 }

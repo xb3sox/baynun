@@ -13,6 +13,7 @@ import {
 import { toast } from "@workspace/ui-web/toast";
 
 import { inbox } from "../lib/api";
+import { ONE_LINE } from "../lib/one-line";
 import { useErrorMessage } from "../lib/use-inbox-mutations";
 import { QUIET_MENU, QUIET_TRIGGER } from "./details-parts";
 
@@ -91,7 +92,7 @@ export function ConversationTeam({
         <SelectItem value={NO_TEAM}>{t("inbox.teams.none")}</SelectItem>
         {teams.map((row) => (
           <SelectItem key={row.id} value={row.id}>
-            <span dir="auto" className="min-w-0 truncate">
+            <span dir="auto" className={ONE_LINE}>
               {row.name}
             </span>
           </SelectItem>

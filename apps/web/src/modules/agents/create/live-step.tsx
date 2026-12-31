@@ -24,10 +24,11 @@ import {
   buildHostedChatUrl,
   siteDomain,
 } from "../lib/deploy";
-import { isUpToDate } from "../lib/flow-agent";
+import { isUpToDate, namedInstructions } from "../lib/flow-agent";
 import { BackButton } from "./back-button";
 import { LoadProblem } from "./load-problem";
 import { siteHost } from "./site-host";
+import { StepActions } from "./step-actions";
 import { StepHeading } from "./step-heading";
 import { WebsiteChannel } from "./website-channel";
 
@@ -38,6 +39,7 @@ interface LiveStepProps {
   readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
   readonly orgId: string;
   readonly workspaceSlug: string;
+  readonly businessName: string;
   readonly site: string | null;
   readonly agentQuery: FlowAgentQuery;
   readonly homeHref: string;
@@ -49,7 +51,7 @@ interface LiveStepProps {
 
 /** Publish, then the ways customers can reach the agent. */
 export function LiveStep(props: LiveStepProps) {
-  const { headingRef, agentQuery, homeHref, onBack } = props;
+  const { headingRef, agentQuery, businessName, homeHref, onBack } = props;
   const { t } = useTranslation("dashboard");
   const permission = usePermission({ agent: ["publish"] });
   const agent = agentQuery.data;
@@ -58,7 +60,7 @@ export function LiveStep(props: LiveStepProps) {
   const needsOwner = !permission.allowed && !isPublished;
   const publish = usePublish(props);
 
-  // Until then "Put your agent to work" would be wrong for a live one.
+  // Until then "Publish your agent" would be wrong for a live one.
   const isKnown = !agentQuery.isPending && !permission.isLoading;
 
   return (
@@ -97,18 +99,18 @@ export function LiveStep(props: LiveStepProps) {
       ) : !agent ? (
         <LoadProblem
           error={agentQuery.error}
-          onRetry={() => void agentQuery.refetch()}
+          onRetry={() => agentQuery.refetch()}
         />
       ) : (
         <>
           {isPublished ? (
             <Channels {...props} agent={agent} />
           ) : (
-            <WhatGoesLive agent={agent} />
+            <WhatGoesLive agent={agent} businessName={businessName} />
           )}
           <PublishProblem error={publish.error} />
           {needsOwner && <p className="text-sm">{t("agents.review.owner")}</p>}
-          <div className="flex flex-wrap items-center gap-2">
+          <StepActions>
             {(isPublished || needsOwner) && (
               <TurboLink href={homeHref} className={buttonVariants()}>
                 {t("setup.live.home")}
@@ -135,7 +137,7 @@ export function LiveStep(props: LiveStepProps) {
             )}
             {needsOwner && <CopyPageLink />}
             <BackButton onClick={onBack} />
-          </div>
+          </StepActions>
         </>
       )}
     </section>
@@ -189,14 +191,22 @@ function PublishProblem({ error }: { readonly error: unknown }) {
   );
 }
 
-function WhatGoesLive({ agent }: { readonly agent: FlowAgent }) {
+function WhatGoesLive({
+  agent,
+  businessName,
+}: Pick<LiveStepProps, "businessName"> & { readonly agent: FlowAgent }) {
   const { t } = useTranslation("dashboard");
   const version = agent.latestVersion;
   if (!version) return null;
   return (
     <Disclosure
+      defaultOpen
       label={t("setup.live.what")}
-      summary={t("agents.review.version", { number: version.versionNumber })}
+      // Nobody asks which version the first one is.
+      summary={
+        version.versionNumber > 1 &&
+        t("agents.review.version", { number: version.versionNumber })
+      }
       className="border-y"
       contentClassName="flex flex-col gap-1.5 text-sm"
     >
@@ -205,7 +215,7 @@ function WhatGoesLive({ agent }: { readonly agent: FlowAgent }) {
         dir="auto"
         className="text-muted-foreground wrap-anywhere whitespace-pre-wrap"
       >
-        {version.systemPrompt}
+        {namedInstructions(version.systemPrompt, businessName)}
       </p>
     </Disclosure>
   );

@@ -64,7 +64,7 @@ export const DashboardActionBar = ({
   switcher?: boolean;
 }) => {
   const { t, i18n } = useTranslation("common");
-  const { isActive } = useMenu();
+  const { isActive, isHere } = useMenu();
 
   const trail = findParent(menu, isActive);
   const area = menu[0]?.label;
@@ -80,8 +80,11 @@ export const DashboardActionBar = ({
     // From md the page is a rounded frame. The bar carries the top of that
     // frame with it: 7 px of the canvas colour, then its edge and corners, so
     // the frame stands still while the page scrolls under it.
+    //
+    // The sides give way on a phone: with the text at 200% the four buttons
+    // need all of the width.
     <header className="md:bg-sidebar sticky top-(--shell-banners,0px) z-10 shrink-0 max-md:in-[body:has([data-inbox-thread])]:hidden md:-mx-px md:-mt-2 md:pt-[7px]">
-      <div className="bg-background flex h-14 items-center gap-2 border-b px-2 max-md:gap-0 md:h-[calc(3.5rem+1px)] md:rounded-t-xl md:border-x md:border-t md:px-4">
+      <div className="bg-background flex h-14 items-center gap-2 border-b px-2 max-md:gap-0 max-md:px-[max(4px,calc(12px-0.25rem))] md:h-[calc(3.5rem+1px)] md:rounded-t-xl md:border-x md:border-t md:px-4">
         <SidebarTrigger className="size-9 max-md:size-11 pointer-coarse:size-11" />
         {switcher ? (
           <AccountSwitcher organization={organization} variant="topbar" />
@@ -112,9 +115,21 @@ export const DashboardActionBar = ({
                   </BreadcrumbItem>
                   <BreadcrumbSeparator>/</BreadcrumbSeparator>
                   <BreadcrumbItem className="min-w-0">
-                    <BreadcrumbPage className="truncate">
-                      {label(trail.page.title)}
-                    </BreadcrumbPage>
+                    {isHere(trail.page) ? (
+                      <BreadcrumbPage className="truncate">
+                        {label(trail.page.title)}
+                      </BreadcrumbPage>
+                    ) : (
+                      // On a page below it (the audit log): the way back.
+                      <BreadcrumbLink
+                        className="truncate"
+                        render={
+                          <TurboLink href={trail.page.href}>
+                            {label(trail.page.title)}
+                          </TurboLink>
+                        }
+                      />
+                    )}
                   </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>

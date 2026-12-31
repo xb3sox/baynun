@@ -16,7 +16,7 @@ export default async function MainLayout(props: { children: React.ReactNode }) {
         id="main"
         tabIndex={-1}
         data-surface="site"
-        className="w-full outline-none"
+        className="flex w-full flex-1 flex-col outline-none"
       >
         {props.children}
       </main>

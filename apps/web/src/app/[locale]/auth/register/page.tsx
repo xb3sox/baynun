@@ -34,7 +34,7 @@ const Register = async ({
   }
 
   return (
-    <div className="relative w-full max-w-100">
+    <div className="flex w-full justify-center gap-12">
       <RegisterFlow
         redirectTo={toInternalPath(redirectTo)}
         invitationId={invitationId}
@@ -46,11 +46,10 @@ const Register = async ({
           env,
         )}
       />
-      {/* The product, once there is room beside the card. The card stays
-          where it is on the sign-in page. */}
+      {/* The product, once there is room beside the card. */}
       <aside
         aria-hidden
-        className="absolute inset-y-0 start-full ms-12 hidden w-90 flex-col justify-center xl:flex"
+        className="hidden w-90 shrink-0 flex-col justify-center xl:flex"
       >
         <AuthChatVignette />
       </aside>

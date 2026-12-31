@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
@@ -94,7 +94,8 @@ export function ManageListDialog<T extends ManageItem>({
  * first field, and back to the button it was opened from.
  */
 export function useManageForm() {
-  const root = useRef<HTMLDivElement>(null);
+  /** For the element around the list, where the focus is looked for. */
+  const id = useId();
   const [form, setForm] = useState<{
     editing: string | null;
     focusOn?: string;
@@ -107,11 +108,14 @@ export function useManageForm() {
     // window then takes it in the next frame. This comes after both.
     const timer = setTimeout(() =>
       requestAnimationFrame(() =>
-        root.current?.querySelector<HTMLElement>(focusOn)?.focus(),
+        document
+          .getElementById(id)
+          ?.querySelector<HTMLElement>(focusOn)
+          ?.focus(),
       ),
     );
     return () => clearTimeout(timer);
-  }, [form]);
+  }, [form, id]);
 
   const close = () =>
     setForm(({ editing }) => ({
@@ -120,16 +124,16 @@ export function useManageForm() {
     }));
 
   return {
-    root,
+    id,
     editing: form.editing,
-    open: (id: string) => setForm({ editing: id, focusOn: "form input" }),
+    open: (editing: string) => setForm({ editing, focusOn: "form input" }),
     close,
     /** After a delete, which takes the row and its button away. */
     removed: () =>
-      setForm({
-        editing: null,
+      setForm(({ editing }) => ({
+        editing,
         focusOn: `[data-manage="${NEW}"] button, form input`,
-      }),
+      })),
     /** Escape leaves an open form first, then the window. */
     windowProps: (onOpenChange: (open: boolean) => void) => ({
       onOpenChange: (next: boolean, { reason }: { reason: string }) => {
@@ -166,7 +170,7 @@ function ManageList<T extends ManageItem>({
           title={errorTitle}
           description={t("loadError.fix")}
           retryLabel={t("inbox.retry")}
-          onRetry={() => void query.refetch()}
+          onRetry={() => query.refetch()}
         />
       );
     }
@@ -182,7 +186,7 @@ function ManageList<T extends ManageItem>({
   }
 
   return (
-    <div ref={form.root} className="flex flex-col gap-4">
+    <div id={form.id} className="flex flex-col gap-4">
       {items.length === 0 ? (
         <>
           <p className="text-muted-foreground text-sm">{emptyText}</p>

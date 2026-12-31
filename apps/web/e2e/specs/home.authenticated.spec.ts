@@ -124,7 +124,7 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     await details.press("Enter");
     // A popover: it opens over the page, not inside the strip.
     await expect(page.locator("[data-slot=popover-content]")).toContainText(
-      /including Playground replies/,
+      /test chats too/,
     );
     await details.press("Space");
     await expect(details).toHaveAttribute("aria-expanded", "false");

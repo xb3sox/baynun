@@ -11,6 +11,73 @@ export function siteHost(url: string): string {
     .join(".");
 }
 
+/** Many businesses share these hosts: the address does not name one of them. */
+const SHARED_HOSTS = [
+  "salla.sa",
+  "salla.com",
+  "zid.sa",
+  "zid.store",
+  "matjrah.com",
+  "myshopify.com",
+  "wordpress.com",
+  "blogspot.com",
+  "wixsite.com",
+  "weebly.com",
+  "webflow.io",
+  "squarespace.com",
+  "carrd.co",
+  "notion.site",
+  "github.io",
+  "vercel.app",
+  "netlify.app",
+  "google.com",
+  "business.site",
+  "linktr.ee",
+  "instagram.com",
+  "facebook.com",
+  "tiktok.com",
+  "snapchat.com",
+  "x.com",
+  "wa.me",
+] as const;
+
+export const isSharedHost = (host: string): boolean =>
+  SHARED_HOSTS.some((shared) => host === shared || host.endsWith(`.${shared}`));
+
+/** "com" in rosecorner.com.sa is part of the ending, not the name. */
+const SECOND_LEVEL = new Set([
+  "com",
+  "net",
+  "org",
+  "gov",
+  "edu",
+  "co",
+  "ac",
+  "sch",
+  "med",
+  "pub",
+]);
+
+/** What is left of a host without `www.` and its ending. */
+export function ownLabels(host: string): string[] {
+  const labels = host.replace(/^www\./, "").split(".");
+  const last = labels.pop() ?? "";
+  const beforeLast = labels.at(-1) ?? "";
+  if (labels.length > 1 && last.length === 2 && SECOND_LEVEL.has(beforeLast)) {
+    labels.pop();
+  }
+  return labels;
+}
+
+/**
+ * The same website with `www.`, or without it: visitors arrive at either. A
+ * part of a site (`shop.example.com`) and a shared host have no such twin.
+ */
+export function wwwTwin(host: string): string | null {
+  if (ownLabels(host).length !== 1 || isSharedHost(host)) return null;
+  return host.startsWith("www.") ? host.slice(4) : `www.${host}`;
+}
+
 const BASE = 36;
 const T_MIN = 1;
 const T_MAX = 26;

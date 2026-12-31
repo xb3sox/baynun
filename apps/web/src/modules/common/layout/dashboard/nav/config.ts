@@ -113,6 +113,8 @@ export const NAV: readonly NavEntry[] = [
         // Missions message customers for the workspace: admins only
         // (missions router `adminOnly`).
         minRole: "admin",
+        // One mission has its own page.
+        exact: false,
         href: (p) => p.missions,
       },
     ],
@@ -196,6 +198,8 @@ export const NAV: readonly NavEntry[] = [
         // Any member reads the retention window; the page disables what
         // only the owner may do (export, changing retention).
         minRole: "member",
+        // The audit log is below it.
+        exact: false,
         href: (p) => p.settings.privacy,
       },
     ],

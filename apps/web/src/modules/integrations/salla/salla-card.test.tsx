@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -160,6 +161,16 @@ describe("SallaCard", () => {
 
   const button = (label: string, scope: ParentNode = host) =>
     findButton(label, scope);
+  /** Everything about a connected store is in the sheet of its row. */
+  const openManage = async () => {
+    await act(async () => button("common:manage")?.click());
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+    );
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]');
+    if (!sheet) throw new Error("The sheet did not open");
+    return sheet;
+  };
   const calls = (method: string, path: string) =>
     fetchMock.mock.calls.filter(
       ([input, init]) =>
@@ -179,7 +190,9 @@ describe("SallaCard", () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <IntegrationsView isZapierEnabled={false} />
+          <NuqsTestingAdapter searchParams="?tab=stores">
+            <IntegrationsView isZapierEnabled={false} />
+          </NuqsTestingAdapter>
         </QueryClientProvider>,
       ),
     );
@@ -239,17 +252,18 @@ describe("SallaCard", () => {
       "integrations.salla.connected",
     );
 
-    expect(host.textContent).toContain("Sales");
-    expect(host.textContent).toContain(
+    const sheet = await openManage();
+    expect(sheet.textContent).toContain("Sales");
+    expect(sheet.textContent).toContain(
       'integrations.salla.products {"count":42}',
     );
-    expect(host.textContent).toContain("integrations.salla.lastSync");
-    expect(host.textContent).toContain("integrations.salla.lastEvent");
+    expect(sheet.textContent).toContain("integrations.salla.lastSync");
+    expect(sheet.textContent).toContain("integrations.salla.lastEvent");
     await vi.waitFor(() =>
-      expect(button("integrations.salla.sync")?.disabled).toBe(false),
+      expect(button("integrations.salla.sync", sheet)?.disabled).toBe(false),
     );
 
-    await act(async () => button("integrations.salla.sync")?.click());
+    await act(async () => button("integrations.salla.sync", sheet)?.click());
 
     await vi.waitFor(() =>
       expect(calls("POST", `${SALLA}/sync`)).toHaveLength(1),
@@ -287,8 +301,10 @@ describe("SallaCard", () => {
       "integrations.salla.syncing",
     );
 
-    expect(host.textContent).toContain("integrations.salla.failed");
-    expect(host.textContent).toContain("integrations.salla.neverSynced");
+    const sheet = await openManage();
+    expect(sheet.textContent).toContain("integrations.salla.syncing");
+    expect(sheet.textContent).toContain("integrations.salla.failed");
+    expect(sheet.textContent).toContain("integrations.salla.neverSynced");
   });
 
   it("disconnects only after the owner confirms", async () => {
@@ -304,7 +320,10 @@ describe("SallaCard", () => {
       "integrations.salla.connected",
     );
 
-    await act(async () => button("integrations.salla.disconnect")?.click());
+    const sheet = await openManage();
+    await act(async () =>
+      button("integrations.salla.disconnect", sheet)?.click(),
+    );
     expect(calls("DELETE", SALLA)).toHaveLength(0);
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain(
@@ -342,7 +361,7 @@ describe("SallaCard", () => {
       }),
     );
     expect(state.replace).toHaveBeenCalledWith(
-      "/dashboard/acme/settings/integrations",
+      "/dashboard/acme/settings/integrations?tab=stores",
       { scroll: false },
     );
   });

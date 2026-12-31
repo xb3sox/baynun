@@ -119,9 +119,11 @@ test("a visitor reopens the hosted link and finds the team's reply", async ({
       "مسودة",
       first.getByRole("button", { name: t("agents.sendMessage") }),
     );
+    // The first press opens a panel for an email, the second one asks.
+    await ask.click();
     const [escalation] = await Promise.all([
       first.waitForResponse((res) => res.url().endsWith("/escalate")),
-      ask.click(),
+      first.getByRole("button", { name: t("agents.hostedPersonSend") }).click(),
     ]);
     expect(escalation.ok()).toBe(true);
     const conversationId = /conversations\/([^/]+)\/escalate/.exec(
@@ -276,13 +278,27 @@ const visitorJourney = async (
       await expect(
         visitor.getByRole("button", { name: t("agents.sendMessage") }),
       ).toBeEnabled({ timeout: 60_000 });
+      // The stored answer asks if it helped, and the server keeps the vote.
+      const [vote] = await Promise.all([
+        visitor.waitForResponse((res) => res.url().endsWith("/feedback")),
+        visitor
+          .getByRole("button", {
+            name: t("agents.hostedHelpfulYes"),
+            exact: true,
+          })
+          .click(),
+      ]);
+      expect(vote.ok()).toBe(true);
+      await expect(
+        visitor.getByText(t("agents.hostedHelpfulThanks")),
+      ).toBeVisible();
     } else {
       // No usable model provider: translated error with a retry.
       expect(stream.status()).toBeGreaterThanOrEqual(500);
       await expect(
         visitor
           .getByRole("alert")
-          .getByRole("button", { name: t("agents.retry") }),
+          .getByRole("button", { name: t("agents.hostedRetry") }),
       ).toBeVisible();
     }
 
@@ -343,12 +359,16 @@ const visitorJourney = async (
       "مسودة خاصة",
       first.getByRole("button", { name: t("agents.sendMessage") }),
     );
-    // The email goes with the request: the field leaves once a person is asked.
+    // The button opens a panel, which sends the email with the request.
+    const askForPerson = first.getByRole("button", {
+      name: t("agents.talkToHuman"),
+    });
+    await askForPerson.click({ timeout: 12000 });
     const email = first.getByRole("textbox", {
       name: t("agents.hostedEmailLabel"),
     });
-    const askForPerson = first.getByRole("button", {
-      name: t("agents.talkToHuman"),
+    const sendRequest = first.getByRole("button", {
+      name: t("agents.hostedPersonSend"),
     });
     // A mistyped email is caught before anything is sent or stored.
     const sent: string[] = [];
@@ -356,7 +376,7 @@ const visitorJourney = async (
       if (req.url().endsWith("/chat/stream")) sent.push(req.url());
     });
     await email.fill("visitor@");
-    await askForPerson.click({ timeout: 12000 });
+    await sendRequest.click({ timeout: 12000 });
     await expect(email).toHaveAccessibleDescription(
       t("agents.preChat.errors.email.invalid"),
     );
@@ -373,7 +393,7 @@ const visitorJourney = async (
       first.waitForResponse((res) => res.url().endsWith("/escalate"), {
         timeout: 40000,
       }),
-      askForPerson.click({ timeout: 12000 }),
+      sendRequest.click({ timeout: 12000 }),
     ]);
     expect(escalation.ok()).toBe(true);
     expect(escalation.request().postDataJSON()).toMatchObject({
@@ -386,6 +406,9 @@ const visitorJourney = async (
     await expect(
       first.getByText(t("agents.hostedWaitingBanner")),
     ).toBeVisible();
+    // Asked once: the panel and its button leave.
+    await expect(email).toBeHidden();
+    await expect(askForPerson).toBeHidden();
     await expect(draft).toHaveValue("مسودة خاصة");
     await expect(
       first.getByText(t("agents.hostedSuggestedContact"), { exact: true }),

@@ -130,11 +130,11 @@ export const RegisterForm = ({
         control={form.control}
         render={({ field }) => (
           <Field>
-            <FieldLabel
-              htmlFor="register-heard-from"
-              className="text-muted-foreground font-normal"
-            >
-              {t("register.heardFrom.label")}
+            <FieldLabel htmlFor="register-heard-from" className="gap-1">
+              {t("register.heardFrom.question")}{" "}
+              <span className="text-muted-foreground font-normal">
+                {t("register.heardFrom.optional")}
+              </span>
             </FieldLabel>
             <Select
               items={heardFromItems}
@@ -174,10 +174,7 @@ export const RegisterForm = ({
           control={form.control}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel
-                htmlFor="register-heard-from-other"
-                className="text-muted-foreground font-normal"
-              >
+              <FieldLabel htmlFor="register-heard-from-other">
                 {t("register.heardFrom.otherLabel")}
               </FieldLabel>
               <Input

@@ -35,6 +35,7 @@ import {
   QUIET_MENU,
   QUIET_TRIGGER,
 } from "./details-parts";
+import { RetryButton } from "./notice";
 
 import type { AppointmentSummary } from "~/modules/appointments/lib/types";
 import type { LeadSummary } from "~/modules/leads/lib/types";
@@ -104,13 +105,12 @@ export function SavedFromChat({
           <span className="text-muted-foreground">
             {t("inbox.saved.error")}
           </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => failed.forEach((query) => void query.refetch())}
-          >
-            {t("inbox.retry")}
-          </Button>
+          <RetryButton
+            query={{
+              refetch: () =>
+                Promise.all(failed.map((query) => query.refetch())),
+            }}
+          />
         </div>
       ) : null}
     </DetailsSection>
@@ -241,32 +241,38 @@ function SavedAppointment({
   const { t, i18n } = useTranslation("dashboard");
   const time = effectiveTime(appointment);
   return (
-    <div className="border-border/60 text-sm not-first-of-type:mt-1 not-first-of-type:border-t not-first-of-type:pt-2">
-      <p className="pt-1.5 font-medium wrap-anywhere">
-        <bdi>
-          {appointment.service ?? t("appointments.untitledAppointment")}
-        </bdi>
-      </p>
-      <p className="leading-6">
-        {time ? (
-          <time dateTime={time}>
-            {formatDateTime(time, i18n.language, appointment.timezone)}
-          </time>
-        ) : appointment.requestedTimeText ? (
-          t("appointments.visitorWrote", {
-            text: isolate(appointment.requestedTimeText),
-          })
-        ) : (
-          t("appointments.timeNotSpecified")
-        )}
-      </p>
-      <StatusDot
-        tone={appointmentStatusTone(appointment.status)}
-        className="leading-6"
-      >
-        {t(`appointments.status.${appointment.status}`)}
-      </StatusDot>
-      {isAiReadTime(appointment) ? (
+    <div className="border-border/60 not-first-of-type:mt-1 not-first-of-type:border-t not-first-of-type:pt-1">
+      <DetailList>
+        {appointment.service ? (
+          <DetailRow label={t("inbox.saved.service")}>
+            <bdi>{appointment.service}</bdi>
+          </DetailRow>
+        ) : null}
+        <DetailRow label={t("inbox.saved.time")}>
+          {time ? (
+            <time dateTime={time}>
+              {formatDateTime(time, i18n.language, appointment.timezone)}
+            </time>
+          ) : appointment.requestedTimeText ? (
+            t("appointments.visitorWrote", {
+              text: isolate(appointment.requestedTimeText),
+            })
+          ) : (
+            t("appointments.timeNotSpecified")
+          )}
+        </DetailRow>
+        <DetailRow label={t("inbox.saved.status")}>
+          <StatusDot
+            tone={appointmentStatusTone(appointment.status)}
+            // A block, so its words stand on the label's line.
+            className="flex leading-6"
+          >
+            {t(`appointments.status.${appointment.status}`)}
+          </StatusDot>
+        </DetailRow>
+      </DetailList>
+      {/* Only while nobody has answered the request: then a person decided. */}
+      {appointment.status === "requested" && isAiReadTime(appointment) ? (
         <p className="text-muted-foreground pt-1 text-[0.8125rem] text-pretty">
           {t("inbox.saved.timeFromAgent")}
         </p>

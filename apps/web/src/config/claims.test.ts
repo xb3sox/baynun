@@ -378,6 +378,24 @@ interface LandingAbility {
 }
 
 const LANDING_ABILITIES: Readonly<Record<string, readonly LandingAbility[]>> = {
+  // Its line and four films: cited answers, an appointment request, a person.
+  hero: [
+    {
+      proof: "chat-embedding-fallback.test.ts",
+      test: "answers from the knowledge base, cites it",
+      feature: "CITED_ANSWERS",
+    },
+    {
+      proof: "leads-appointments.test.ts",
+      test: "APPT: creates a request",
+      feature: "APPOINTMENTS",
+    },
+    {
+      proof: "handoff-state-machine.test.ts",
+      test: "built-in escalation (default) moves to waiting",
+      feature: "HUMAN_HANDOFF",
+    },
+  ],
   // Its four rows: waiting, unanswered, appointment, contact details.
   picture: [
     {
@@ -449,7 +467,6 @@ const LANDING_REST = [
   "faq",
   "final",
   "footer",
-  "hero",
   "meta",
   "pricing",
   "share",

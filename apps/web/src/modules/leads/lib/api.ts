@@ -5,7 +5,7 @@ import {
 } from "@tanstack/react-query";
 
 import { api } from "~/lib/api/client";
-import { unwrap } from "~/modules/common/records/errors";
+import { RecordsApiError, unwrap } from "~/modules/common/records/errors";
 
 import type { LeadStatus } from "./state";
 
@@ -20,10 +20,15 @@ export interface LeadFilters {
   to?: string | undefined;
 }
 
+/** A refused or missing lead stays so: say it at once. */
+const retry = (failures: number, error: Error) =>
+  !(error instanceof RecordsApiError && error.status < 500) && failures < 2;
+
 const queries = {
   list: (organizationId: string, filters: LeadFilters) =>
     infiniteQueryOptions({
       queryKey: [KEY, organizationId, "list", filters],
+      retry,
       initialPageParam: undefined as string | undefined,
       queryFn: ({ pageParam }) =>
         unwrap(
@@ -61,6 +66,7 @@ const queries = {
   detail: (organizationId: string, leadId: string) =>
     queryOptions({
       queryKey: [KEY, organizationId, "detail", leadId],
+      retry,
       queryFn: () =>
         unwrap(
           api.organizations[":id"].leads[":leadId"].$get({
@@ -72,6 +78,12 @@ const queries = {
 
 export interface LeadPatch {
   status?: LeadStatus;
+  /** `null` empties a field. The API keeps a name, a phone or an email. */
+  name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  company?: string | null;
+  interest?: string | null;
   notes?: string | null;
   assignedUserId?: string | null;
 }

@@ -61,7 +61,7 @@ const menu = [
         title: "demoAgents",
         href: pathsConfig.admin.demo.index,
         exact: false,
-        icon: <Icons.Bot />,
+        icon: <Icons.Store />,
       },
       {
         title: "health",

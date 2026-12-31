@@ -40,6 +40,7 @@ export function SiteQuestion({
 
   return (
     <form
+      method="post"
       noValidate
       aria-labelledby="create-step-heading"
       className="flex flex-col gap-6"
@@ -60,7 +61,8 @@ export function SiteQuestion({
         description={t("setup.site.description")}
       />
       <Field data-invalid={!!error}>
-        <FieldLabel htmlFor="agent-website">
+        {/* The heading above asks for it already. */}
+        <FieldLabel htmlFor="agent-website" className="sr-only">
           {t("agents.create.knowledge.urlLabel")}
         </FieldLabel>
         <Input
@@ -73,7 +75,8 @@ export function SiteQuestion({
           autoCapitalize="none"
           spellCheck={false}
           dir="ltr"
-          className="h-11"
+          // The letters run left to right; the line starts where the page does.
+          className="h-11 rtl:text-end"
           placeholder={t("agents.create.knowledge.urlPlaceholder")}
           value={address}
           aria-invalid={!!error}

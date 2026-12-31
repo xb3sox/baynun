@@ -136,9 +136,7 @@ export const LoginFlow = ({
         context="signin"
       />
       {socialProviders.length > 0 && options.length > 0 && (
-        <FieldSeparator className="[&_[data-slot=field-separator-content]]:bg-card">
-          {t("divider")}
-        </FieldSeparator>
+        <FieldSeparator>{t("divider")}</FieldSeparator>
       )}
 
       <LoginForm

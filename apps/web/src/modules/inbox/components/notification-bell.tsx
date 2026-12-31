@@ -35,6 +35,7 @@ import {
   notificationShowsBody,
   unreadCount,
 } from "../lib/notifications";
+import { ONE_LINE } from "../lib/one-line";
 import { useInboxMutations } from "../lib/use-inbox-mutations";
 import {
   HandoffAlertsToggle,
@@ -181,7 +182,7 @@ export function NotificationBell({
               title={t("inbox.notifications.loadError")}
               description={t("loadError.fix")}
               retryLabel={t("inbox.notifications.retry")}
-              onRetry={() => void query.refetch()}
+              onRetry={() => query.refetch()}
             />
           ) : items.length === 0 ? (
             <EmptyState
@@ -260,7 +261,7 @@ function NotificationRow({
         <span className="text-muted-foreground flex min-w-0 gap-1.5 text-[0.8125rem]">
           {detail ? (
             <>
-              <bdi title={detail} className="min-w-0 truncate">
+              <bdi title={detail} className={ONE_LINE}>
                 {detail}
               </bdi>
               <span aria-hidden>·</span>

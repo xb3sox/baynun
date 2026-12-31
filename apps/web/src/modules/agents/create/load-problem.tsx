@@ -2,10 +2,12 @@
 
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
-import { Button } from "@workspace/ui-web/button";
+import { RetryButton } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
+
+import type { RetryButtonProps } from "@workspace/ui-web/error-retry";
 
 /** The agent did not load; everything else on the step needs it. */
 export function LoadProblem({
@@ -13,7 +15,7 @@ export function LoadProblem({
   onRetry,
 }: {
   readonly error: unknown;
-  readonly onRetry: () => void;
+  readonly onRetry: RetryButtonProps["onRetry"];
 }) {
   const { t } = useTranslation("dashboard");
   const errorText = useApiErrorText();
@@ -23,9 +25,7 @@ export function LoadProblem({
       <AlertTitle>{t("agents.create.preview.loadError")}</AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-3">
         <p>{errorText(error)}</p>
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          {t("agents.retry")}
-        </Button>
+        <RetryButton label={t("agents.retry")} onRetry={onRetry} />
       </AlertDescription>
     </Alert>
   );

@@ -5,7 +5,7 @@
  * Build: `pnpm widget:build` (see ../README.md). Do not edit public/widget.js.
  */
 import { choicesOf, currentChoices, fillChoices } from "./choices";
-import { isHexColor, textOn, toTheme } from "./color";
+import { brandFill, contrastRatio, isHexColor, textOn, toTheme } from "./color";
 import { withDeadline } from "./deadline";
 import { h } from "./dom";
 import { fillFollowUps, followUpsOf, visibleFollowUps } from "./followups";
@@ -26,6 +26,7 @@ import {
 } from "./session";
 import { sourcePills, sourceRefs } from "./sources";
 import { createSseParser } from "./sse";
+import { canVote, closedTextOf, showsClosed } from "./tail";
 import { findAnswer, storedRetry } from "./turn";
 import { canCall, newCallId, startVoiceCall, turnFailure } from "./voice";
 
@@ -63,6 +64,8 @@ interface PublicAgent {
   preChatForm?: unknown;
   /** Web calls are on (issue #527): speech providers and plan minutes. */
   voice?: unknown;
+  /** Opening hours; while closed, with the business's own words for it. */
+  businessHoursStatus?: unknown;
 }
 
 interface ServerMessage {
@@ -95,6 +98,8 @@ interface Msg {
   choices?: Choices | null;
   /** For a stored AI answer: follow-up replies to offer (issue #101). */
   suggestions?: string[];
+  /** "Was this helpful?" The server does not send it back after a reload. */
+  vote?: Csat;
 }
 
 type ErrorKind = "network" | "rate" | "unavailable" | "region" | "generic";
@@ -123,40 +128,75 @@ declare global {
 }
 
 // ── DOM helpers ──
-const icon = (d: string, cls = "") => {
+const icon = (d: string, viewBox = "0 0 24 24") => {
   const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("viewBox", viewBox);
   svg.setAttribute("aria-hidden", "true");
-  if (cls) svg.setAttribute("class", cls);
   const path = document.createElementNS(SVG_NS, "path");
   path.setAttribute("d", d);
   svg.appendChild(path);
   return svg;
 };
 const X_PATH = "M18 6 6 18M6 6l12 12";
+const CHAT_PATH = "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z";
+const CLOCK_PATH = "M12 6v6l4 2M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z";
+const HEADSET_PATH =
+  "M4 18v-6a8 8 0 0 1 16 0v6M4 13h3v6H4zM17 13h3v6h-3zM20 19a3 3 0 0 1-3 3h-4";
 /** The Baynun mark ("Rotational Relay", docs/BRAND.md): its two arms, one colour, for the footer. */
-const MARK_PATHS = [
-  "M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z",
-  "M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z",
-];
-const mark = () => {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "10 10 80 80");
-  svg.setAttribute("aria-hidden", "true");
-  for (const d of MARK_PATHS) {
-    const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", d);
-    svg.appendChild(path);
-  }
-  return svg;
-};
+const MARK_PATH =
+  "M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13ZM85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z";
 const PHONE_PATH =
-  "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z";
-const BOOK_PATH = "M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0 0 4h14";
+  "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2";
+const PAGE_PATH =
+  "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8";
 const THUMB_PATH =
   "M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z";
 
 const isSmall = () => window.matchMedia("(max-width: 480px)").matches;
+const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
+
+interface Rating {
+  box: HTMLElement;
+  /** The stored choice, or the question while there is none. */
+  show: (choice?: Csat | null) => void;
+}
+
+/** Two thumbs: `vote` for one answer, `csat` for a talk the team ended. */
+const rating = (
+  cls: "vote" | "csat",
+  [ask, up, down, thanks]: readonly [string, string, string, string],
+  onRate: (choice: Csat) => void,
+): Rating => {
+  // Under an answer the icons are enough: their words are for screen readers.
+  const isQuiet = cls === "vote";
+  const box = h("div", cls, { role: "group", "aria-labelledby": `w-${cls}` });
+  const text = h("p", "", { id: `w-${cls}` });
+  box.append(text);
+  const thumbs = (["up", "down"] as const).map((choice) => {
+    const label = choice === "up" ? up : down;
+    const btn = h("button", `rate ${choice}`, {
+      type: "button",
+      ...(isQuiet ? { title: label } : {}),
+    });
+    btn.append(icon(THUMB_PATH), h("span", isQuiet ? "sr" : "", {}, label));
+    btn.addEventListener("click", () => onRate(choice));
+    box.append(btn);
+    return btn;
+  });
+  return {
+    box,
+    show: (choice) => {
+      text.textContent = choice ? thanks : ask;
+      text.className = isQuiet && !choice ? "sr" : "";
+      thumbs.forEach((btn, down) =>
+        btn.setAttribute(
+          "aria-pressed",
+          String(choice === (down ? "down" : "up")),
+        ),
+      );
+    },
+  };
+};
 
 const script = document.currentScript as HTMLScriptElement | null;
 
@@ -235,6 +275,9 @@ function boot() {
           .filter((p): p is string => typeof p === "string" && !!p.trim())
           .slice(0, 6)
       : [];
+    const closedText = closedTextOf(agent.businessHoursStatus);
+    /** Every answer says it again: a page can stay open past opening time. */
+    let isClosed = !!closedText;
     // `let`: the server's 422 carries the owner's current form.
     let preFields = preFieldsOf(agent.preChatForm);
     /** Pre-chat answers: in memory only, sent until the server stores them. */
@@ -306,8 +349,19 @@ function boot() {
       },
     );
     if (isHexColor(branding.primaryColor)) {
-      root.style.setProperty("--p", branding.primaryColor);
-      root.style.setProperty("--op", textOn(branding.primaryColor));
+      // It only fills. An edge where it would melt into the surface: `--el`
+      // on the light one, `--ed` on the dark one.
+      const p = brandFill(branding.primaryColor);
+      const vars = { "--p": p, "--op": textOn(p), "--ring": "var(--fg)" };
+      for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+      for (const [k, surface] of [
+        ["--el", "#ffffff"],
+        ["--ed", "#19191e"],
+      ] as const) {
+        if (contrastRatio(p, surface) < 1.5) {
+          root.style.setProperty(k, "var(--in)");
+        }
+      }
     }
 
     const launcher = h("button", "launcher", {
@@ -316,10 +370,7 @@ function boot() {
       "aria-controls": "w-panel",
       "aria-label": t.open,
     });
-    launcher.append(
-      icon("M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z", "ic"),
-      icon(X_PATH, "ix"),
-    );
+    launcher.append(icon(CHAT_PATH));
     // The number is for the eye; the button's name says what it counts.
     const badge = h("span", "new", { "aria-hidden": "true" });
     badge.hidden = true;
@@ -332,7 +383,13 @@ function boot() {
 
     // ── Panel (built on first open) ──
     let panel: HTMLElement;
+    let sub: HTMLElement;
     let banner: HTMLElement;
+    let bannerIcon: Element;
+    let bannerText: HTMLElement;
+    let closedLine: HTMLElement;
+    /** Everything between the conversation and the footer. */
+    let zone: HTMLElement;
     let log: HTMLElement;
     let typing: HTMLElement;
     let chips: HTMLElement | null = null;
@@ -349,14 +406,18 @@ function boot() {
     let sendBtn: HTMLButtonElement;
     let counter: HTMLElement;
     let live: HTMLElement;
-    let csatBox: HTMLElement;
-    let csatText: HTMLElement;
+    let vote: Rating;
+    let csatRow: Rating;
     let humanBtn: HTMLButtonElement;
+    let humanText: HTMLElement;
     let callBtn: HTMLButtonElement | null = null;
     let callBar: HTMLElement;
     let callText: HTMLElement;
     let humanBusy = false;
-    const rateBtns: HTMLButtonElement[] = [];
+    /** What the end of the conversation was last drawn for. */
+    let tailKey = "";
+    /** The newest line is in view: false once the visitor scrolls up to read. */
+    let isAtEnd = true;
     let retryAction: (() => void) | null = null;
     let composer: HTMLFormElement;
     let preForm: HTMLFormElement | null = null;
@@ -378,7 +439,10 @@ function boot() {
         novalidate: "",
         "aria-labelledby": "w-pre-t",
       });
-      f.appendChild(h("p", "pre-t", { id: "w-pre-t" }, t.preIntro));
+      f.append(
+        h("h3", "", { id: "w-pre-t" }, t.preTitle),
+        h("p", "pre-t", {}, t.preIntro),
+      );
       for (const { key, required } of preFields) {
         const id = `w-pre-${key}`;
         const label = h("label", "", { for: id }, t[`pre_${key}`]);
@@ -453,11 +517,7 @@ function boot() {
       }
       if (!first) return false;
       preInputs[first]?.focus();
-      live.textContent = "";
-      const message = preErrs[first]?.textContent ?? "";
-      setTimeout(() => {
-        live.textContent = message;
-      }, 50);
+      say(preErrs[first]?.textContent ?? "");
       return true;
     }
 
@@ -488,22 +548,24 @@ function boot() {
         panel.insertBefore(preForm, log);
       }
       if (preForm) preForm.hidden = !form;
-      log.hidden = form;
-      composer.hidden = form;
-      if (chips) chips.hidden = form || messages.length > 0;
-      renderFollowUps();
+      log.hidden = zone.hidden = form;
     }
 
-    function renderFollowUps() {
-      if (!built) return;
-      const list = needsPre()
-        ? []
-        : visibleFollowUps(messages.at(-1), { handling, busy });
-      fillFollowUps(document, follow, list, (text) => {
-        // The chip goes away with the turn: keep focus in the dialog.
-        input.focus();
-        void send(text);
-      });
+    /** Focus inside the chat, on a phone without the keyboard over it. */
+    const focusIn = () => (isTouch() ? log : input).focus();
+
+    /** Sends a suggestion, which goes away with the turn. */
+    const pick = (text: string) => {
+      focusIn();
+      void send(text);
+    };
+
+    /** Reads `text` out once. */
+    function say(text: string) {
+      live.textContent = "";
+      setTimeout(() => {
+        live.textContent = text;
+      }, 50);
     }
 
     function build() {
@@ -516,10 +578,25 @@ function boot() {
       panel.hidden = true;
 
       const head = h("header", "head");
-      const titles = h("div");
-      titles.append(
+      const badge = h("span", "logo");
+      badge.append(icon(CHAT_PATH));
+      const src = branding.avatarUrl;
+      if (typeof src === "string" && /^https?:\/\//i.test(src)) {
+        // Decorative: the agent name next to it is the accessible title.
+        const img = h("img", "logo", {
+          src,
+          alt: "",
+          referrerpolicy: "no-referrer",
+        });
+        // Gone, or refused by the site's own rules: never an empty square.
+        img.addEventListener("error", () => img.replaceWith(badge));
+        head.append(img);
+      } else {
+        head.append(badge);
+      }
+      head.append(
         h("h2", "title", { id: "w-title", dir: "auto" }, name),
-        h("p", "sub", {}, t.sub),
+        (sub = h("span", "sub", {}, t.sub)),
       );
       const closeBtn = h("button", "close", {
         type: "button",
@@ -537,56 +614,72 @@ function boot() {
         callBtn.addEventListener("click", () =>
           call ? endCall() : beginCall(),
         );
+        head.append(callBtn);
       }
-      const logo = branding.avatarUrl;
-      if (typeof logo === "string" && /^https?:\/\//i.test(logo)) {
-        // Decorative: the agent name next to it is the accessible title.
-        head.append(
-          h("img", "logo", {
-            src: logo,
-            alt: "",
-            referrerpolicy: "no-referrer",
-          }),
-        );
-      }
-      head.append(titles);
-      if (callBtn) head.append(callBtn);
       head.append(closeBtn);
 
-      banner = h("div", "banner", { role: "status" });
+      // Who answers. Its text changes in place, so it is read out once.
+      banner = h("div", "note", { role: "status" });
+      bannerIcon = icon(HEADSET_PATH);
+      bannerText = h("span");
+      banner.append(bannerIcon, bannerText);
+      closedLine = h("p", "note");
+      closedLine.append(
+        icon(CLOCK_PATH),
+        h("span", "hrs", { dir: "auto" }, closedText),
+      );
       log = h("div", "log", {
         tabindex: "0",
         role: "region",
         "aria-label": t.log,
       });
       const greet = h("div", "msg greet");
-      greet.appendChild(h("p", "", { dir: "auto" }, t.greeting));
-      // Visual only: the finished reply is announced once through `live`.
-      typing = h("div", "msg typing", { "aria-hidden": "true" });
-      typing.append(h("i"), h("i"), h("i"));
-      typing.hidden = true;
-      quick = h("div", "chips quick", { role: "group", "aria-label": t.quick });
-      quick.hidden = true;
-      picks = h("div", "picks");
-      picks.hidden = true;
-      log.append(greet, quick, picks, typing);
-
+      const hello = h("div", "b");
+      hello.append(h("p", "", { dir: "auto" }, t.greeting));
+      greet.append(hello);
       if (prompts.length) {
         chips = h("div", "chips");
-        for (const prompt of prompts) {
-          const chip = h(
-            "button",
-            "chip",
-            { type: "button", dir: "auto" },
-            prompt,
-          );
-          chip.addEventListener("click", () => void send(prompt));
-          chips.appendChild(chip);
-        }
+        fillFollowUps(document, chips, prompts, pick);
       }
+      // Visual only: the finished reply is announced once through `live`.
+      typing = h("div", "msg typing", { "aria-hidden": "true" });
+      const dots = h("div", "b");
+      dots.append(h("i"), h("i"), h("i"));
+      typing.append(dots);
+      typing.hidden = true;
+      vote = rating(
+        "vote",
+        [t.voteAsk, t.voteUp, t.voteDown, t.voteThanks],
+        (choice) => void rate(choice, messages.at(-1)),
+      );
+      quick = h("div", "chips quick", { role: "group", "aria-label": t.quick });
+      picks = h("div", "picks");
+      follow = h("div", "chips quick", {
+        role: "group",
+        "aria-label": t.followUps,
+      });
+      csatRow = rating(
+        "csat",
+        [t.csatAsk, t.csatUp, t.csatDown, t.csatThanks],
+        (choice) => void rate(choice),
+      );
+      // The order of the chat page; new messages go in before the vote.
+      log.append(
+        greet,
+        ...(chips ? [chips] : []),
+        vote.box,
+        picks,
+        quick,
+        follow,
+        csatRow.box,
+        typing,
+      );
 
-      follow = h("div", "chips", { role: "group", "aria-label": t.followUps });
-      follow.hidden = true;
+      log.addEventListener("scroll", () => {
+        isAtEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+      });
+      // The message box grew, or a line came in above it.
+      new ResizeObserver(keepEnd).observe(log);
 
       errRow = h("div", "err", { role: "alert" });
       errText = h("span");
@@ -602,13 +695,12 @@ function boot() {
       composer = h("form", "form");
       input = h("textarea", "input", {
         rows: "1",
-        dir: "auto",
         "aria-label": t.input,
         "aria-describedby": "w-count",
         placeholder: t.placeholder,
       });
       sendBtn = h("button", "send", { type: "submit", "aria-label": t.send });
-      sendBtn.appendChild(icon("M5 12h14M13 6l6 6-6 6"));
+      sendBtn.appendChild(icon("m3 3 3 9-3 9 19-9ZM6 12h16"));
       composer.append(input, sendBtn);
       counter = h("div", "count", { id: "w-count" });
       counter.hidden = true;
@@ -626,33 +718,15 @@ function boot() {
         if (!text || text.length > MAX_CHARS || busy) return;
         input.value = "";
         onInput();
+        // Off the send button, which is disabled now.
+        input.focus();
         void send(text);
       });
 
-      // Shown once the team resolves the conversation.
-      csatBox = h("div", "csat", {
-        role: "group",
-        "aria-labelledby": "w-csat",
-      });
-      csatText = h("p", "", { id: "w-csat" });
-      csatBox.appendChild(csatText);
-      for (const rating of ["up", "down"] as const) {
-        const btn = h("button", `rate ${rating}`, {
-          type: "button",
-          "aria-pressed": "false",
-          "data-r": rating,
-        });
-        btn.append(
-          icon(THUMB_PATH),
-          h("span", "", {}, rating === "up" ? t.csatUp : t.csatDown),
-        );
-        btn.addEventListener("click", () => void sendCsat(rating));
-        rateBtns.push(btn);
-        csatBox.appendChild(btn);
-      }
-
       // Ask for a person (#239): the same escalate call as the hosted chat.
-      humanBtn = h("button", "ask-human", { type: "button" }, t.human);
+      humanBtn = h("button", "ask-human", { type: "button" });
+      humanText = h("span");
+      humanBtn.append(icon(HEADSET_PATH), humanText);
       humanBtn.addEventListener("click", () => void askForHuman());
 
       // The call's status and hang-up (issue #527).
@@ -664,23 +738,16 @@ function boot() {
       callBar.hidden = true;
 
       live = h("div", "sr", { "aria-live": "polite" });
-      panel.append(head, banner, log);
-      if (chips) panel.appendChild(chips);
-      panel.append(
-        follow,
-        csatBox,
-        errRow,
-        humanBtn,
-        callBar,
-        composer,
-        counter,
-      );
+      zone = h("div", "zone");
+      zone.append(banner, closedLine, errRow, callBar, composer, counter);
+      const foot = h("div", "foot");
+      foot.append(humanBtn);
       if (branding.showPoweredBy !== false) {
-        const foot = h("div", "foot", {}, t.powered);
-        foot.prepend(mark());
-        panel.appendChild(foot);
+        const by = h("span", "by", {}, t.powered);
+        by.prepend(icon(MARK_PATH, "10 10 80 80"));
+        foot.append(by);
       }
-      panel.appendChild(live);
+      panel.append(head, log, zone, foot, live);
       panel.addEventListener("keydown", trapFocus);
       root.insertBefore(panel, launcher);
       updateBanner();
@@ -699,8 +766,15 @@ function boot() {
       onInput();
       updateView();
       if (needsPre()) preInputs[preFields[0]?.key ?? "name"]?.focus();
-      else input.focus();
-      if (session && (!historyLoaded || unread)) void sync();
+      else focusIn();
+      if (session && (!historyLoaded || unread)) {
+        // Something is coming: the stored conversation, or new replies.
+        typing.hidden = false;
+        scrollDown();
+        void sync().finally(() => {
+          typing.hidden = !busy;
+        });
+      }
       setUnread(0);
       schedulePoll(true);
     }
@@ -716,7 +790,7 @@ function boot() {
       badge.textContent = shown;
       launcher.setAttribute(
         "aria-label",
-        isOpen ? t.close : count ? `${t.open}. ${text}` : t.open,
+        count ? `${t.open}. ${text}` : t.open,
       );
     }
 
@@ -772,38 +846,46 @@ function boot() {
       counter.className = over ? "count over" : "count";
       counter.textContent = `${over ? `${t.tooLong} ` : ""}${nf.format(len)} / ${nf.format(MAX_CHARS)}`;
       sendBtn.disabled = busy || over || len === 0;
+      // Empty, `auto` means left to right: the Arabic hint would flip.
+      input.dir = input.value ? "auto" : "";
       // Grow with the text up to the CSS max-height, then scroll.
       input.style.height = "auto";
-      const wanted = input.scrollHeight + 2;
+      const wanted = input.scrollHeight;
       input.style.height = `${Math.min(wanted, 128)}px`;
       input.style.overflowY = wanted > 128 ? "auto" : "hidden";
     }
 
     function updateBanner() {
       if (!built) return;
-      const text = navigator.onLine
-        ? handling === "waiting"
-          ? t.waiting
-          : handling === "human"
+      const isOnline = navigator.onLine;
+      const withTeam = handling === "waiting" || handling === "human";
+      const text = !isOnline
+        ? t.offline
+        : withTeam
+          ? handling === "human"
             ? t.handoff
-            : expired
-              ? t.expired
-              : ""
-        : t.offline;
-      banner.textContent = text;
+            : t.waiting
+          : expired
+            ? t.expired
+            : "";
+      sub.textContent = handling === "human" ? t.subTeam : t.sub;
+      // Only a change: a poll must not have it read out again.
+      if (bannerText.textContent !== text) bannerText.textContent = text;
+      banner.className = isOnline ? "note" : "note off";
       banner.hidden = !text;
-      csatBox.hidden = handling !== "resolved";
+      bannerIcon.toggleAttribute("hidden", !isOnline || !withTeam);
       // Needs a conversation to hand over, and none already handed over.
       // Only once the server has said who handles it (a restored session
       // starts as "ai" until its history read lands).
       humanBtn.hidden = handling !== "ai" || !session || !historyLoaded;
       humanBtn.disabled = humanBusy;
-      humanBtn.textContent = humanBusy ? t.humanBusy : t.human;
-      csatText.textContent = csat ? t.csatThanks : t.csatAsk;
-      for (const btn of rateBtns) {
-        btn.setAttribute("aria-pressed", String(btn.dataset.r === csat));
-      }
-      renderFollowUps();
+      humanText.textContent = humanBusy ? t.humanBusy : t.human;
+      // Once the team resolved the conversation.
+      const isOver = handling === "resolved";
+      csatRow.box.hidden = !isOver;
+      input.placeholder = isOver ? t.again : t.placeholder;
+      csatRow.show(csat);
+      updateTail();
     }
 
     /** `text`: the server's own (localized) words for the failure. */
@@ -819,69 +901,78 @@ function boot() {
     }
 
     function scrollDown() {
+      isAtEnd = true;
       log.scrollTop = log.scrollHeight;
     }
 
-    /** Choices under the latest AI reply; gone once the visitor answers. */
-    function updateQuickReplies() {
+    const keepEnd = () => {
+      if (isAtEnd) scrollDown();
+    };
+
+    /** What follows the newest message: the vote, and what to say next. */
+    function updateTail() {
       if (!built) return;
+      const last = messages.at(-1);
+      closedLine.hidden =
+        !isClosed || !showsClosed(closedText, messages, handling);
+      const isRestoring = !!session && !historyLoaded;
+      const key = [messages.length, last?.id, busy, handling, isRestoring];
+      // Drawn again only for a change: a poll never takes the focus away.
+      if (tailKey === (tailKey = key.join())) return;
       const rich = currentChoices(messages, busy);
       const buttons = busy || rich ? [] : currentQuickReplies(messages);
-      fillChoices(
+      if (chips) chips.hidden = messages.length > 0 || isRestoring;
+      fillChoices(document, picks, rich, pick, {
+        group: t.quick,
+        view: t.view,
+      });
+      const labels = buttons.map((button) => button.label);
+      fillFollowUps(document, quick, labels, pick);
+      fillFollowUps(
         document,
-        picks,
-        rich,
-        (label) => {
-          // The choices go away with the turn: keep focus in the dialog.
-          input.focus();
-          void send(label);
-        },
-        { group: t.quick, view: t.view },
+        follow,
+        visibleFollowUps(last, { handling, busy }),
+        pick,
       );
-      quick.textContent = "";
-      quick.hidden = buttons.length === 0;
-      for (const button of buttons) {
-        const btn = h(
-          "button",
-          "chip",
-          { type: "button", dir: "auto" },
-          button.label,
-        );
-        btn.addEventListener("click", () => void send(button.label));
-        quick.appendChild(btn);
-      }
-      // Always right after the newest message.
-      log.insertBefore(quick, typing);
-      log.insertBefore(picks, typing);
+      const hasChoices = !!rich || labels.length > 0;
+      vote.box.hidden = !canVote(last, {
+        handling,
+        busy,
+        hasChoices,
+        closedText,
+      });
+      vote.show(last?.vote);
+      keepEnd();
     }
 
     function render(msg: Msg) {
-      if (!msg.el) {
-        msg.el = h("div", `msg ${msg.role}`);
-        log.insertBefore(msg.el, quick);
-      }
-      const el = msg.el;
-      el.textContent = "";
+      const bubble = h("div", "b");
       if (msg.role === "user") {
-        el.appendChild(h("p", "", { dir: "auto" }, msg.text));
+        bubble.append(h("p", "", { dir: "auto" }, msg.text));
       } else {
-        if (msg.role === "human") el.appendChild(h("span", "who", {}, t.team));
-        el.appendChild(renderMarkdown(document, msg.text));
-        if (msg.sources?.length) {
-          el.appendChild(
-            sourcePills(msg.sources, t.sources, () => icon(BOOK_PATH)),
-          );
-        }
+        bubble.append(renderMarkdown(document, msg.text));
       }
+      const el = (msg.el ??= h("div", `msg ${msg.role}`));
+      el.replaceChildren(
+        ...(msg.role === "human" ? [h("span", "who", {}, t.team)] : []),
+        bubble,
+        ...(msg.sources?.length
+          ? [sourcePills(msg.sources, t.sources, () => icon(PAGE_PATH))]
+          : []),
+      );
+      // A growing answer does not pull down someone who scrolled up.
+      if (el.isConnected) {
+        keepEnd();
+        return;
+      }
+      log.insertBefore(el, vote.box);
       scrollDown();
     }
 
     function add(msg: Msg) {
       messages.push(msg);
-      if (chips) chips.hidden = true;
       render(msg);
-      updateQuickReplies();
-      renderFollowUps();
+      updateTail();
       return msg;
     }
 
@@ -894,20 +985,15 @@ function boot() {
           return msg.role === "human" ? `${t.team}: ${body}` : body;
         })
         .join(" ");
-      if (!text) return;
-      live.textContent = "";
-      setTimeout(() => {
-        live.textContent = text;
-      }, 50);
+      if (text) say(text);
     }
 
     function setBusy(value: boolean) {
       busy = value;
       typing.hidden = !value;
-      updateQuickReplies();
+      updateTail();
       if (value) scrollDown();
       onInput();
-      renderFollowUps();
     }
 
     function saveSession(res: Response) {
@@ -923,8 +1009,10 @@ function boot() {
         // Closed mid-turn: that turn may have asked for a person.
         watching = true;
       }
-      // A handoff happened on this turn; the next read says who owns it now.
-      if (res.headers.get("X-Escalated") === "true" && handling === "ai") {
+      if (res.headers.get("X-Escalated") !== "true") {
+        isClosed = res.headers.get("X-Out-Of-Hours") === "true";
+      } else if (handling === "ai") {
+        // Handed over on this turn; the next read says who owns it now.
         handling = "waiting";
       }
       updateBanner();
@@ -951,7 +1039,6 @@ function boot() {
       setUnread(0);
       for (const msg of messages) msg.el?.remove();
       messages = [];
-      updateQuickReplies();
       updateBanner();
     }
 
@@ -1124,7 +1211,7 @@ function boot() {
           if (confirmed) m.el?.remove();
           return !confirmed;
         });
-        updateQuickReplies();
+        updateTail();
         const known = new Set(messages.map((m) => m.id));
         const added: Msg[] = [];
         for (const m of incoming) {
@@ -1419,20 +1506,21 @@ function boot() {
       }
     }
 
-    // ── Rating a resolved conversation ──
-    async function sendCsat(choice: Csat) {
+    // ── Rating: one AI answer, or the conversation the team ended ──
+    async function rate(choice: Csat, answer?: Msg) {
       const current = liveSession();
-      if (!current || choice === csat || csatBusy) return;
+      const before = answer ? answer.vote : csat;
+      if (!current || choice === before || csatBusy) return;
       // Further clicks wait for this answer (buttons stay enabled so focus
       // is not lost); the shown choice is always the stored one.
       csatBusy = true;
       showError(null);
       // Bound to this site user: a reset meanwhile drops the answer and retry.
       const gen = visitorGen;
-      const retry = retryAs(gen, () => void sendCsat(choice));
+      const retry = retryAs(gen, () => void rate(choice, answer));
       try {
         const res = await fetch(
-          `${api}/conversations/${encodeURIComponent(current.conversationId)}/csat`,
+          `${api}/conversations/${encodeURIComponent(current.conversationId)}/${answer?.id ? `messages/${encodeURIComponent(answer.id)}/feedback` : "csat"}`,
           {
             method: "POST",
             credentials: "omit",
@@ -1445,11 +1533,12 @@ function boot() {
           },
         );
         if (gen !== visitorGen) return;
-        if (res.status === 401 || res.status === 404) {
+        // One answer that cannot be rated does not end the conversation.
+        if (!answer && (res.status === 401 || res.status === 404)) {
           if (session?.token === current.token) expire();
           return;
         }
-        if (res.status === 409) {
+        if (!answer && res.status === 409) {
           // Reopened meanwhile: the next read hides the prompt.
           void sync(true);
           return;
@@ -1458,13 +1547,15 @@ function boot() {
           showError(res.status === 429 ? "rate" : "generic", retry);
           return;
         }
-        csat = choice;
-        csatClock.wrote();
-        updateBanner();
-        live.textContent = "";
-        setTimeout(() => {
-          live.textContent = t.csatThanks;
-        }, 50);
+        if (answer) {
+          answer.vote = choice;
+          if (answer === messages.at(-1)) vote.show(choice);
+        } else {
+          csat = choice;
+          csatClock.wrote();
+          csatRow.show(choice);
+        }
+        say(answer ? t.voteThanks : t.csatThanks);
       } catch {
         if (gen === visitorGen) showError("network", retry);
       } finally {

@@ -59,7 +59,9 @@ test("Analytics guides an empty workspace, then shows real numbers with deltas",
       .locator("dt", { hasText: "Conversations started" })
       .locator("..");
     await expect(conversations.locator("dd").first()).toHaveText("2");
-    await expect(conversations).toContainText("+100% vs the previous 7 days");
+    await expect(
+      conversations.locator('[data-slot="metric-delta"]'),
+    ).toHaveText("Up from 1. Compared with the previous 7 days");
     await expect(
       main.getByTestId("analytics-channels").locator('[data-channel="widget"]'),
     ).toContainText("Website chat");
@@ -76,6 +78,10 @@ test("Analytics guides an empty workspace, then shows real numbers with deltas",
     await main.getByRole("link", { name: "Last 90 days" }).click();
     await expect(page).toHaveURL(/\?period=90$/);
     await expect(conversations.locator("dd").first()).toHaveText("3");
+    // Too many days for a bar each: the chart counts weeks and says so.
+    await expect(
+      main.getByRole("heading", { name: "Conversations per week" }),
+    ).toBeVisible();
 
     // Arabic on a phone: translated labels and deltas, time running right to
     // left, no horizontal scroll.
@@ -116,6 +122,16 @@ for (const locale of ["en", "ar"] as const) {
       const apply = page
         .getByRole("main")
         .getByTestId("team-performance-apply");
+      // Nothing to apply until other days are picked.
+      const range = page.locator("#team-performance-range");
+      await expect(range).toBeVisible();
+      await expect(apply).toHaveCount(0);
+      await range.click();
+      await page
+        .locator('[data-slot="calendar"] [data-range-middle="true"]')
+        .first()
+        .click();
+      await page.keyboard.press("Escape");
       await expect(apply).toBeVisible();
       const overflow = await apply.evaluate((button) => {
         const own = button.getBoundingClientRect();

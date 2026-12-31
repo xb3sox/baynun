@@ -386,8 +386,15 @@ for (const locale of ["ar", "en"] as const) {
         page.getByText(t("agents.deploy.domainAdded")),
       ).toBeVisible();
       await expect(page.getByText(hostName, { exact: true })).toBeVisible();
-      // The Website channel is picked by default; its HTML guide holds the
-      // embed code.
+      // The Website channel is picked by default; the code shows once the
+      // platform is chosen.
+      await page.getByLabel(t("agents.deploy.platform")).click();
+      await page
+        .getByRole("option", {
+          name: t("agents.deploy.guides.html.name"),
+          exact: true,
+        })
+        .click();
       const snippet = await page
         .getByLabel(
           t("agents.deploy.guideSnippetLabel", {
@@ -468,7 +475,7 @@ for (const locale of ["ar", "en"] as const) {
       await expect(askForPerson).toBeVisible();
       await expect(askForPerson).toBeInViewport();
       await input.focus();
-      await v.keyboard.press("Shift+Tab");
+      await v.keyboard.press("Tab");
       await expect(askForPerson).toBeFocused();
       const escalated = v.waitForResponse(
         (res) =>

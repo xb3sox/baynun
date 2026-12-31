@@ -82,7 +82,11 @@ vi.mock("./playground-view", () => ({
   ),
 }));
 
-const detail = (live: number | null, newest: number) => ({
+const detail = (
+  live: number | null,
+  newest: number,
+  changedFields = live === null || live === newest ? [] : ["systemPrompt"],
+) => ({
   agent: {
     id: "a1",
     name: "Sara",
@@ -92,7 +96,7 @@ const detail = (live: number | null, newest: number) => ({
   latestVersion: { id: `v${newest}`, versionNumber: newest },
   publishedVersionNumber: live,
   releases: [],
-  changedFields: [],
+  changedFields,
 });
 
 const button = (name: string) =>
@@ -114,10 +118,14 @@ describe("AgentWorkspace", () => {
     page = "/knowledge",
     live = 1 as number | null,
     newest = 1,
+    changedFields = undefined as string[] | undefined,
     remembered = null as boolean | null,
   } = {}) => {
     state.pathname = `/en/dashboard/acme/agents/a1${page}`;
-    client.setQueryData(["agent", "org", "a1"], detail(live, newest));
+    client.setQueryData(
+      ["agent", "org", "a1"],
+      detail(live, newest, changedFields),
+    );
     await render(remembered);
   };
   const render = async (remembered: boolean | null = null) => {
@@ -203,9 +211,27 @@ describe("AgentWorkspace", () => {
       shows: ["agents.shell.unpublished", "agents.review.owner"],
       hides: ["agents.review.title"],
     },
+    {
+      name: "a copy of the live version, owner",
+      live: 2,
+      newest: 3,
+      changedFields: [],
+      mayPublish: true,
+      shows: ["agents.review.version 2"],
+      hides: ["agents.shell.unpublished", "agents.review.title"],
+    },
+    {
+      name: "a copy of the live version, may not publish",
+      live: 2,
+      newest: 3,
+      changedFields: [],
+      mayPublish: false,
+      shows: ["agents.review.version 2"],
+      hides: ["agents.shell.unpublished", "agents.review.owner"],
+    },
   ])("says what customers get: $name", async (item) => {
     state.mayPublish = item.mayPublish;
-    await show({ live: item.live, newest: item.newest });
+    await show(item);
     for (const text of item.shows) expect(host.textContent).toContain(text);
     for (const text of item.hides) expect(host.textContent).not.toContain(text);
     expect(host.textContent).toContain(BODY);

@@ -64,10 +64,15 @@ export const consumeInvitationEmailLimit = async ({
   );
 };
 
+interface InvitationNames {
+  inviter: { name: string; email: string };
+  workspace: string;
+}
+
 /** Runs like Better Auth's own emails: after the answer, failures logged. */
 const sendInvitationEmail = async (
   invitation: InvitationEmail,
-  { inviter, workspace }: { inviter: string; workspace: string },
+  { inviter, workspace }: InvitationNames,
 ) => {
   const ctx = tryGetCurrentAuthEndpointContext();
   const request = ctx?.request;
@@ -77,7 +82,8 @@ const sendInvitationEmail = async (
     locale: getLocaleFromRequest(request),
     variables: {
       url: getInvitationUrl(invitation, request),
-      inviter,
+      inviter: inviter.name,
+      inviterEmail: inviter.email,
       organization: workspace,
     },
   });
@@ -90,7 +96,7 @@ const created = new Set<string>();
 /** For the hook that runs once a new invitation is stored and in the limit. */
 export const sendNewInvitationEmail = async (
   invitation: InvitationEmail,
-  names: { inviter: string; workspace: string },
+  names: InvitationNames,
 ) => {
   created.add(invitation.id);
   await sendInvitationEmail(invitation, names);
@@ -117,8 +123,9 @@ export const resendInvitationAfterHook = createAuthMiddleware(async (ctx) => {
     .select({ name: organization.name })
     .from(organization)
     .where(eq(organization.id, invitation.organizationId));
+  const { name = "", email = "" } = ctx.context.session?.user ?? {};
   await sendInvitationEmail(invitation, {
-    inviter: ctx.context.session?.user.name ?? "",
+    inviter: { name, email },
     workspace: workspace?.name ?? "",
   });
 });

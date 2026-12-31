@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   countryAccessSettingSchema,
   countryName,
+  countryOptions,
   parseCountryCodes,
 } from "./country-access";
 
@@ -47,5 +48,19 @@ describe("countryName", () => {
   it("names the country in the UI language", () => {
     expect(countryName("SA", "en")).toBe("Saudi Arabia");
     expect(countryName("SA", "ar")).toMatch(/[؀-ۿ]/);
+  });
+});
+
+describe("countryOptions", () => {
+  it("lists every country once, the Gulf first and the rest by name", () => {
+    const options = countryOptions("en");
+    const codes = options.map(({ value }) => value);
+    expect(codes).toHaveLength(249);
+    expect(new Set(codes).size).toBe(249);
+    expect(codes.slice(0, 6)).toEqual(["SA", "AE", "KW", "QA", "BH", "OM"]);
+    const names = options.slice(6).map(({ label }) => label);
+    expect(names).toEqual(names.toSorted((a, b) => a.localeCompare(b, "en")));
+    // Each one has a name, not only its code.
+    expect(options.filter(({ label, value }) => label === value)).toEqual([]);
   });
 });

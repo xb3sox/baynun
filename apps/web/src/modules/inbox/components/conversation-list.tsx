@@ -21,9 +21,14 @@ import { pathsConfig } from "~/config/paths";
 import { useDebouncedValue } from "~/modules/common/records/use-debounced-value";
 import { ConversationsSkeleton } from "~/modules/common/states/skeletons";
 
-import { inbox, InboxApiError, neverLoaded } from "../lib/api";
+import { inbox, InboxApiError, isGone, neverLoaded } from "../lib/api";
 import { selectionState, shownSelection, toggleSelected } from "../lib/bulk";
-import { hidesWaiting, joinPages, useHeldOrder } from "../lib/held-order";
+import {
+  hidesWaiting,
+  joinPages,
+  useHeldOrder,
+  useOpenRow,
+} from "../lib/held-order";
 import { handlingStateOf } from "../lib/state";
 import { useListFilters } from "../lib/use-list-filters";
 import { useNow } from "../lib/use-now";
@@ -105,17 +110,34 @@ export function ConversationList({
     [query.data],
   );
   const listKey = JSON.stringify([view, search, filters.params]);
+  // The thread loads it; here it is only read.
+  const { data: opened, error: openError } = useQuery({
+    ...inbox.queries.conversation(organizationId, selectedId ?? ""),
+    enabled: false,
+  });
+  const { rows: listedRows, keptId } = useOpenRow(latestRows, {
+    openId: selectedId,
+    open: isGone(openError) ? undefined : opened?.conversation,
+    listKey,
+    isWholeList:
+      view === "open" && search === "" && filters.applied.length === 0,
+  });
   // No row changes place while the pointer or the keyboard is at work in the
   // list (#1058): a press opens the row under it, whatever a refresh brings
   // before the release. Opening a row ends that, and so do a few quiet seconds: a
   // pointer or focus left on a row must not hide a new waiting customer.
   const activity = useRecentActivity(HOLD_ORDER_MS);
-  const { rows, before, isStale, gone, release } = useHeldOrder(latestRows, {
+  const { rows, before, isStale, gone, release } = useHeldOrder(listedRows, {
     listKey,
     isHolding: activity.isActive,
   });
+  // What the server lists, without the row kept for the open conversation.
+  const ownRows = useMemo(
+    () => rows.filter((row) => row.id !== keptId),
+    [rows, keptId],
+  );
   const isHidingWaiting =
-    isStale && hidesWaiting({ rows, before }, latestRows, isWaiting);
+    isStale && hidesWaiting({ rows: ownRows, before }, latestRows, isWaiting);
   const focusFirstRow = useCallback(
     () => listRef.current?.querySelector<HTMLElement>("a[href]")?.focus(),
     [],
@@ -142,7 +164,7 @@ export function ConversationList({
     );
   }, [isStale, isHidingWaiting, announce, t]);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-  const rowIds = useMemo(() => rows.map((row) => row.id), [rows]);
+  const rowIds = useMemo(() => ownRows.map((row) => row.id), [ownRows]);
   const selectedIds = shownSelection(rowIds, selected);
 
   // Another view or filter shows other conversations: start over.
@@ -275,6 +297,7 @@ export function ConversationList({
                     href={paths.inbox.conversation(conversation.id)}
                     selected={conversation.id === selectedId}
                     hasLeft={gone.has(conversation.id)}
+                    isKept={conversation.id === keptId}
                     onFocusLost={onRowFocusLost}
                     currentUserId={currentUserId}
                     isSelecting={selecting}

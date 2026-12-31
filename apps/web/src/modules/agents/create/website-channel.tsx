@@ -12,10 +12,11 @@ import { Spinner } from "@workspace/ui-web/spinner";
 import { Step, StepList } from "@workspace/ui-web/step-list";
 
 import { CodeBlock } from "~/modules/common/records/code-block";
+import { isolate } from "~/modules/common/records/format";
+import { useCopyFeedback } from "~/modules/common/records/use-copy-feedback";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { usePermission } from "~/modules/organization/hooks/use-permission";
 
-import { CopyButton } from "../components/copy-button";
 import { isSiteDomainAllowed } from "../lib/deploy";
 import {
   addAgentDomain,
@@ -23,8 +24,12 @@ import {
   DomainRequestError,
   fetchAgentDomains,
 } from "../lib/domains-api";
+import { wwwTwin } from "./site-host";
 
 import type { DomainErrorKey } from "../lib/domains-api";
+
+/** A later step's own grey is the grey of this page. */
+const LATER_ON_GREY = "data-[state=later]:*:first:bg-sidebar-accent";
 
 interface WebsiteChannelProps {
   readonly orgId: string;
@@ -47,6 +52,9 @@ export function WebsiteChannel({
   deployHref,
 }: WebsiteChannelProps) {
   const { t } = useTranslation("dashboard");
+  const code = snippet && (
+    <ShowCode snippet={snippet} deployHref={deployHref} />
+  );
 
   return (
     <div className="flex flex-col gap-1 py-4">
@@ -58,34 +66,24 @@ export function WebsiteChannel({
           domain={domain}
           domainLabel={domainLabel ?? domain}
           snippet={snippet}
-          deployHref={deployHref}
-        />
+        >
+          {code}
+        </WebsiteSteps>
       ) : (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-muted-foreground text-sm">
-            {t("setup.live.noSite")}
-          </p>
-          <TurboLink
-            href={deployHref}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            {t("setup.live.addAddress")}
-          </TurboLink>
-        </div>
-      )}
-      {snippet && (
-        <Disclosure label={t("setup.live.showCode")}>
-          <CodeBlock
-            code={snippet}
-            label={t("agents.deploy.snippetCodeLabel")}
-          />
-          <TurboLink
-            href={deployHref}
-            className={cn(buttonVariants({ variant: "link" }), "mt-2 px-0")}
-          >
-            {t("setup.live.guides")}
-          </TurboLink>
-        </Disclosure>
+        <>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-muted-foreground text-sm">
+              {t("setup.live.noSite")}
+            </p>
+            <TurboLink
+              href={deployHref}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              {t("setup.live.addAddress")}
+            </TurboLink>
+          </div>
+          {code}
+        </>
       )}
     </div>
   );
@@ -97,46 +95,56 @@ function WebsiteSteps({
   domain,
   domainLabel,
   snippet,
-  deployHref,
-}: Omit<WebsiteChannelProps, "domain" | "domainLabel"> & {
+  children,
+}: Pick<WebsiteChannelProps, "orgId" | "agentId" | "snippet"> & {
   readonly domain: string;
   readonly domainLabel: string;
+  /** The code itself, for whoever wants to see it. */
+  readonly children: React.ReactNode;
 }) {
   const { t } = useTranslation("dashboard");
   const permission = usePermission({ agent: ["update"] });
   const resultRef = useRef<HTMLDivElement>(null);
-  const { allow, isAllowed, isReady, error } = useAllowedDomain({
+  const twin = wwwTwin(domain);
+  const { allow, allowed, isReady, error } = useAllowedDomains({
     orgId,
     agentId,
     domain,
+    twin,
     // The pressed button is gone then: focus stays on the result.
     onAllowed: () => resultRef.current?.focus(),
   });
+  const isAllowed = allowed.includes(domain);
+
+  // Names only what the list holds, or what the press is about to add.
+  const twinLabel = wwwTwin(domainLabel);
+  const hasTwin = twin && (!isAllowed || allowed.includes(twin));
+  const addresses =
+    hasTwin && twinLabel
+      ? t("setup.live.addresses", {
+          host: isolate(domainLabel),
+          twin: isolate(twinLabel),
+        })
+      : isolate(domainLabel);
 
   return (
     <StepList>
       <Step
         number={1}
-        state={isAllowed ? "done" : "current"}
+        // Until the list is here, nobody knows if this is done or next.
+        state={isAllowed ? "done" : isReady ? "current" : "later"}
         title={t("setup.live.allow")}
+        className={LATER_ON_GREY}
         data-testid="allow-site-domain"
       >
         <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
-          <bdi dir="ltr" className="wrap-anywhere">
-            {domainLabel}
-          </bdi>
           <div
             ref={resultRef}
             tabIndex={-1}
             role="status"
-            className="focus-visible:outline-ring rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-solid"
+            className="focus-visible:outline-ring rounded-sm wrap-anywhere outline-none focus-visible:outline-2 focus-visible:outline-solid"
           >
-            {isAllowed && (
-              <span className="text-success flex items-center gap-1 font-medium">
-                <Icons.CircleCheck className="size-4" aria-hidden />
-                {t("agents.create.live.domainAllowed")}
-              </span>
-            )}
+            {isAllowed ? t("setup.live.worksOn", { addresses }) : addresses}
           </div>
           {!isAllowed && permission.allowed && (
             <Button
@@ -159,75 +167,176 @@ function WebsiteSteps({
         {!isAllowed && !permission.allowed && !permission.isLoading && (
           <p>{t("agents.deploy.domainsReadOnly")}</p>
         )}
-        <p className="text-muted-foreground">
-          {t("agents.create.live.domainsExactHint")}{" "}
-          <TurboLink
-            href={deployHref}
-            className="text-primary underline underline-offset-4"
-          >
-            {t("agents.create.live.domainsManage")}
-          </TurboLink>
-        </p>
       </Step>
       <Step
         number={2}
         state={isAllowed ? "current" : "later"}
-        title={t("setup.live.copyCode")}
+        title={t("setup.live.addCode")}
+        className={LATER_ON_GREY}
       >
         <p className="text-muted-foreground">
-          {isAllowed
-            ? t("agents.create.live.snippetBody")
-            : t("setup.live.allowFirst")}
+          {isAllowed ? t("setup.live.codeHow") : t("setup.live.allowFirst")}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyButton text={snippet} label={t("agents.deploy.copySnippet")} />
-        </div>
+        {isAllowed && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyCode code={snippet} />
+              <SendCode code={snippet} host={domainLabel} />
+            </div>
+            {children}
+          </>
+        )}
       </Step>
     </StepList>
   );
 }
 
+function ShowCode({
+  snippet,
+  deployHref,
+}: Pick<WebsiteChannelProps, "snippet" | "deployHref">) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <Disclosure
+      label={t("setup.live.showCode")}
+      className="w-full"
+      contentClassName="flex flex-col items-start gap-2"
+    >
+      <p className="text-muted-foreground text-sm">
+        {t("setup.live.codeWhere")}
+      </p>
+      <CodeBlock code={snippet} label={t("agents.deploy.snippetCodeLabel")} />
+      <TurboLink
+        href={deployHref}
+        className={cn(buttonVariants({ variant: "link" }), "px-0")}
+      >
+        {t("setup.live.guides")}
+      </TurboLink>
+    </Disclosure>
+  );
+}
+
+function CopyCode({ code }: { readonly code: string }) {
+  const { t } = useTranslation(["dashboard", "common"]);
+  const { state, copy } = useCopyFeedback();
+  const isCopied = state === "copied";
+  return (
+    <>
+      <Button
+        variant="outline"
+        disabled={!code}
+        onClick={() => void copy(code)}
+      >
+        {isCopied ? (
+          <Icons.Check aria-hidden className="text-success" />
+        ) : (
+          <Icons.Copy aria-hidden />
+        )}
+        {isCopied ? t("common:copied") : t("setup.live.copyCode")}
+      </Button>
+      <span role="status" className="sr-only">
+        {isCopied && t("common:copied")}
+      </span>
+      {state === "failed" && (
+        <p role="alert" className="text-destructive order-last w-full text-sm">
+          {t("records.copyFailed")}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * For whoever looks after the website: a message with the code, ready to be
+ * addressed, in the phone's own share menu or a new email.
+ */
+function SendCode({
+  code,
+  host,
+}: {
+  readonly code: string;
+  readonly host: string;
+}) {
+  const { t } = useTranslation("dashboard");
+  if (!code) return null;
+  const title = t("setup.live.sendSubject", { host });
+  const text = t("setup.live.sendBody", { host, code });
+  return (
+    <a
+      href={`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`}
+      className={buttonVariants({ variant: "outline" })}
+      onClick={(event) => {
+        if (!("share" in navigator)) return;
+        event.preventDefault();
+        // Closing the menu without a choice is not a fault.
+        navigator.share({ title, text }).catch(() => undefined);
+      }}
+    >
+      <Icons.Send aria-hidden className="rtl:-scale-x-100" />
+      {t("setup.live.sendCode")}
+    </a>
+  );
+}
+
 /**
  * One press adds the website to the agent's allowed addresses, with the same
- * request and checks as the Deploy page.
+ * request and checks as the Deploy page. Visitors arrive with and without
+ * `www.`, and each is an address of its own.
  */
-function useAllowedDomain({
+function useAllowedDomains({
   orgId,
   agentId,
   domain,
+  twin,
   onAllowed,
 }: {
   readonly orgId: string;
   readonly agentId: string;
   readonly domain: string;
+  readonly twin: string | null;
   readonly onAllowed: () => void;
 }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<DomainErrorKey | null>(null);
   // Saved by this page: shown as allowed until a newer list says otherwise.
-  const [saved, setSaved] = useState<{ domain: string; at: number } | null>(
-    null,
-  );
+  const [saved, setSaved] = useState<
+    readonly { readonly domain: string; readonly at: number }[]
+  >([]);
   const queryKey = agentDomainsKey(orgId, agentId);
   const query = useQuery({
     queryKey,
     queryFn: () => fetchAgentDomains(orgId, agentId),
   });
 
+  const add = async (address: string) => {
+    try {
+      await addAgentDomain(orgId, agentId, address);
+    } catch (reason) {
+      // Already in the list (another tab, a teammate): that is the goal.
+      const isThere =
+        reason instanceof DomainRequestError && reason.key === "domainExists";
+      if (!isThere) throw reason;
+    }
+    return address;
+  };
+
   const allow = useMutation({
     mutationFn: async () => {
-      try {
-        await addAgentDomain(orgId, agentId, domain);
-      } catch (reason) {
-        // Already in the list (another tab, a teammate): that is the goal.
-        const isThere =
-          reason instanceof DomainRequestError && reason.key === "domainExists";
-        if (!isThere) throw reason;
+      const added = [await add(domain)];
+      // The website itself went in. A second address that does not is left out
+      // of the sentence, and the Deploy page still takes it.
+      if (twin) {
+        await add(twin).then(
+          () => added.push(twin),
+          () => undefined,
+        );
       }
+      return added;
     },
-    onSuccess: async () => {
+    onSuccess: async (added) => {
       setError(null);
-      setSaved({ domain, at: Date.now() });
+      const at = Date.now();
+      setSaved(added.map((address) => ({ domain: address, at })));
       await queryClient.invalidateQueries({ queryKey });
       onAllowed();
     },
@@ -238,15 +347,20 @@ function useAllowedDomain({
     },
   });
 
+  const list = query.data?.domains.map((entry) => entry.domain);
   return {
     allow,
     error,
     isReady: !query.isPending,
-    isAllowed: isSiteDomainAllowed({
-      domain,
-      saved,
-      allowed: query.data?.domains.map((entry) => entry.domain),
-      allowedAt: query.dataUpdatedAt,
-    }),
+    allowed: [domain, twin].filter(
+      (address): address is string =>
+        address !== null &&
+        isSiteDomainAllowed({
+          domain: address,
+          saved: saved.find((entry) => entry.domain === address) ?? null,
+          allowed: list,
+          allowedAt: query.dataUpdatedAt,
+        }),
+    ),
   };
 }

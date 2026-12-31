@@ -1,72 +1,46 @@
 "use client";
 
-import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useId, useState } from "react";
 
-import { MemberRole, updateMemberSchema } from "@workspace/auth";
+import { MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@workspace/ui-web/field";
-import {
   Modal,
-  ModalTrigger,
-  ModalTitle,
-  ModalHeader,
+  ModalBody,
+  ModalClose,
   ModalContent,
   ModalDescription,
-  ModalClose,
   ModalFooter,
-  ModalBody,
+  ModalHeader,
+  ModalTitle,
 } from "@workspace/ui-web/modal";
-import {
-  Select,
-  SelectItem,
-  SelectValue,
-  SelectContent,
-  SelectTrigger,
-} from "@workspace/ui-web/select";
+import { OptionRows } from "@workspace/ui-web/option-rows";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { admin } from "~/modules/admin/lib/api";
+import { errorMessage } from "~/modules/admin/users/table/error-message";
+import { isolate } from "~/modules/common/records/format";
 
-import type { Member, UpdateMemberPayload } from "@workspace/auth";
-
-interface UpdateMemberRoleModalProps {
-  readonly member: Member;
-  readonly render?: React.ReactElement;
-  readonly open?: boolean;
-  readonly onOpenChange?: (open: boolean) => void;
-}
+import type { Member } from "@workspace/auth";
 
 export const UpdateMemberRoleModal = ({
   member,
-  render,
-  open: _open,
-  onOpenChange: _onOpenChange,
-}: UpdateMemberRoleModalProps) => {
-  const { t } = useTranslation(["common", "admin", "organization"]);
+  onClose,
+}: {
+  readonly member: Member;
+  readonly onClose: () => void;
+}) => {
+  const { t } = useTranslation(["common", "organization"]);
   const queryClient = useQueryClient();
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const controlled = _open !== undefined;
-  const open = controlled ? _open : uncontrolledOpen;
+  const formId = useId();
+  const [role, setRole] = useState<MemberRole>(member.role);
 
-  const onOpenChange = (nextOpen: boolean) => {
-    if (!controlled) {
-      setUncontrolledOpen(nextOpen);
-    }
-    _onOpenChange?.(nextOpen);
-  };
-
-  const updateMember = useMutation({
+  const update = useMutation({
     ...admin.mutations.organizations.members.update,
+    onError: () => undefined,
     onSuccess: async () => {
       await queryClient.invalidateQueries(
         admin.queries.organizations.getMembers({
@@ -78,110 +52,84 @@ export const UpdateMemberRoleModal = ({
           id: member.userId,
         }),
       );
-      toast.add({ title: t("members.update.role.success"), type: "success" });
-      onOpenChange(false);
-      form.reset();
+      toast.add({
+        title: t("organization:members.update.role.success"),
+        type: "success",
+      });
+      onClose();
     },
   });
 
-  const form = useForm({
-    resolver: standardSchemaResolver(updateMemberSchema.pick({ role: true })),
-    defaultValues: {
-      role: member.role,
-    },
-  });
-
-  const onSubmit = async (data: Pick<UpdateMemberPayload, "role">) => {
-    await updateMember.mutateAsync({
-      id: member.organizationId,
-      memberId: member.id,
-      ...data,
-    });
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !update.isPending) onClose();
   };
-
-  const roles = Object.values(MemberRole).map((role) => ({
-    value: role,
-    label: t(role),
-  }));
+  const failure = errorMessage(update.error, t("common:error.general"));
 
   return (
-    <Modal open={open} drawer={{ onOpenChange }} dialog={{ onOpenChange }}>
-      {render && <ModalTrigger render={render} />}
+    <Modal
+      open
+      dialog={{ onOpenChange: handleOpenChange }}
+      drawer={{ onOpenChange: handleOpenChange }}
+    >
       <ModalContent>
-        <ModalHeader>
+        <ModalHeader className="max-md:items-start max-md:text-start">
           <ModalTitle>
-            {t("members.update.role.title", {
-              name: member.user.name,
+            {t("organization:members.update.role.title", {
+              name: isolate(member.user.name),
             })}
           </ModalTitle>
           <ModalDescription>
-            {t("members.update.role.description")}
+            {t("organization:members.update.role.description")}
           </ModalDescription>
         </ModalHeader>
-
         <ModalBody>
           <form
-            id="admin-update-member-role-form"
-            onSubmit={form.handleSubmit(onSubmit)}
-            className="space-y-6"
+            id={formId}
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (update.isPending) return;
+              if (role === member.role) return onClose();
+              update.mutate({
+                id: member.organizationId,
+                memberId: member.id,
+                role,
+              });
+            }}
           >
-            <Controller
-              name="role"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="admin-update-member-role">
-                    {t("role")}
-                  </FieldLabel>
-                  <div>
-                    <Select
-                      items={roles}
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      disabled={form.formState.isSubmitting}
-                    >
-                      <SelectTrigger
-                        id="admin-update-member-role"
-                        className="w-full"
-                        aria-invalid={fieldState.invalid}
-                      >
-                        <SelectValue placeholder={t("role")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {roles.map((role) => (
-                          <SelectItem key={role.value} value={role.value}>
-                            {role.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <FieldDescription>
-                    {t("members.update.role.info")}
-                  </FieldDescription>
-                  {fieldState.invalid && (
-                    <FieldError errors={[fieldState.error]} />
-                  )}
-                </Field>
-              )}
+            <OptionRows
+              label={t("common:role")}
+              value={role}
+              onChange={setRole}
+              disabled={update.isPending}
+              options={Object.values(MemberRole).map((value) => ({
+                value,
+                label: t(value),
+                description: t(`organization:roleSummary.${value}`),
+              }))}
             />
+            {failure && (
+              <p role="alert" className="text-destructive text-sm">
+                {failure}
+              </p>
+            )}
           </form>
         </ModalBody>
-
         <ModalFooter>
           <ModalClose
             render={
-              <Button variant="outline" type="button">
-                {t("cancel")}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={update.isPending}
+              >
+                {t("common:cancel")}
               </Button>
             }
           />
-          <Button
-            type="submit"
-            form="admin-update-member-role-form"
-            disabled={form.formState.isSubmitting}
-          >
-            {form.formState.isSubmitting ? <Spinner /> : t("update")}
+          <Button type="submit" form={formId} disabled={update.isPending}>
+            {update.isPending && <Spinner />}
+            {t("organization:members.update.role.cta")}
           </Button>
         </ModalFooter>
       </ModalContent>

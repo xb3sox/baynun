@@ -10,8 +10,8 @@ const send = vi.hoisted(() => vi.fn<(email: string) => void>());
 
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { seconds?: number }) =>
-      values?.seconds ? `${key} ${values.seconds}` : key,
+    t: (key: string, values?: Record<string, string | number>) =>
+      [key, ...Object.values(values ?? {})].join(" "),
   }),
 }));
 vi.mock("next/navigation", () => ({
@@ -19,9 +19,17 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("~/modules/common/turbo-link", () => ({ TurboLink: "a" }));
 
-const Flow = ({ canResend = true }: { canResend?: boolean }) => {
+const Flow = ({
+  canResend = true,
+  start = "a@example.com",
+  opensMail,
+}: {
+  canResend?: boolean;
+  start?: string;
+  opensMail?: boolean;
+}) => {
   const wait = useResendWait();
-  const [email, setEmail] = useState("a@example.com");
+  const [email, setEmail] = useState(start);
   return (
     <>
       <button id="sent" onClick={() => wait.start("A@example.com ")}>
@@ -33,6 +41,7 @@ const Flow = ({ canResend = true }: { canResend?: boolean }) => {
       <CheckInbox
         title="Check your inbox"
         email={email}
+        opensMail={opensMail}
         send={
           canResend
             ? { send, isPending: false, problem: null, wait }
@@ -53,8 +62,10 @@ describe("CheckInbox", () => {
   let root: ReturnType<typeof createRoot>;
   const click = (id: string) =>
     act(() => host.querySelector<HTMLElement>(id)?.click());
+  const group = () => host.querySelector<HTMLElement>("[role=group]");
   const resend = () =>
     host.querySelector<HTMLButtonElement>("[role=group] button");
+  const mail = () => host.querySelector<HTMLAnchorElement>("[role=group] a");
 
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -73,17 +84,47 @@ describe("CheckInbox", () => {
   it("sends again only after a minute, for the same address", () => {
     act(() => root.render(<Flow />));
     click("#sent");
-    expect(resend()?.disabled).toBe(true);
-    expect(resend()?.textContent).toBe("inbox.wait 60");
+    // Words, not a button that cannot be pressed.
+    expect(resend()).toBeNull();
+    expect(group()?.textContent).toContain("inbox.resendIn 60");
 
     tick();
-    expect(resend()?.textContent).toBe("inbox.wait 59");
-    for (let second = 0; second < 59; second++) {
+    expect(group()?.textContent).toContain("inbox.resendIn 59");
+    for (let second = 0; second < 58; second++) {
       tick();
     }
+    expect(resend()).toBeNull();
+    expect(group()?.textContent).toContain("inbox.resendIn 1");
+    tick();
+    expect(group()?.textContent).not.toContain("inbox.resendIn");
     expect(resend()?.disabled).toBe(false);
+    expect(resend()?.textContent).toBe("inbox.resend");
     act(() => resend()?.click());
     expect(send).toHaveBeenCalledExactlyOnceWith("a@example.com");
+  });
+
+  it("keeps the focus when the button turns into the wait", () => {
+    act(() => root.render(<Flow />));
+    act(() => {
+      resend()?.focus();
+      resend()?.click();
+    });
+    expect(document.activeElement).toBe(group());
+  });
+
+  it("opens the mailbox only when the address says which one", () => {
+    act(() => root.render(<Flow />));
+    expect(mail()).toBeNull();
+    act(() => root.render(<Flow key="known" start="sara@gmail.com" />));
+    expect(mail()?.textContent).toBe("inbox.open Gmail");
+    expect(mail()?.getAttribute("href")).toBe("https://mail.google.com/mail/");
+    expect(mail()?.target).toBe("_blank");
+    expect(mail()?.rel).toContain("noopener");
+    // The code is typed here: no button that leads away from its field.
+    act(() =>
+      root.render(<Flow key="code" start="sara@gmail.com" opensMail={false} />),
+    );
+    expect(mail()).toBeNull();
   });
 
   it("does not make a corrected address wait", () => {
@@ -96,6 +137,7 @@ describe("CheckInbox", () => {
   it("offers no resend when it would tell who is invited", () => {
     act(() => root.render(<Flow canResend={false} />));
     expect(resend()).toBeNull();
+    expect(group()?.textContent).not.toContain("inbox.");
   });
 
   it("takes the focus from the form that was here", () => {

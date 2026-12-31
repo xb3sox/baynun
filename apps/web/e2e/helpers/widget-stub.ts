@@ -16,7 +16,8 @@ const API = "http://api.test";
 export const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "*",
-  "access-control-expose-headers": "X-Conversation-Id, X-Visitor-Token",
+  "access-control-expose-headers":
+    "X-Conversation-Id, X-Visitor-Token, X-Escalated, X-Out-Of-Hours",
 };
 
 export interface StreamCall {
@@ -34,6 +35,8 @@ export async function stubSiteAndApi(
     lang?: "ar" | "en";
     /** The agent's saved appearance, as the config endpoint returns it. */
     branding?: Record<string, unknown>;
+    /** The business's own words while it is closed. */
+    closedMessage?: string;
     onTranscribe?: (route: Route) => Promise<void>;
     onStream?: (route: Route) => Promise<boolean>;
     onRead?: (route: Route) => Promise<boolean>;
@@ -69,6 +72,9 @@ export async function stubSiteAndApi(
               : null,
             voice: options.voice === true,
             branding: options.branding,
+            businessHoursStatus: options.closedMessage
+              ? { isOpen: false, outOfHoursMessage: options.closedMessage }
+              : { isOpen: true },
           },
         },
       });

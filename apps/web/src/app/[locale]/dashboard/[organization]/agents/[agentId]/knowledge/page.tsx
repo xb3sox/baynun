@@ -6,7 +6,7 @@ import { api } from "~/lib/api/server";
 import { getOrganization } from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
-import { AgentPageSkeleton } from "~/modules/agents/components/agent-page-skeleton";
+import { KnowledgeSkeleton } from "~/modules/agents/components/knowledge-skeleton";
 import { KnowledgeView } from "~/modules/agents/components/knowledge-view";
 import { sourcesKey } from "~/modules/agents/lib/knowledge-api";
 
@@ -21,7 +21,7 @@ export default function AgentKnowledgePage({
   params: Promise<{ organization: string; agentId: string }>;
 }) {
   return (
-    <Suspense fallback={<AgentPageSkeleton />}>
+    <Suspense fallback={<KnowledgeSkeleton />}>
       <SourcesList params={params} />
     </Suspense>
   );

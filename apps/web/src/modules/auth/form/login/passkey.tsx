@@ -59,17 +59,19 @@ export const PasskeyLogin = ({
   }, [signInWithAutoFill]);
 
   return (
-    <QuietButton
-      onClick={() => signInWithPasskey(undefined)}
-      disabled={isPending}
-    >
-      {isPending ? (
-        <Spinner className="size-4" />
-      ) : (
-        <Icons.Key aria-hidden className="size-4" />
-      )}
-      {t("login.passkey.cta")}
+    <div className="flex flex-wrap items-center justify-center gap-x-2">
+      <QuietButton
+        onClick={() => signInWithPasskey(undefined)}
+        disabled={isPending}
+      >
+        {isPending ? (
+          <Spinner className="size-4" />
+        ) : (
+          <Icons.Key aria-hidden className="size-4" />
+        )}
+        {t("login.passkey.cta")}
+      </QuietButton>
       {isLastUsed && <LastUsedBadge />}
-    </QuietButton>
+    </div>
   );
 };

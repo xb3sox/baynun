@@ -57,6 +57,10 @@ const queries = {
   detail: (organizationId: string, contactId: string) =>
     queryOptions({
       queryKey: [KEY, organizationId, "detail", contactId],
+      // A missing contact stays missing: say so at once.
+      retry: (failures, error) =>
+        !(error instanceof RecordsApiError && error.status < 500) &&
+        failures < 2,
       queryFn: () =>
         unwrap(
           api.organizations[":id"].contacts[":contactId"].$get({

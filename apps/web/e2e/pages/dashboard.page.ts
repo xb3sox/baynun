@@ -42,7 +42,7 @@ export class DashboardPage {
       if (!(await dialog.isVisible())) await open.click();
       await expect(dialog).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
-    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel("Business name").fill(name);
     await dialog.getByRole("button", { name: "Create workspace" }).click();
 
     await expect(this.page).toHaveURL(/\/en\/dashboard\/[^/]+$/, {

@@ -1,6 +1,7 @@
 "use client";
 
 import { FlexRender } from "@tanstack/react-table";
+import * as React from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
@@ -19,7 +20,15 @@ import { DataTablePagination } from "./data-table-pagination";
 
 import type { DataTableFeatures } from "./data-table-features";
 import type { ReactTable, Row, RowData } from "@tanstack/react-table";
-import type * as React from "react";
+
+const noChange = () => () => {};
+/** The server does not know the screen; the first paint asks CSS instead. */
+const useIsHydrated = () =>
+  React.useSyncExternalStore(
+    noChange,
+    () => true,
+    () => false,
+  );
 
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
 
@@ -54,7 +63,11 @@ export function DataTable<TData extends RowData>({
 
   const { t } = useTranslation("common");
   const isPhone = useBreakpoint("md", "max");
+  const isHydrated = useIsHydrated();
   const { rows } = table.getRowModel();
+  const hasCards = !!renderRowCard && rows.length > 0;
+  const showsCards = hasCards && (isPhone || !isHydrated);
+  const showsTable = !hasCards || !isPhone || !isHydrated;
   const isFiltered = table.state.columnFilters.length > 0;
   const empty = isFiltered ? filteredEmptyState : emptyState;
 
@@ -70,14 +83,20 @@ export function DataTable<TData extends RowData>({
   return (
     <div className={cn("flex w-full flex-col gap-3", className)} {...props}>
       {children}
-      {renderRowCard && isPhone && rows.length > 0 ? (
-        <ul className="bg-card divide-y overflow-hidden rounded-xl border">
+      {showsCards ? (
+        <ul className="bg-card divide-y overflow-hidden rounded-xl border md:hidden">
           {rows.map((row) => (
-            <li key={row.id}>{renderRowCard(row)}</li>
+            <li key={row.id}>{renderRowCard?.(row)}</li>
           ))}
         </ul>
-      ) : (
-        <div className="bg-card w-full overflow-hidden rounded-xl border">
+      ) : null}
+      {showsTable ? (
+        <div
+          className={cn(
+            "bg-card w-full overflow-hidden rounded-xl border",
+            hasCards && "max-md:hidden",
+          )}
+        >
           <Table>
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
@@ -126,7 +145,7 @@ export function DataTable<TData extends RowData>({
             </TableBody>
           </Table>
         </div>
-      )}
+      ) : null}
       {hidePagination ? null : (
         <DataTablePagination table={table} summary={summary} />
       )}

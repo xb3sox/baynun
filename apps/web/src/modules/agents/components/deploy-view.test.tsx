@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import { DeployView } from "./deploy-view";
 import type { AppRouter } from "@workspace/api";
 import type { Root } from "react-dom/client";
 
+const role = vi.hoisted(() => ({ canEdit: true }));
 // The real client reads the public env, which unit tests do not have.
 vi.mock("~/lib/api/client", async () => {
   const { hc } = await import("hono/client");
@@ -34,7 +36,7 @@ vi.mock("~/modules/organization/hooks/use-active-organization", () => ({
   }),
 }));
 vi.mock("~/modules/organization/hooks/use-permission", () => ({
-  usePermission: () => ({ allowed: true, isLoading: false }),
+  usePermission: () => ({ allowed: role.canEdit, isLoading: false }),
 }));
 vi.mock("../lib/api", () => ({
   agents: {
@@ -42,13 +44,21 @@ vi.mock("../lib/api", () => ({
       detail: () => ({
         queryKey: ["agent"],
         queryFn: async () => ({
-          agent: { id: "agent-1", slug: "bot", status: "active" },
+          agent: { id: "agent-1", name: "Bot", slug: "bot", status: "active" },
         }),
       }),
     },
   },
 }));
-// The settings below the steps load their own data.
+// Nothing waits to be published.
+vi.mock("../hooks/use-agent-workspace", () => ({
+  useAgentWorkspace: () => ({ publishWaiting: false }),
+}));
+// Asks before leaving with changes; it needs the app's router.
+vi.mock("~/modules/common/forms/leave-guard", () => ({
+  LeaveGuard: () => null,
+}));
+// The other tabs load their own data.
 vi.mock("../appearance/appearance-card", () => ({
   AppearanceCard: () => null,
 }));
@@ -83,10 +93,13 @@ describe("deploy steps for a website (#1051)", () => {
   let host: HTMLDivElement;
   let root: Root;
   let domains: { id: string; domain: string }[];
+  let embed: { origin: string; lastSeenAt: string } | null;
 
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     fetchMock.mockReset();
+    embed = null;
+    role.canEdit = true;
     fetchMock.mockImplementation(async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       const method = init?.method ?? "GET";
@@ -96,7 +109,7 @@ describe("deploy steps for a website (#1051)", () => {
       }
       if (url.endsWith("/domains")) return Response.json({ domains });
       if (url.endsWith("/widget-activity"))
-        return Response.json({ lastConversationAt: null, embed: null });
+        return Response.json({ lastConversationAt: null, embed });
       if (url.endsWith("/sources"))
         return Response.json({
           sources: [
@@ -130,6 +143,7 @@ describe("deploy steps for a website (#1051)", () => {
         disconnect() {}
       },
     );
+    Element.prototype.scrollIntoView = () => undefined;
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -141,18 +155,32 @@ describe("deploy steps for a website (#1051)", () => {
     vi.unstubAllGlobals();
   });
 
-  const render = async (saved: typeof domains) => {
+  const render = async (
+    saved: typeof domains,
+    search = "",
+    state: "steps" | "done" = "steps",
+  ) => {
     domains = saved;
     await act(async () =>
       root.render(
         <QueryClientProvider client={new QueryClient()}>
-          <DeployView agentId="agent-1" />
+          <NuqsTestingAdapter searchParams={search}>
+            <DeployView agentId="agent-1" />
+          </NuqsTestingAdapter>
         </QueryClientProvider>,
       ),
     );
     await settled(() => {
-      expect(host.querySelector("ol[aria-label]")).not.toBeNull();
-      expect(host.querySelector("#deploy-domain")).not.toBeNull();
+      expect(host.querySelector("ol[aria-label]") === null).toBe(
+        state === "done",
+      );
+      if (state === "done") {
+        expect(host.textContent).toContain("agents.deploy.statusLive");
+      }
+      // The field is open while there is no address, behind a button after.
+      expect(host.querySelector("#deploy-domain") === null).toBe(
+        saved.length > 0,
+      );
       expect(host.querySelector('[data-slot="skeleton"]')).toBeNull();
     });
   };
@@ -161,6 +189,19 @@ describe("deploy steps for a website (#1051)", () => {
     ...host.querySelectorAll<HTMLLIElement>("ol[aria-label] > li"),
   ];
 
+  const choosePlatform = async (id: string) => {
+    const trigger = host.querySelector<HTMLElement>("#deploy-platform");
+    await act(async () => trigger?.click());
+    const option = await vi.waitFor(() => {
+      const found = [
+        ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+      ].find((item) => item.textContent?.includes(`guides.${id}.name`));
+      if (!found) throw new Error(`No platform ${id}`);
+      return found;
+    });
+    await act(async () => option.click());
+  };
+
   const deletes = () =>
     fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE");
 
@@ -168,26 +209,169 @@ describe("deploy steps for a website (#1051)", () => {
     await render([]);
     const all = steps();
     const address = all.findIndex((step) => step.querySelector("form input"));
-    const code = all.findIndex((step) => step.querySelector("pre"));
-    expect(address).toBeGreaterThan(0);
-    expect(address).toBeLessThan(code);
+    expect(address).toBe(0);
+    expect(all).toHaveLength(3);
     // Open: marked as the step to do, with its field ready.
     expect(all[address]?.getAttribute("aria-current")).toBe("step");
     expect(all[address]?.textContent).toContain("agents.deploy.stepper.allow");
-    // The code says it cannot work yet, and the check names the address.
-    expect(all[code]?.textContent).toContain("agents.deploy.copyMissingTitle");
+    // The field offers the site, and one line says why to add it.
     await settled(() =>
-      expect(all.at(-1)?.textContent).toContain(
-        "agents.deploy.statusAddressMissingNamed(www.clinic.example)",
-      ),
+      expect(all[address]?.textContent).toContain("agents.deploy.addressHint"),
     );
+    expect(host.textContent?.split("addressHint")).toHaveLength(2);
+    expect(all[address]?.querySelector("input")?.value).toBe(
+      "www.clinic.example",
+    );
+    // Not a refusal: nothing was asked yet.
+    expect(host.textContent).not.toContain("statusAddressMissing");
+    // The code and the check cannot work yet: only their names show.
+    expect(all[1]?.querySelector("h2")?.textContent).toBe(
+      "agents.deploy.stepper.copy",
+    );
+    expect(all[2]?.querySelector("h2")?.textContent).toBe(
+      "agents.deploy.stepper.verify",
+    );
+    for (const later of all.slice(1)) {
+      expect(later.querySelector("pre, button, a, input")).toBeNull();
+      expect(later.textContent).not.toContain("agents.deploy.status");
+    }
   });
 
-  it("is done once an address is allowed", async () => {
+  it("moves on to the code once an address is allowed", async () => {
     await render([{ id: "d1", domain: "clinic.example" }]);
-    expect(host.querySelector('[aria-current="step"]')).toBeNull();
-    expect(host.textContent).not.toContain("copyMissingTitle");
+    const current = host.querySelector('[aria-current="step"]');
+    expect(current).toBe(steps()[1]);
     expect(host.textContent).not.toContain("statusAddressMissing");
+    // No platform is guessed: the code comes with the steps for the chosen one.
+    expect(current?.querySelector("pre")).toBeNull();
+    expect(current?.textContent).toContain("agents.deploy.choosePlatform");
+    await choosePlatform("wordpress");
+    expect(current?.querySelector("pre")?.textContent).toContain(
+      'data-agent-id="agent-1"',
+    );
+    expect(current?.querySelector("pre")?.getAttribute("aria-label")).toBe(
+      "agents.deploy.guideSnippetLabel",
+    );
+    expect(current?.textContent).toContain("guides.wordpress.step3");
+    // The check is the next step of the page, not one more line here.
+    expect(current?.textContent).not.toContain("step4");
+  });
+
+  it("offers a message with the code and the steps for a developer", async () => {
+    await render([{ id: "d1", domain: "clinic.example" }]);
+    const message = () => {
+      const link = host.querySelector<HTMLAnchorElement>('a[href^="mailto:"]');
+      const url = new URL(link?.href ?? "");
+      // Nobody is addressed yet: the person chooses who gets it.
+      expect(url.pathname).toBe("");
+      return url.searchParams.get("body");
+    };
+    expect(message()).toBe("setup.live.sendBody");
+    await choosePlatform("shopify");
+    expect(message()).toBe("agents.deploy.sendBody");
+  });
+
+  it("has nothing left to do once the widget was seen", async () => {
+    embed = {
+      origin: "https://clinic.example",
+      lastSeenAt: "2030-01-01T00:00:00.000Z",
+    };
+    await render([{ id: "d1", domain: "clinic.example" }], "", "done");
+    expect(host.querySelector('[aria-current="step"]')).toBeNull();
+    const text = host.textContent ?? "";
+    // Whether it works comes first; the rest is closed.
+    const live = text.indexOf("agents.deploy.statusLive(clinic.example)");
+    expect(live).toBeGreaterThan(-1);
+    expect(live).toBeLessThan(text.indexOf("agents.deploy.domainLabel"));
+    expect(host.querySelector("#deploy-platform")).toBeNull();
+    expect(host.textContent).not.toContain("agents.deploy.addAnother");
+
+    await act(async () => button("setup.live.showCode").click());
+    expect(host.querySelector("#deploy-platform")).not.toBeNull();
+    await act(async () => button("agents.deploy.edit").click());
+    await act(async () => button("agents.deploy.addAnother").click());
+    expect(host.querySelector("#deploy-domain")).not.toBeNull();
+  });
+
+  it("offers a member the code but no Edit for the addresses", async () => {
+    role.canEdit = false;
+    embed = {
+      origin: "https://clinic.example",
+      lastSeenAt: "2030-01-01T00:00:00.000Z",
+    };
+    await render([{ id: "d1", domain: "clinic.example" }], "", "done");
+    expect(host.textContent).toContain("clinic.example");
+    expect(host.textContent).not.toContain("agents.deploy.edit");
+    expect(button("setup.live.showCode")).toBeDefined();
+  });
+
+  it("stays on an error with a way to try again", async () => {
+    const failing = vi.fn<() => Response>(() =>
+      Response.json({}, { status: 500 }),
+    );
+    const answer = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input, init) =>
+      (input instanceof Request ? input.url : String(input)).endsWith(
+        "/domains",
+      )
+        ? failing()
+        : (answer?.(input, init) ?? Response.error()),
+    );
+    domains = [];
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <NuqsTestingAdapter>
+            <DeployView agentId="agent-1" />
+          </NuqsTestingAdapter>
+        </QueryClientProvider>,
+      ),
+    );
+    await settled(() =>
+      expect(host.textContent).toContain("agents.deploy.addressesError"),
+    );
+    // Showing the error must not ask again by itself.
+    expect(failing).toHaveBeenCalledOnce();
+    await act(async () => button("agents.retry").click());
+    await settled(() => expect(failing).toHaveBeenCalledTimes(2));
+    expect(host.textContent).toContain("agents.deploy.addressesError");
+  });
+
+  it("opens the field for one more address", async () => {
+    await render([{ id: "d1", domain: "clinic.example" }]);
+    await act(async () => button("agents.deploy.addAnother").click());
+    expect(host.querySelector("#deploy-domain")).not.toBeNull();
+  });
+
+  it("opens the tab in the address, and Install for a link to a channel", async () => {
+    await render([], "?tab=access");
+    const selected = () =>
+      host.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+    expect(selected()).toBe("agents.deploy.tabs.access");
+
+    await act(async () => root.render(null));
+    window.location.hash = "#channels";
+    try {
+      await act(async () =>
+        root.render(
+          <QueryClientProvider client={new QueryClient()}>
+            <NuqsTestingAdapter searchParams="?tab=access">
+              <DeployView agentId="agent-1" />
+            </NuqsTestingAdapter>
+          </QueryClientProvider>,
+        ),
+      );
+      await settled(() =>
+        expect(host.querySelector("#channels")).not.toBeNull(),
+      );
+      expect(selected()).toBe("agents.deploy.tabs.install");
+      expect(document.activeElement?.id).toBe("channels");
+    } finally {
+      window.location.hash = "";
+    }
   });
 
   it("removes an address only after a confirmation", async () => {
@@ -198,14 +382,14 @@ describe("deploy steps for a website (#1051)", () => {
       "agents.deploy.removeDomainBody(clinic.example)",
     );
 
-    await act(async () => button("common:cancel").click());
+    await act(async () => button("cancel").click());
     expect(deletes()).toHaveLength(0);
 
     await act(async () => button("removeDomain(clinic.example)").click());
     await act(async () => button("agents.deploy.removeDomainConfirm").click());
     await settled(() => {
       expect(deletes()).toHaveLength(1);
-      expect(host.querySelector('[aria-current="step"]')).not.toBeNull();
+      expect(host.querySelector('[aria-current="step"]')).toBe(steps()[0]);
     });
   });
 

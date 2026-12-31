@@ -18,6 +18,7 @@ export const demoRouter = new Hono<{ Variables: { user: User } }>()
       urls: body.urls,
       locale: body.locale,
       userId: c.var.user.id,
+      batchId: body.batchId,
     });
     return c.json({ results });
   });

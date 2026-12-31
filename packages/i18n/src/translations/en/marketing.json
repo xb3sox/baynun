@@ -1,7 +1,7 @@
 {
   "product": {
     "title": "Baynun",
-    "description": "An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one."
+    "description": "An AI agent on your website that answers customers from your shop’s pages and takes appointment requests. Try it on your shop, no sign-up."
   },
   "cta": {
     "button": "Request an invite"
@@ -10,7 +10,7 @@
     "label": "Contact",
     "title": "Talk to us",
     "cta": "Talk to sales",
-    "description": "Reach us for assistance or feedback. We aim to reply within 4 hours during Saudi business hours.",
+    "description": "Reach us for assistance or feedback. We reply during Saudi business hours.",
     "form": {
       "name": {
         "placeholder": "Your name"
@@ -23,8 +23,15 @@
       },
       "submit": "Send message",
       "success": {
-        "title": "Message sent!",
-        "description": "Thank you for your message. We received it and will reply by email."
+        "title": "Message sent",
+        "description": "We’ll reply by email."
+      },
+      "again": "Send another",
+      "sending": "Sending…",
+      "errors": {
+        "name": "Enter your name.",
+        "email": "Enter a valid email, like name@example.com.",
+        "message": "Write at least 10 characters."
       }
     },
     "email": {
@@ -32,20 +39,22 @@
       "body": "New message from the contact form"
     },
     "emailUs": "Or email us at",
-    "demo": "Try a demo with your store",
-    "guides": "Help guides"
+    "demo": "Try it on your shop",
+    "guides": "Read the guides",
+    "line": "We reply during Saudi business hours.",
+    "write": "Email us"
   },
   "changelog": {
     "label": "Changelog",
     "title": "What's new in Baynun",
     "description": "New features and improvements, as they ship.",
-    "empty": "No updates yet. Check back soon.",
+    "empty": "No updates yet.",
     "rss": "RSS feed"
   },
   "blog": {
-    "guides": "Explore Baynun guides",
+    "guides": "See the guides",
     "label": "Blog",
-    "title": "News and updates about the platform",
+    "title": "News from Baynun",
     "description": "Product news and updates from the Baynun team.",
     "timeToRead": "{{time}} min read",
     "tag": {
@@ -57,7 +66,7 @@
       "prototype": "prototype",
       "launch": "launch"
     },
-    "empty": "No posts yet. Check back soon.",
+    "empty": "No posts yet.",
     "all": "All topics",
     "back": "Back to articles",
     "clear": "Clear filter"
@@ -68,23 +77,56 @@
     "how": "How it works",
     "faq": "FAQ",
     "signIn": "Sign in",
-    "signUp": "Create account"
+    "signUp": "Create account",
+    "try": "Try it on your shop"
   },
   "landing": {
     "example": "Example",
     "meta": {
-      "title": "Baynun: AI customer agent for your website",
-      "description": "An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one."
+      "title": "Baynun: your AI agent for customer service",
+      "description": "An AI agent on your website that answers customers from your shop’s pages and takes appointment requests. Try it on your shop, no sign-up."
     },
     "share": {
       "title": "An AI agent for your website: it answers, and it can save a mobile number and take an appointment request"
     },
     "hero": {
-      "title": "<line>Your AI agent replies to customers.</line> <line>You see <yours>what needs you.</yours></line>",
-      "lede": "On your website, it can save a mobile number, take an appointment request, follow the return steps you wrote and answer from the information you add. Your dashboard shows customers waiting for a person, unanswered questions, appointment requests and new leads.",
+      "title": "<line>Customers ask.<wide></wide></line> <line>Your agent answers.</line>",
+      "lede": "Your AI agent answers customers on your website, from your shop’s own information, and hands over to you when they need a person.",
       "ledeShort": "It can save a mobile number, take appointment requests and answer from what you add.",
-      "primaryCta": "Request an invite",
-      "secondaryCta": "See how it works"
+      "primaryCta": "Try it on your shop",
+      "secondaryCta": "Request an invite",
+      "examples": "These shops and chats are examples.",
+      "pause": "Pause the motion",
+      "play": "Play the motion",
+      "films": {
+        "abaya": {
+          "shop": "Abaya shop",
+          "label": "Abaya shop, an example. A customer asks: can I swap sizes? The agent answers: sure, within 7 days of delivery, if it hasn’t been worn. Source: exchange policy.",
+          "ask": "Can I swap sizes?",
+          "reply": "Sure, within 7 days of delivery,<turn/> if it hasn’t been worn.",
+          "source": "Source: Exchange policy"
+        },
+        "coffee": {
+          "shop": "Coffee roastery",
+          "label": "Coffee roastery, an example. A customer asks: how long is delivery? The agent answers: two days in Riyadh, three to five for other cities. Source: delivery policy.",
+          "ask": "How long is delivery?",
+          "reply": "Two days in Riyadh,<turn/> three to five for other cities.",
+          "source": "Source: Delivery policy"
+        },
+        "flowers": {
+          "shop": "Flower shop",
+          "label": "Flower shop, an example. A customer asks: can you do my sister’s wedding? The agent answers: yes, we can, please order two weeks ahead. Source: do you do wedding flowers?",
+          "ask": "Can you do my sister’s wedding?",
+          "reply": "Yes, we can. Please order<turn/> two weeks ahead.",
+          "source": "Source: Do you do wedding flowers?"
+        },
+        "salon": {
+          "shop": "Hair salon",
+          "label": "Hair salon, an example. A customer asks for a hair dye appointment on Thursday afternoon. The agent answers: your appointment request is received, and the team will confirm the time with you.",
+          "ask": "Hair dye Thursday afternoon?",
+          "reply": "Your appointment request is received.<turn/> The team will confirm the time with you."
+        }
+      }
     },
     "picture": {
       "shop": "Al Reef Store",
@@ -172,17 +214,35 @@
       }
     },
     "answers": {
-      "title": "It answers from what you add",
-      "body": "Add your website pages, your files and your common questions. The source's name shows with the answer.",
+      "title": "It answers from what you give it",
+      "body": "Add your pages and files, or write the answers yourself.",
       "source": "Shipping policy",
       "quote": "Delivery inside Riyadh takes one to two days and costs SAR 20. Delivery is free on orders over SAR 300.",
       "question": "How long does delivery to Riyadh take, and is there a fee?",
       "answer": "Delivery in Riyadh takes one to two days. It costs SAR 20 and is free on orders over SAR 300.",
-      "record": "<kept>The whole conversation is in your inbox</kept>"
+      "record": "<kept>The whole conversation is in your inbox</kept>",
+      "agent": "AI agent",
+      "hello": "Hi, how can I help?",
+      "tabs": {
+        "coffee": "Coffee",
+        "gear": "Brewing gear",
+        "delivery": "Delivery"
+      },
+      "alt": "A roastery’s page: three bags of coffee in their box",
+      "filter": {
+        "ask": "Which coffee is good for filter?",
+        "reply": "The Ethiopian. It’s a light roast.<turn/> We grind it the day we ship.",
+        "source": "Source: Coffee guide"
+      },
+      "open": {
+        "ask": "My bag arrived open.",
+        "reply": "Sorry about that. What’s your order number, and when did it come?",
+        "note": "It asks what the roastery told it to"
+      }
     },
     "booking": {
-      "title": "It takes the appointment request. Your team confirms.",
-      "body": "It notes the service and the time, and saves the name and mobile number if the customer writes them. No appointment is set until your team confirms it.",
+      "title": "It takes appointment requests",
+      "body": "Your team confirms the time, or changes it.",
       "example": "Example: a salon",
       "relation": "From the customer's words, the agent recorded:",
       "message": {
@@ -200,11 +260,14 @@
         "confirm": "Confirm"
       },
       "lead": "New lead",
-      "reply": "Thanks, we have your details and the team will contact you. Your appointment request is received. The team will confirm the time with you."
+      "reply": "Thanks, we have your details and the team will contact you. Your appointment request is received. The team will confirm the time with you.",
+      "alt": "A washed bowl and a brush on folded towels",
+      "team": "Salon team",
+      "confirmed": "See you Thursday at 4:30 pm."
     },
     "steps": {
-      "title": "It follows the steps you wrote",
-      "body": "You write what the agent asks when someone wants to return an item, such as the order number and the item's condition. The decision stays with your team.",
+      "title": "<line>If they want a person,</line> <line>you take over</line>",
+      "body": "It stops, and you and your team see the whole chat.",
       "chat": {
         "reason": "I got the wrong size and want to return it.",
         "ask": "What is your name and order number? Is the item in its original condition?",
@@ -214,23 +277,34 @@
         "paused": "Waiting for the team. Automatic replies are paused."
       },
       "record": "<kept>The whole conversation, from the first message</kept>",
-      "reply": "Hi Sara, this is Fahad from the store. I read the conversation, and we will exchange the size for you."
+      "reply": "Hi Sara, this is Fahad from the store. I read the conversation, and we will exchange the size for you.",
+      "alt": "An abaya, folded and ready",
+      "talk": {
+        "ask": "The abaya is too big. Can I swap it?",
+        "details": "What’s your name and order number?<turn/> Has it been worn?",
+        "person": "Sara, 1047, not worn.<turn/> Can I talk to someone?",
+        "stopped": "Automatic replies stopped",
+        "team": "Hi Sara, it’s Hind from the shop.<turn/> I read the chat. We’ll swap it for you."
+      }
     },
     "gaps": {
-      "title": "It tells the customer when it has no answer. Then you add it.",
-      "body": "The agent is set up to say so and log the question. Write the answer once, and it joins the information the agent answers from.",
+      "title": "<line>If it doesn’t know,</line> <line>teach it once</line>",
+      "body": "It says so, and saves the question for you.",
       "reply": "Sorry, I couldn't find that in the available sources.",
       "relation": "The question is logged in the dashboard:",
       "kind": "Unanswered questions",
       "times": "Asked 4 times",
-      "answerLabel": "Your answer:",
-      "answer": "Yes, gift wrapping costs SAR 15.",
-      "add": "Add to knowledge"
+      "answerLabel": "Your answer",
+      "answer": "Yes, we do wedding flowers. Order two weeks ahead.",
+      "add": "Add to knowledge",
+      "question": "Do you do wedding flowers?",
+      "next": "The next customer",
+      "alt": "A tied bouquet of white flowers in a bucket"
     },
     "pricing": {
       "title": "Simple pricing in riyals",
       "titleLive": "Start free, and pay online when you need more",
-      "body": "Start free without a card. Contact us to activate a paid plan.",
+      "body": "Start free without a card. Contact us to activate a paid plan.",
       "bodyLive": "Start free without a card. Choose a plan and pay online from your dashboard when you’re ready.",
       "titleUsd": "Simple pricing in US dollars",
       "bodyUsd": "Start free without a card. Contact us to activate a paid plan.",
@@ -272,12 +346,19 @@
         "conversations": "Conversations a month",
         "members": "Team members",
         "included": "Included",
-        "notIncluded": "Not included"
+        "notIncluded": "Not included",
+        "replies": "AI replies a month, up to"
       },
       "questions": {
         "title": "Questions about a plan?",
         "body": "Tell us about your store and we'll help you pick the right plan."
-      }
+      },
+      "inviteOnly": "Invite-only for now",
+      "counting": "A conversation counts once a month, when your agent first replies in it.",
+      "all": "All pricing details",
+      "every": "Every plan has",
+      "foundingBeforeVat": "before VAT",
+      "foundingTitle": "{{percent}}% off for the first {{stores}} stores"
     },
     "faq": {
       "title": "Before you start",
@@ -287,26 +368,41 @@
           "a": "Yes, they can ask at any time in the conversation. Automatic replies stop, and your team continues with the whole conversation in front of them."
         },
         "booking": {
-          "q": "Does the agent confirm appointments itself?",
-          "a": "No. It takes the request, then your team confirms it, changes the time or declines it."
+          "q": "Does it confirm appointments by itself?",
+          "a": "No. It takes the request. Your team confirms it or changes the time."
         },
         "wrong": {
-          "q": "What if the agent gets something wrong?",
-          "a": "It can make mistakes. Test it with your customers' questions before you add it to your website. Your team can take over a conversation at any time."
+          "q": "What if it gets something wrong?",
+          "a": "It can. Test it with your customers’ questions and fix its answers before you publish. You can take over a chat any time."
         },
         "whatsapp": {
           "q": "Does it work on WhatsApp or with Salla?",
-          "a": "No, not yet. It works on your website, and through a chat link you send to customers.",
+          "a": "Not yet. It works on your website, or with a chat link you send to customers.",
           "aLive": "Yes, with manual setup on WhatsApp Business. There is no one-click connection to Meta: you bring your own Meta app credentials and paste the webhook details into your Meta developer app. Live customer messages only work after Meta has verified your business. The Salla connection isn't available yet."
+        },
+        "dialect": {
+          "q": "Can it reply in Saudi dialect?",
+          "a": "It can match how your customer writes, or you pick Saudi or formal Arabic. Test it first."
+        },
+        "install": {
+          "q": "How do I add it to my site?",
+          "a": "Paste a bit of code into your site, or send it to whoever runs it. No website? The chat link is enough."
         }
       }
     },
     "final": {
-      "title": "Baynun answers customers on your website and takes their appointment requests. <kept>Your team confirms each one.</kept>",
-      "cta": "Request invite"
+      "title": "<line>Too busy to reply?</line> <line>Your website can.</line>",
+      "cta": "Request an invite",
+      "body": "We invite Saudi shops in small groups. Your invite comes by email.",
+      "email": "Email",
+      "store": "Shop link",
+      "platform": "Shop platform",
+      "noConnection": "No Salla or Zid connection yet.",
+      "orTry": "Or <try>try it on your shop</try> first.",
+      "alt": "A shop owner hands a customer a box tied with an orange ribbon"
     },
     "footer": {
-      "tagline": "An AI agent for your customers. Your team takes it from there.",
+      "tagline": "An AI agent for your customers. Your team can take over.",
       "product": "Product",
       "account": "Account",
       "company": {
@@ -315,7 +411,12 @@
         "vat": "VAT No.",
         "address": "Address",
         "support": "Support"
-      }
+      },
+      "help": "Help",
+      "helpCenter": "Help center",
+      "terms": "Terms",
+      "cookies": "Cookie preferences",
+      "theme": "Light or dark"
     }
   },
   "security": {
@@ -354,9 +455,9 @@
       }
     },
     "subProcessors": {
-      "title": "Sub-processors",
+      "title": "Companies that process data for us",
       "description": "Third parties that process data on our behalf.",
-      "empty": "The beta agreement names the companies that process customer data. Contact us with any question.",
+      "empty": "The beta agreement names the companies that process customer data.",
       "link": "Sub-processors page",
       "name": "Name",
       "purpose": "Purpose",
@@ -364,8 +465,10 @@
     },
     "contact": {
       "text": "Found a security issue or have a question about your data?",
-      "link": "Contact us"
-    }
+      "link": "Contact us",
+      "line": "Write to us and our team will reply."
+    },
+    "line": "What the product does today, and no badges we haven’t earned."
   },
   "compare": {
     "badge": "Comparison",
@@ -393,7 +496,7 @@
     "searchPlaceholder": "Search help",
     "searchSubmit": "Search",
     "results": "Results for “{{query}}”",
-    "noResults": "Nothing matched your search. Try other words.",
+    "noResults": "No results. Try another word.",
     "allArticles": "All articles",
     "kind": {
       "article": "Article",
@@ -401,8 +504,18 @@
     },
     "updated": "Updated {{date}}",
     "back": "Back to the help center",
-    "clear": "Clear search and browse all articles",
-    "chat": "Chat with {{name}} support"
+    "clear": "Clear search",
+    "chat": "Chat with {{name}} support",
+    "chatShort": "Chat with us",
+    "more": "Still need help?",
+    "notFound": {
+      "title": "Help center not available",
+      "description": "Check the link with the business that sent it."
+    },
+    "articleNotFound": {
+      "title": "Article not found",
+      "description": "It may have moved or been removed."
+    }
   },
   "waitlist": {
     "label": "Waitlist",
@@ -437,8 +550,9 @@
       "title": "Confirm your email",
       "description": "Confirm to keep your place on the Baynun waitlist.",
       "submit": "Confirm my email",
-      "done": "Your email is confirmed. We will email you when your invite is ready.",
-      "invalid": "This link is not valid. Join the waitlist again from the home page."
+      "done": "We will email you when your invite is ready.",
+      "invalid": "Join the waitlist again and we will send you a new link.",
+      "doneTitle": "Email confirmed"
     },
     "unsubscribe": {
       "title": "Leave the waitlist",
@@ -448,13 +562,14 @@
       "invalid": "This link is not valid."
     },
     "back": "Back to the home page",
-    "retry": "Return to the waitlist"
+    "retry": "Return to the waitlist",
+    "invalidTitle": "This link is not valid"
   },
   "challenge": {
     "label": "Dialect challenge",
     "title": "Try to break our agent in your dialect",
     "description": "The launch-week challenge, counted live: every reply our challenge agent gave in Najdi, Hijazi, Arabizi and other dialects. Wrong answers stay on the board.",
-    "notStarted": "The challenge has not started yet. The counts appear here once it does.",
+    "notStarted": "The counts appear here once it starts.",
     "totalsTitle": "Totals",
     "outcomes": {
       "answered": "Answered",
@@ -483,7 +598,14 @@
     "reply": "Reply",
     "noQuestion": "(no question text)",
     "privacy": "We show no names, numbers or contact details. A question and its reply appear here only if the person who asked agreed.",
-    "upcoming": "Dialect challenge coming soon"
+    "upcoming": "Dialect challenge coming soon",
+    "line": "Every reply is counted. Wrong answers stay on the board.",
+    "about": "Ask our agent in your dialect, then see how many replies were wrong.",
+    "example": {
+      "label": "A coffee roastery, an example. A customer asks in Hijazi Arabic: which coffee is best for a pour-over? The agent answers: the Ethiopian, it’s lightly roasted.",
+      "ask": "إيش أحسن قهوة للمقطرة؟",
+      "reply": "الإثيوبية، تحميصها خفيف."
+    }
   },
   "demo": {
     "label": "Demo",
@@ -494,7 +616,7 @@
       "storeUrl": "Store link",
       "storeUrlPlaceholder": "mystore.com",
       "submit": "Build my demo agent",
-      "note": "The demo link works for 14 days. We only read public pages of your store.",
+      "note": "The demo link works for 14 days.\nWe only read public pages of your store.",
       "invalid": "Enter a valid store link, like mystore.com.",
       "blocked": "We cannot read this address. Check the link and try again.",
       "tooMany": "Too many demos for now. Try again in an hour.",
@@ -504,7 +626,7 @@
       "title": "Your demo agent",
       "indexing": {
         "title": "Reading your store",
-        "description": "We are reading your FAQ, shipping and returns pages. This takes about a minute; this page updates by itself."
+        "description": "About a minute. The page updates by itself."
       },
       "failed": {
         "title": "We could not read this store",
@@ -518,13 +640,16 @@
         "title": "This agent has been claimed",
         "description": "It now lives in its owner's workspace."
       },
-      "notFound": "This demo link is not valid.",
+      "notFound": "This demo link is not valid",
       "expires": "This demo link works until {{date}}.",
       "copy": "Copy link",
       "copied": "Link copied",
       "newDemo": "Build a new demo",
-      "readyLabel": "Reading complete. Try a question about your store.",
-      "check": "Check reading status"
+      "readyLabel": "Ready. Ask it something about your store.",
+      "check": "Check now",
+      "thenAsk": "When it is ready, ask it:",
+      "keep": "Keep it",
+      "copyFailed": "Could not copy"
     },
     "claim": {
       "title": "Keep this agent",
@@ -538,12 +663,20 @@
       "failed": "We could not claim this agent. Try again.",
       "quota": "That workspace has no room for another agent on its plan.",
       "agreement": "Accept the beta agreement to create a new workspace.",
-      "forbidden": "Only the person who built this demo can claim it: from the same browser, or with the claim link sales sent them."
+      "forbidden": "Only the person who built this demo can claim it: from the same browser, or with the claim link sales sent them.",
+      "descriptionSignedIn": "The agent moves into your workspace with everything it learned. Chats from this demo are not kept."
     },
     "prompts": {
       "shipping": "How long does shipping take?",
       "returns": "What is your returns and exchange policy?",
       "payment": "Which payment methods do you accept?"
+    },
+    "home": {
+      "title": "Try it on your shop",
+      "body": "Paste your shop’s link. Your demo agent is ready in about a minute. The demo works for 14 days, and we only read public pages.",
+      "label": "Your shop’s link",
+      "free": "No sign-up",
+      "submit": "Try it on your shop"
     }
   },
   "emailUnsubscribe": {
@@ -554,5 +687,9 @@
     "invalid": "This link is not valid.",
     "back": "Back to the home page",
     "keep": "Keep these emails"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "line": "Check the link. The page may have moved or been removed."
   }
 }

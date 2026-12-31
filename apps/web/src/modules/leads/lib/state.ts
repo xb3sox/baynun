@@ -1,3 +1,5 @@
+import { formatPhone } from "~/modules/common/records/format";
+
 import type { LeadSummary } from "./types";
 import type { StatusTone } from "~/modules/common/records/status-badge";
 
@@ -11,12 +13,13 @@ export const LEAD_STATUSES = [
   "lost",
 ] as const satisfies readonly LeadStatus[];
 
+/** Amber waits for a person: only a new lead does. A lost one is no failure. */
 const STATUS_TONE = {
-  new: "info",
-  contacted: "neutral",
-  qualified: "warning",
+  new: "warning",
+  contacted: "info",
+  qualified: "info",
   converted: "success",
-  lost: "danger",
+  lost: "neutral",
 } satisfies Record<LeadStatus, StatusTone>;
 
 export function leadStatusTone(status: LeadStatus): StatusTone {
@@ -37,7 +40,7 @@ export function leadLabel(
     lead.name?.trim() ||
     lead.company?.trim() ||
     lead.email?.trim() ||
-    lead.phone?.trim() ||
+    formatPhone(lead.phone?.trim() ?? "") ||
     fallback
   );
 }

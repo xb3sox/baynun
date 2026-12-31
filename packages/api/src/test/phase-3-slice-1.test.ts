@@ -425,6 +425,78 @@ describe("Phase 3 Slice 1: Tamper-Evident Audit Log, Rate/Spend Controls & Ragas
       expect(verifyB.totalEvents).toBeGreaterThanOrEqual(1);
     });
 
+    it("narrows the log by person and by time, never across workspaces", async () => {
+      const marker = "test.filter_marker";
+      const base = {
+        action: marker,
+        resourceType: "agent",
+        resourceId: agentAId,
+        actorId: ownerAUserId,
+      };
+      await recordAuditEvent({
+        ...base,
+        workspaceId: orgAId,
+        actorType: "user",
+      });
+      // On someone's behalf, but not done by them.
+      await recordAuditEvent({
+        ...base,
+        workspaceId: orgAId,
+        actorType: "system",
+      });
+      await recordAuditEvent({
+        ...base,
+        workspaceId: orgBId,
+        actorType: "user",
+      });
+
+      const read = (query: Record<string, string>, cookie = adminACookie) =>
+        appRouter.request(
+          `${ORIGIN}/api/organizations/${orgAId}/audit?${new URLSearchParams({
+            action: marker,
+            ...query,
+          }).toString()}`,
+          { headers: { origin: ORIGIN, cookie } },
+        );
+      const eventsOf = async (query: Record<string, string>) => {
+        const res = await read(query);
+        expect(res.status).toBe(200);
+        return z
+          .object({
+            events: z.array(
+              z.object({
+                workspaceId: z.string(),
+                actorType: z.string(),
+                createdAt: z.string(),
+              }),
+            ),
+          })
+          .parse(await res.json()).events;
+      };
+
+      expect(await eventsOf({})).toHaveLength(2);
+      const byOwner = await eventsOf({ actorId: ownerAUserId });
+      expect(byOwner).toHaveLength(1);
+      expect(byOwner[0]).toMatchObject({
+        workspaceId: orgAId,
+        actorType: "user",
+      });
+      expect(await eventsOf({ actorId: "someone-else" })).toEqual([]);
+
+      const at = byOwner[0]?.createdAt ?? "";
+      const own = { actorId: ownerAUserId };
+      expect(await eventsOf({ ...own, from: at })).toHaveLength(1);
+      expect(await eventsOf({ ...own, to: at })).toEqual([]);
+      const later = new Date(new Date(at).getTime() + 1).toISOString();
+      expect(await eventsOf({ ...own, from: later })).toEqual([]);
+      expect(await eventsOf({ ...own, from: at, to: later })).toHaveLength(1);
+
+      expect((await read({ from: "not-a-date" })).status).toBe(422);
+      const filters = { ...own, from: at, to: later };
+      expect((await read(filters, outsiderCookie)).status).toBe(403);
+      expect((await read(filters, memberACookie)).status).toBe(403);
+    });
+
     it("detects tampered row content and sequence gaps while handling concurrent writes", async () => {
       const tamperOrg = await auth.api.createOrganization({
         body: {

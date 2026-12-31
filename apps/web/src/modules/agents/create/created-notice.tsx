@@ -3,6 +3,7 @@
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 
+import { StepActions } from "./step-actions";
 import { StepHeading } from "./step-heading";
 
 interface CreatedNoticeProps {
@@ -32,14 +33,14 @@ export function CreatedNotice({
           name: name ?? t("agents.defaultName"),
         })}
       />
-      <div className="flex flex-wrap gap-2">
+      <StepActions>
         <Button onClick={onContinue}>
           {t("agents.create.start.continue")}
         </Button>
         <Button variant="ghost" onClick={onRestart}>
           {t("agents.create.start.another")}
         </Button>
-      </div>
+      </StepActions>
     </section>
   );
 }

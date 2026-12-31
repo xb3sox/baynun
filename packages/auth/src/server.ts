@@ -68,6 +68,10 @@ const anonymousPlugin = (env.AUTH_ANONYMOUS
   ? [anonymous()]
   : []) as unknown as [ReturnType<typeof anonymous>];
 
+/** Seconds. The emails say these times (`templates.test.ts` in packages/email). */
+const HOUR = 60 * 60;
+const SIGN_IN_LIMIT = 5 * 60;
+
 export const auth = betterAuth({
   appName: "Baynun",
   session: {
@@ -84,6 +88,7 @@ export const auth = betterAuth({
     },
     deleteUser: {
       enabled: true,
+      deleteTokenExpiresIn: 24 * HOUR,
       sendDeleteAccountVerification: async ({ user, url }, request) =>
         sendEmail({
           to: user.email,
@@ -122,6 +127,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    resetPasswordTokenExpiresIn: HOUR,
     revokeSessionsOnPasswordReset: true,
     onExistingUserSignUp,
     // The answer for an email that gets no account must equal a real one.
@@ -144,6 +150,8 @@ export const auth = betterAuth({
       }),
   },
   emailVerification: {
+    // Changing the email address too.
+    expiresIn: HOUR,
     sendOnSignUp: true,
     sendOnSignIn: true,
     autoSignInAfterVerification: true,
@@ -193,6 +201,7 @@ export const auth = betterAuth({
       defaultLocale: config.defaultLocale,
     }),
     magicLink({
+      expiresIn: SIGN_IN_LIMIT,
       storeToken: MAGIC_LINK_TOKEN_STORAGE,
       sendMagicLink: async ({ email, url }, ctx) =>
         sendEmail({
@@ -209,6 +218,7 @@ export const auth = betterAuth({
         }),
     }),
     emailOTP({
+      expiresIn: SIGN_IN_LIMIT,
       storeOTP: SIGN_IN_OTP_STORAGE,
       async sendVerificationOTP({ email, otp, type }, ctx) {
         if (type !== "sign-in") {
@@ -236,6 +246,7 @@ export const auth = betterAuth({
     admin(),
     organization({
       requireEmailVerificationOnInvitation: true,
+      invitationExpiresIn: 48 * HOUR,
       allowUserToCreateOrganization: (user) => isVerifiedUser(user),
       // Plan member limit (#71), checked on add-member and invite accept.
       membershipLimit: (_user, organization) =>

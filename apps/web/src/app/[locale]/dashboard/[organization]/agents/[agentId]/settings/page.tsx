@@ -5,20 +5,14 @@ import { AgentPageSkeleton } from "~/modules/agents/components/agent-page-skelet
 import { AgentSettingsView } from "~/modules/agents/components/agent-settings-view";
 
 export const generateMetadata = getMetadata({
-  title: "dashboard:agents.settingsTab.title",
+  title: "dashboard:agents.tabs.settings",
   description: "dashboard:organization.home.description",
 });
 
-export default async function AgentSettingsPage({
-  params,
-}: {
-  params: Promise<{ agentId: string }>;
-}) {
-  const { agentId } = await params;
-
+export default function AgentSettingsPage() {
   return (
     <Suspense fallback={<AgentPageSkeleton />}>
-      <AgentSettingsView agentId={agentId} />
+      <AgentSettingsView />
     </Suspense>
   );
 }

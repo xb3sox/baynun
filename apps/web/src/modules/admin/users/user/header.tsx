@@ -1,22 +1,22 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Badge } from "@workspace/ui-web/badge";
-import { Icons } from "@workspace/ui-web/icons";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 
+import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { admin } from "~/modules/admin/lib/api";
-import {
-  DashboardHeader,
-  DashboardHeaderTitle,
-  DashboardHeaderDescription,
-} from "~/modules/common/layout/dashboard/header";
+import { CopyValue } from "~/modules/common/records/copy-value";
+import { RowMenu } from "~/modules/common/records/row-menu";
+import { MemberAvatar } from "~/modules/organization/members/member-name";
 
-import { Ban } from "./actions/ban";
-import { Delete } from "./actions/delete";
+import { RecordHeader } from "../table/record";
+import { LiftBan, BanUser } from "./actions/ban";
+import { DeleteUser } from "./actions/delete";
 import { Impersonate } from "./actions/impersonate";
 
 interface UserHeaderProps {
@@ -24,48 +24,78 @@ interface UserHeaderProps {
 }
 
 export const UserHeader = ({ id }: UserHeaderProps) => {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation(["common", "admin"]);
   const session = authClient.useSession();
   const { data: user } = useQuery(admin.queries.users.get({ id }));
+  const [dialog, setDialog] = useState<"ban" | "lift" | "delete" | null>(null);
+
+  if (!user) return null;
+
+  const isMe = user.id === session.data?.user.id;
+  const dialogProps = (name: "ban" | "lift" | "delete") => ({
+    user,
+    open: dialog === name,
+    onOpenChange: (open: boolean) => setDialog(open ? name : null),
+  });
 
   return (
-    <DashboardHeader>
-      <div className="flex min-w-0 items-center gap-4">
-        <Avatar className="size-12">
-          <AvatarImage src={user?.image ?? undefined} alt={user?.name ?? ""} />
-          <AvatarFallback>
-            <Icons.UserRound className="w-7" />
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <DashboardHeaderTitle className="truncate">
-              {user?.name}
-            </DashboardHeaderTitle>
-            {user?.isAnonymous && (
-              <Badge variant="outline">{t("anonymous")}</Badge>
+    <>
+      <RecordHeader
+        backHref={pathsConfig.admin.users.index}
+        backLabel={t("common:users")}
+        leading={
+          // As big as a workspace's logo: it spans the name and the email.
+          <MemberAvatar
+            name={user.name}
+            image={user.image}
+            size="lg"
+            className="size-14 *:size-full *:text-xl"
+          />
+        }
+        title={<bdi>{user.name}</bdi>}
+        description={
+          // The copy button is taller than its line: it takes no extra room.
+          <span className="-my-1.5 flex min-w-0 flex-wrap items-center gap-x-2 max-md:-my-3">
+            <CopyValue value={user.email} label={t("common:email")} />
+            {!user.emailVerified && (
+              <Badge variant="outline">{t("common:unverified")}</Badge>
             )}
-            {user?.id === session.data?.user.id && (
-              <Badge variant="outline">{t("you")}</Badge>
+            {user.isAnonymous && (
+              <Badge variant="outline">{t("common:anonymous")}</Badge>
             )}
-          </div>
-
-          <div className="flex min-w-0 items-center gap-2">
-            <DashboardHeaderDescription>
-              {user?.email}
-            </DashboardHeaderDescription>
-            <Badge variant={user?.emailVerified ? "success" : "destructive"}>
-              {user?.emailVerified ? t("verified") : t("unverified")}
-            </Badge>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Impersonate id={id} />
-        <Ban id={id} />
-        <Delete id={id} />
-      </div>
-    </DashboardHeader>
+            {isMe && <Badge variant="outline">{t("common:you")}</Badge>}
+            {user.banned && (
+              <Badge variant="destructive">{t("common:banned")}</Badge>
+            )}
+          </span>
+        }
+        actions={
+          // Nobody signs in as, bans or deletes themselves.
+          isMe ? null : (
+            <>
+              <Impersonate id={id} name={user.name} />
+              <RowMenu name={user.name}>
+                <DropdownMenuItem
+                  onClick={() => setDialog(user.banned ? "lift" : "ban")}
+                >
+                  {user.banned
+                    ? t("admin:users.user.unban.action")
+                    : t("admin:users.user.ban.action")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setDialog("delete")}
+                >
+                  {t("admin:users.user.delete.action")}
+                </DropdownMenuItem>
+              </RowMenu>
+            </>
+          )
+        }
+      />
+      <BanUser {...dialogProps("ban")} />
+      <LiftBan {...dialogProps("lift")} />
+      <DeleteUser {...dialogProps("delete")} />
+    </>
   );
 };

@@ -68,8 +68,16 @@ export const EMPTY_CONDITION: ConditionRow = {
  * A number as the lists show it, "+966 50 000 0014", finds the one that is
  * stored without spaces. Any other words stay as typed.
  */
-const compactPhone = (text: string) =>
+export const compactPhone = (text: string) =>
   /^\+?\d[\d\s()-]*$/.test(text) ? text.replace(/[\s()-]/g, "") : text;
+
+/** A customer may have typed words as their phone: only a number can be called. */
+export function callableNumber(
+  phone: string | null | undefined,
+): string | undefined {
+  const number = compactPhone(phone?.trim() ?? "");
+  return /^\+?\d+$/.test(number) ? number : undefined;
+}
 
 /** The finished conditions only: a half-filled row filters nothing yet. */
 export function toConditions(rows: readonly ConditionRow[]): FieldCondition[] {

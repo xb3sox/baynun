@@ -19,7 +19,14 @@ import type { KnowledgeUploadType } from "@workspace/shared/constants";
  * `@workspace/shared/constants`, the same values the router validates with.
  */
 
-export const SOURCE_TABS = ["website", "files", "text", "qa"] as const;
+export const SOURCE_TABS = [
+  "website",
+  "files",
+  "text",
+  "qa",
+  "apps",
+  "pack",
+] as const;
 export type SourceTab = (typeof SOURCE_TABS)[number];
 
 /** `?add=files` opens the sheet on that tab; any other value opens the first. */
@@ -72,6 +79,39 @@ export type SourceKind = "file" | "url" | "text" | "qa";
 
 export function sourceKind(type: string): SourceKind {
   return type === "file" || type === "url" || type === "qa" ? type : "text";
+}
+
+/** What a source is called: a synced store is not just "a website". */
+export type SourceOrigin =
+  | SourceKind
+  | "salla"
+  | "zid"
+  | "notion"
+  | "googleDrive";
+
+/** What a source is called on screen: a website without "https://". */
+export function sourceTitle(source: { name: string; type: string }): string {
+  return sourceKind(source.type) === "url"
+    ? source.name.replace(/^https?:\/\//i, "").replace(/\/$/, "")
+    : source.name;
+}
+
+/** `metadata.integration`, as the API writes it. */
+const INTEGRATION_ORIGINS: ReadonlyMap<unknown, SourceOrigin> = new Map([
+  ["salla", "salla"],
+  ["zid", "zid"],
+  ["notion", "notion"],
+  ["google_drive", "googleDrive"],
+]);
+
+export function sourceOrigin(source: {
+  type: string;
+  metadata: Record<string, unknown> | null;
+}): SourceOrigin {
+  return (
+    INTEGRATION_ORIGINS.get(source.metadata?.integration) ??
+    sourceKind(source.type)
+  );
 }
 
 export const SOURCE_KINDS = ["url", "file", "text", "qa"] as const;
@@ -354,6 +394,8 @@ export function formatBytes(bytes: number, locale: string): string {
     numberingSystem: "latn",
     style: "unit",
     unit,
+    // The short Arabic form of megabyte is initials that few people read.
+    unitDisplay: locale.startsWith("ar") ? "long" : "short",
     maximumFractionDigits: unit === "megabyte" ? 1 : 0,
   }).format(bytes / divisor);
 }

@@ -21,10 +21,12 @@ describe("lead status", () => {
   });
 
   it("maps every status to one tone of the shared status badge (#289)", () => {
-    expect(leadStatusTone("new")).toBe("info");
-    expect(leadStatusTone("qualified")).toBe("warning");
+    // Amber waits for a person, and nothing here has failed.
+    expect(leadStatusTone("new")).toBe("warning");
+    expect(leadStatusTone("contacted")).toBe("info");
+    expect(leadStatusTone("qualified")).toBe("info");
     expect(leadStatusTone("converted")).toBe("success");
-    expect(leadStatusTone("lost")).toBe("danger");
+    expect(leadStatusTone("lost")).toBe("neutral");
     for (const status of LEAD_STATUSES) {
       expect(leadStatusTone(status)).toBeTruthy();
     }
@@ -38,8 +40,9 @@ describe("leadLabel", () => {
     expect(leadLabel({ ...empty, name: " Sara " }, "Guest")).toBe("Sara");
     expect(leadLabel({ ...empty, company: "Acme" }, "Guest")).toBe("Acme");
     expect(leadLabel({ ...empty, email: "a@b.co" }, "Guest")).toBe("a@b.co");
+    // In groups, as every other screen shows a number.
     expect(leadLabel({ ...empty, phone: "+966500000000" }, "Guest")).toBe(
-      "+966500000000",
+      "+966 50 000 0000",
     );
     expect(leadLabel(empty, "Guest")).toBe("Guest");
   });

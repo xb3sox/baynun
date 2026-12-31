@@ -20,6 +20,7 @@ import { inbox } from "../lib/api";
 import { useInboxMutations } from "../lib/use-inbox-mutations";
 import { LabelChip } from "./label-chip";
 import { ManageLabelsDialog } from "./manage-labels-dialog";
+import { RetryButton } from "./notice";
 
 import type { ConversationSummary } from "../lib/types";
 
@@ -160,13 +161,7 @@ export function LabelPicker({
                   {t("loadError.fix")}
                 </span>
               </div>
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => void labelsQuery.refetch()}
-              >
-                {t("inbox.retry")}
-              </Button>
+              <RetryButton query={labelsQuery} />
             </div>
           ) : labels.length === 0 ? (
             <p className="text-muted-foreground text-sm">

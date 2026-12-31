@@ -8,7 +8,7 @@ export function BackButton({ onClick }: { readonly onClick: () => void }) {
   const { t } = useTranslation("dashboard");
   return (
     <Button variant="ghost" onClick={onClick}>
-      <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />
+      <Icons.ArrowLeft aria-hidden className="size-4 rtl:-scale-x-100" />
       {t("agents.create.back")}
     </Button>
   );

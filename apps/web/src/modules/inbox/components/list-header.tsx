@@ -33,6 +33,7 @@ import { Icons } from "@workspace/ui-web/icons";
 import { SearchField } from "~/modules/common/records/search-field";
 
 import { inbox } from "../lib/api";
+import { ONE_LINE } from "../lib/one-line";
 import { INBOX_VIEWS, viewCountLabel } from "../lib/state";
 import { AvailabilityToggle, useAvailability } from "./availability-toggle";
 import { ManageCannedDialog } from "./manage-canned-dialog";
@@ -104,7 +105,7 @@ export function ListHeader({
           isSearching && "max-md:sr-only",
         )}
       >
-        <h1 className="font-heading type-title min-w-0 flex-1 truncate">
+        <h1 className={cn(ONE_LINE, "font-heading type-title flex-1")}>
           {t("common:inbox")}
         </h1>
         <ListActions
@@ -210,7 +211,7 @@ function ViewPicker({
             className="min-w-0 flex-1 justify-start gap-2 px-3"
           >
             <span className="sr-only">{t("inbox.viewsLabel")}: </span>
-            <span className="truncate">{t(`inbox.views.${view}`)}</span>{" "}
+            <span className={ONE_LINE}>{t(`inbox.views.${view}`)}</span>{" "}
             {countOf(view)}
             <Icons.ChevronDown
               aria-hidden
@@ -231,7 +232,7 @@ function ViewPicker({
               closeOnClick
               className="max-md:min-h-11"
             >
-              <span className="truncate">{t(`inbox.views.${id}`)}</span>
+              <span className={ONE_LINE}>{t(`inbox.views.${id}`)}</span>
               <span className="ms-auto">{countOf(id)}</span>
             </DropdownMenuRadioItem>
           ))}
@@ -359,10 +360,7 @@ function ListActions({
             </Button>
           }
         />
-        <DropdownMenuContent
-          align="end"
-          className="w-60 max-md:**:[[role^=menuitem]]:min-h-11"
-        >
+        <DropdownMenuContent align="end" className="w-60">
           {availability ? (
             <>
               <DropdownMenuCheckboxItem

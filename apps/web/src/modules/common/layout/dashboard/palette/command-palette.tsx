@@ -34,6 +34,7 @@ import { CreateOrganizationModal } from "~/modules/organization/create-organizat
 
 import { usePaletteActions } from "./actions";
 import { arrangePalette, menuToEntries } from "./entries";
+import { OPEN_PALETTE } from "./open-event";
 import { MAX_CONVERSATIONS, palette, useAgentsFailure } from "./queries";
 import { RetryRow, retryRowId } from "./retry-row";
 import { useShortcutLabel } from "./use-shortcut-label";
@@ -83,8 +84,13 @@ export const CommandPalette = ({
         setOpen((current) => !current);
       }
     };
+    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(OPEN_PALETTE, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(OPEN_PALETTE, onOpen);
+    };
   }, []);
 
   return (
@@ -100,7 +106,8 @@ export const CommandPalette = ({
         )}
         aria-keyshortcuts="Control+K Meta+K"
         onClick={() => setOpen(true)}
-        className="text-muted-foreground max-lg:size-9 max-lg:border-transparent max-lg:bg-transparent max-lg:px-0 max-lg:shadow-none max-md:size-11 lg:w-60 lg:justify-start lg:px-3 lg:shadow-none pointer-coarse:min-h-11 max-lg:pointer-coarse:size-11"
+        // The inbox has its own search on a phone; this one is in the menu.
+        className="text-muted-foreground max-lg:size-9 max-lg:border-transparent max-lg:bg-transparent max-lg:px-0 max-lg:shadow-none max-md:size-11 max-md:in-[body:has([data-inbox-root])]:hidden lg:w-60 lg:justify-start lg:px-3 lg:shadow-none pointer-coarse:min-h-11 max-lg:pointer-coarse:size-11"
       >
         <Icons.Search
           aria-hidden

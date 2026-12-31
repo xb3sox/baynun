@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Checkbox } from "@workspace/ui-web/checkbox";
 import {
@@ -19,6 +20,7 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { inbox } from "../lib/api";
 import { BULK_MAX, bulkSummary } from "../lib/bulk";
+import { ONE_LINE } from "../lib/one-line";
 import { useErrorMessage } from "../lib/use-inbox-mutations";
 import { LabelChip } from "./label-chip";
 
@@ -118,7 +120,7 @@ export function BulkBar({
               aria-label={t("inbox.bulk.selectAll")}
             />
           </span>
-          <span className="truncate text-sm font-medium tabular-nums">
+          <span className={cn(ONE_LINE, "text-sm font-medium tabular-nums")}>
             {t("inbox.bulk.selected", { count })}
           </span>
         </label>
@@ -126,12 +128,12 @@ export function BulkBar({
           {t("common:cancel")}
         </Button>
       </div>
-      <div className="-mx-1 flex flex-wrap items-center gap-x-0.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger
             disabled={disabled}
             render={
-              <Button size="sm" variant="ghost" className={ACTION}>
+              <Button size="sm" variant="outline" className={ACTION}>
                 {t("inbox.bulk.assign")}
                 <Icons.ChevronDown aria-hidden />
               </Button>
@@ -152,7 +154,7 @@ export function BulkBar({
                   key={person.userId}
                   onClick={() => run({ type: "assign", userId: person.userId })}
                 >
-                  <span dir="auto" className="truncate">
+                  <span dir="auto" className={ONE_LINE}>
                     {person.name || person.email}
                   </span>
                 </DropdownMenuItem>
@@ -170,7 +172,7 @@ export function BulkBar({
             <DropdownMenuTrigger
               disabled={disabled}
               render={
-                <Button size="sm" variant="ghost" className={ACTION}>
+                <Button size="sm" variant="outline" className={ACTION}>
                   {t("inbox.bulk.team")}
                   <Icons.ChevronDown aria-hidden />
                 </Button>
@@ -182,7 +184,7 @@ export function BulkBar({
                   key={team.id}
                   onClick={() => run({ type: "team", teamId: team.id })}
                 >
-                  <span dir="auto" className="truncate">
+                  <span dir="auto" className={ONE_LINE}>
                     {team.name}
                   </span>
                 </DropdownMenuItem>
@@ -201,7 +203,7 @@ export function BulkBar({
             <DropdownMenuTrigger
               disabled={disabled}
               render={
-                <Button size="sm" variant="ghost" className={ACTION}>
+                <Button size="sm" variant="outline" className={ACTION}>
                   {t("inbox.bulk.label")}
                   <Icons.ChevronDown aria-hidden />
                 </Button>
@@ -244,7 +246,7 @@ export function BulkBar({
         ) : null}
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           className={ACTION}
           disabled={disabled}
           onClick={() => run({ type: isResolvedView ? "reopen" : "resolve" })}

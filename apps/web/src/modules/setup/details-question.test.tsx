@@ -10,7 +10,7 @@ import { clearDraft, readDraft } from "./draft";
 
 import type { SetupAnswers } from "./create-everything";
 import type { SetupDraft } from "./draft";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 vi.mock("@workspace/i18n", () => ({
@@ -19,6 +19,11 @@ vi.mock("@workspace/i18n", () => ({
     i18n: { language: "en" },
   }),
   Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
+}));
+vi.mock("~/modules/common/turbo-link", () => ({
+  TurboLink: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
 }));
 vi.mock("./setup-problem", () => ({
   AGREEMENT_CHANGED: "changed",
@@ -98,6 +103,24 @@ describe("DetailsQuestion", () => {
       site: "https://acme.sa/",
       agent: { name: "agents.create.start.namePlaceholder", language: "en" },
     });
+  });
+
+  it("chooses no kind of business, and starts from the one for any", () => {
+    show({}, { hasAcceptedAgreement: true });
+    const [group] = host.querySelectorAll('[role="radiogroup"]');
+    const kinds = [...(group?.querySelectorAll('[role="radio"]') ?? [])];
+    expect(kinds).toHaveLength(6);
+    expect(
+      kinds.map((kind) => kind.getAttribute("aria-checked")),
+    ).not.toContain("true");
+    press();
+    expect(onSubmit.mock.calls[0]?.[0].agent.template).toBe("general");
+  });
+
+  it("starts from the kind that was chosen", () => {
+    show({ template: "clinic" }, { hasAcceptedAgreement: true });
+    press();
+    expect(onSubmit.mock.calls[0]?.[0].agent.template).toBe("clinic");
   });
 
   it("does nothing on a second press while it is creating", () => {

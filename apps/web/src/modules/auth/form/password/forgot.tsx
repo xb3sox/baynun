@@ -51,10 +51,7 @@ export const ForgotPassword = () => {
         />
       ) : (
         <>
-          <FocusCardHeader
-            title={t("account.password.forgot.header.title")}
-            description={t("account.password.forgot.header.description")}
-          />
+          <FocusCardHeader title={t("account.password.forgot.header.title")} />
           <EmailForm id="forgot-password" email={email} send={reset}>
             {t("account.password.forgot.cta")}
           </EmailForm>

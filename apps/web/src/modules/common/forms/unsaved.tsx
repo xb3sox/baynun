@@ -17,13 +17,15 @@ import { LeaveGuard } from "./leave-guard";
 
 interface UnsavedSection {
   readonly isDirty: boolean;
+  /** What saving does here, in place of "Unsaved changes". */
+  readonly message?: string;
   /** Resolves to false (or throws) when it could not save. */
   readonly save: () => Promise<boolean | void> | boolean | void;
   readonly reset: () => void;
 }
 
 interface UnsavedContextValue {
-  readonly setDirty: (id: string, isDirty: boolean) => void;
+  readonly setDirty: (id: string, isDirty: boolean, message?: string) => void;
   readonly sections: React.RefObject<Map<string, UnsavedSection>>;
 }
 
@@ -38,15 +40,22 @@ const UnsavedContext = createContext<UnsavedContextValue | null>(null);
 export function UnsavedChanges({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation("common");
   const sections = useRef(new Map<string, UnsavedSection>());
-  const [dirty, setDirtyIds] = useState<readonly string[]>([]);
+  const [dirty, setDirtySections] = useState<
+    readonly { readonly id: string; readonly message?: string }[]
+  >([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  const setDirty = useCallback((id: string, isDirty: boolean) => {
-    setDirtyIds((ids) => {
-      if (ids.includes(id) === isDirty) return ids;
-      return isDirty ? [...ids, id] : ids.filter((other) => other !== id);
-    });
-  }, []);
+  const setDirty = useCallback(
+    (id: string, isDirty: boolean, message?: string) => {
+      setDirtySections((current) => {
+        const known = current.find((section) => section.id === id);
+        if (!!known === isDirty && known?.message === message) return current;
+        const others = current.filter((section) => section.id !== id);
+        return isDirty ? [...others, { id, message }] : others;
+      });
+    },
+    [],
+  );
   const value = useMemo(() => ({ setDirty, sections }), [setDirty]);
 
   const inOrder = () =>
@@ -71,7 +80,11 @@ export function UnsavedChanges({ children }: { children: React.ReactNode }) {
       <SaveBar
         isDirty={dirty.length > 0}
         isSaving={isSaving}
-        message={t("ui.unsaved")}
+        // Two forms can mean two things: then only that they are unsaved.
+        message={
+          (dirty.length === 1 ? dirty[0]?.message : undefined) ??
+          t("ui.unsaved")
+        }
         saveLabel={t("ui.saveChanges")}
         discardLabel={t("ui.discard")}
         onSave={() => void handleSave()}
@@ -94,8 +107,12 @@ export function useUnsavedSection(id: string, section: UnsavedSection) {
     sections.current.set(id, section);
   });
   useEffect(() => {
-    setDirty(id, section.isDirty);
-  }, [id, section.isDirty, setDirty]);
+    setDirty(
+      id,
+      section.isDirty,
+      section.isDirty ? section.message : undefined,
+    );
+  }, [id, section.isDirty, section.message, setDirty]);
   useEffect(() => {
     const registered = sections.current;
     return () => {

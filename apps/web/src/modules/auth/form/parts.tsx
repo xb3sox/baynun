@@ -15,6 +15,14 @@ import { Spinner } from "@workspace/ui-web/spinner";
 
 const CODE_LENGTH = 6;
 
+/**
+ * A field with a problem: its border and its message are red, its label and
+ * what was typed stay easy to read, and only the focused field stands out.
+ */
+export const CALM_FIELD = "data-[invalid=true]:text-foreground";
+export const CALM_INPUT =
+  "aria-invalid:ring-0 dark:aria-invalid:border-destructive";
+
 /** Why the server refused, right above the button. */
 export const FormError = ({ message }: { readonly message?: string }) =>
   message ? (

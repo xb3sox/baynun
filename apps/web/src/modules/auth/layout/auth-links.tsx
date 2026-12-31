@@ -8,8 +8,9 @@ import { cn } from "@workspace/ui";
 import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 
-const QUIET_LINK =
-  "text-muted-foreground hover:text-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer items-center justify-center gap-2 rounded-sm text-center text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 max-md:min-h-11";
+/** Everything on these pages that is pressed and is not a button. One look. */
+export const TEXT_LINK =
+  "text-foreground decoration-muted-foreground hover:decoration-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer items-center justify-center gap-2 rounded-sm text-center text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 max-md:min-h-11";
 
 /** A second way on, under the main button: never competes with it. */
 export const QuietButton = ({
@@ -18,7 +19,7 @@ export const QuietButton = ({
 }: React.ComponentProps<"button">) => (
   <button
     type="button"
-    className={cn(QUIET_LINK, "self-center disabled:opacity-50", className)}
+    className={cn(TEXT_LINK, "self-center disabled:opacity-50", className)}
     {...props}
   />
 );
@@ -27,7 +28,7 @@ export const QuietLink = ({
   className,
   ...props
 }: React.ComponentProps<typeof TurboLink>) => (
-  <TurboLink className={cn(QUIET_LINK, "self-center", className)} {...props} />
+  <TurboLink className={cn(TEXT_LINK, "self-center", className)} {...props} />
 );
 
 /** "New here? Create an account", under a card. Keeps the page's query. */
@@ -49,7 +50,7 @@ const FooterLink = ({
         href={
           searchParams.size > 0 ? `${href}?${searchParams.toString()}` : href
         }
-        className="text-foreground focus-visible:outline-ring inline-flex min-h-6 items-center rounded-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 max-md:min-h-11"
+        className={TEXT_LINK}
       >
         {children}
       </TurboLink>

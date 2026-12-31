@@ -1,16 +1,13 @@
 "use client";
 
-import { useTranslation } from "@workspace/i18n";
-import { buttonVariants } from "@workspace/ui-web/button";
+import { formatDate, useTranslation } from "@workspace/i18n";
 import { Icons } from "@workspace/ui-web/icons";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@workspace/ui-web/table";
+  RecordCell,
+  RecordLink,
+  RecordList,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
 
 import { pathsConfig } from "~/config/paths";
 import {
@@ -22,7 +19,7 @@ import {
 } from "~/modules/common/layout/dashboard/settings-card";
 import { TurboLink } from "~/modules/common/turbo-link";
 
-import { formatSar, riyadhDate } from "./format";
+import { formatSar } from "./format";
 
 import type { TaxInvoiceListItem } from "@workspace/api/schema";
 
@@ -37,7 +34,7 @@ export const InvoicesList = ({
   invoices: TaxInvoiceListItem[];
   organizationSlug: string;
 }) => {
-  const { t } = useTranslation("billing");
+  const { t, i18n } = useTranslation("billing");
 
   return (
     <SettingsCard data-testid="billing-invoices">
@@ -48,59 +45,65 @@ export const InvoicesList = ({
         </SettingsCardDescription>
       </SettingsCardHeader>
 
-      <SettingsCardContent className="bg-card rounded-lg border">
+      <SettingsCardContent>
         {invoices.length ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="ps-6">
-                  {t("invoice.list.number")}
-                </TableHead>
-                <TableHead>{t("invoice.list.date")}</TableHead>
-                <TableHead className="text-end">
-                  {t("invoice.list.total")}
-                </TableHead>
-                <TableHead className="pe-6">
-                  <span className="sr-only">{t("invoice.list.view")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {invoices.map((invoice) => (
-                <TableRow key={invoice.id}>
-                  <TableCell className="ps-6 font-medium">
+          <RecordList
+            columns="minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 8rem"
+            // The section's own line closes it.
+            className="max-md:border-b-0"
+            headers={[
+              t("invoice.list.number"),
+              t("invoice.list.date"),
+              t("invoice.list.total"),
+            ]}
+          >
+            {invoices.map((invoice) => (
+              <RecordRow key={invoice.id}>
+                <div className="min-w-0">
+                  <RecordLink
+                    aria-label={t("invoice.list.viewLabel", {
+                      number: invoice.invoiceNumber,
+                    })}
+                    render={
+                      <TurboLink
+                        href={pathsConfig.invoice(organizationSlug, invoice.id)}
+                      />
+                    }
+                  >
                     <bdi dir="ltr">{invoice.invoiceNumber}</bdi>
-                  </TableCell>
-                  <TableCell>
-                    <bdi dir="ltr">{riyadhDate(invoice.issuedAt)}</bdi>
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">
+                  </RecordLink>
+                </div>
+                <RecordCell
+                  phone="below"
+                  label={t("invoice.list.date")}
+                  className="tabular-nums"
+                >
+                  {formatDate(invoice.issuedAt, i18n.language)}
+                </RecordCell>
+                <RecordCell
+                  phone="end"
+                  label={t("invoice.list.total")}
+                  className="text-foreground tabular-nums"
+                >
+                  <span className="inline-flex items-center gap-2">
                     <bdi dir="ltr">
                       {formatSar(invoice.total)} {invoice.currency}
                     </bdi>
-                  </TableCell>
-                  <TableCell className="pe-6 text-end">
-                    <TurboLink
-                      href={pathsConfig.invoice(organizationSlug, invoice.id)}
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                      aria-label={t("invoice.list.viewLabel", {
-                        number: invoice.invoiceNumber,
-                      })}
-                    >
-                      <span>{t("invoice.list.view")}</span>
-                      <Icons.ArrowUpRight className="size-4 rtl:-scale-x-100" />
-                    </TurboLink>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    <Icons.ChevronRight
+                      aria-hidden
+                      className="text-muted-foreground size-4 md:hidden rtl:-scale-x-100"
+                    />
+                  </span>
+                </RecordCell>
+                <RecordCell aria-hidden className="text-end">
+                  {t("invoice.list.view")}
+                </RecordCell>
+              </RecordRow>
+            ))}
+          </RecordList>
         ) : (
           <p
-            className="text-muted-foreground p-6 text-sm"
+            className="text-muted-foreground text-sm"
             data-testid="billing-invoices-empty"
           >
             {t("invoice.list.empty")}

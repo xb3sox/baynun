@@ -1,5 +1,6 @@
 import { CollectionType } from "@workspace/cms";
 import { formatDate, getPathname } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 
 import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
@@ -9,12 +10,12 @@ import { getChangelogEntries } from "~/modules/changelog/entries";
 import { MarkChangelogRead } from "~/modules/changelog/mark-changelog-read";
 import { Mdx } from "~/modules/common/mdx";
 import {
-  Section,
-  SectionBadge,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "~/modules/marketing/layout/section";
+  PageBand,
+  PageOpening,
+  SitePage,
+} from "~/modules/marketing/layout/page";
+import pageStyles from "~/modules/marketing/layout/page.module.css";
+import reading from "~/modules/marketing/layout/reading.module.css";
 
 import type { Metadata } from "next";
 
@@ -57,59 +58,49 @@ export default async function ChangelogPage({
   const entries = getChangelogEntries(locale);
 
   return (
-    <Section>
-      <SectionHeader className="flex flex-col items-center justify-center gap-3">
-        <SectionBadge>{t("changelog.label")}</SectionBadge>
-        <SectionTitle as="h1">{t("changelog.title")}</SectionTitle>
-        <SectionDescription>{t("changelog.description")}</SectionDescription>
-        <a
-          href={getPathname({
-            locale,
-            path: pathsConfig.marketing.changelog.rss,
-          })}
-          className="text-primary text-sm underline-offset-4 hover:underline"
-        >
-          {t("changelog.rss")}
-        </a>
-      </SectionHeader>
+    <SitePage>
+      <PageOpening
+        title={t("changelog.title")}
+        line={t(entries.length ? "changelog.description" : "changelog.empty")}
+      >
+        <div className={reading.acts}>
+          <a
+            href={getPathname({
+              locale,
+              path: pathsConfig.marketing.changelog.rss,
+            })}
+            className={pageStyles.link}
+          >
+            {t("changelog.rss")}
+          </a>
+        </div>
+      </PageOpening>
 
       <MarkChangelogRead
         latestAt={entries[0]?.publishedAt.toISOString() ?? null}
       />
 
-      {entries.length === 0 ? (
-        <p className="text-muted-foreground text-center">
-          {t("changelog.empty")}
-        </p>
-      ) : (
-        <ol className="mx-auto flex w-full max-w-3xl flex-col gap-12">
-          {entries.map((entry) => (
-            <li
-              key={entry.slug}
-              id={entry.slug}
-              className="target:border-primary scroll-mt-24 border-s-2 ps-5"
-            >
-              <article className="flex flex-col gap-2">
-                <time
-                  className="text-muted-foreground text-sm"
-                  dateTime={entry.publishedAt.toISOString()}
-                >
-                  {formatDate(entry.publishedAt, locale, "UTC")}
-                </time>
-                <h2 className="text-2xl font-semibold tracking-tight">
-                  <a
-                    href={`#${entry.slug}`}
-                    className="underline-offset-4 hover:underline"
-                  >
-                    {entry.title}
-                  </a>
-                </h2>
-                <Mdx mdx={entry.mdx} className="pb-0" />
-              </article>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Section>
+      {entries.map((entry) => (
+        <PageBand
+          key={entry.slug}
+          id={entry.slug}
+          aria-labelledby={`${entry.slug}-title`}
+          className={cn(reading.group, reading.entry)}
+        >
+          <time
+            className={cn(reading.side, reading.stay)}
+            dateTime={entry.publishedAt.toISOString()}
+          >
+            {formatDate(entry.publishedAt, locale, "UTC")}
+          </time>
+          <article className={reading.main}>
+            <h2 id={`${entry.slug}-title`}>
+              <a href={`#${entry.slug}`}>{entry.title}</a>
+            </h2>
+            <Mdx mdx={entry.mdx} className={reading.prose} />
+          </article>
+        </PageBand>
+      ))}
+    </SitePage>
   );
 }

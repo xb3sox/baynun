@@ -24,16 +24,8 @@ vi.mock("~/lib/auth/client", () => ({
   authClient: { useSession: () => ({ data: null }) },
 }));
 vi.mock("~/modules/common/turbo-link", () => ({
-  TurboLink: ({
-    href,
-    children,
-    className,
-  }: {
-    href: string;
-    children: React.ReactNode;
-    className?: string;
-  }) => (
-    <a href={href} className={className}>
+  TurboLink: ({ href, children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props} href={href}>
       {children}
     </a>
   ),
@@ -84,38 +76,6 @@ function mission(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function missionContact(overrides: Record<string, unknown> = {}) {
-  return {
-    id: "mc-1",
-    contactId: "contact-1",
-    contactName: "Noura",
-    status: "goal_reached",
-    statusReason: null,
-    attempts: 2,
-    nextActionAt: null,
-    draftKind: null,
-    draftText: null,
-    draftApproved: false,
-    conversationId: "conv-1",
-    conversationOutcome: "booked",
-    lastSentAt: "2026-12-09T09:00:00.000Z",
-    completedAt: "2026-12-09T10:00:00.000Z",
-    ...overrides,
-  };
-}
-
-const DRAFT = missionContact({
-  id: "mc-2",
-  contactId: "contact-2",
-  contactName: "Faisal",
-  status: "awaiting_approval",
-  attempts: 1,
-  draftKind: "text",
-  draftText: "Hi Faisal, still interested in renewing?",
-  conversationId: "conv-2",
-  conversationOutcome: null,
-});
-
 interface Call {
   method: string;
   path: string;
@@ -143,7 +103,7 @@ function urlOf(input: RequestInfo | URL): string {
   return input instanceof URL ? input.href : input.url;
 }
 
-/** Issue #647: missions, their outcomes, the approval queue and contacts. */
+/** Issue #647: the missions of a workspace. One mission: `mission-view.test`. */
 describe("Missions page", () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -198,13 +158,6 @@ describe("Missions page", () => {
       const custom = handler(call);
       if (custom) return custom;
       if (call.path.endsWith("/missions")) return Response.json({ missions });
-      if (call.path.endsWith("/contacts")) {
-        return Response.json({
-          contacts: call.search.includes("awaiting_approval")
-            ? [DRAFT]
-            : [missionContact(), DRAFT],
-        });
-      }
       return Response.json({ success: true });
     });
     await act(async () =>
@@ -223,17 +176,9 @@ describe("Missions page", () => {
   const button = (text: string, scope: ParentNode = host) =>
     findButton(text, scope);
 
-  const openMission = async () => {
-    await vi.waitFor(() =>
-      expect(host.textContent).toContain("Renewal follow-up"),
-    );
-    await click(button("missions.open"));
-    await vi.waitFor(() =>
-      expect(host.textContent).toContain(
-        "Hi Faisal, still interested in renewing?",
-      ),
-    );
-  };
+  const rows = () => [
+    ...host.querySelectorAll("ul[aria-label='missions.listLabel'] > li"),
+  ];
 
   it("names the channel of a mission that has no template", async () => {
     await render([
@@ -251,12 +196,10 @@ describe("Missions page", () => {
     await vi.waitFor(() =>
       expect(host.textContent).toContain("Renewal follow-up"),
     );
-    expect(host.textContent).toContain(
-      "missions.fields.channelOptions.telegram",
-    );
+    expect(host.textContent).toContain("inbox.channels.telegram");
   });
 
-  it("lists missions with per-status counts and messages sent", async () => {
+  it("lists missions with what they reached and what waits", async () => {
     await render([
       mission(),
       mission({
@@ -267,215 +210,49 @@ describe("Missions page", () => {
         stats: { ...STATS, awaitingApproval: 0 },
       }),
     ]);
-    await vi.waitFor(() => expect(host.textContent).toContain("Win-back"));
-
-    const rows = [
-      ...host.querySelectorAll("ul[aria-label='missions.listLabel'] > li"),
-    ];
-    expect(rows).toHaveLength(2);
-    const [running, failed] = rows;
-    const counts = Object.fromEntries(
-      [...running!.querySelectorAll("dl > div")].map((item) => [
-        item.querySelector("dt")?.textContent,
-        item.querySelector("dd")?.textContent,
-      ]),
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    const [running, failed] = rows();
+    expect(running!.querySelector("a")?.getAttribute("href")).toBe(
+      "/dashboard/acme/missions/mis-1",
     );
-    expect(counts).toEqual({
-      "missions.stats.contacts": "40",
-      "missions.stats.goalReached": "12",
-      "missions.stats.declined": "5",
-      "missions.stats.optedOut": "3",
-      "missions.stats.limitReached": "6",
-      "missions.stats.stopped": "1",
-      "missions.stats.skipped": "1",
-      "missions.stats.messagesSent": "77",
-    });
     expect(running!.textContent).toContain("missions.status.running");
+    expect(running!.textContent).toContain("missions.reachedOf");
     expect(running!.textContent).toContain("missions.awaitingCount");
-    expect(running!.textContent).toContain("missions.cancel");
+    expect(running!.querySelector("[aria-haspopup=menu]")).not.toBeNull();
 
     expect(failed!.textContent).toContain(
       "missions.reasons.templateUnavailable",
     );
-    expect(failed!.textContent).not.toContain("missions.cancel");
     expect(failed!.textContent).not.toContain("missions.awaitingCount");
+    // Cancel is all the menu holds, and a stopped mission cannot be cancelled.
+    expect(failed!.querySelector("[aria-haspopup=menu]")).toBeNull();
   });
 
-  it("says so when there are no missions yet", async () => {
+  it("says so when there are no missions yet, with one way to start", async () => {
     await render([]);
     await vi.waitFor(() =>
       expect(host.textContent).toContain("missions.empty"),
     );
-    expect(host.textContent).toContain("missions.new");
-  });
-
-  it("shows the approval queue and each contact's outcome, attempts and thread", async () => {
-    await render([mission()]);
-    await openMission();
-
     expect(
-      calls.some(
-        (call) =>
-          call.path.endsWith("/missions/mis-1/contacts") &&
-          call.search === "?status=awaiting_approval",
-      ),
-    ).toBe(true);
-
-    const queue = host.querySelector("[aria-label='missions.queue.title']")!;
-    expect(queue.textContent).toContain("Faisal");
-    expect(() => button("missions.queue.approve", queue)).not.toThrow();
-    expect(() => button("missions.queue.edit", queue)).not.toThrow();
-    expect(() => button("missions.queue.reject", queue)).not.toThrow();
-
-    await vi.waitFor(() =>
-      expect(
-        host.querySelectorAll(
-          "[aria-label='missions.contacts.title'] tbody tr",
-        ),
-      ).toHaveLength(2),
-    );
-    const [reached] = host.querySelectorAll(
-      "[aria-label='missions.contacts.title'] tbody tr",
-    );
-    expect(reached!.textContent).toContain("Noura");
-    expect(reached!.textContent).toContain(
-      "missions.contactStatus.goal_reached",
-    );
-    expect(reached!.textContent).toContain("2");
-    expect(reached!.textContent).toContain("missions.outcome.booked");
-    expect(reached!.querySelector("a")?.getAttribute("href")).toBe(
-      "/dashboard/acme/inbox/conv-1",
-    );
+      [...host.querySelectorAll("a")].map((link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ]),
+    ).toEqual([["missions.new", "/dashboard/acme/missions/new"]]);
   });
 
-  it("says why a contact stopped when the AI could not read the reply", async () => {
-    await render([mission()], (call) =>
-      call.path.endsWith("/contacts")
-        ? Response.json({
-            contacts: call.search.includes("awaiting_approval")
-              ? [DRAFT]
-              : [
-                  missionContact({
-                    status: "stopped",
-                    statusReason: "judge_failed",
-                  }),
-                  missionContact({ id: "mc-3", status: "stopped" }),
-                ],
-          })
+  it("offers another try when the list does not load", async () => {
+    let isDown = true;
+    await render([mission()], () =>
+      isDown
+        ? Response.json({ code: "x", message: "x" }, { status: 500 })
         : undefined,
     );
-    await openMission();
-
-    const rows = () =>
-      host.querySelectorAll("[aria-label='missions.contacts.title'] tbody tr");
-    await vi.waitFor(() => expect(rows()).toHaveLength(2));
-    expect(rows()[0]!.textContent).toContain("missions.contactStatus.stopped");
-    expect(rows()[0]!.textContent).toContain("missions.contacts.judgeFailed");
-    expect(rows()[1]!.textContent).not.toContain(
-      "missions.contacts.judgeFailed",
-    );
-  });
-
-  it("approves a draft as is, or after editing it", async () => {
-    await render([mission()]);
-    await openMission();
-    const queue = () =>
-      host.querySelector("[aria-label='missions.queue.title']")!;
-
-    await click(button("missions.queue.approve", queue()));
     await vi.waitFor(() =>
-      expect(
-        calls.find((call) => call.path.endsWith("/mc-2/approve"))?.body,
-      ).toEqual({}),
+      expect(host.textContent).toContain("missions.loadError"),
     );
-
-    calls = [];
-    await click(button("missions.queue.edit", queue()));
-    const textarea = queue().querySelector("textarea")!;
-    expect(textarea.value).toBe("Hi Faisal, still interested in renewing?");
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        "value",
-      )?.set?.call(textarea, "Hi Faisal, your renewal is ready.");
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await click(button("missions.queue.approveEdited", queue()));
-    await vi.waitFor(() =>
-      expect(
-        calls.find((call) => call.path.endsWith("/mc-2/approve"))?.body,
-      ).toEqual({ text: "Hi Faisal, your renewal is ready." }),
-    );
-  });
-
-  it("translates a draft that is no longer waiting", async () => {
-    await render([mission()], (call) =>
-      call.path.endsWith("/reject")
-        ? Response.json(
-            { code: "mission.no_pending_draft", message: "No draft" },
-            { status: 409 },
-          )
-        : undefined,
-    );
-    await openMission();
-    await click(
-      button(
-        "missions.queue.reject",
-        host.querySelector("[aria-label='missions.queue.title']")!,
-      ),
-    );
-    await vi.waitFor(() =>
-      expect(addToast).toHaveBeenCalledWith({
-        title: "missions.errors.noPendingDraft",
-        type: "error",
-      }),
-    );
-  });
-
-  it("says a vanished draft no longer exists, not that the template is gone", async () => {
-    await render([mission()], (call) =>
-      call.path.endsWith("/approve")
-        ? Response.json(
-            { code: "error.not_found", message: "Mission contact not found" },
-            { status: 404 },
-          )
-        : undefined,
-    );
-    await openMission();
-    await click(
-      button(
-        "missions.queue.approve",
-        host.querySelector("[aria-label='missions.queue.title']")!,
-      ),
-    );
-    await vi.waitFor(() =>
-      expect(addToast).toHaveBeenCalledWith({
-        title: "missions.errors.notFound",
-        type: "error",
-      }),
-    );
-    expect(addToast).not.toHaveBeenCalledWith(
-      expect.objectContaining({ title: "missions.errors.createNotFound" }),
-    );
-  });
-
-  it("asks for every required field before creating a mission", async () => {
-    await render([]);
-    await vi.waitFor(() => expect(host.textContent).toContain("missions.new"));
-    await click(button("missions.new"));
-    await click(button("missions.review.title"));
-    expect(document.body.textContent).not.toContain(
-      "missions.review.exclusions",
-    );
-    for (const field of [
-      "name",
-      "goal",
-      "connectionId",
-      "templateId",
-      "segmentId",
-    ]) {
-      expect(host.textContent).toContain(`missions.formErrors.${field}`);
-    }
-    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    isDown = false;
+    await click(button("records.retry"));
+    await vi.waitFor(() => expect(rows()).toHaveLength(1));
   });
 });

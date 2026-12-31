@@ -109,8 +109,8 @@ describe("Conversations meter (#1028)", () => {
       conversationLimit: null,
     });
     const row = meter(host, "conversations");
-    expect(row?.textContent).toContain(
-      `settings.usage.conversationsUnlimited ${JSON.stringify({ used: "620" })}`,
+    expect(row?.textContent).toBe(
+      "settings.usage.conversations620settings.usage.conversationsNoLimit",
     );
     expect(row?.querySelector('[role="progressbar"]')).toBeNull();
     await act(async () => root.unmount());
@@ -151,7 +151,48 @@ describe("UsageMeters", () => {
   });
 });
 
+describe("Storage meter", () => {
+  it("says what is used in the unit of the limit", async () => {
+    const MB = 1024 * 1024;
+    const text = async (used: number, limit: number) => {
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      await act(async () =>
+        root.render(
+          <UsageMeters
+            usage={{ ...USAGE, storageBytesUsed: used }}
+            limits={{ ...LIMITS, maxStorageBytes: limit }}
+          />,
+        ),
+      );
+      const said = meter(host, "storage")?.textContent;
+      await act(async () => root.unmount());
+      return said;
+    };
+    expect(await text(0, 25 * MB)).toContain(value("0 MB", "25 MB"));
+    expect(await text(1.5 * MB, 25 * MB)).toContain(value("1.5 MB", "25 MB"));
+    expect(await text(512 * MB, 5 * 1024 * MB)).toContain(
+      value("0.5 GB", "5 GB"),
+    );
+  });
+});
+
 describe("Current workspace allowance", () => {
+  it("names the free plan and only the limit Usage does not show", () => {
+    const limits = getPlanEntitlements(BillingPlan.FREE);
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <BillingEmpty workspace={{ limits, trial: null }} />,
+    );
+    expect(host.textContent).toContain("settings.notEnabled.freeTitle");
+    expect(host.textContent).toContain("settings.notEnabled.title");
+    expect(
+      [...host.querySelectorAll("li")].map((item) => item.textContent),
+    ).toEqual([
+      `settings.notEnabled.sources {"count":${limits.maxSourcesPerAgent}}`,
+    ]);
+  });
+
   it("shows trial limits now, with the Riyadh end date and the later free allowance", () => {
     const limits = getPlanEntitlements(BillingPlan.GROWTH);
     const free = getPlanEntitlements(BillingPlan.FREE);

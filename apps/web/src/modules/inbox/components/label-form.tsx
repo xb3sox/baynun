@@ -14,6 +14,7 @@ import {
   labelDotClass,
   labelSwatch,
 } from "../lib/labels";
+import { ONE_LINE } from "../lib/one-line";
 import { ManageFormActions } from "./manage-list-dialog";
 
 import type { LabelColor } from "../lib/labels";
@@ -161,7 +162,7 @@ export function LabelName({ name, color }: { name: string; color: string }) {
         aria-hidden
         className={cn("size-2.5 shrink-0 rounded-full", labelDotClass(color))}
       />
-      <bdi title={name} className="min-w-0 truncate">
+      <bdi title={name} className={ONE_LINE}>
         {name}
       </bdi>
     </span>

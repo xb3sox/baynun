@@ -55,6 +55,33 @@ export function groupMessages<T extends GroupableMessage>(
   });
 }
 
+export interface MessageDay<T> {
+  /** The calendar day: the same while older messages load. */
+  day: string;
+  /** When its first message came. */
+  startedAt: string;
+  /** The place of its first message in the whole thread. */
+  start: number;
+  messages: GroupedMessage<T>[];
+}
+
+/** The same turns, one part per calendar day, so each can keep its date in sight. */
+export function splitByDay<T extends GroupableMessage>(
+  grouped: readonly GroupedMessage<T>[],
+): MessageDay<T>[] {
+  const days: MessageDay<T>[] = [];
+  for (const [start, item] of grouped.entries()) {
+    const current = days.at(-1);
+    if (current && !item.startsDay) {
+      current.messages.push(item);
+      continue;
+    }
+    const startedAt = item.message.createdAt;
+    days.push({ day: dayKey(startedAt), startedAt, start, messages: [item] });
+  }
+  return days;
+}
+
 function isSameDay(a: GroupableMessage, b: GroupableMessage): boolean {
   return dayKey(a.createdAt) === dayKey(b.createdAt);
 }

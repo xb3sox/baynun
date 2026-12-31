@@ -12,6 +12,7 @@ import {
   crawlKey,
   crawlReducer,
   crawlStateFor,
+  freeName,
   normalizeWebsiteUrl,
   parseFlowParams,
   websiteReadingState,
@@ -60,6 +61,17 @@ describe("normalizeWebsiteUrl", () => {
     `https://example.com/${"a".repeat(2100)}`,
   ])("rejects %s", (raw) => {
     expect(normalizeWebsiteUrl(raw)).toEqual({ ok: false, reason: "invalid" });
+  });
+});
+
+describe("freeName", () => {
+  it.each([
+    [[], "About us"],
+    [["Return policy"], "About us"],
+    [["About us"], "About us 2"],
+    [["About us 2", "About us", "About us 3"], "About us 4"],
+  ])("beside %j it is %j", (taken, name) => {
+    expect(freeName("About us", taken)).toBe(name);
   });
 });
 

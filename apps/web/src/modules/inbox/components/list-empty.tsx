@@ -50,7 +50,8 @@ export function ListEmpty({
       </EmptyState>
     );
   }
-  if (isFirstUse) {
+  // The other views say what comes to them, in a new workspace too.
+  if (isFirstUse && view === "open") {
     return (
       <>
         {/* From 1024 px the pane beside the list says it. */}

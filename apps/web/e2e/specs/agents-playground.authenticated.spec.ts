@@ -148,10 +148,7 @@ test("an agent saved with a retired model answers with the default one", async (
       ]);
 
       await page.goto(localized(routes.agents.settings(agentId)));
-      await page
-        .getByRole("button", { name: "Edit name, instructions and language" })
-        .click();
-      const settings = page.getByRole("dialog", { name: "Agent settings" });
+      const settings = page.getByRole("main");
       await expect(settings).toContainText(
         "The saved model gpt-4o isn't available, so gpt-6-luna answers instead.",
       );

@@ -4,11 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
 import { Textarea } from "@workspace/ui-web/textarea";
 
 import { inbox } from "../lib/api";
+import { ONE_LINE } from "../lib/one-line";
 import { useErrorMessage, useInboxMutations } from "../lib/use-inbox-mutations";
 import { ManageFormActions, ManageListDialog } from "./manage-list-dialog";
 
@@ -49,11 +51,16 @@ export function ManageCannedDialog({
         <div className="flex min-w-0 flex-col text-sm">
           <bdi
             title={reply.title}
-            className="max-w-full self-start truncate font-medium"
+            className={cn(ONE_LINE, "max-w-full self-start font-medium")}
           >
             {reply.title}
           </bdi>
-          <bdi className="text-muted-foreground max-w-full self-start truncate text-[0.8125rem]">
+          <bdi
+            className={cn(
+              ONE_LINE,
+              "text-muted-foreground max-w-full self-start text-[0.8125rem]",
+            )}
+          >
             {reply.body}
           </bdi>
         </div>

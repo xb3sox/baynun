@@ -162,7 +162,11 @@ test("correct the reset address without resending to the same inbox", async ({
       page.getByText("first@example.com", { exact: true }),
     ).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
+  // Nothing to press until the wait is over.
+  await expect(page.getByText(/^Resend in \d+ seconds?$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resend link" })).toHaveCount(
+    0,
+  );
   await page.getByRole("button", { name: "Use a different email" }).click();
   await expect(email).toHaveValue("first@example.com");
   await expect(submit).toBeDisabled();

@@ -158,10 +158,10 @@ function faqMenu(text: TemplateTexts["faqMenu"]): FlowDraft {
     {
       id: "returns_answer",
       type: "end",
-      position: at(0.5, 3),
+      position: at(1.5, 2.5),
       data: { text: text("returnsAnswer") },
     },
-    { id: "to_ai", type: "ai", position: at(1.5, 2.5), data: {} },
+    { id: "to_ai", type: "ai", position: at(0.5, 3), data: {} },
   ];
   return {
     name: text("name"),

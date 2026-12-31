@@ -45,7 +45,7 @@ test("on a phone the page list opens each page and the main tabs stay", async ({
     // One entry for every page the agent has.
     await expect(list.locator("option")).toHaveText([
       "Test chat",
-      "Simulations",
+      "Test customers",
       "Sources",
       "Unanswered questions",
       "Behaviour",

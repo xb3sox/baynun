@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { describe, expect, it, vi } from "vitest";
 
 import WaitlistPage from "./page";
@@ -37,7 +37,9 @@ vi.mock("~/modules/admin/waitlist/buttons", () => ({
 
 const render = async (isInviteOnly: boolean) => {
   signup.isInviteOnly = isInviteOnly;
-  return renderToStaticMarkup(await WaitlistPage());
+  // The list streams in behind a Suspense boundary: wait for all of it.
+  const { prelude } = await prerender(await WaitlistPage());
+  return new Response(prelude).text();
 };
 
 describe("admin waitlist page (#1141)", () => {

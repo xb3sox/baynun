@@ -4,7 +4,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { AGENT_TEMPLATES } from "@workspace/shared/constants";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
@@ -12,7 +11,7 @@ import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
 
 import { buildFlowSearch } from "../agents/lib/create-flow";
 import { DetailsQuestion } from "./details-question";
-import { saveDraft, useSetupDraft } from "./draft";
+import { saveDraft, templateOf, useSetupDraft } from "./draft";
 import { SetupFrame } from "./setup-frame";
 import { SetupStage } from "./setup-stage";
 import { SiteQuestion } from "./site-question";
@@ -68,9 +67,6 @@ export function FirstRun({
   const isReady = draft !== null;
   const [typed, setTyped] = useState<string | null>(null);
   const language = draft?.language ?? pageLanguage;
-  const template =
-    AGENT_TEMPLATES.find(({ id }) => id === draft?.template) ??
-    AGENT_TEMPLATES[0];
   useEffect(() => {
     if (!isReady) return;
     // The website field takes the focus itself where there is a keyboard.
@@ -98,7 +94,7 @@ export function FirstRun({
           agentName:
             draft?.agentName || t("agents.create.start.namePlaceholder"),
           language,
-          questions: template.questions[language],
+          questions: templateOf(draft?.template).questions[language],
         }}
       >
         {!draft ? (
@@ -141,10 +137,7 @@ export function QuestionSkeleton() {
         <Skeleton className="h-7 w-60" />
         <Skeleton className="h-4 w-80 max-w-full" />
       </div>
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-28" />
-        <Skeleton className="h-11 w-full" />
-      </div>
+      <Skeleton className="h-11 w-full" />
       <Skeleton className="h-9 w-24 max-md:h-11" />
     </div>
   );

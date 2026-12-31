@@ -424,7 +424,7 @@ test("user menu holds account, language, theme, help and sign out", async ({
       menu.getByRole("menuitem", { name: "Account settings", exact: true }),
     ).toBeVisible();
     await expect(
-      menu.getByRole("menuitem", { name: "Help centre" }),
+      menu.getByRole("menuitem", { name: "Help center" }),
     ).toHaveAttribute("href", /\/docs$/);
     await expect(
       menu.getByRole("menuitem", { name: "Help and contact" }),

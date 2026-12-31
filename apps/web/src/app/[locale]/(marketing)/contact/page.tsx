@@ -1,15 +1,13 @@
+import { Icons } from "@workspace/ui-web/icons";
+
 import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { ContactForm } from "~/modules/marketing/contact/contact-form";
+import styles from "~/modules/marketing/contact/contact.module.css";
 import { getCompanyIdentity } from "~/modules/marketing/layout/footer/company";
-import {
-  Section,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "~/modules/marketing/layout/section";
+import { PageBand, PageHead, SitePage } from "~/modules/marketing/layout/page";
 import { SupportWidget } from "~/modules/marketing/support/support-widget";
 
 import env from "../../../../../env.config";
@@ -28,45 +26,43 @@ export default async function ContactPage() {
   const { supportEmail } = getCompanyIdentity(env, locale);
 
   return (
-    <Section className="items-stretch">
-      <div className="mx-auto grid w-full max-w-5xl gap-10 lg:grid-cols-2 lg:gap-16">
-        <SectionHeader className="mx-0 items-start text-start">
-          <SectionTitle as="h1" className="mt-0">
-            {t("contact.title")}
-          </SectionTitle>
-          <SectionDescription className="max-w-[50ch] text-pretty">
-            {t("contact.description")}
-          </SectionDescription>
-          <div className="flex flex-wrap gap-x-5">
-            <TurboLink
-              className="text-primary inline-flex min-h-11 items-center underline"
-              href={pathsConfig.marketing.demo.index}
-            >
-              {t("contact.demo")}
-            </TurboLink>
-            <TurboLink
-              className="text-primary inline-flex min-h-11 items-center underline"
-              href={pathsConfig.marketing.docs.index}
-            >
-              {t("contact.guides")}
-            </TurboLink>
-          </div>
+    <SitePage>
+      <PageBand aria-labelledby="contact-title" className={styles.contact}>
+        <PageHead
+          id="contact-title"
+          title={t("contact.title")}
+          line={t("contact.line")}
+        />
+        <div className={styles.place}>
+          <ContactForm />
+        </div>
+        <ul className={styles.ways}>
           {supportEmail && (
-            <p className="text-muted-foreground mt-4 text-sm">
-              {t("contact.emailUs")}{" "}
-              <a
-                href={`mailto:${supportEmail}`}
-                dir="ltr"
-                className="text-primary font-medium underline-offset-4 hover:underline"
-              >
-                {supportEmail}
+            <li>
+              <a href={`mailto:${supportEmail}`}>
+                {t("contact.write")} <bdi dir="ltr">{supportEmail}</bdi>
               </a>
-            </p>
+            </li>
           )}
-        </SectionHeader>
-        <ContactForm />
-      </div>
+          <li>
+            <TurboLink href={pathsConfig.marketing.demo.index}>
+              {t("contact.demo")}
+              <Arrow />
+            </TurboLink>
+          </li>
+          <li>
+            <TurboLink href={pathsConfig.marketing.docs.index}>
+              {t("contact.guides")}
+              <Arrow />
+            </TurboLink>
+          </li>
+        </ul>
+      </PageBand>
       <SupportWidget />
-    </Section>
+    </SitePage>
   );
 }
+
+const Arrow = () => (
+  <Icons.ArrowRight aria-hidden className="size-4 rtl:-scale-x-100" />
+);

@@ -7,12 +7,7 @@ import { createOrganizationSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { CURRENT_AGREEMENT } from "@workspace/shared/constants";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@workspace/ui-web/field";
+import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
 import {
   Modal,
@@ -114,7 +109,7 @@ export const CreateOrganizationModal = ({
     <Modal open={open} drawer={{ onOpenChange }} dialog={{ onOpenChange }}>
       {render && <ModalTrigger render={render} />}
       <ModalContent>
-        <ModalHeader>
+        <ModalHeader className="max-md:items-start max-md:text-start">
           <ModalTitle>{t("create.title")}</ModalTitle>
           <ModalDescription>{t("create.description")}</ModalDescription>
         </ModalHeader>
@@ -131,7 +126,7 @@ export const CreateOrganizationModal = ({
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
                   <FieldLabel htmlFor="create-organization-name">
-                    {t("common:name")}
+                    {t("create.name")}
                   </FieldLabel>
                   <Input
                     {...field}
@@ -140,7 +135,6 @@ export const CreateOrganizationModal = ({
                     disabled={isBusy}
                     required
                   />
-                  <FieldDescription>{t("create.info")}</FieldDescription>
                   {fieldState.invalid && (
                     <FieldError errors={[fieldState.error]} />
                   )}

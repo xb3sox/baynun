@@ -20,6 +20,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { inbox } from "../lib/api";
 import { renderTemplatePreview } from "../lib/state";
 import { CollisionNotice } from "./collision-notice";
+import { RetryButton } from "./notice";
 
 /**
  * Shown instead of the free-form reply when the WhatsApp 24h window has
@@ -110,14 +111,7 @@ export function TemplateComposer({
             <span>{t("inbox.template.loadError")}</span>
             <span className="text-muted-foreground">{t("loadError.fix")}</span>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => void query.refetch()}
-          >
-            {t("inbox.retry")}
-          </Button>
+          <RetryButton query={query} />
         </div>
       ) : approved.length === 0 ? (
         <p className="text-muted-foreground px-2.5 pb-1.5 text-sm">

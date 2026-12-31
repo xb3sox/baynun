@@ -137,6 +137,108 @@ html:root[data-theme] {
   }
 }
 
+/* The website's card is shorter: its tallest is 246px, at 320px wide. */
+html:root[data-theme]:has(:is([data-home], [data-page])) {
+  --consent-page-reserve: 17.5rem;
+}
+@media (width >= 40rem) {
+  html:root[data-theme]:has(:is([data-home], [data-page])) {
+    --consent-page-reserve: 14rem;
+  }
+}
+
+/* On the website the card wears the website's look (`site.module.css`): its
+   paper, quiet edge and round buttons. Reject and accept stay equal, and
+   "Customize" is a plain link beside them. */
+html:has(:is([data-home], [data-page])) [data-testid^="consent-"] {
+  --card-paper: #fff;
+  --card-ink: #15133a;
+  --card-mid: #3f3d5a;
+  --card-edge: rgb(21 19 58 / 14%);
+  --card-shade: 0 24px 60px -24px rgb(20 12 4 / 45%);
+  --consent-banner-background-color: var(--card-paper);
+  --consent-banner-background-color-dark: var(--card-paper);
+  --consent-banner-border-color: var(--card-edge);
+  --consent-banner-border-color-dark: var(--card-edge);
+  --consent-banner-border-radius: 16px;
+  --button-border-radius: 99px;
+  --consent-banner-shadow: var(--card-shade);
+  --consent-banner-shadow-dark: var(--card-shade);
+  --consent-banner-title-color: var(--card-ink);
+  --consent-banner-title-color-dark: var(--card-ink);
+  --consent-banner-description-color: var(--card-mid);
+  --consent-banner-description-color-dark: var(--card-mid);
+  --consent-banner-footer-background-color: transparent;
+  --consent-banner-footer-background-color-dark: transparent;
+  --legal-links-color: var(--card-ink);
+  --legal-links-focus-color-dark: var(--card-ink);
+}
+html.dark:has(:is([data-home], [data-page])) [data-testid^="consent-"] {
+  --card-paper: #1b1a25;
+  --card-ink: #f2efe8;
+  --card-mid: #cfccda;
+  --card-edge: rgb(242 239 232 / 17%);
+  --card-shade: 0 24px 60px -24px rgb(0 0 0 / 80%);
+}
+html:has(:is([data-home], [data-page]))
+  [data-testid="consent-banner-root"]
+  [data-testid="consent-banner-card"] {
+  > [data-testid="consent-banner-header"] {
+    padding: 18px 20px 0;
+  }
+
+  > [data-testid="consent-banner-footer"] {
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0 14px;
+    padding: 12px 20px 14px;
+    border-block-start: 0;
+  }
+
+  [data-testid="consent-banner-footer-sub-group"] {
+    flex: 0 1 auto;
+    gap: 8px;
+    width: auto;
+  }
+
+  [data-testid^="consent-banner-"][data-variant][data-mode] {
+    flex: none;
+    width: auto;
+    min-height: 44px;
+    padding: 0 17px 1px;
+    border: 0;
+    border-radius: 99px;
+    background: var(--card-paper);
+    box-shadow: inset 0 0 0 1px var(--card-edge);
+    color: var(--card-ink);
+    font-size: 15px;
+    font-weight: 500;
+
+    &:hover {
+      box-shadow: inset 0 0 0 1px var(--card-mid);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--primary);
+      outline-offset: 2px;
+    }
+  }
+
+  [data-testid="consent-banner-customize-button"][data-variant][data-mode] {
+    padding-inline: 4px;
+    border-radius: 6px;
+    box-shadow: none;
+    text-decoration: underline 1px;
+    text-underline-offset: 5px;
+
+    &:hover {
+      box-shadow: none;
+      text-decoration-thickness: 2px;
+    }
+  }
+}
+
 /* c15t sets `outline: none` on its legal links: give them the app's solid
    focus ring (UX-16, WCAG 2.4.7; #271). */
 [data-testid^="consent-"] a:focus-visible {
@@ -160,7 +262,9 @@ html:root[data-theme] {
     --consent-banner-max-width: min(27.5rem, 50vw - 15rem);
   }
 
-  html:has([data-consent-placement="auth"])
+  /* In setup the questions are on the start side and a picture on the end
+     side: the card goes over the picture. */
+  html:has([data-consent-placement="auth"], [data-consent-placement="setup"])
     [data-testid="consent-banner-root"][data-variant="floating"] {
     inset-inline: auto 0;
   }
@@ -219,7 +323,6 @@ html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
 @media (width >= 40rem) {
   html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
     [data-testid="consent-banner-root"][data-variant="floating"] {
-    inset-block-start: 3rem;
     width: fit-content;
   }
 }
@@ -281,6 +384,29 @@ html:has([data-testid="consent-banner-root"][data-variant="floating"])
   padding-block-start: var(--consent-page-reserve);
 }
 
+/* Home: the opening film shows a chat at its left end, in both languages. The
+   card keeps to the other side of it, and is narrow enough beside it. */
+@media (width >= 48rem) {
+  html:has([data-home])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-inline: auto 0;
+  }
+}
+
+@media (width >= 62.5rem) {
+  html:root[data-theme]:has([data-home]) {
+    --consent-banner-max-width: 22rem;
+  }
+}
+
+/* Wide enough to clear the chat of all four films from the right. */
+@media (width >= 84rem) {
+  html[dir="rtl"]:has([data-home])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-inline: 0 auto;
+  }
+}
+
 /* Every other public page keeps the card at the bottom of the window. Focus
    scrolls clear of it, and the last links have room to (WCAG 2.4.11). */
 html:has([data-testid="consent-banner-root"][data-variant="floating"]):not(
@@ -301,5 +427,14 @@ html:has([data-testid="consent-banner-root"][data-variant="floating"]):not(
     position: fixed;
     inset-block: 0 auto;
     inset-inline: 0;
+  }
+}
+
+/* An invoice prints on white paper, whatever theme the person reads in. */
+@media print {
+  html:has([aria-labelledby="invoice-title"]),
+  html:has([aria-labelledby="invoice-title"]) body {
+    background: #fff;
+    color-scheme: light;
   }
 }

@@ -15,7 +15,9 @@ export default function SetupLayout({
       <SkipLink />
       <div
         data-slot="focus-page"
-        className="bg-sidebar flex min-h-svh w-full flex-1 flex-col"
+        // A tab bar and a segmented choice have this page's own grey: here
+        // they take the next one, or the bar is not to be seen.
+        className="bg-sidebar **:data-[slot=segmented]:bg-sidebar-accent **:data-[slot=tabs-list]:bg-sidebar-accent flex min-h-svh w-full flex-1 flex-col"
         data-consent-placement="setup"
       >
         {children}

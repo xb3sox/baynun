@@ -73,6 +73,47 @@ export function holdOrder<T extends Row>(
   };
 }
 
+/**
+ * The open conversation keeps a row when the list has it no more (resolved a
+ * moment ago) or does not have it yet (opened from a link), so the list always
+ * shows where the reader is. It stays at its last place; one that was never in
+ * the list goes first, and only in the whole list: a view or a filter shows
+ * what was asked for. An empty list stays empty.
+ */
+export function useOpenRow<T extends Row>(
+  rows: T[],
+  {
+    openId,
+    open,
+    listKey,
+    isWholeList,
+  }: {
+    openId: string | undefined;
+    /** Its content, once it has loaded. */
+    open: T | undefined;
+    listKey: string;
+    isWholeList: boolean;
+  },
+): {
+  rows: T[];
+  /** The added row: it is not part of what the server lists. */
+  keptId: string | undefined;
+} {
+  const key = `${listKey} ${openId}`;
+  const listed = rows.findIndex((row) => row.id === openId);
+  const [last, setLast] = useState({ key, place: listed });
+  const place = listed === -1 && last.key === key ? last.place : listed;
+  if (last.key !== key || last.place !== place) setLast({ key, place });
+  const isKept =
+    listed === -1 && rows.length > 0 && (place !== -1 || isWholeList);
+  if (!open || !isKept) return { rows, keptId: undefined };
+  const at = Math.max(place, 0);
+  return {
+    rows: [...rows.slice(0, at), open, ...rows.slice(at)],
+    keptId: open.id,
+  };
+}
+
 const NONE: ReadonlySet<string> = new Set();
 
 const isSame = <T>(a: readonly T[], b: readonly T[]) =>

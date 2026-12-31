@@ -1,14 +1,8 @@
 "use client";
 
-import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import { useEffect, useRef } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller } from "react-hook-form";
 
-import {
-  joinWaitlistSchema,
-  WAITLIST_PLATFORMS,
-  WAITLIST_STORE_URL_MAX_LENGTH,
-} from "@workspace/api/lib/waitlist-schema";
+import { WAITLIST_STORE_URL_MAX_LENGTH } from "@workspace/api/lib/waitlist-schema";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import { Checkbox } from "@workspace/ui-web/checkbox";
@@ -23,11 +17,8 @@ import {
   SelectValue,
 } from "@workspace/ui-web/select";
 import { Spinner } from "@workspace/ui-web/spinner";
-import { toast } from "@workspace/ui-web/toast";
 
-import { joinWaitlistAction } from "./actions";
-
-import type { JoinWaitlistInput } from "@workspace/api/lib/waitlist-schema";
+import { useWaitlistForm } from "./use-waitlist-form";
 
 interface SelectItemOption {
   value: string;
@@ -45,43 +36,20 @@ export interface WaitlistFormProps {
 
 const ID = "waitlist-form";
 
-/** Landing page waitlist form (issue #582): sends a double opt-in email. */
+/** The waitlist form (issue #582) where sign-up is invite-only (#1030). */
 export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
-  const { t, i18n } = useTranslation(["common", "marketing"]);
-  const form = useForm({
-    resolver: standardSchemaResolver(joinWaitlistSchema),
-    defaultValues: { email: "", storeUrl: "" },
-  });
-  const { isSubmitting, isSubmitSuccessful, submitCount } = form.formState;
-  const submitRef = useRef<HTMLButtonElement>(null);
-  const successRef = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation(["common", "marketing"]);
+  const {
+    control,
+    handleSubmit,
+    isSent,
+    isSubmitting,
+    platforms,
+    submitRef,
+    successRef,
+  } = useWaitlistForm();
 
-  // The button is disabled while sending, then the form can be replaced:
-  // both drop keyboard focus to the page. Give it back, unless it moved on.
-  useEffect(() => {
-    if (submitCount === 0 || isSubmitting) return;
-    if (document.activeElement !== document.body) return;
-    (successRef.current ?? submitRef.current)?.focus();
-  }, [submitCount, isSubmitting]);
-
-  const platforms = WAITLIST_PLATFORMS.map((value) => ({
-    value,
-    label: t(`marketing:waitlist.form.platforms.${value}`),
-  }));
-
-  const onSubmit = async (data: JoinWaitlistInput) => {
-    // The call itself can fail too, on a server error. Without a connection
-    // Next.js holds it and sends it again later (`useOffline`).
-    const { error } = await joinWaitlistAction(data, i18n.language).catch(
-      () => ({ error: t("error.general") }),
-    );
-    if (error) {
-      toast.add({ title: error, type: "error" });
-      throw new Error(error);
-    }
-  };
-
-  if (isSubmitSuccessful) {
+  if (isSent) {
     return (
       <div
         ref={successRef}
@@ -106,16 +74,12 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
       method="post"
       id={ID}
       noValidate
-      onSubmit={(event) => {
-        form
-          .handleSubmit(onSubmit)(event)
-          .catch(() => undefined);
-      }}
+      onSubmit={handleSubmit}
       className="flex w-full flex-col gap-5"
     >
       <Controller
         name="email"
-        control={form.control}
+        control={control}
         render={({ field, fieldState }) => (
           <Field data-invalid={fieldState.invalid}>
             <FieldLabel htmlFor={`${ID}-email`}>
@@ -143,7 +107,7 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
 
       <Controller
         name="storeUrl"
-        control={form.control}
+        control={control}
         render={({ field, fieldState }) => (
           <Field data-invalid={fieldState.invalid}>
             <FieldLabel htmlFor={`${ID}-store`}>
@@ -173,7 +137,7 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
 
       <Controller
         name="platform"
-        control={form.control}
+        control={control}
         render={({ field, fieldState }) => (
           <Field data-invalid={fieldState.invalid}>
             <FieldLabel htmlFor={`${ID}-platform`}>
@@ -213,7 +177,7 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
 
       <Controller
         name="heardFrom"
-        control={form.control}
+        control={control}
         render={({ field }) => (
           <Field>
             <FieldLabel htmlFor={`${ID}-heard-from`}>
@@ -245,7 +209,7 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
 
       <Controller
         name="consent"
-        control={form.control}
+        control={control}
         render={({ field, fieldState }) => (
           <Field data-invalid={fieldState.invalid}>
             <div className="flex items-start gap-3">

@@ -20,9 +20,12 @@ import {
 } from "@workspace/ui-web/select";
 import { toast } from "@workspace/ui-web/toast";
 
+import { pathsConfig } from "~/config/paths";
 import { ConfirmDialog } from "~/modules/common/confirm-dialog";
 import { isolate } from "~/modules/common/records/format";
 import { RowMenu } from "~/modules/common/records/row-menu";
+import { TurboLink as Link } from "~/modules/common/turbo-link";
+import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { contacts } from "../lib/api";
 import { useContactError } from "../lib/use-contact-error";
@@ -144,6 +147,12 @@ function SegmentMenu({
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const contactError = useContactError();
+  const { activeOrganization } = useActiveOrganization();
+  // Missions are for admins, as everywhere else.
+  const missionHref =
+    isAdmin && activeOrganization
+      ? `${pathsConfig.dashboard.organization(activeOrganization.slug).newMission}?segment=${segment.id}`
+      : undefined;
   // Wider screens have these as buttons beside the rules.
   const phoneEdit = useBreakpoint("md", "max") ? edit : undefined;
   const [dialog, setDialog] = useState<"rename" | "delete" | undefined>();
@@ -184,6 +193,12 @@ function SegmentMenu({
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
+        ) : null}
+        {missionHref ? (
+          <DropdownMenuItem render={<Link href={missionHref} />}>
+            <Icons.Send aria-hidden />
+            {t("contacts.segments.startMission")}
+          </DropdownMenuItem>
         ) : null}
         {isAdmin ? (
           <DropdownMenuItem onClick={() => setDialog("rename")}>

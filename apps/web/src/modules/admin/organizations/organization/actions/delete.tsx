@@ -1,121 +1,58 @@
-import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
-import { Icons } from "@workspace/ui-web/icons";
-import {
-  Modal,
-  ModalTrigger,
-  ModalContent,
-  ModalHeader,
-  ModalTitle,
-  ModalDescription,
-  ModalFooter,
-  ModalClose,
-} from "@workspace/ui-web/modal";
-import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
+import { pathsConfig } from "~/config/paths";
 import { admin } from "~/modules/admin/lib/api";
+import { errorMessage } from "~/modules/admin/users/table/error-message";
+import { isolate } from "~/modules/common/records/format";
+import { TypedConfirmDialog } from "~/modules/common/typed-confirm/typed-confirm-dialog";
 
 interface DeleteProps {
-  readonly id: string;
+  readonly organization: { id: string; name: string };
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
 }
 
-export const Delete = ({ id }: DeleteProps) => {
-  const { t } = useTranslation("common");
-
-  const [mutation] = useMutationState({
-    filters: {
-      mutationKey: admin.mutations.organizations.delete.mutationKey,
-    },
-    select: (mutation) => ({
-      status: mutation.state.status,
-      variables: mutation.state.variables as { id: string },
-    }),
-  });
-
-  const isPending =
-    mutation?.status === "pending" && mutation.variables.id === id;
-
-  return (
-    <ConfirmModal
-      organizationId={id}
-      render={
-        <Button variant="destructive" disabled={isPending}>
-          {isPending ? <Spinner /> : <Icons.Trash />}
-          {t("delete")}
-        </Button>
-      }
-    />
-  );
-};
-
-const ConfirmModal = ({
-  render,
-  organizationId,
-}: {
-  render: React.ReactElement;
-  organizationId: string;
-}) => {
+export const DeleteOrganization = ({
+  organization,
+  open,
+  onOpenChange,
+}: DeleteProps) => {
   const { t } = useTranslation(["common", "admin"]);
   const router = useRouter();
 
-  const { data: organization } = useQuery(
-    admin.queries.organizations.get({ id: organizationId }),
-  );
-
-  const deleteOrganization = useMutation({
+  const remove = useMutation({
     ...admin.mutations.organizations.delete,
+    // Said in the dialog, so the shared error message stays out.
+    onError: () => undefined,
     onSuccess: () => {
       toast.add({
-        title: t("organizations.organization.delete.success"),
+        title: t("admin:organizations.organization.delete.success"),
         type: "success",
       });
-      router.back();
+      router.replace(pathsConfig.admin.organizations.index);
     },
   });
 
-  const handleDelete = () => {
-    deleteOrganization.mutate({ id: organizationId });
-  };
-
-  const isPending =
-    deleteOrganization.isPending &&
-    deleteOrganization.variables.id === organizationId;
-
   return (
-    <Modal>
-      <ModalTrigger render={render} />
-      <ModalContent>
-        <ModalHeader>
-          <ModalTitle>
-            {t("organizations.organization.delete.title", {
-              name: organization?.name,
-            })}
-          </ModalTitle>
-          <ModalDescription className="whitespace-pre-line">
-            {t("organizations.organization.delete.disclaimer")}
-          </ModalDescription>
-        </ModalHeader>
-        <ModalFooter>
-          <ModalClose
-            render={
-              <Button variant="outline" type="button">
-                {t("cancel")}
-              </Button>
-            }
-          />
-          <Button
-            onClick={handleDelete}
-            variant="destructive"
-            disabled={isPending}
-          >
-            {isPending ? <Spinner /> : t("delete")}
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+    <TypedConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) remove.reset();
+        onOpenChange(next);
+      }}
+      title={t("admin:organizations.organization.delete.title", {
+        name: isolate(organization.name),
+      })}
+      description={t("admin:organizations.organization.delete.disclaimer")}
+      phrase={organization.name}
+      confirmLabel={t("admin:organizations.organization.delete.action")}
+      pending={remove.isPending || remove.isSuccess}
+      error={errorMessage(remove.error, t("common:error.general"))}
+      onConfirm={() => remove.mutate({ id: organization.id })}
+    />
   );
 };

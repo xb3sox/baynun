@@ -400,6 +400,16 @@ export type FlowProblemCode =
   | "toolRequired"
   | "toolUnavailable";
 
+/** Problems of the start itself, shown with the Start step. */
+export const FLOW_TRIGGER_PROBLEMS: ReadonlySet<FlowProblemCode> =
+  new Set<FlowProblemCode>([
+    "keywordsRequired",
+    "tooManyKeywords",
+    "keywordTooLong",
+    "labelRequired",
+    "labelTooLong",
+  ]);
+
 export interface FlowProblem {
   code: FlowProblemCode;
   /** The node to fix; none for the flow's own settings. */
@@ -572,4 +582,34 @@ function samePlace(a: FlowPosition, b: FlowPosition): boolean {
 
 function roundPosition(position: FlowPosition): FlowPosition {
   return { x: Math.round(position.x), y: Math.round(position.y) };
+}
+
+export interface OrderedStep {
+  node: FlowNode;
+  /** False when no path from the start reaches it. */
+  isReached: boolean;
+}
+
+/** The steps as a list reads them: from the start outwards, then loose ones. */
+export function orderedSteps(flow: FlowDraft): OrderedStep[] {
+  const byId = new Map(flow.nodes.map((node) => [node.id, node]));
+  const seen = new Set<string>();
+  const reached: OrderedStep[] = [];
+  const queue: FlowNode[] = flow.nodes.filter((node) => node.type === "start");
+  for (const start of queue) seen.add(start.id);
+  // The queue grows while it is read: breadth first.
+  for (const node of queue) {
+    reached.push({ node, isReached: true });
+    for (const exit of nodeExits(node)) {
+      const next = byId.get(exitTarget(flow, node.id, exit) ?? "");
+      if (next && !seen.has(next.id)) {
+        seen.add(next.id);
+        queue.push(next);
+      }
+    }
+  }
+  const loose = flow.nodes
+    .filter((node) => !seen.has(node.id))
+    .sort((a, b) => a.position.y - b.position.y);
+  return [...reached, ...loose.map((node) => ({ node, isReached: false }))];
 }

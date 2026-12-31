@@ -19,10 +19,9 @@ test("leads and appointments pages open from the nav and show their empty states
 
   try {
     await page.goto(localized(organization.index));
-    // Contacts, Leads and Appointments are listed under Customers, which
-    // opens Contacts (#480); Leads opens from its own link.
+    // Contacts, Leads and Appointments each have their own link in the menu.
     await page
-      .getByRole("link", { name: "Customers", exact: true })
+      .getByRole("link", { name: "Contacts", exact: true })
       .first()
       .click();
     await expect(page).toHaveURL(
@@ -37,6 +36,11 @@ test("leads and appointments pages open from the nav and show their empty states
       page.getByRole("heading", { level: 1, name: "Leads" }),
     ).toBeVisible();
     await expect(page.getByText("No leads yet")).toBeVisible();
+    // With nobody to search for, the only thing to do is set up the agent.
+    await expect(page.getByRole("searchbox")).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Set up an agent" }),
+    ).toBeVisible();
 
     await page
       .getByRole("link", { name: "Appointments", exact: true })
@@ -48,7 +52,11 @@ test("leads and appointments pages open from the nav and show their empty states
     await expect(
       page.getByRole("heading", { level: 1, name: "Appointments" }),
     ).toBeVisible();
-    await expect(page.getByText("No appointment requests yet")).toBeVisible();
+    await expect(page.getByText("No appointments yet")).toBeVisible();
+    // Nothing to filter yet: the only thing to do is set up the agent.
+    await expect(
+      page.getByRole("button", { name: "Set up an agent" }),
+    ).toBeVisible();
   } finally {
     await deleteOrganization(page, slug);
   }

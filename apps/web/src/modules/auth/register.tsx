@@ -82,6 +82,7 @@ export const RegisterFlow = ({
           // No resend here: a different answer would tell who is invited.
           <CheckInbox
             title={t("register.inviteOnly.sent.title")}
+            sentTo={t("register.inviteOnly.sent.to")}
             next={t("register.inviteOnly.sent.description")}
             email={email}
             onChangeEmail={() => backTo(RegisterStep.PASSWORD)}
@@ -140,9 +141,7 @@ export const RegisterFlow = ({
         context="signup"
       />
       {socialProviders.length > 0 && (
-        <FieldSeparator className="[&_[data-slot=field-separator-content]]:bg-card">
-          {t("divider")}
-        </FieldSeparator>
+        <FieldSeparator>{t("divider")}</FieldSeparator>
       )}
 
       {isCode ? (

@@ -29,3 +29,10 @@ export const firstSearchValue = (
   const first = (Array.isArray(value) ? value[0] : value)?.trim();
   return first ? first : undefined;
 };
+
+/** The hosted chat of the agent that answers for a help center. */
+export const supportChatPath = (
+  workspaceSlug: string,
+  agentSlug: string,
+): string =>
+  `/chat/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(agentSlug)}`;

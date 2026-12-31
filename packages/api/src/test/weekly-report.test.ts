@@ -239,6 +239,7 @@ describe("Issue #512: weekly email report", () => {
         resolutionRate: "75%",
         handedOff: "0",
         unanswered: "0",
+        previous: { resolutionRate: "0%", handedOff: "0", unanswered: "0" },
         topics: ["shipping (3)", "returns (1)"],
       },
     });

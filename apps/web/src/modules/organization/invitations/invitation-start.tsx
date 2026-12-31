@@ -42,7 +42,7 @@ export const InvitationStart = async ({
               components={{ email: <InvitedEmail /> }}
             />
           ) : (
-            t("invitations.disclaimer.description")
+            t("invitations.start.anyEmail")
           )
         }
       />

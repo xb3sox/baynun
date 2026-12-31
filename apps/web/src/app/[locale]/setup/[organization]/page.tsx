@@ -64,10 +64,7 @@ export default async function WorkspaceSetupPage({
     return (
       <SetupFrame user={user} className="items-center justify-center pb-24">
         <h1 className="sr-only">{t("agents.create.title")}</h1>
-        <PermissionDenied
-          title={t("setup.denied.title")}
-          description={t("setup.denied.description")}
-        >
+        <PermissionDenied title={t("setup.denied.title")}>
           <TurboLink href={paths.index} className={buttonVariants()}>
             {t("setup.live.home")}
           </TurboLink>

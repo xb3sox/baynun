@@ -14,11 +14,14 @@ import { Input } from "@workspace/ui-web/input";
 import { Spinner } from "@workspace/ui-web/spinner";
 
 import { normalizeWebsiteUrl } from "../lib/create-flow";
+import { StepActions } from "./step-actions";
 
 interface WebsiteFormProps {
   readonly initial: string;
   readonly isReading: boolean;
   readonly onSubmit: (url: string) => void;
+  /** The way on without a website, beside the button. */
+  readonly otherwise: React.ReactNode;
 }
 
 /** Another try at the website, with the address that did not work kept. */
@@ -26,6 +29,7 @@ export function WebsiteForm({
   initial,
   isReading,
   onSubmit,
+  otherwise,
 }: WebsiteFormProps) {
   const { t } = useTranslation("dashboard");
   const [website, setWebsite] = useState(initial);
@@ -34,6 +38,7 @@ export function WebsiteForm({
 
   return (
     <form
+      method="post"
       noValidate
       className="flex flex-col gap-4"
       onSubmit={(event) => {
@@ -62,6 +67,7 @@ export function WebsiteForm({
           autoCapitalize="none"
           spellCheck={false}
           dir="ltr"
+          className="rtl:text-end"
           placeholder={t("agents.create.knowledge.urlPlaceholder")}
           value={website}
           aria-invalid={!!error}
@@ -83,12 +89,15 @@ export function WebsiteForm({
           </FieldDescription>
         )}
       </Field>
-      <Button type="submit" disabled={isReading} className="w-full sm:w-fit">
-        {isReading && <Spinner aria-hidden />}
-        {isReading
-          ? t("agents.create.knowledge.reading")
-          : t("agents.create.knowledge.read")}
-      </Button>
+      <StepActions className="max-sm:*:flex-1">
+        <Button type="submit" disabled={isReading}>
+          {isReading && <Spinner aria-hidden />}
+          {isReading
+            ? t("agents.create.knowledge.reading")
+            : t("agents.create.knowledge.read")}
+        </Button>
+        {otherwise}
+      </StepActions>
     </form>
   );
 }

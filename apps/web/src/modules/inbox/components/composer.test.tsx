@@ -110,6 +110,17 @@ describe("the reply box", () => {
     expect(box.send().textContent).toBe("inbox.composer.addNote");
   });
 
+  it("says who has the conversation before a reply, never over a note", async () => {
+    const box = await setup({ answeredBy: "Reem", canTranslate: true });
+    const hint = () =>
+      document.getElementById(
+        box.field()?.getAttribute("aria-describedby") ?? "",
+      )?.textContent;
+    expect(hint()).toBe("inbox.composer.answeredByHint");
+    await click(box.noteTab());
+    expect(hint()).toBe("inbox.composer.noteHint");
+  });
+
   it.each(["active", "closed", "escalated"] as const)(
     "takes a note but no reply while the conversation is %s",
     async (status) => {
@@ -119,6 +130,52 @@ describe("the reply box", () => {
       expect(box.field()).not.toBeNull();
     },
   );
+
+  it("opens from its own button, and goes on in the field", async () => {
+    const run = vi.fn<() => void>();
+    const unblock = { label: "Take over", isBusy: false, run };
+    const client = new QueryClient();
+    const at = (status: Props["status"]) => (
+      <QueryClientProvider client={client}>
+        <Composer
+          organizationId="org-1"
+          canManage={false}
+          status={status}
+          unblock={unblock}
+          isSending={false}
+          onSend={onSend}
+        />
+      </QueryClientProvider>
+    );
+    const { host, update } = await mount(at("active"));
+    const button = findButton(host, "Take over");
+    button.focus();
+    await click(button);
+    expect(run).toHaveBeenCalledOnce();
+    await update(at("human_handling"));
+    expect(host.textContent).not.toContain("Take over");
+    expect(document.activeElement).toBe(host.querySelector("textarea"));
+  });
+
+  it("offers no way in where the customer is answered elsewhere", async () => {
+    const unblock = {
+      label: "Take over",
+      isBusy: false,
+      run: vi.fn<() => void>(),
+    };
+    const elsewhere: Partial<Props>[] = [
+      { status: "escalated" },
+      { status: "active", channel: "chatwoot" },
+      { status: "active", parentHref: "/inbox/parent" },
+    ];
+    for (const props of elsewhere) {
+      const box = await setup({ ...props, unblock });
+      expect(box.host.textContent).not.toContain("Take over");
+    }
+    const note = await setup({ status: "active", unblock });
+    await click(note.noteTab());
+    expect(note.host.textContent).not.toContain("Take over");
+  });
 
   it("fills Send only while something can be sent", async () => {
     const box = await setup();

@@ -141,7 +141,8 @@ function FilterMenu({
           className={
             isIconOnly
               ? "absolute -end-2 -top-2"
-              : "max-md:absolute max-md:-end-2 max-md:-top-2"
+              : // On its top edge, over neither the icon nor a neighbour.
+                "max-md:absolute max-md:end-0 max-md:-top-1.5 max-md:h-4.5 max-md:min-w-4.5 max-md:px-1"
           }
         >
           {count}
@@ -150,7 +151,7 @@ function FilterMenu({
     </Button>
   );
   const body = (
-    <div className="flex flex-col gap-3 md:gap-5">
+    <div className="flex flex-col gap-5">
       {groups.map((group) => (
         <FilterGroupField
           key={group.key}
@@ -173,7 +174,7 @@ function FilterMenu({
       <Drawer>
         <DrawerTrigger render={trigger} />
         <DrawerContent className="max-h-[85dvh]">
-          <DrawerHeader className="shrink-0 flex-row justify-between pt-2 pb-0">
+          <DrawerHeader className="shrink-0 flex-row items-center justify-between pt-2 pb-0">
             <DrawerTitle>{label}</DrawerTitle>
             <DrawerClose
               data-slot="drawer-dismiss"
@@ -212,7 +213,7 @@ function FilterMenu({
         className="max-h-(--available-height) w-80 gap-0 overflow-y-auto overscroll-contain rounded-lg p-0"
       >
         <div className="p-4">{body}</div>
-        <div className="bg-popover sticky bottom-0 z-10 flex gap-2 border-t p-3">
+        <div className="bg-popover sticky bottom-0 z-10 flex gap-2 border-t px-4 py-3">
           {clearButton}
           <PopoverClose
             ref={doneButton}
@@ -238,7 +239,7 @@ function FilterGroupField({
 }) {
   const id = useId();
   const title = (
-    <div id={id} className="text-muted-foreground mb-1 text-xs font-medium">
+    <div id={id} className="text-muted-foreground mb-0.5 text-xs font-medium">
       {group.label}
     </div>
   );
@@ -250,6 +251,10 @@ function FilterGroupField({
       placeholder: group.anyLabel ?? group.label,
       searchLabel: group.searchLabel ?? group.label,
       emptyText: group.emptyText ?? "",
+      // "Any" is a choice like the others, not a hint.
+      className: group.anyLabel
+        ? "[&>span:first-child]:text-foreground"
+        : undefined,
     };
     return (
       <div>

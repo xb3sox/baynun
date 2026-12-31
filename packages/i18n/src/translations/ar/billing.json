@@ -25,7 +25,8 @@
       "storage": "حتى {{count}} ميغابايت من التخزين",
       "trialTitle": "حدود الفترة التجريبية",
       "trialEnd": "تنتهي التجربة في {{date}}. إذا لم تشترك، يصبح الحد المجاني {{credits}} رصيدًا شهريًا.",
-      "unavailable": "تعذّر تحميل حدود الاستخدام. أعد تحميل الصفحة للتحقق من رصيدك."
+      "unavailable": "تعذّر تحميل حدود الاستخدام. أعد تحميل الصفحة للتحقق من رصيدك.",
+      "freeTitle": "أنت على الخطة المجانية"
     },
     "information": {
       "title": "معلومات الفوترة",
@@ -52,7 +53,8 @@
       "whatsappFeesValue_two": "{{amount}} ر.س · رسالتان",
       "whatsappFeesValue_few": "{{amount}} ر.س · {{messages}} رسائل",
       "whatsappFeesValue_many": "{{amount}} ر.س · {{messages}} رسالة",
-      "whatsappFeesValue_other": "{{amount}} ر.س · {{messages}} رسالة"
+      "whatsappFeesValue_other": "{{amount}} ر.س · {{messages}} رسالة",
+      "conversationsNoLimit": "بلا حد مع رصيد الشحن"
     },
     "renewal": {
       "title": "فاتورة التجديد",
@@ -85,7 +87,7 @@
       "pricePerYearUsd": "{{amount}} دولار / سنويًا",
       "foundingPriceUsd": "عرض المؤسسين: {{amount}} دولار",
       "choose": "اختر الخطة",
-      "chooseLabel": "اختر خطة {{plan}}",
+      "chooseLabel": "اختر الخطة: {{plan}}",
       "talkToUs": "تواصل معنا",
       "payNow": "تدفع الآن {{total}} ر.س، منها {{vat}} ر.س ضريبة",
       "payNowUsd": "تدفع الآن {{total}} دولار دون ضريبة",
@@ -101,6 +103,12 @@
         "full": "هذه هي الأسعار الأساسية، فقد اكتملت مقاعد عرض المؤسسين ({{stores}} مقعدًا).",
         "closed": "هذه هي الأسعار الأساسية، فقد انتهى عرض المؤسسين.",
         "used": "مقعدك في عرض المؤسسين يشمل خطة {{plan}} حتى {{date}}. أي اشتراك جديد يكون بالسعر الظاهر هنا."
+      },
+      "includes": {
+        "conversations": "المحادثات شهريًا: {{value}}",
+        "members": "أعضاء الفريق: {{value}}",
+        "label": "تشمل خطة {{plan}}",
+        "show": "عرض ما تشمله"
       }
     },
     "topUp": {
@@ -139,7 +147,12 @@
       "endsOn": "مُلغى. فعّال حتى {{date}}.",
       "downgradesOn": "ينتقل إلى خطة أقل سعرًا في {{date}}.",
       "portal": "أكمل الإلغاء في بوابة الفوترة."
-    }
+    },
+    "access": {
+      "choose": "اختيار الخطة للمالك والمشرف فقط.",
+      "change": "تغيير الخطة أو إلغاؤها للمالك فقط."
+    },
+    "reload": "إعادة تحميل الصفحة"
   },
   "additionalUsage": "{{unit}} إضافية",
   "forFirst": "لأول {{upTo}} {{unit}}",

@@ -31,6 +31,8 @@ export interface PricingPlan {
   readonly features: readonly string[];
   /** Conversations a month: the plan quota the product enforces (#491). */
   readonly monthlyConversations: number;
+  /** AI replies a month: the message cap the product enforces (#1160). */
+  readonly monthlyAiReplies: number;
   /** Workspace members, owner included: the enforced member limit. */
   readonly members: number;
   /** Smallest currency unit (halalas or cents), before any VAT. */
@@ -91,6 +93,7 @@ export const getPricingPlans = (
         features: getShownFeatures(plan.features, state),
         monthlyConversations: getPlanEntitlements(plan.id)
           .maxMonthlyConversations,
+        monthlyAiReplies: getPlanEntitlements(plan.id).maxMonthlyMessages,
         members: getPlanEntitlements(plan.id).maxMembers,
         monthly: monthly.cost,
         yearly: yearly?.cost ?? null,

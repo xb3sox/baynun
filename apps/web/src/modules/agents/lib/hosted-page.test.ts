@@ -82,6 +82,24 @@ describe("public chat bootstrap", () => {
         .success,
     ).toBe(false);
   });
+
+  it("keeps opening hours, and never lets them stop the chat", () => {
+    const agent = { id: "agent", name: "Support", slug: "support" };
+    const businessHoursStatus = {
+      isOpen: false,
+      outOfHoursMessage: "Back on Sunday.",
+    };
+    expect(
+      hostedConversationSchema.parse({
+        agent: { ...agent, businessHoursStatus },
+      }).agent.businessHoursStatus,
+    ).toEqual(businessHoursStatus);
+    const odd = hostedConversationSchema.safeParse({
+      agent: { ...agent, businessHoursStatus: { isOpen: "no" } },
+    });
+    expect(odd.success).toBe(true);
+    expect(odd.data?.agent.businessHoursStatus).toBeUndefined();
+  });
 });
 
 describe("brand theme", () => {
@@ -90,28 +108,47 @@ describe("brand theme", () => {
       "--primary": "#ffffff",
       "--primary-foreground": "#141416",
       "--primary-hover-mix": "#f7f5f0",
-      "--ring": "#ffffff",
+      // The brand fills; it never outlines, so focus stays visible.
+      "--ring": "var(--foreground)",
+      // White on the white page needs an edge, on the dark one it does not.
+      "--brand-edge": "var(--input)",
+      "--brand-edge-dark": "transparent",
     });
-    expect(readBrandTheme("#000000")?.["--primary-foreground"]).toBe("#ffffff");
+    expect(readBrandTheme("#000000")).toMatchObject({
+      "--primary-foreground": "#ffffff",
+      "--brand-edge": "transparent",
+      "--brand-edge-dark": "var(--input)",
+    });
+  });
+
+  it("darkens only a colour that no text can be read on", () => {
+    expect(readBrandTheme("#777777")?.["--primary"]).toBe("#707070");
+    expect(readBrandTheme("#facc15")?.["--primary"]).toBe("#facc15");
   });
 
   // The fill is `--color-primary-hover` (globals.css): 10% of the mix.
-  it.each(["#767676", "#15803d", "#d32f2f", "#e11d48", "#ffc800", "#2b2788"])(
-    "keeps the label of a %s button readable on hover",
-    (brand) => {
-      const theme = readBrandTheme(brand);
-      const mix = theme?.["--primary-hover-mix"] ?? "";
-      const hover = [1, 3, 5].reduce((hex, at) => {
-        const part = (color: string) =>
-          Number.parseInt(color.slice(at, at + 2), 16);
-        const channel = Math.round(part(mix) * 0.1 + part(brand) * 0.9);
-        return hex + channel.toString(16).padStart(2, "0");
-      }, "#");
-      expect(
-        contrastRatio(hover, theme?.["--primary-foreground"] ?? ""),
-      ).toBeGreaterThanOrEqual(4.5);
-    },
-  );
+  it.each([
+    "#767676",
+    "#777777",
+    "#15803d",
+    "#d32f2f",
+    "#e11d48",
+    "#ffc800",
+    "#2b2788",
+  ])("keeps the label of a %s button readable on hover", (brand) => {
+    const theme = readBrandTheme(brand);
+    const mix = theme?.["--primary-hover-mix"] ?? "";
+    const fill = theme?.["--primary"] ?? "";
+    const hover = [1, 3, 5].reduce((hex, at) => {
+      const part = (color: string) =>
+        Number.parseInt(color.slice(at, at + 2), 16);
+      const channel = Math.round(part(mix) * 0.1 + part(fill) * 0.9);
+      return hex + channel.toString(16).padStart(2, "0");
+    }, "#");
+    expect(
+      contrastRatio(hover, theme?.["--primary-foreground"] ?? ""),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
 
   it("ignores anything that is not a hex colour", () => {
     expect(readBrandTheme(undefined)).toBeUndefined();

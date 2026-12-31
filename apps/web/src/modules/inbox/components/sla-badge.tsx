@@ -48,7 +48,8 @@ export function SlaBadge({
     <Badge
       variant={slaBadgeStyle(current.state)}
       className={cn(
-        isPlain && "shrink-0 bg-transparent p-0 dark:bg-transparent",
+        isPlain &&
+          "min-h-0 shrink-0 border-0 bg-transparent p-0 dark:bg-transparent",
       )}
       title={description}
       data-sla-state={current.state}

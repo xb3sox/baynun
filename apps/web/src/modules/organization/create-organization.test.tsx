@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateOrganizationModal } from "./create-organization";
 
 import type { WorkspaceRequests } from "../setup/create-workspace";
+import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 const { requests, accept, replace, accepted } = vi.hoisted(() => ({
@@ -35,6 +36,11 @@ vi.mock("~/lib/auth/client", () => ({
 }));
 vi.mock("~/modules/common/hooks/use-locale-router", () => ({
   useLocaleRouter: () => ({ replace }),
+}));
+vi.mock("~/modules/common/turbo-link", () => ({
+  TurboLink: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
 }));
 vi.mock("~/modules/setup/use-create-everything", () => ({
   workspaceRequests: requests,

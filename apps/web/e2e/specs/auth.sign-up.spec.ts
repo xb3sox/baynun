@@ -40,7 +40,11 @@ test("a new user signs up, verifies their email and starts the set-up", async ({
   await expect(
     page.getByText("Open it to confirm your email and continue."),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
+  // Nothing to press until the wait is over.
+  await expect(page.getByText(/^Resend in \d+ seconds?$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resend link" })).toHaveCount(
+    0,
+  );
 
   let link: string | null = null;
   await expect(async () => {
@@ -52,6 +56,6 @@ test("a new user signs up, verifies their email and starts the set-up", async ({
   await page.goto(link!);
   await expect(page).toHaveURL(/\/en\/setup$/, { timeout: 15_000 });
   await expect(
-    page.getByRole("heading", { level: 1, name: "What's your website?" }),
+    page.getByRole("heading", { level: 1, name: "What’s your website?" }),
   ).toBeVisible();
 });

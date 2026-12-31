@@ -3,18 +3,14 @@
 import { useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui-web/card";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
 
+import { BRAND_EDGE } from "../lib/hosted-page";
 import { PRE_CHAT_INPUT, PRE_CHAT_KEYS } from "../lib/pre-chat";
+import { COLUMN } from "./hosted-layout";
 
 import type {
   PreChatErrors,
@@ -56,20 +52,27 @@ export function HostedPreChatForm({
   };
 
   return (
-    <Card data-consent-pre-chat="" className="mx-auto w-full max-w-md">
-      <CardHeader>
-        <CardTitle>{t("agents.preChat.visitorTitle")}</CardTitle>
-        <CardDescription>
-          {t("agents.preChat.visitorDescription")}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          method="post"
-          noValidate
-          onSubmit={submit}
-          className="flex flex-col gap-4"
-        >
+    <form
+      data-consent-pre-chat=""
+      method="post"
+      noValidate
+      aria-labelledby="hosted-prechat-title"
+      onSubmit={submit}
+      className={cn(COLUMN, "flex-1 py-6 sm:py-10")}
+    >
+      <div className="flex max-w-md flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <h2
+            id="hosted-prechat-title"
+            className="text-xl leading-snug font-semibold"
+          >
+            {t("agents.preChat.visitorTitle")}
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            {t("agents.preChat.visitorDescription")}
+          </p>
+        </div>
+        <div className="flex flex-col gap-4">
           {fields.map(({ key, required }) => {
             const id = `hosted-prechat-${key}`;
             const errorId = `${id}-error`;
@@ -95,6 +98,7 @@ export function HostedPreChatForm({
                   autoComplete={input.autoComplete}
                   dir={key === "name" ? "auto" : "ltr"}
                   maxLength={input.maxLength}
+                  className="h-11"
                   required={required}
                   aria-required={required}
                   aria-invalid={!!error}
@@ -115,20 +119,25 @@ export function HostedPreChatForm({
               </Field>
             );
           })}
-          <p className="text-muted-foreground text-xs">
-            {t("agents.preChat.consent")}{" "}
-            <a
-              href={privacyHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary inline-flex min-h-6 items-center underline underline-offset-2"
-            >
-              {t("agents.preChat.privacyLink")}
-            </a>
-          </p>
-          <Button type="submit">{t("agents.preChat.start")}</Button>
-        </form>
-      </CardContent>
-    </Card>
+        </div>
+        <p className="text-muted-foreground text-xs">
+          {t("agents.preChat.consent")}{" "}
+          <a
+            href={privacyHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-foreground focus-visible:outline-ring inline-flex min-h-6 items-center rounded-sm underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+          >
+            {t("agents.preChat.privacyLink")}
+          </a>
+        </p>
+        <Button
+          type="submit"
+          className={cn(BRAND_EDGE, "h-11 w-full px-5 sm:w-auto sm:self-start")}
+        >
+          {t("agents.preChat.start")}
+        </Button>
+      </div>
+    </form>
   );
 }

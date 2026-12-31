@@ -10,23 +10,25 @@ import {
   FieldsSkeleton,
   RecordsSkeleton,
   SettingsSkeleton,
-  ToolbarSkeleton,
 } from "~/modules/common/states/skeletons";
 
 import { agentTabOf } from "../lib/playground";
+import { VersionsSkeleton } from "./agent-releases-view";
+import { DeploySkeleton } from "./deploy-skeleton";
+import { KnowledgeTabShape } from "./knowledge-skeleton";
 
 import type { AgentTab } from "../lib/playground";
 
 /** What a page of the agent is made of, under the header that stays. */
 const SHAPES: Record<AgentTab, () => React.ReactNode> = {
   test: () => <TestPageShape />,
-  knowledge: () => <ListShape hasToolbar />,
+  knowledge: () => <KnowledgeTabShape />,
   behaviour: () => <SettingsSkeleton sections={2} />,
   flows: () => <ListShape />,
   actions: () => <ListShape />,
   evals: () => <ListShape />,
-  deploy: () => <SettingsSkeleton sections={2} />,
-  releases: () => <ListShape />,
+  deploy: () => <DeploySkeleton />,
+  releases: () => <VersionsShape />,
   settings: () => <SettingsSkeleton sections={2} />,
 };
 
@@ -78,11 +80,16 @@ function TestPageShape() {
   );
 }
 
-function ListShape({ hasToolbar = false }: { hasToolbar?: boolean }) {
+function ListShape() {
+  return <RecordsSkeleton rows={5} />;
+}
+
+function VersionsShape() {
   return (
-    <div className="flex w-full flex-col gap-4">
-      {hasToolbar && <ToolbarSkeleton />}
-      <RecordsSkeleton rows={5} />
+    <div className="flex w-full max-w-180 flex-col gap-4 md:pt-2">
+      <Bone className="-mb-2 h-5 w-28 max-md:hidden" />
+      <Bone className="h-6 w-32 max-md:hidden" />
+      <VersionsSkeleton />
     </div>
   );
 }

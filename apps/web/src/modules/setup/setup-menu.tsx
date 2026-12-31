@@ -62,7 +62,9 @@ export function SetupMenu({ user }: { readonly user: SetupUser }) {
               name: user.name,
               email: user.email,
             })}
-            className="data-popup-open:bg-secondary rounded-full pointer-coarse:size-11"
+            // The button is wider than the picture in it: the picture keeps
+            // the page's margin.
+            className="data-popup-open:bg-secondary -me-0.5 rounded-full max-md:-me-1.5 pointer-coarse:-me-1.5 pointer-coarse:size-11"
           >
             <PersonAvatar
               name={user.name || user.email}

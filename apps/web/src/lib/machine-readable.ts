@@ -193,7 +193,7 @@ export function buildLlmsTxt(input: MachineReadableInput): string {
   return [
     `# ${manifest.name}`,
     "",
-    "> An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one.",
+    "> An AI agent on your website that answers customers from your shop’s pages and takes appointment requests. Try it on your shop, no sign-up.",
     "",
     "## Plans and limits",
     "",

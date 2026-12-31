@@ -1657,6 +1657,7 @@ async function runGroundedChatTurn(
   const businessHoursCheck = evaluateBusinessHours(
     input.foundAgent.businessHours,
     input.currentTime,
+    input.foundAgent.branding?.language,
   );
   let budgetError: unknown = null;
   if (isPublicSurface && businessHoursCheck.isOpen) {
