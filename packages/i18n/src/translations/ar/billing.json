@@ -143,7 +143,7 @@
   },
   "additionalUsage": "{{unit}} إضافية",
   "forFirst": "لأول {{upTo}} {{unit}}",
-  "forNext": "للـ {{upTo}} {{unit}} التالية",
+  "forNext": "عن {{upTo}} {{unit}} التالية",
   "upToIncluded": "يشمل حتى {{upTo}} {{unit}}",
   "infiniteUsage": "فوق {{threshold}} {{unit}}",
   "currentBillingCycle": "دورة الفوترة الحالية",
