@@ -19,7 +19,10 @@ import {
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { acquireWorkspaceEraseGate } from "../modules/audit/service";
+import {
+  acquireWorkspaceAuditLock,
+  acquireWorkspaceEraseGate,
+} from "../modules/audit/service";
 import { sweepExpiredConversations } from "../modules/privacy/retention";
 import { eraseWorkspace } from "../modules/privacy/service";
 
@@ -101,6 +104,27 @@ describe("workspace erase and the retention sweep (#1237)", () => {
     expect(await leftovers()).toEqual([]);
   });
 
+  it("a sweep takes the audit chains in the order of a store takeover", async () => {
+    // `acquireWorkspaceAuditLocks` puts "Z" before "a"; a locale does not.
+    const run = crypto.randomUUID();
+    const first = await createWorkspace(`i1237-Z${run}`);
+    const second = await createWorkspace(`i1237-a${run}`);
+    let swept: ReturnType<typeof sweep> | undefined;
+    await db.transaction(async (tx) => {
+      const [self] = await tx.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      );
+      await acquireWorkspaceAuditLock(tx, first);
+      swept = sweep();
+      swept.catch(() => undefined);
+      await untilBlocked(self!.pid, 1);
+      await acquireWorkspaceAuditLock(tx, second);
+    });
+    expect(await swept).toMatchObject({ deleted: 2 * CHATS });
+    await Promise.all([erase(first), erase(second)]);
+    expect(await leftovers()).toEqual([]);
+  });
+
   it(`both at once, ${ROUNDS} rounds, never fail and leave nothing`, async () => {
     const failures: string[] = [];
     for (let round = 0; round < ROUNDS; round++) {
@@ -121,8 +145,9 @@ describe("workspace erase and the retention sweep (#1237)", () => {
   }, 120_000);
 });
 
-async function createWorkspace(): Promise<string> {
-  const id = `i1237-${crypto.randomUUID()}`;
+async function createWorkspace(
+  id = `i1237-${crypto.randomUUID()}`,
+): Promise<string> {
   await db.insert(organization).values({
     id,
     name: id,
