@@ -466,8 +466,11 @@ export async function recordVisitorMessage(input: {
     }
 
     // Also while it waits: staff may have read, or answered, the handoff alert.
-    const { status } = thread ?? state;
-    if (status === "waiting" || status === "human_handling") {
+    // A merged conversation can wait while its target does not.
+    const isOnPerson = [state.status, thread?.status].some(
+      (status) => status === "waiting" || status === "human_handling",
+    );
+    if (isOnPerson) {
       await alertCustomerReply(tx, {
         workspaceId: input.workspaceId,
         conversationId: input.conversationId,
