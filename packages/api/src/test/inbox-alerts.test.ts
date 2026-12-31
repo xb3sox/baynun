@@ -694,6 +694,39 @@ describe("Issue #1061: messages while a conversation waits", () => {
     await write(id, "Hello?");
     expect(await bells(id)).toEqual({ owner: [], sara: [REPLIED], omar: [] });
   });
+
+  it("leave the others one alert each when the assignee is taken off", async () => {
+    await db
+      .update(agent)
+      .set({ defaultTeamId: teamA })
+      .where(eq(agent.id, agentA));
+    const waiting = await seed();
+    await escalate(waiting);
+    // Nobody but the assignee ever had an alert about this one.
+    const handled = await seed({
+      status: "human_handling",
+      assignedUserId: sara.id,
+    });
+    for (const id of [waiting, handled]) {
+      for (const content of ["one", "two", "three"]) {
+        const { messageId } = await write(id, content);
+        await readThrough(sara, id, messageId);
+      }
+      await write(id, "four");
+      expect(await bells(id)).toEqual({ owner: [], sara: [REPLIED], omar: [] });
+      await call(owner, "POST", `${one(id)}/assign`, { userId: null });
+    }
+    expect(await bells(waiting)).toEqual({
+      owner: [NEEDS_PERSON],
+      sara: [REPLIED],
+      omar: [NEEDS_PERSON],
+    });
+    expect(await bells(handled)).toEqual({
+      owner: [REPLIED],
+      sara: [REPLIED],
+      omar: [REPLIED],
+    });
+  });
 });
 
 describe("Issue #1061: tenancy", () => {
