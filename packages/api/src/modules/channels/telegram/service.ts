@@ -16,6 +16,7 @@
  * Outbound replies are pushed by `outbound.ts`.
  */
 import { timingSafeEqual } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { and, desc, eq, gt, ne, or, sql } from "@workspace/db";
 import {
@@ -524,23 +525,34 @@ export async function storeTelegramUpdate(
   }
 }
 
-/** Whether another photo of this message's album came with a caption. */
+const ALBUM_CAPTION_WAIT_MS = 3_000;
+
+/**
+ * Whether another photo of this message's album came with a caption. The
+ * photos arrive as separate updates, in any order, so a caption not stored
+ * yet gets a moment to arrive.
+ */
 async function hasAlbumCaption(stored: StoredTelegramUpdate): Promise<boolean> {
   const { albumId } = stored.update.details;
   if (typeof albumId !== "string") return false;
-  const [captioned] = await db
-    .select({ id: message.id })
-    .from(message)
-    .where(
-      and(
-        eq(message.conversationId, stored.conversationId),
-        eq(message.senderType, "visitor"),
-        sql`${message.metadata}->'telegram'->>'albumId' = ${albumId}`,
-        sql`${message.content} !~ '^\\['`,
-      ),
-    )
-    .limit(1);
-  return captioned !== undefined;
+  const isCaptionStored = async () => {
+    const [captioned] = await db
+      .select({ id: message.id })
+      .from(message)
+      .where(
+        and(
+          eq(message.conversationId, stored.conversationId),
+          eq(message.senderType, "visitor"),
+          sql`${message.metadata}->'telegram'->>'albumId' = ${albumId}`,
+          sql`${message.content} !~ '^\\['`,
+        ),
+      )
+      .limit(1);
+    return captioned !== undefined;
+  };
+  if (await isCaptionStored()) return true;
+  await sleep(ALBUM_CAPTION_WAIT_MS);
+  return isCaptionStored();
 }
 
 /**

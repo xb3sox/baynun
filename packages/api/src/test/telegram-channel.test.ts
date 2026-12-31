@@ -74,6 +74,15 @@ const spy = vi.hoisted(() => ({
   modelCalls: [] as StreamGenerationInput[],
 }));
 
+// The wait for an album's caption: over at once, unless a test holds it.
+const sleep = vi.hoisted(() =>
+  vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve()),
+);
+vi.mock("node:timers/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:timers/promises")>()),
+  setTimeout: sleep,
+}));
+
 vi.mock("../modules/chat/model-gateway", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../modules/chat/model-gateway")>();
@@ -490,6 +499,7 @@ describe("Issue #522: Telegram channel", () => {
 
   beforeEach(() => {
     spy.modelCalls.length = 0;
+    sleep.mockClear();
     telegram.overrides.clear();
   });
 
@@ -965,6 +975,70 @@ describe("Issue #522: Telegram channel", () => {
         reason: null,
         alerts: [],
       });
+    });
+
+    it("an album whose caption is stored after another photo is still answered", async () => {
+      const chatId = nextChatId();
+      const [plain, question] = ["plain", "question"].map((part) => {
+        const update = recordedUpdate("update-photo", { chatId });
+        const msg = update.message as Json;
+        msg.media_group_id = `album-${chatId}`;
+        if (part === "plain") delete msg.caption;
+        return update;
+      });
+      let endWait: (() => void) | undefined;
+      sleep.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          endWait = resolve;
+        }),
+      );
+      try {
+        const plainTurn = postUpdate(botA.id, plain!, botA.secret);
+        // The photo's turn is waiting, or already over without the fix.
+        await vi.waitFor(async () => {
+          const thread = await telegramThread(orgA, chatId);
+          expect(
+            sleep.mock.calls.length > 0 ||
+              thread?.conversation.status === "waiting",
+          ).toBe(true);
+        });
+        const captionTurn = postUpdate(botA.id, question!, botA.secret);
+        await vi.waitFor(async () => {
+          const thread = await telegramThread(orgA, chatId);
+          expect(
+            thread!.messages.filter((m) => m.senderType === "visitor"),
+          ).toHaveLength(2);
+        });
+        endWait?.();
+        await Promise.all([plainTurn, captionTurn]);
+      } finally {
+        endWait?.();
+      }
+      const id = (await telegramThread(orgA, chatId))!.conversation.id;
+      expect(spy.modelCalls).toHaveLength(1);
+      expect(await mediaNoticesOf(id)).toEqual([]);
+      expect(await staffStateOf(id)).toEqual({
+        status: "active",
+        reason: null,
+        alerts: [],
+      });
+    });
+
+    it("an album without any caption goes to staff once", async () => {
+      const chatId = nextChatId();
+      await Promise.all(
+        [1, 2].map(() => {
+          const update = recordedUpdate("update-photo", { chatId });
+          const msg = update.message as Json;
+          msg.media_group_id = `album-${chatId}`;
+          delete msg.caption;
+          return postUpdate(botA.id, update, botA.secret);
+        }),
+      );
+      const id = (await telegramThread(orgA, chatId))!.conversation.id;
+      expect(await mediaNoticesOf(id)).toEqual([MEDIA_NOTICE.ar]);
+      expect(await staffStateOf(id)).toEqual(handedOff("media_only"));
+      expect(spy.modelCalls).toHaveLength(0);
     });
 
     it("stores a photo with its caption and serves it to the workspace's staff only", async () => {
