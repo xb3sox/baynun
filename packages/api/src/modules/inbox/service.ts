@@ -2007,6 +2007,7 @@ export async function sendTemplateMessage(
             templateId: template.id,
             name: template.name,
             languageCode: template.languageCode,
+            category: template.category,
             parameters: input.parameters,
           },
         },
