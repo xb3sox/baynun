@@ -52,6 +52,7 @@ import {
   sweepTelegramOutbox,
 } from "../modules/channels/telegram/outbound";
 import { createTelegramWebhookRouter } from "../modules/channels/telegram/router";
+import { recordVisitorMessage } from "../modules/escalation/handoff";
 import {
   processAutomationEvent,
   processDueAutomationEvents,
@@ -1246,6 +1247,60 @@ describe("Issue #522: Telegram channel", () => {
         .from(message)
         .where(eq(message.id, failed.message.id));
       expect(after!.metadata?.deliveryError).toBeUndefined();
+    });
+
+    it("a re-send clears the sender's alert, so the next message alerts again (issue #1061)", async () => {
+      const chatId = nextChatId();
+      await postUpdate(
+        botA.id,
+        recordedUpdate("update-text", { chatId }),
+        botA.secret,
+      );
+      const { id } = (await telegramThread(orgA, chatId))!.conversation;
+      await json(call(memberA, "POST", `${inboxPath(orgA, id)}/takeover`), 200);
+      override("sendMessage", "error-blocked", 403);
+      const failed = await json<{ message: { id: string } }>(
+        call(memberA, "POST", `${inboxPath(orgA, id)}/messages`, {
+          content: "Are you still there?",
+        }),
+        201,
+      );
+      const write = () =>
+        recordVisitorMessage({
+          workspaceId: orgA,
+          conversationId: id,
+          content: "Hello?",
+        });
+      const replied = "A customer wrote in a conversation you handle";
+      const alerts = async () => {
+        const { notifications } = await json<{
+          notifications: Array<{ title: string; resourceRef: string | null }>;
+        }>(
+          call(
+            memberA,
+            "GET",
+            `/api/organizations/${orgA}/inbox/notifications?unread=true&limit=100`,
+          ),
+          200,
+        );
+        return notifications
+          .filter((row) => row.resourceRef === id && row.title === replied)
+          .map((row) => row.title);
+      };
+      await write();
+      expect(await alerts()).toEqual([replied]);
+      await json(
+        call(
+          memberA,
+          "POST",
+          `${inboxPath(orgA, id)}/messages/${failed.message.id}/retry`,
+          {},
+        ),
+        200,
+      );
+      expect(await alerts()).toEqual([]);
+      await write();
+      expect(await alerts()).toEqual([replied]);
     });
 
     it("delivers a macro's and a rule's canned reply to the chat once (issue #567)", async () => {

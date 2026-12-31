@@ -50,6 +50,7 @@ import {
 } from "../modules/channels/email/router";
 import { recordVisitorMessage } from "../modules/escalation/handoff";
 import { createEscalationRouter } from "../modules/escalation/webhook";
+import { retryMessageSend } from "../modules/inbox/service";
 import { onError } from "../utils/on-error";
 import {
   handedOff,
@@ -804,10 +805,15 @@ describe("Issue #108: email channel", () => {
     },
   );
 
-  it.each([false, true])(
-    "approving a draft clears the approver's alert, so the next message alerts again (issue #1061, merged: %s)",
-    async (isMerged) => {
-      const key = `alerts-${isMerged}-${RUN_ID}`;
+  it.each([
+    { act: "approving", isMerged: false },
+    { act: "approving", isMerged: true },
+    { act: "re-sending", isMerged: false },
+    { act: "re-sending", isMerged: true },
+  ])(
+    "$act a draft clears the sender's alert, so the next message alerts again (issue #1061, merged: $isMerged)",
+    async ({ act, isMerged }) => {
+      const key = `alerts-${act}-${isMerged}-${RUN_ID}`;
       const receive = async (from: string, id: string) => {
         const { conversationId } = await json<{ conversationId: string }>(
           postInbound(token, {
@@ -863,7 +869,19 @@ describe("Issue #108: email channel", () => {
       const replied = "A customer wrote in a conversation you handle";
       await write();
       expect(await alerts()).toEqual([replied]);
-      await json(call(member, "POST", approvePath(orgA, draft!.id), {}), 200);
+      if (act === "approving") {
+        await json(call(member, "POST", approvePath(orgA, draft!.id), {}), 200);
+      } else {
+        await db
+          .update(message)
+          .set({ deliveryStatus: "failed" })
+          .where(eq(message.id, draft!.id));
+        await retryMessageSend(
+          { workspaceId: orgA, userId: member.id },
+          source,
+          draft!.id,
+        );
+      }
       expect(await alerts()).toEqual([]);
       await write();
       expect(await alerts()).toEqual([replied]);
