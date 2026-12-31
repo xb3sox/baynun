@@ -12,6 +12,7 @@
 import { generateText, Output } from "ai";
 import * as z from "zod";
 
+import { reportModelFailure } from "../ai/outage";
 import { estimateTokens } from "../chat/model-gateway";
 
 import type { TranscriptLine } from "../analysis/extract";
@@ -99,7 +100,8 @@ async function callModel<T>(input: {
         completionTokens: res.usage.outputTokens ?? estimateTokens(res.text),
       },
     };
-  } catch {
+  } catch (error) {
+    await reportModelFailure(error);
     return {
       ok: false,
       status: timeout.aborted ? "aborted" : "errored",

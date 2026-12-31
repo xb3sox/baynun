@@ -18,6 +18,7 @@ During an incident, start with the [incident response runbook](runbooks/incident
 
 Sentry has an adapter in `packages/monitoring/web/src/providers/sentry` but is not wired. There is no metrics server (Prometheus, StatsD) and Langfuse is only proposed ([ADR-009](decisions/ADR-009-langfuse-ai-observability.md)).
 
+- **AI and email outages:** a failed model or mail call is one PostHog exception with `outage` set to `ai` or `email`, plus `provider`, `code` and `statusCode` when known (`packages/monitoring/web/src/outage.ts`). A failed email, short text or background call waits for its report (at most 2 seconds) before it returns; a chat reply sends its error first and closes after the report. Query rewriting, reranking and the search in a chat turn do not wait: the turn goes on. Left out: a visitor who leaves, and the short time limits of query rewriting. The speech services of voice calls are not covered.
 - **Spans, attributes and masking:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) section 6. Scores, per-step timings and cost are in the log line, not on the exported span.
 - **Latency, error and cost targets:** [`QUALITY_GATES.md`](QUALITY_GATES.md) section 3.3.
 - **Cost per call:** computed from `packages/api/src/modules/ai/pricing.ts` and `AI_MODEL_PRICES` (section 4), stored in `ai_cost_event`.
