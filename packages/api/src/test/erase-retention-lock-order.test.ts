@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
-import { eq, inArray, sql } from "@workspace/db";
+import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   auditEvent,
@@ -181,6 +181,8 @@ interface Subject {
 interface ChatDelete {
   name: string;
   run: (subject: Subject) => Promise<unknown>;
+  /** The audit event that commits with its deletes. */
+  action: string;
   /** What it may answer once the workspace is gone or going. */
   refusals: string[];
 }
@@ -190,6 +192,7 @@ const CHAT_DELETES: ChatDelete[] = [
     name: "contact erase",
     run: ({ workspaceId, contactId }) =>
       eraseContact({ workspaceId, contactId, actor: { userId: ownerId } }),
+    action: "contact.erased",
     refusals: ["audit.workspace_erasing", "privacy.contact_not_found"],
   },
   {
@@ -205,6 +208,7 @@ const CHAT_DELETES: ChatDelete[] = [
       }
       return body;
     },
+    action: "agent.delete",
     refusals: [
       "audit.workspace_erasing",
       "error.not_found",
@@ -216,7 +220,7 @@ const CHAT_DELETES: ChatDelete[] = [
 
 describe.each(CHAT_DELETES)(
   "workspace erase and a $name (#1265)",
-  ({ name, run, refusals }) => {
+  ({ name, run, action, refusals }) => {
     it("an erase waits for one that already locked the chats", async () => {
       const subject = await createSubject();
       let both: Promise<unknown[]> | undefined;
@@ -231,6 +235,7 @@ describe.each(CHAT_DELETES)(
       });
       const [, erased] = (await both) ?? [];
       expect(erased).toMatchObject({ alreadyErased: false });
+      expect(await audited(subject.workspaceId, action)).toBe(true);
       expect(await leftovers()).toEqual([]);
     });
 
@@ -243,6 +248,13 @@ describe.each(CHAT_DELETES)(
           code: "audit.workspace_erasing",
         });
       });
+      // Refused is not done: no row went and no event says so.
+      expect(await audited(subject.workspaceId, action)).toBe(false);
+      const chats = await db
+        .select({ contactId: conversation.contactId })
+        .from(conversation)
+        .where(eq(conversation.workspaceId, subject.workspaceId));
+      expect(chats).toHaveLength(CHATS);
       await erase(subject.workspaceId);
       expect(await leftovers()).toEqual([]);
     });
@@ -264,6 +276,10 @@ describe.each(CHAT_DELETES)(
         }
         if (erased.status === "rejected") {
           failures.push(`erase: ${code(erased.reason)}`);
+        }
+        const isDone = deleted.status === "fulfilled";
+        if (isDone !== (await audited(subject.workspaceId, action))) {
+          failures.push(`${name}: done ${isDone}, its audit event disagrees`);
         }
       }
       expect(failures).toEqual([]);
@@ -295,6 +311,19 @@ async function createSubject(): Promise<Subject> {
     agentId: chat!.agentId,
     contactId: chat!.contactId!,
   };
+}
+
+async function audited(workspaceId: string, action: string): Promise<boolean> {
+  const events = await db
+    .select({ id: auditEvent.id })
+    .from(auditEvent)
+    .where(
+      and(
+        eq(auditEvent.workspaceId, workspaceId),
+        eq(auditEvent.action, action),
+      ),
+    );
+  return events.length > 0;
 }
 
 /** Holds the workspace's leads, which a chat delete locks after the chats. */
