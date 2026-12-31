@@ -1191,6 +1191,7 @@
         "snippetTitle": "Add the website widget",
         "snippetBody": "The widget is the chat icon on your website. Paste the code before the closing body tag on each page where you want it.",
         "domainsTitle": "Allow your website first",
+        "domainsAllowedTitle": "Your website is allowed",
         "domainsBody": "Add your site address in Deploy so chat can load on your site.",
         "domainsAction": "Allow my site address",
         "domainsSiteBody": "Allow this website to display chat.",

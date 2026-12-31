@@ -1566,7 +1566,7 @@ function LiveStep({
 }
 
 /** The embed code right where the owner publishes, plus what it still needs. */
-function EmbedCard({
+export function EmbedCard({
   orgId,
   agentId,
   domain,
@@ -1620,27 +1620,54 @@ function EmbedCard({
             deployHref={deployHref}
           />
         ) : (
-          <Alert>
-            <Icons.Info />
-            <AlertTitle>{t("agents.create.live.domainsTitle")}</AlertTitle>
-            <AlertDescription className="flex flex-col items-start gap-3">
-              <p>{t("agents.create.live.domainsBody")}</p>
-              <Button
-                size="sm"
-                variant="outline"
-                nativeButton={false}
-                render={<TurboLink href={deployHref} />}
-              >
-                {t("agents.create.live.domainsAction")}
-                <Icons.ArrowRight className="rtl:-scale-x-100" />
-              </Button>
-            </AlertDescription>
-          </Alert>
+          <AllowDomainsReminder
+            orgId={orgId}
+            agentId={agentId}
+            deployHref={deployHref}
+          />
         )}
 
         <WhatsAppHint channelsHref={channelsHref} />
       </CardContent>
     </Card>
+  );
+}
+
+/** Without a website to offer: asks for an address until one is allowed. */
+function AllowDomainsReminder({
+  orgId,
+  agentId,
+  deployHref,
+}: {
+  orgId: string;
+  agentId: string;
+  deployHref: string;
+}) {
+  const { t } = useTranslation("dashboard");
+  const query = useQuery({
+    queryKey: agentDomainsKey(orgId, agentId),
+    enabled: !!orgId && !!agentId,
+    queryFn: () => fetchAgentDomains(orgId, agentId),
+  });
+  if (query.data?.domains.length) return null;
+
+  return (
+    <Alert>
+      <Icons.Info />
+      <AlertTitle>{t("agents.create.live.domainsTitle")}</AlertTitle>
+      <AlertDescription className="flex flex-col items-start gap-3">
+        <p>{t("agents.create.live.domainsBody")}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          nativeButton={false}
+          render={<TurboLink href={deployHref} />}
+        >
+          {t("agents.create.live.domainsAction")}
+          <Icons.ArrowRight className="rtl:-scale-x-100" />
+        </Button>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -1710,9 +1737,13 @@ function AllowSiteDomain({
   return (
     <Alert data-testid="allow-site-domain">
       {allowed ? <Icons.CircleCheck /> : <Icons.Info />}
-      <AlertTitle>{t("agents.create.live.domainsTitle")}</AlertTitle>
+      <AlertTitle>
+        {allowed
+          ? t("agents.create.live.domainsAllowedTitle")
+          : t("agents.create.live.domainsTitle")}
+      </AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-3">
-        <p>{t("agents.create.live.domainsSiteBody")}</p>
+        {!allowed && <p>{t("agents.create.live.domainsSiteBody")}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <span
             dir="ltr"
