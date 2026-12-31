@@ -1088,7 +1088,6 @@ export async function runMetaTurn(
 ): Promise<void> {
   const { event } = stored;
   try {
-    if (!event.aiText) return;
     // A redelivery that arrives after the window closed is not answered.
     if (!isServiceWindowOpen(event.sentAt ?? new Date())) return;
     const [foundAgent] = await db
@@ -1112,6 +1111,7 @@ export async function runMetaTurn(
       });
       return;
     }
+    if (!event.aiText) return;
 
     const res = await executeGroundedChatTurn({
       foundAgent,

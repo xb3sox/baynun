@@ -626,10 +626,15 @@ function withChoice(
   };
 }
 
+/** Nothing for anyone to read or answer. */
+const NOT_CONTENT_TYPES = new Set(["reaction", "system"]);
+
 export interface StoredInboundMessage {
   conversationId: string;
   recorded: RecordedVisitorMessage;
   aiText: string | null;
+  /** A photo, voice note or other content without text (issue #1062). */
+  isMediaOnly: boolean;
 }
 
 /**
@@ -697,6 +702,8 @@ export async function storeInboundMessage(
       conversationId,
       recorded,
       aiText: isKeyword ? null : answer.aiText,
+      isMediaOnly:
+        !isKeyword && !answer.aiText && !NOT_CONTENT_TYPES.has(answer.type),
     };
   } catch (error) {
     // A concurrent redelivery of the same message won the unique index.
@@ -716,7 +723,7 @@ export async function runAiTurnForStoredMessage(
   /** Collects work that outlives the turn (usage writes); see the webhook. */
   waitUntil?: (task: Promise<unknown>) => void,
 ): Promise<void> {
-  if (!stored.aiText) return;
+  if (!stored.aiText && !stored.isMediaOnly) return;
   const [foundAgent] = await db
     .select()
     .from(agent)
@@ -738,6 +745,7 @@ export async function runAiTurnForStoredMessage(
     });
     return;
   }
+  if (!stored.aiText) return;
 
   const res = await executeGroundedChatTurn({
     foundAgent,

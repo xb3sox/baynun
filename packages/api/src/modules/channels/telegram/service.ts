@@ -565,7 +565,7 @@ export async function runTelegramTurn(
       )
       .limit(1);
     if (!foundAgent) {
-      if (!update.aiText || update.type === "start") return;
+      if (update.type === "start") return;
       await handOffUnanswered({
         workspaceId: channel.workspaceId,
         conversationId: stored.conversationId,
