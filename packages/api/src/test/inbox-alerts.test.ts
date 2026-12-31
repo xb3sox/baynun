@@ -611,6 +611,67 @@ describe("Issue #1061: messages after a takeover", () => {
   });
 });
 
+describe("Issue #1061: messages while a conversation waits", () => {
+  const readThrough = (actor: Actor, id: string, messageId: string) =>
+    call(actor, "POST", `${one(id)}/read`, { throughMessageId: messageId });
+
+  it("alert whoever read the handoff again, and nobody twice", async () => {
+    const id = await seed();
+    const first = await write(id, "A person, please");
+    await escalate(id);
+    // The handoff alert stands for what is written until someone looks.
+    await write(id, "Anyone?");
+    const everyone = [NEEDS_PERSON];
+    expect(await bells(id)).toEqual({
+      owner: everyone,
+      sara: everyone,
+      omar: everyone,
+    });
+    await readThrough(sara, id, first.messageId);
+    expect(await bell(sara, id)).toEqual([NEEDS_PERSON]);
+
+    const last = await write(id, "Hello?");
+    await readThrough(sara, id, last.messageId);
+    expect(await bell(sara, id)).toEqual([]);
+    await Promise.all([write(id, "one"), write(id, "two")]);
+    const latest = await write(id, "three");
+    expect(await bells(id)).toEqual({
+      owner: everyone,
+      sara: [REPLIED],
+      omar: everyone,
+    });
+
+    // The others open it too: one look clears everything they had.
+    await readThrough(omar, id, latest.messageId);
+    expect(await bell(omar, id)).toEqual([]);
+    await write(id, "four");
+    expect(await bells(id)).toEqual({
+      owner: everyone,
+      sara: [REPLIED],
+      omar: [REPLIED],
+    });
+  });
+
+  it("alert only the teammate a handoff was routed to", async () => {
+    await db
+      .update(agent)
+      .set({ defaultTeamId: teamA })
+      .where(eq(agent.id, agentA));
+    const id = await seed();
+    await escalate(id);
+    const seen = await write(id);
+    expect(await bells(id)).toEqual({
+      owner: [],
+      sara: [NEEDS_PERSON],
+      omar: [],
+    });
+    await readThrough(sara, id, seen.messageId);
+    await write(id, "Still there?");
+    await write(id, "Hello?");
+    expect(await bells(id)).toEqual({ owner: [], sara: [REPLIED], omar: [] });
+  });
+});
+
 describe("Issue #1061: tenancy", () => {
   it("another workspace neither sees nor marks an alert", async () => {
     const id = await seed();
