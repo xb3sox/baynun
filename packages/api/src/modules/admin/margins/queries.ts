@@ -247,11 +247,13 @@ async function getSubscriptionRates(
     variantId: string;
     activeFrom: Date | string;
     activeTo: Date | string;
+    createdAt: Date | string;
     periodEndsAt: Date | string;
     store: string;
   }>(sql`
     select cu.reference_id as "workspaceId",
       s.variant_id as "variantId",
+      s.created_at as "createdAt",
       s.period_ends_at as "periodEndsAt",
       s.store,
       greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) as "activeFrom",
@@ -286,6 +288,7 @@ async function getSubscriptionRates(
       row.variantId,
       {
         seat: seats.get(row.workspaceId) ?? null,
+        createdAt: fromUtc(row.createdAt),
         periodEndsAt: fromUtc(row.periodEndsAt),
         store: row.store,
       },

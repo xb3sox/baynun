@@ -14,7 +14,11 @@ import { webhookHandler } from "./webhook";
 import type { BillingProviderStrategy } from "../types";
 
 export { addInterval } from "./payment";
-export { isFoundingPeriod, planOfVariant } from "./founding";
+export {
+  isFoundingPeriod,
+  planOfVariant,
+  RESERVATION_TTL_MS,
+} from "./founding";
 export {
   classifyPayment,
   ledgerEventsFor,

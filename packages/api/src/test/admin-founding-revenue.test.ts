@@ -1,7 +1,7 @@
 /**
  * Issue #1081: the admin revenue and margin numbers count a Founding-50 store
  * at the price it pays: list before its seat starts, founding inside the
- * window, list again after it.
+ * window, list again after it, and list for a plan bought again on Stripe.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -58,9 +58,18 @@ const seat = {
 describe.each(VARIANTS)("paidVariant %s (#1081)", (variantId) => {
   const costAt = (
     moment: Date,
-    { periodEndsAt = at(5), store = "stripe", held = seat } = {},
+    {
+      periodEndsAt = at(5),
+      store = "stripe",
+      held = seat,
+      createdAt = START,
+    } = {},
   ) =>
-    paidVariant(variantId, { seat: held, periodEndsAt, store }, moment)?.cost;
+    paidVariant(
+      variantId,
+      { seat: held, createdAt, periodEndsAt, store },
+      moment,
+    )?.cost;
 
   it("is founding from the start moment up to the end moment", () => {
     expect(costAt(before(START))).toBe(listCost(variantId));
@@ -84,6 +93,23 @@ describe.each(VARIANTS)("paidVariant %s (#1081)", (variantId) => {
     );
   });
 
+  it("is list for a Stripe subscription made after the seat started", () => {
+    const resubscribed = { createdAt: at(4), periodEndsAt: at(6) };
+    expect(costAt(at(5), resubscribed)).toBe(listCost(variantId));
+    // Moyasar has a row per period and prices each renewal by the seat.
+    expect(costAt(at(5), { ...resubscribed, store: "moyasar" })).toBe(
+      foundingCost(variantId),
+    );
+  });
+
+  it("stays founding while a checkout opened before the seat can be paid", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const madeAt = (ms: number) =>
+      costAt(at(4), { createdAt: new Date(START.getTime() + ms) });
+    expect(madeAt(day)).toBe(foundingCost(variantId));
+    expect(madeAt(day + 1)).toBe(listCost(variantId));
+  });
+
   it("is list after a change of plan, unpaid or without a seat", () => {
     for (const held of [
       { ...seat, planId: "growth" },
@@ -104,6 +130,7 @@ const subscribe = (
     status: "active" | "canceled";
     from: Date;
     to: Date;
+    trialEndsAt?: Date;
   },
 ) =>
   db.insert(subscription).values({
@@ -115,6 +142,7 @@ const subscribe = (
     periodStartsAt: values.from,
     periodEndsAt: values.to,
     createdAt: values.from,
+    trialEndsAt: values.trialEndsAt,
   });
 
 describe("admin numbers for founding stores (#1081)", () => {
@@ -206,6 +234,75 @@ describe("admin numbers for founding stores (#1081)", () => {
       expect(await revenue(store.id, 6)).toBeCloseTo(list, 1);
     },
   );
+
+  it.each(VARIANTS)(
+    "margin report: %s bought again in the window is at list",
+    async (variantId) => {
+      const store = await createStore(`margin-again-${variantId}`);
+      await subscribe(store.customerId, {
+        variantId,
+        status: "canceled",
+        from: at(1),
+        to: at(3),
+      });
+      await giveSeat(store.id, at(1), at(1, 1, YEAR + 2));
+      await subscribe(store.customerId, {
+        variantId,
+        status: "active",
+        from: at(4),
+        to: at(7),
+      });
+
+      expect(await revenue(store.id, 2)).toBeCloseTo(
+        monthUsd(variantId, foundingCost(variantId)),
+        1,
+      );
+      expect(await revenue(store.id, 3)).toBe(0);
+      expect(await revenue(store.id, 5)).toBeCloseTo(
+        monthUsd(variantId, listCost(variantId)),
+        1,
+      );
+    },
+  );
+
+  it("margin report: a trial does not hide when a subscription was made", async () => {
+    const variantId = VARIANTS[0]!;
+    const store = await createStore("margin-trial");
+    await subscribe(store.customerId, {
+      variantId,
+      status: "active",
+      from: at(1),
+      to: at(7),
+      trialEndsAt: at(2),
+    });
+    await giveSeat(store.id, at(1), at(1, 1, YEAR + 2));
+    expect(await revenue(store.id, 5)).toBeCloseTo(
+      monthUsd(variantId, foundingCost(variantId)),
+      1,
+    );
+  });
+
+  it.each(VARIANTS)("funnel MRR: %s bought again", async (variantId) => {
+    const now = new Date();
+    const days = (n: number) => new Date(now.getTime() + n * 86_400_000);
+    const store = await createStore(`funnel-again-${variantId}`);
+    await subscribe(store.customerId, {
+      variantId,
+      status: "canceled",
+      from: days(-100),
+      to: days(-40),
+    });
+    await giveSeat(store.id, days(-100), days(600));
+    await subscribe(store.customerId, {
+      variantId,
+      status: "active",
+      from: days(-10),
+      to: days(20),
+    });
+    expect((await getRevenue({ workspaceIds: [store.id] })).mrr).toBe(
+      monthlyRevenueSar(pricedVariant(variantId), sarPerUsd),
+    );
+  });
 
   it.each(VARIANTS)("funnel MRR: %s", async (variantId) => {
     const now = new Date();

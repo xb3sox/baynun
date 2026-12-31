@@ -180,6 +180,7 @@ export const getRevenue = async ({
     .selectDistinctOn([customer.referenceId], {
       referenceId: customer.referenceId,
       variantId: subscription.variantId,
+      createdAt: subscription.createdAt,
       periodEndsAt: subscription.periodEndsAt,
       store: subscription.store,
       seat: foundingSeat,

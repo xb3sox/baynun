@@ -4,6 +4,7 @@ import {
   foundingPrice,
 } from "@workspace/billing";
 import {
+  RESERVATION_TTL_MS,
   isFoundingPeriod,
   planOfVariant,
 } from "@workspace/billing-web/moyasar";
@@ -53,22 +54,37 @@ export const pricedVariant = (variantId: string) => {
 /** What billing knows about a subscription's Founding-50 price. */
 export interface FoundingPeriod {
   seat: SelectFoundingSeat | null;
+  /** When the subscription was first stored. */
+  createdAt: Date;
   /** End of the subscription's current period. */
   periodEndsAt: Date;
   store: string;
 }
 
 /**
+ * Whether a subscription can have got the discount. Stripe gives it only to a
+ * checkout opened before the seat started, payable for `RESERVATION_TTL_MS`;
+ * one made later (cancelled, then bought again) pays list. Which checkout got
+ * the coupon is not stored, so inside that time it counts at the lower price.
+ * Moyasar has a row per period and prices each by the seat.
+ */
+const canBeDiscounted = (
+  startsAt: Date,
+  { createdAt, store }: FoundingPeriod,
+) =>
+  store === "moyasar" ||
+  createdAt.getTime() <= startsAt.getTime() + RESERVATION_TTL_MS;
+
+/**
  * The time, `[from, to)`, in which a subscription of `variantId` pays the
  * Founding-50 price: from its paid seat's start to the window's end, on the
  * seat's plan. Null: never (#1081).
  */
-const foundingSpan = (
-  variantId: string,
-  { seat, periodEndsAt, store }: FoundingPeriod,
-) => {
+const foundingSpan = (variantId: string, period: FoundingPeriod) => {
+  const { seat, periodEndsAt, store } = period;
   const planId = planOfVariant(variantId);
   if (!seat?.startsAt || !seat.endsAt || seat.planId !== planId) return null;
+  if (!canBeDiscounted(seat.startsAt, period)) return null;
   const fits = isFoundingPeriod(seat, planId, periodEndsAt);
   // Moyasar charges list for a whole period reaching past the window; Stripe
   // bills back only the time after it.
@@ -86,9 +102,8 @@ const atFoundingPrice = (priced: ReturnType<typeof pricedVariant>) =>
 /**
  * What a store pays for `variantId` at the moment `at`.
  *
- * Known limits of this internal figure: a list-price period overlapping a new
- * seat, and a re-subscription at list price while the seat still runs, both
- * count at the founding price until that period or seat ends.
+ * Known limit of this internal figure: a list-price period overlapping a new
+ * seat counts at the founding price until that period or seat ends.
  */
 export const paidVariant = (
   variantId: string,
