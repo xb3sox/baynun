@@ -346,6 +346,30 @@ describe("Issue #1061: handoffs", () => {
     expect(await bell(sara, target)).toEqual([REPLIED]);
   });
 
+  it.each(["active", "closed"] as const)(
+    "a chat merged into one that is %s keeps alerting while it waits",
+    async (status) => {
+      const target = await seed({ status, assignedUserId: sara.id });
+      const merged = await seed({ status: "closed", mergedIntoId: target });
+      const first = await write(merged);
+      expect(first).toMatchObject({ status: "waiting", aiAnswers: false });
+      expect(await bell(sara, target)).toEqual([NEEDS_PERSON]);
+
+      await call(sara, "POST", `${one(target)}/read`, {
+        throughMessageId: first.messageId,
+      });
+      expect(await bell(sara, target)).toEqual([]);
+      await write(merged, "Still there?");
+      await write(merged, "Hello?");
+      expect(await bells(target)).toEqual({
+        owner: [],
+        sara: [REPLIED],
+        omar: [],
+      });
+      expect(await bell(sara, merged)).toEqual([]);
+    },
+  );
+
   it("two handoffs at once alert once", async () => {
     const id = await seed();
     const results = await Promise.allSettled([escalate(id), escalate(id)]);
