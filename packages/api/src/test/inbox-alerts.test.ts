@@ -346,6 +346,30 @@ describe("Issue #1061: handoffs", () => {
     expect(await bell(sara, target)).toEqual([REPLIED]);
   });
 
+  it.each(["active", "closed"] as const)(
+    "a chat merged into one that is %s keeps alerting while it waits",
+    async (status) => {
+      const target = await seed({ status, assignedUserId: sara.id });
+      const merged = await seed({ status: "closed", mergedIntoId: target });
+      const first = await write(merged);
+      expect(first).toMatchObject({ status: "waiting", aiAnswers: false });
+      expect(await bell(sara, target)).toEqual([NEEDS_PERSON]);
+
+      await call(sara, "POST", `${one(target)}/read`, {
+        throughMessageId: first.messageId,
+      });
+      expect(await bell(sara, target)).toEqual([]);
+      await write(merged, "Still there?");
+      await write(merged, "Hello?");
+      expect(await bells(target)).toEqual({
+        owner: [],
+        sara: [REPLIED],
+        omar: [],
+      });
+      expect(await bell(sara, merged)).toEqual([]);
+    },
+  );
+
   it("two handoffs at once alert once", async () => {
     const id = await seed();
     const results = await Promise.allSettled([escalate(id), escalate(id)]);
@@ -669,6 +693,39 @@ describe("Issue #1061: messages while a conversation waits", () => {
     await write(id, "Still there?");
     await write(id, "Hello?");
     expect(await bells(id)).toEqual({ owner: [], sara: [REPLIED], omar: [] });
+  });
+
+  it("leave the others one alert each when the assignee is taken off", async () => {
+    await db
+      .update(agent)
+      .set({ defaultTeamId: teamA })
+      .where(eq(agent.id, agentA));
+    const waiting = await seed();
+    await escalate(waiting);
+    // Nobody but the assignee ever had an alert about this one.
+    const handled = await seed({
+      status: "human_handling",
+      assignedUserId: sara.id,
+    });
+    for (const id of [waiting, handled]) {
+      for (const content of ["one", "two", "three"]) {
+        const { messageId } = await write(id, content);
+        await readThrough(sara, id, messageId);
+      }
+      await write(id, "four");
+      expect(await bells(id)).toEqual({ owner: [], sara: [REPLIED], omar: [] });
+      await call(owner, "POST", `${one(id)}/assign`, { userId: null });
+    }
+    expect(await bells(waiting)).toEqual({
+      owner: [NEEDS_PERSON],
+      sara: [REPLIED],
+      omar: [NEEDS_PERSON],
+    });
+    expect(await bells(handled)).toEqual({
+      owner: [REPLIED],
+      sara: [REPLIED],
+      omar: [REPLIED],
+    });
   });
 });
 
