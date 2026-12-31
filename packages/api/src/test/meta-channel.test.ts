@@ -1929,6 +1929,23 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
       warn.mockRestore();
     });
 
+    it("puts a photo to an agent that is not live in the waiting list (issue #1061)", async () => {
+      const senderId = metaId("68");
+      await withAgentStatus(agentA, "paused", () =>
+        postSigned(
+          recordedDm("webhook-instagram-image", {
+            accountId: pageA.igId,
+            senderId,
+          }),
+        ),
+      );
+      const thread = await metaThread(orgA, "instagram", senderId);
+      expect(await staffStateOf(thread!.conversation.id)).toEqual(
+        handedOff("agent_not_live"),
+      );
+      expect(spy.modelCalls).toHaveLength(0);
+    });
+
     it("puts a DM to an agent that is not live in the waiting list, once (issue #1061)", async () => {
       const senderId = metaId("67");
       const dm = recordedDm("webhook-messenger-text", {

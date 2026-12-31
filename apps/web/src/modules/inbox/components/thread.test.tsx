@@ -39,7 +39,7 @@ vi.mock("../lib/use-presence", () => ({
   usePresenceAnnouncer: () => () => undefined,
 }));
 const sendRead = vi.hoisted(() =>
-  vi.fn<(input: { throughMessageId: string }) => void>(),
+  vi.fn<(input: { throughMessageId: string | null }) => void>(),
 );
 vi.mock("../lib/use-conversation-actions", () => ({
   useConversationActions: () => ({
@@ -83,18 +83,20 @@ describe("opening a thread (issue #1061)", () => {
 
   const show = (
     unreadCount: number,
-    newestId: string,
+    newestId: string | null,
     senderType: "visitor" | "human" = "visitor",
   ) =>
     act(async () => {
-      messages = [
-        ...messages,
-        {
-          id: newestId,
-          senderType,
-          createdAt: "2026-01-01T00:00:00Z",
-        },
-      ];
+      if (newestId) {
+        messages = [
+          ...messages,
+          {
+            id: newestId,
+            senderType,
+            createdAt: "2026-01-01T00:00:00Z",
+          },
+        ];
+      }
       queryClient.setQueryData(
         inbox.queries.conversation("org-1", "conv-1").queryKey,
         {
@@ -139,6 +141,14 @@ describe("opening a thread (issue #1061)", () => {
     // An own reply is not something to acknowledge.
     await show(0, "message-2", "human");
     expect(readThrough()).toEqual(["message-1"]);
+  });
+
+  it("is acknowledged once without messages, then for the first customer message", async () => {
+    await show(0, null);
+    await show(0, null);
+    expect(readThrough()).toEqual([null]);
+    await show(1, "message-1");
+    expect(readThrough()).toEqual([null, "message-1"]);
   });
 
   it("is acknowledged once more when the customer writes", async () => {

@@ -832,6 +832,46 @@ describe("Issue #522: Telegram channel", () => {
       expect(telegram.requests.length).toBe(before);
     });
 
+    it.each([
+      { kind: "a photo without a caption", part: {} },
+      {
+        kind: "a voice message",
+        part: { photo: undefined, voice: { file_id: "voice-1", duration: 3 } },
+      },
+    ])(
+      "puts $kind to an agent that is not live in the waiting list (issue #1061)",
+      async ({ part }) => {
+        const chatId = nextChatId();
+        const update = recordedUpdate("update-photo", { chatId });
+        Object.assign(update.message as Json, { caption: undefined }, part);
+        await withAgentStatus(agentA, "paused", () =>
+          postUpdate(botA.id, update, botA.secret),
+        );
+        const thread = await telegramThread(orgA, chatId);
+        expect(await staffStateOf(thread!.conversation.id)).toEqual(
+          handedOff("agent_not_live"),
+        );
+        expect(spy.modelCalls).toHaveLength(0);
+      },
+    );
+
+    it("leaves a /start to an agent that is not live alone", async () => {
+      const chatId = nextChatId();
+      await withAgentStatus(agentA, "paused", () =>
+        postUpdate(
+          botA.id,
+          recordedUpdate("update-start", { chatId }),
+          botA.secret,
+        ),
+      );
+      const thread = await telegramThread(orgA, chatId);
+      expect(await staffStateOf(thread!.conversation.id)).toEqual({
+        status: "active",
+        reason: null,
+        alerts: [],
+      });
+    });
+
     it("puts a message to an agent that is not live in the waiting list, once (issue #1061)", async () => {
       const chatId = nextChatId();
       const update = recordedUpdate("update-text", { chatId });
