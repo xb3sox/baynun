@@ -4,7 +4,11 @@ import { cors } from "hono/cors";
 import { csrf } from "hono/csrf";
 import { logger as loggerMiddleware } from "hono/logger";
 
-import { auth, registerWorkspaceEraser } from "@workspace/auth/server";
+import {
+  auth,
+  registerTeamChangeRecorder,
+  registerWorkspaceEraser,
+} from "@workspace/auth/server";
 import { logger } from "@workspace/shared/logger";
 import { matchesPattern } from "@workspace/shared/utils";
 
@@ -13,6 +17,7 @@ import { requestBodyLimit } from "./modules/abuse/body-limit";
 import { createGlobalIpRateLimitMiddleware } from "./modules/abuse/rate-limiter";
 import { adminRouter } from "./modules/admin/router";
 import { aiRouter } from "./modules/ai/router";
+import { recordTeamChangeEvent } from "./modules/audit/team";
 import { authRouter } from "./modules/auth/router";
 import { avatarsRouter } from "./modules/avatars/router";
 import { billingRouter } from "./modules/billing/router";
@@ -61,6 +66,8 @@ import type { Context } from "hono";
 // Issue #76: Better Auth's workspace delete erases files, rows and records
 // the surviving audit event through the API (refused if never registered).
 registerWorkspaceEraser(eraseWorkspaceForOwner);
+// Issue #1076: invitations, role changes and removals go in the audit log.
+registerTeamChangeRecorder(recordTeamChangeEvent);
 
 const appRouter = new Hono()
   .basePath("/api")

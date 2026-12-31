@@ -474,7 +474,7 @@
     "dangerToast": "تم حذف جميع البيانات",
     "pdpl": "نظام حماية البيانات الشخصية (PDPL): تقليل الجمع، مدة احتفاظ محدودة، حق الحذف — النص النهائي قيد المراجعة.",
     "colEvent": "الحدث",
-    "colActor": "الفاعل",
+    "colActor": "من قام به",
     "colRef": "المرجع",
     "colTime": "الوقت",
     "actorSystem": "النظام",
@@ -492,29 +492,60 @@
         "archive": "أرشفة وكيل",
         "duplicate": "نسخ وكيل",
         "delete": "حذف وكيل",
-        "rollback": "استعادة إصدار وكيل"
+        "rollback": "استعادة إصدار وكيل",
+        "demo_claimed": "نقل الوكيل التجريبي إلى مساحة العمل",
+        "eval_gate_update": "تغيير إعداد الفحص قبل النشر",
+        "onboarding_completed": "اكتمال إعداد الوكيل",
+        "version_restore": "استعادة إصدار وكيل",
+        "web_search_updated": "تغيير إعداد البحث في الويب",
+        "default_team": "تغيير الفريق الافتراضي لوكيل"
       },
       "knowledge": {
         "create": "إضافة مصدر معرفة",
         "add": "إضافة مصدر معرفة",
         "reprocess": "إعادة معالجة مصدر معرفة",
         "update": "تعديل مصدر معرفة",
-        "delete": "حذف مصدر معرفة"
+        "delete": "حذف مصدر معرفة",
+        "source_removed": "حذف مصدر معرفة",
+        "source_purged": "محو مصدر معرفة محذوف",
+        "source_published": "نشر مقال مساعدة",
+        "source_unpublished": "إلغاء نشر مقال مساعدة",
+        "schedule_updated": "تغيير جدول تحديث المعرفة",
+        "job_enqueued": "إضافة مصدر معرفة إلى قائمة المعالجة",
+        "website_crawled": "قراءة موقع",
+        "embeddings_migrated": "إعادة فهرسة المعرفة"
       },
       "conversation": {
         "escalate": "طلب موظف في محادثة",
         "assign": "إسناد محادثة",
         "takeover": "استلام محادثة",
         "resume_ai": "استئناف الردود الآلية",
-        "resolve": "إغلاق محادثة"
+        "resolve": "إغلاق محادثة",
+        "auto_assign": "إسناد محادثة تلقائيًا",
+        "unassign": "إلغاء إسناد محادثة",
+        "bulk": "تعديل عدة محادثات",
+        "export": "تصدير محادثات",
+        "merge": "دمج محادثات",
+        "note": "إضافة ملاحظة داخلية",
+        "reply": "إرسال رد",
+        "team": "إسناد محادثة إلى فريق",
+        "template_send": "إرسال قالب رسالة",
+        "update": "تعديل محادثة",
+        "create": "بدء محادثة",
+        "retention_deleted": "حذف محادثات قديمة",
+        "label_add": "إضافة وسم إلى محادثة",
+        "label_remove": "إزالة وسم من محادثة"
       },
       "lead": {
         "create": "تسجيل عميل محتمل",
-        "update": "تحديث عميل محتمل"
+        "update": "تحديث عميل محتمل",
+        "captured": "تسجيل عميل محتمل",
+        "updated": "تحديث عميل محتمل"
       },
       "appointment": {
         "create": "طلب موعد جديد",
-        "update": "تحديث طلب موعد"
+        "update": "تحديث طلب موعد",
+        "requested": "طلب موعد جديد"
       },
       "channel": {
         "connect": "ربط قناة تواصل",
@@ -525,14 +556,24 @@
         "invite": "دعوة عضو",
         "role_change": "تغيير دور عضو",
         "remove": "إزالة عضو",
-        "revoke": "إلغاء دعوة"
+        "revoke": "إلغاء دعوة",
+        "join": "قبول دعوة",
+        "leave": "مغادرة عضو"
       },
       "org": {
         "update": "تحديث إعدادات المساحة"
       },
       "billing": {
         "subscribe": "تفعيل خطة",
-        "plan_change": "تغيير الخطة"
+        "plan_change": "تغيير الخطة",
+        "checkout": {
+          "created": "فتح صفحة الدفع"
+        },
+        "subscription": {
+          "cancel_requested": "طلب إلغاء الخطة",
+          "canceled": "إلغاء الخطة",
+          "downgraded": "الانتقال إلى خطة أقل"
+        }
       },
       "data": {
         "export": "تصدير البيانات",
@@ -544,7 +585,117 @@
       "auth": {
         "login": "تسجيل دخول",
         "register": "إنشاء حساب"
+      },
+      "member": {
+        "availability": "تغيير حالة التوفر في صندوق الوارد",
+        "capacity": "تغيير حد المحادثات لعضو",
+        "language": "تغيير لغة صندوق الوارد لعضو"
+      },
+      "api_key": {
+        "created": "إنشاء مفتاح API",
+        "revoked": "إلغاء مفتاح API"
+      },
+      "webhook_endpoint": {
+        "created": "إضافة ويب هوك",
+        "deleted": "حذف ويب هوك"
+      },
+      "workspace_secret": {
+        "created": "إضافة مفتاح سري",
+        "deleted": "حذف مفتاح سري",
+        "rotated": "استبدال مفتاح سري",
+        "hosts_updated": "تغيير المواقع المسموحة لمفتاح سري"
+      },
+      "widget_identity": {
+        "secret_rotated": "استبدال مفتاح هوية الويدجت"
+      },
+      "workspace": {
+        "abuse_controls_updated": "تغيير إعدادات الحماية من إساءة الاستخدام",
+        "data_exported": "تصدير بيانات مساحة العمل",
+        "retention_updated": "تغيير مدة حفظ المحادثات",
+        "spend_cap_blocked": "إيقاف الردود عند حد الإنفاق",
+        "time_zone_updated": "تغيير المنطقة الزمنية",
+        "translation_updated": "تغيير إعداد ترجمة صندوق الوارد",
+        "two_factor_policy_updated": "تغيير شرط التحقق بخطوتين"
+      },
+      "contact": {
+        "create": "إضافة جهة اتصال",
+        "update": "تعديل جهة اتصال",
+        "merge": "دمج جهتي اتصال",
+        "erased": "حذف بيانات جهة اتصال",
+        "export": "تصدير جهات الاتصال",
+        "import": "استيراد جهات الاتصال",
+        "memory_delete": "حذف معلومة محفوظة عن جهة اتصال",
+        "note_create": "إضافة ملاحظة إلى جهة اتصال",
+        "note_delete": "حذف ملاحظة من جهة اتصال"
+      },
+      "source": {
+        "upload_initiated": "بدء رفع ملف"
+      },
+      "tool": {
+        "created": "إضافة إجراء",
+        "updated": "تعديل إجراء",
+        "deleted": "حذف إجراء",
+        "executed": "تنفيذ إجراء",
+        "failed": "تعذّر تنفيذ إجراء",
+        "approval_requested": "طلب موافقة على إجراء",
+        "invocation_approved": "الموافقة على إجراء",
+        "invocation_rejected": "رفض إجراء",
+        "invocation_blocked": "منع إجراء"
+      },
+      "inquiry": {
+        "dismissed": "تجاهل سؤال بلا إجابة",
+        "resolved_to_knowledge": "إضافة إجابة سؤال إلى المعرفة"
       }
+    },
+    "auditArea": {
+      "agent": "تغيير في وكيل",
+      "knowledge": "تغيير في المعرفة",
+      "source": "تغيير في المعرفة",
+      "conversation": "تغيير في محادثة",
+      "message": "تغيير في رسالة",
+      "notification": "تغيير في الإشعارات",
+      "label": "تغيير في الوسوم",
+      "canned_response": "تغيير في الردود الجاهزة",
+      "custom_status": "تغيير في حالات المحادثات",
+      "automation_rule": "تغيير في قواعد الأتمتة",
+      "inbox_macro": "تغيير في الإجراءات السريعة",
+      "contact": "تغيير في جهة اتصال",
+      "contact_field": "تغيير في حقول جهات الاتصال",
+      "contact_segment": "تغيير في شرائح جهات الاتصال",
+      "lead": "تغيير في عميل محتمل",
+      "appointment": "تغيير في موعد",
+      "mission": "تغيير في مهمة",
+      "channel": "تغيير في قناة",
+      "whatsapp": "تغيير في واتساب",
+      "meta": "تغيير في ماسنجر أو إنستغرام",
+      "telegram": "تغيير في تيليجرام",
+      "email": "تغيير في قناة البريد الإلكتروني",
+      "voice": "تغيير في المكالمات الهاتفية",
+      "integration": "تغيير في تكامل",
+      "helpdesk": "تغيير في ربط نظام الدعم",
+      "chatwoot_bot": "تغيير في ربط Chatwoot",
+      "escalation": "تحديث طلب موظف",
+      "tool": "تغيير في إجراء",
+      "mcp": "قراءة بيانات مساحة العمل عبر MCP",
+      "eval": "تغيير في اختبارات الوكيل",
+      "inquiry": "تغيير في الأسئلة بلا إجابة",
+      "workspace": "تغيير إعدادات مساحة العمل",
+      "billing": "تغيير في الفوترة",
+      "member": "تغيير في إعدادات عضو",
+      "team": "تغيير في الفريق",
+      "other": "تغيير آخر"
+    },
+    "actorStaff": "دعم بَيْنُون",
+    "actorStaffFor": "دعم بَيْنُون، نيابةً عن {{name}}",
+    "actorGone": "شخص غير معروف",
+    "auditDescription": "من غيّر ماذا في مساحة العمل، والأحدث أولًا.",
+    "auditTeamChange": "{{event}}: {{details}}",
+    "auditOlder": "أحداث أقدم",
+    "auditNewest": "أحدث الأحداث",
+    "auditError": {
+      "title": "تعذّر تحميل سجل التدقيق",
+      "description": "أعد تحميل الصفحة. إن تكرّر ذلك، تواصل مع الدعم.",
+      "retry": "أعد التحميل"
     }
   },
   "settingsfix": {
