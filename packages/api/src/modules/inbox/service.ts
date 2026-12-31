@@ -76,6 +76,7 @@ import {
   storeReplyOriginal,
   translateStaffReply,
 } from "./translation";
+import { isLastMessageUnanswered } from "./unanswered";
 
 import type { AuditTx } from "../audit/service";
 import type { TelegramReplyExtras } from "../channels/telegram/outbound";
@@ -765,6 +766,10 @@ export async function getConversation(
     ...records,
     ...links,
     procedure,
+    lastMessageUnanswered: await isLastMessageUnanswered(
+      workspaceId,
+      conversationId,
+    ),
     whatsapp: state
       ? {
           connectionId: state.connectionId,
