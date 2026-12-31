@@ -72,6 +72,9 @@ measured against.
   deletes a conversation once every activity is older than the window: its
   last message time, each message and attachment, and each appointment
   change. A pending outbound message or an upcoming appointment keeps it.
+  A chat merged into another one is deleted only once that chat's own
+  activity is older than the window too, because the main chat still shows it
+  (#1179). A main chat is never kept for the chats merged into it.
 - Stored attachment files are deleted first; a thread is deleted only once
   all its files are gone, so a storage failure leaves it for the next pass.
   Messages, attachment rows, feedback, labels, Chatwoot links and appointment

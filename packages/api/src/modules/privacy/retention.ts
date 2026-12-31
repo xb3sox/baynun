@@ -10,12 +10,14 @@
 import * as z from "zod";
 
 import {
+  aliasedTable,
   and,
   asc,
   eq,
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   notExists,
   or,
@@ -185,24 +187,24 @@ async function deleteStoredObject(path: string): Promise<void> {
 }
 
 /**
- * True for a conversation of a workspace with retention on whose every
- * activity is older than the window: its last message time, each message
+ * True for a `chat` of a workspace with retention on whose every activity
+ * of its own is older than the window: its last message time, each message
  * and attachment, and each appointment change. A pending outbound message
  * or an upcoming appointment also keeps it.
  */
-function expiredConversation(now: Date): SQL {
+function quietConversation(chat: typeof conversation, now: Date): SQL {
   const nowAt = sql`${now.toISOString()}::timestamp`;
   const cutoff = sql`${nowAt} - make_interval(days => ${organization.conversationRetentionDays})`;
   return and(
     isNotNull(organization.conversationRetentionDays),
-    lt(conversation.lastMessageAt, cutoff),
+    lt(chat.lastMessageAt, cutoff),
     notExists(
       db
         .select({ one: sql`1` })
         .from(message)
         .where(
           and(
-            eq(message.conversationId, conversation.id),
+            eq(message.conversationId, chat.id),
             or(
               gte(message.createdAt, cutoff),
               eq(message.deliveryStatus, "pending"),
@@ -216,7 +218,9 @@ function expiredConversation(now: Date): SQL {
         .from(messageAttachment)
         .where(
           and(
-            eq(messageAttachment.conversationId, conversation.id),
+            // The index starts with the workspace.
+            eq(messageAttachment.workspaceId, chat.workspaceId),
+            eq(messageAttachment.conversationId, chat.id),
             gte(messageAttachment.createdAt, cutoff),
           ),
         ),
@@ -227,7 +231,7 @@ function expiredConversation(now: Date): SQL {
         .from(appointmentRequest)
         .where(
           and(
-            eq(appointmentRequest.conversationId, conversation.id),
+            eq(appointmentRequest.conversationId, chat.id),
             or(
               gte(appointmentRequest.updatedAt, cutoff),
               gte(
@@ -237,6 +241,39 @@ function expiredConversation(now: Date): SQL {
             ),
           ),
         ),
+    ),
+  )!;
+}
+
+/** A chat that another one was merged into, directly or through a chain. */
+const mergeTarget = aliasedTable(conversation, "merge_target");
+
+/**
+ * True for a quiet conversation, unless it was merged into a chat that still
+ * shows it and is not quiet (#1179). Only that way round: a chat never waits
+ * for the ones merged into it. `union` drops repeats, so a loop ends too.
+ */
+function expiredConversation(now: Date): SQL {
+  return and(
+    quietConversation(conversation, now),
+    or(
+      isNull(conversation.mergedIntoId),
+      sql`not exists (
+        with recursive target(id) as (
+          select ${conversation.mergedIntoId}
+          union
+          select step.merged_into_id
+          from ${conversation} step
+          join target on target.id = step.id
+          where step.merged_into_id is not null
+        )
+        select 1
+        from target
+        join ${conversation} ${sql.identifier("merge_target")}
+          on ${mergeTarget.id} = target.id
+        where ${mergeTarget.workspaceId} = ${conversation.workspaceId}
+          and (${quietConversation(mergeTarget, now)}) is not true
+      )`,
     ),
   )!;
 }
