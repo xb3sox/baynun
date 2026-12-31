@@ -10,6 +10,7 @@ import { auth } from "@workspace/auth/server";
 import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
+  allowedDomain,
   appointmentRequest,
   channelConnection,
   contact,
@@ -33,6 +34,7 @@ import {
   storeInboundMessage,
   toInboundMessage,
 } from "../modules/whatsapp/service";
+import { issueVisitorToken } from "../modules/widget/visitor-token";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -438,6 +440,98 @@ describe("contacts (issue #480)", () => {
       .where(inArray(contact.id, [...people, otherTenant]));
     expect(kept).toHaveLength(5);
     expect(kept.filter((row) => row.phone !== null)).toHaveLength(1);
+  });
+
+  it("shows the number typed into the widget form on the chat's contact (#1257)", async () => {
+    const site = "https://shop.contacts.example.com";
+    await db
+      .insert(allowedDomain)
+      .values({ agentId, domain: new URL(site).host });
+    const visitorId = `vis_form${RUN_ID}`;
+    const conversationId = generateId();
+    const [known] = await db
+      .insert(contact)
+      .values({ workspaceId: ws, name: "Noor", channel: "widget" })
+      .returning({ id: contact.id });
+    await db.insert(conversation).values({
+      id: conversationId,
+      workspaceId: ws,
+      agentId,
+      channel: "widget",
+      visitorId,
+      contactId: known?.id,
+    });
+    const submit = (body: Record<string, string>) =>
+      appRouter.request(
+        `${ORIGIN}/api/widget/${agentId}/conversations/${conversationId}/leads`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: site,
+            "x-visitor-token": issueVisitorToken(
+              { workspaceId: ws, agentId, conversationId },
+              visitorId,
+            ),
+          },
+          body: JSON.stringify(body),
+        },
+      );
+    const shown = async () =>
+      (
+        await json<{ contact: ContactDetail }>(
+          call(staff, "GET", `${base()}/${known?.id}`),
+          200,
+        )
+      ).contact;
+
+    await json(submit({ email: "noor@a.example", phone: "0500000841" }), 201);
+    expect(await shown()).toMatchObject({
+      phone: null,
+      typedPhone: "0500000841",
+    });
+
+    // A lead stored without the contact gets it on the next submit.
+    await db
+      .update(lead)
+      .set({ contactId: null })
+      .where(eq(lead.conversationId, conversationId));
+    await json(submit({ email: "noor@a.example" }), 200);
+    expect((await shown()).typedPhone).toBe("0500000841");
+  });
+
+  it("never identifies a WhatsApp sender by a typed number, or shows another workspace's lead (#1257)", async () => {
+    const typed = await typedContact(ws, agentId, "+966500000861");
+    const sender = await contactOf(await whatsappFrom("966500000861"));
+    expect(sender).not.toBeNull();
+    expect(sender).not.toBe(typed);
+    const [kept] = await db
+      .select({ phone: contact.phone })
+      .from(contact)
+      .where(and(eq(contact.id, typed), eq(contact.workspaceId, ws)));
+    expect(kept).toEqual({ phone: null });
+
+    // Another workspace's lead cannot even be tied to this contact, and the
+    // typed contact is not readable from over there.
+    const [bare] = await db
+      .insert(contact)
+      .values({ workspaceId: ws, name: "No lead", channel: "widget" })
+      .returning({ id: contact.id });
+    await expect(
+      db.insert(lead).values({
+        workspaceId: otherWs,
+        agentId: await insertAgent(otherWs),
+        contactId: bare?.id,
+        visitorId: `foreign-${generateId()}`,
+        phone: "0500000862",
+      }),
+    ).rejects.toThrow(/insert into "lead"/);
+    const res = await call(
+      outsider,
+      "GET",
+      `/api/organizations/${otherWs}/contacts/${typed}`,
+    );
+    expect(res.status).toBe(404);
   });
 
   it("rekeys a merged WhatsApp thread so the next message continues it", async () => {

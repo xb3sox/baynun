@@ -1152,8 +1152,8 @@ export const widgetRouter = new Hono()
       const { savedLead, isUpdate } = await db.transaction(async (tx) => {
         // Same lock as the chat turn's lead capture: serialises the two
         // writers so a conversation never gets two leads for one visitor.
-        await tx
-          .select({ id: conversation.id })
+        const [locked] = await tx
+          .select({ contactId: conversation.contactId })
           .from(conversation)
           .where(
             and(
@@ -1162,6 +1162,8 @@ export const widgetRouter = new Hono()
             ),
           )
           .for("update");
+        // The chat's contact, when it has one, shows this lead's details.
+        const contactId = locked?.contactId;
         const [existingLead] = await tx
           .select()
           .from(lead)
@@ -1189,6 +1191,7 @@ export const widgetRouter = new Hono()
               phone: body.phone ?? existingLead.phone,
               company: body.company ?? existingLead.company,
               metadata: body.metadata ?? existingLead.metadata,
+              contactId: existingLead.contactId ?? contactId,
             })
             .where(eq(lead.id, existingLead.id))
             .returning();
@@ -1201,6 +1204,7 @@ export const widgetRouter = new Hono()
             workspaceId: found.workspaceId,
             agentId: found.id,
             conversationId: conv.id,
+            contactId,
             visitorId: conv.visitorId,
             email: normalizedEmail,
             name: body.name,
