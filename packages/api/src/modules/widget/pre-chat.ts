@@ -13,6 +13,7 @@ import { logger } from "@workspace/shared/logger";
 import { checkVisitorDetails } from "@workspace/shared/visitor-details";
 
 import { upsertConversationLead } from "../leads/service";
+import { lockChatAfterContact } from "../privacy/contact-links";
 
 import type { AgentPreChatForm, PreChatFieldKey } from "@workspace/db/schema";
 
@@ -111,6 +112,7 @@ export async function savePreChatDetails(input: {
 }): Promise<boolean> {
   try {
     return await db.transaction(async (tx) => {
+      if (!(await lockChatAfterContact(tx, input))) return false;
       const [conv] = await tx
         .select({
           visitorId: conversation.visitorId,
@@ -125,8 +127,7 @@ export async function savePreChatDetails(input: {
             eq(conversation.agentId, input.agentId),
           ),
         )
-        .limit(1)
-        .for("update");
+        .limit(1);
       if (!conv) return false;
       if (input.onlyIfNoLead && conv.leadCaptured) return true;
       await upsertConversationLead(tx, {

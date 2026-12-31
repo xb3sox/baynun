@@ -72,6 +72,14 @@ vi.mock("@workspace/email/server", async (importOriginal) => {
   };
 });
 
+/** The setting is read once at start, so the tests switch its reader. */
+const signup = vi.hoisted(() => ({ isInviteOnly: false }));
+
+vi.mock("@workspace/auth/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/auth/server")>()),
+  isInviteOnlySignup: () => signup.isInviteOnly,
+}));
+
 const ORIGIN = "http://localhost:3000";
 const BASE = "https://app.baynun.example";
 const PASSWORD = "TestPassword123!";
@@ -626,5 +634,38 @@ describe("admin", () => {
 
     await call(admin, "/api/admin/waitlist/launch", "POST");
     expect(mailsTo("launch-yes")).toHaveLength(1);
+  });
+
+  it("sends no launch email while sign-up is by invitation only (#1141)", async () => {
+    await join("launch-closed");
+    const row = await findEntry("launch-closed");
+    await confirmWaitlist(row!.id, waitlistToken("confirm", row!.id));
+    mail.sent.length = 0;
+    const isInviteOnly = async () => {
+      const res = await call(admin, "/api/admin/waitlist", "GET");
+      return ((await res.json()) as { isInviteOnly: boolean }).isInviteOnly;
+    };
+
+    signup.isInviteOnly = true;
+    try {
+      expect(await isInviteOnly()).toBe(true);
+      const res = await call(admin, "/api/admin/waitlist/launch", "POST");
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        code: "waitlist.signup_invite_only",
+      });
+      expect(mail.sent).toHaveLength(0);
+      expect((await findEntry("launch-closed"))?.launchEmailedAt).toBeNull();
+    } finally {
+      signup.isInviteOnly = false;
+    }
+
+    // Open again: the same entry was not used up and gets its email.
+    expect(await isInviteOnly()).toBe(false);
+    const res = await call(admin, "/api/admin/waitlist/launch", "POST");
+    expect(res.status).toBe(200);
+    expect(mailsTo("launch-closed").map((entry) => entry.template)).toEqual([
+      "waitlist-launch",
+    ]);
   });
 });

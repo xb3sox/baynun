@@ -22,6 +22,7 @@ export function ModelField({
   catalog,
   hasError,
   liveModel,
+  draftModel,
   isPublished,
   value,
   onChange,
@@ -30,6 +31,8 @@ export function ModelField({
   catalog: AgentModels | undefined;
   hasError: boolean;
   liveModel: string | null | undefined;
+  /** The stored model of the draft a save edits; the live one without it. */
+  draftModel?: string;
   isPublished: boolean;
   value: string;
   onChange: (value: string) => void;
@@ -54,6 +57,9 @@ export function ModelField({
   if (!catalog) return <Skeleton className="h-24 w-full" />;
 
   const answering = answeringModel(liveModel, catalog);
+  // Saving a model that is on offer settles the notice (#1168).
+  const isReplaced =
+    answering.replaced && !catalog.models.some((m) => m.model === draftModel);
   const isPendingRelease = isPublished && !!value && value !== answering.model;
   const options: (AgentModelOption & { isLocked: boolean })[] = [
     ...catalog.models.map((m) => ({ ...m, isLocked: false })),
@@ -149,7 +155,7 @@ export function ModelField({
         </FieldDescription>
       )}
       <p id={statusId} className="text-sm" role="status">
-        {answering.replaced
+        {isReplaced
           ? t("agents.create.settings.model.replaced", {
               saved: liveModel,
               model: answering.model,

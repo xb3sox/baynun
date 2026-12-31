@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { helpCenterPath } from "@workspace/shared/utils";
+import { cn } from "@workspace/ui";
 import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import {
@@ -175,6 +176,10 @@ function SourceRow({
     (status === "failed" ||
       refreshFailure !== null ||
       (stalled && source.status === "pending"));
+  // A healthy website can be read again on demand: its current text keeps
+  // answering until the new reading is saved.
+  const canRefresh =
+    can("create") && kind === "url" && status === "ready" && !canRetry;
   // Editing a Q&A set and changing a schedule both need knowledge sync.
   const canSync = can("sync");
   // A Q&A set's pairs are read back from its chunks, so only a ready one.
@@ -297,10 +302,18 @@ function SourceRow({
           </div>
         )}
       </div>
-      <div className="flex shrink-0 gap-1 sm:ms-2">
-        {canRetry && (
+      <div
+        className={cn(
+          "flex shrink-0 gap-1 sm:ms-2",
+          // On a phone a labelled button leaves the text too little room.
+          (canRetry || canRefresh) && "w-full justify-end sm:w-auto",
+        )}
+      >
+        {(canRetry || canRefresh) && (
           <Button size="sm" variant="outline" onClick={() => onRetry(source)}>
-            {t("agents.sources.list.retry")}
+            {canRetry
+              ? t("agents.sources.list.retry")
+              : t("agents.sources.list.refreshNow")}
           </Button>
         )}
         {canEdit && (

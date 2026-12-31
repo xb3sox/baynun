@@ -127,14 +127,6 @@ const nonceCookie = (config: MailboxOAuthConfig) => ({
   sameSite: "Lax" as const,
 });
 
-const OAUTH_CODE_IN_URL =
-  /(\/api\/channels\/email\/mailbox\/oauth\/callback\?[^\s]*?\bcode=)[^&#\s]*/g;
-
-/** Request-log redaction: the OAuth code is a credential until used. */
-export function redactMailboxOAuthCode(line: string): string {
-  return line.replace(OAUTH_CODE_IN_URL, "$1[REDACTED]");
-}
-
 const callbackSchema = z.object({
   state: z.string().min(1).max(2048),
   code: z.string().min(1).max(4096).optional(),

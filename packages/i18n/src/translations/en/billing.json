@@ -35,7 +35,7 @@
     },
     "usage": {
       "title": "Usage",
-      "description": "Each AI reply uses at least one credit. Larger models can use more. A conversation counts once a month, when your agent first replies in it. Both limits reset on the first of each month at midnight UTC.",
+      "description": "Each AI reply uses at least one credit. A conversation counts once a month, when your agent first replies in it. Both limits reset on the first of each month at midnight UTC.",
       "messages": "AI credits this month",
       "messagesReached": "Limit reached. All automatic replies are paused until {{date}}.",
       "conversations": "Conversations this month",

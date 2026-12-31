@@ -16,6 +16,8 @@ import {
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
 import {
+  agent,
+  allowedDomain,
   auditEvent,
   organization,
   outboxEvent,
@@ -25,6 +27,7 @@ import {
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
+import { DEFAULT_WEBHOOK_EVENTS } from "../lib/webhook-defaults";
 import { setZapierEnabledForTest } from "../modules/public-api/zapier-flag";
 import {
   assertWebhookUrlAllowed,
@@ -618,6 +621,42 @@ describe("outbound webhooks (issue #75)", () => {
     expect(sent).toHaveLength(1);
     await call(owner, "DELETE", path);
   });
+
+  it("sends the default selection an event for a real customer chat (#1082)", async () => {
+    const [bot] = await db
+      .insert(agent)
+      .values({
+        workspaceId: orgA,
+        name: "Default",
+        slug: `wh-default-${RUN_ID}`,
+        status: "active",
+      })
+      .returning({ id: agent.id });
+    const site = `https://${RUN_ID}.default-hook.example.com`;
+    await db
+      .insert(allowedDomain)
+      .values({ agentId: bot!.id, domain: new URL(site).host });
+    const { endpoint } = await createEndpoint([...DEFAULT_WEBHOOK_EVENTS]);
+
+    const res = await appRouter.request(
+      `${ORIGIN}/api/widget/${bot!.id}/chat/stream`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: site },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: "Are you open today?" }],
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    await res.text();
+
+    const queued = await db
+      .select({ type: outboxEvent.type })
+      .from(outboxEvent)
+      .where(eq(outboxEvent.endpointId, endpoint.id));
+    expect(queued).toEqual([{ type: "conversation.created" }]);
+  }, 30_000);
 
   it("only enqueues for enabled endpoints subscribed to the event", async () => {
     const subscribed = await createEndpoint(["message.created"]);

@@ -48,6 +48,7 @@ import {
 } from "../inbox/alerts";
 import { routeHandoff } from "../inbox/assignment";
 import { endSlaCycle, startSlaCycle } from "../inbox/sla";
+import { lockChatAfterContact } from "../privacy/contact-links";
 import {
   enqueueWebhookEvent,
   isWebhookSilentChannel,
@@ -599,6 +600,8 @@ export async function withAiTurnGuard<T>(
   write: (tx: AuditTx) => Promise<T>,
 ): Promise<T | null> {
   return db.transaction(async (tx) => {
+    // The write may save details on the chat's contact.
+    await lockChatAfterContact(tx, turn);
     const row = await lockConversation(
       tx,
       turn.workspaceId,

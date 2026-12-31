@@ -11,6 +11,8 @@
  */
 import * as z from "zod";
 
+import type { EmailBounce } from "./bounce";
+
 /** Stored and answered text is capped; longer bodies are cut. */
 export const MAX_EMAIL_TEXT_CHARS = 20_000;
 const MAX_SUBJECT_CHARS = 998;
@@ -29,6 +31,8 @@ export interface InboundEmail {
   references: string[];
   /** Sent by an auto-responder: stored, never answered. */
   isAutoSubmitted: boolean;
+  /** A connected mailbox's notice that an email was not delivered. */
+  bounce?: EmailBounce;
 }
 
 const jsonEmailSchema = z.object({
