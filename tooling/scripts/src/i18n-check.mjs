@@ -7,7 +7,8 @@
 //   (the product speaks formal Arabic, docs/BRAND.md §3), unless that key and term
 //   are in ALLOWED. A stale ALLOWED entry only warns.
 // - Does the same for every code file that holds Arabic, except tests, unless
-//   that file and term are in ALLOWED_CODE.
+//   that file and term are in ALLOWED_CODE. Unpublished blog posts too.
+// - Fails when docs/OPERATIONS.md no longer names an admin label as it is.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const TRANSLATIONS = "packages/i18n/src/translations";
 const LOCALES = ["en", "ar"];
+const BLOG = "packages/cms/src/collections/blog/content";
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
 
 // Start of an Arabic word, allowing stacked proclitics: conjunction و/ف, then
@@ -26,6 +28,7 @@ const ar = (stem) => new RegExp(`${AR_START}${stem}`, "u");
 export const BANNED = [
   { pattern: ar("منظم[ةت]"), banned: "منظمة", use: "مساحة العمل" },
   { pattern: ar("مؤسس[ةت]"), banned: "مؤسسة", use: "مساحة العمل" },
+  { pattern: ar("منش(?:أ[ةت]|آت)"), banned: "منشأة", use: "النشاط التجاري" },
   {
     pattern: ar("بوت(?:ات)?(?:ك|كم|نا|ه|ها)?(?![ء-ي])"),
     banned: "بوت",
@@ -203,13 +206,11 @@ export const ALLOWED_CODE = [
     banned: "المساعد",
     reason: "The old stored prompts, to recognise an unedited agent",
   },
-  ...["dialect", "المساعد", "تحويل إلى موظف", "شركة", "مؤسسة"].map(
-    (banned) => ({
-      file: "packages/db/src/scripts/seed-demo.ts",
-      banned,
-      reason: "Chats and agents of made-up demo shops, not product text",
-    }),
-  ),
+  ...["شركة", "مؤسسة"].map((banned) => ({
+    file: "packages/db/src/scripts/seed-demo.ts",
+    banned,
+    reason: "A lead's employer and a courier, not the customer's business",
+  })),
   {
     file: "packages/api/src/modules/evaluations/golden-arabic.ts",
     banned: "اً",
@@ -230,6 +231,36 @@ export const ALLOWED_CODE = [
     })),
   ),
 ];
+
+/**
+ * Text that keeps its own words, blanked before a file is checked: what a
+ * customer types in the demo seed (BRAND.md §3), and بوت in a post's title,
+ * keyword and H2 (BRAND.md §6).
+ */
+const NOT_OUR_VOICE = [
+  {
+    file: /\/seed-demo\.ts$/,
+    patterns: [
+      /from: "visitor",\s*text: "[^"\n]*"/g,
+      /\bs: "[^"\n]*"/g,
+      /suggestedPrompts: \[[^\]]*\]/g,
+      /comment: [^\n]*/g,
+    ],
+  },
+  {
+    file: /\.mdx$/,
+    patterns: [/(?<=^(?:title:|keyword:|## ).*)(?:شات )?(?:ال)?بوت/gm],
+  },
+];
+
+const ourVoice = (path, text) =>
+  NOT_OUR_VOICE.filter(({ file }) => file.test(path))
+    .flatMap(({ patterns }) => patterns)
+    .reduce(
+      (rest, pattern) =>
+        rest.replace(pattern, (found) => found.replace(/[^\n]/g, " ")),
+      text,
+    );
 
 /**
  * @typedef {object} KeyEntry
@@ -328,14 +359,17 @@ export function checkReplies(files, allowlist = ALLOWED_CODE) {
   );
   const used = new Set();
   const errors = Object.entries(files).flatMap(([path, text]) =>
-    text.split("\n").flatMap((line, index) =>
-      findBanned(line).flatMap((rule) => {
-        const key = codeException(path, rule.banned);
-        if (!allowed.has(key)) return [complaint(`${path}:${index + 1}`, rule)];
-        used.add(key);
-        return [];
-      }),
-    ),
+    ourVoice(path, text)
+      .split("\n")
+      .flatMap((line, index) =>
+        findBanned(line).flatMap((rule) => {
+          const key = codeException(path, rule.banned);
+          if (!allowed.has(key))
+            return [complaint(`${path}:${index + 1}`, rule)];
+          used.add(key);
+          return [];
+        }),
+      ),
   );
   const stale = allowlist.filter(
     (a) => !used.has(codeException(a.file, a.banned)),
@@ -467,12 +501,67 @@ export const loadReplies = (root = ROOT) =>
       .filter(([, text]) => /[ء-ي]/u.test(text)),
   );
 
+/** Blog posts that are not published yet, as `{ path: text }`. */
+export const loadDrafts = (root = ROOT) =>
+  Object.fromEntries(
+    readdirSync(join(root, BLOG), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map(({ name }) => `${BLOG}/${name}/ar.mdx`)
+      .map((path) => [path, readFileSync(join(root, path), "utf8")])
+      .filter(([, text]) => /^status: draft$/m.test(text)),
+  );
+
+export const loadOperations = (root = ROOT) =>
+  readFileSync(join(root, "docs/OPERATIONS.md"), "utf8");
+
+/** Admin labels the operations guide names, as `[key, how the guide writes it]`. */
+const ADMIN_LABELS = [
+  ["margins.header.title", (label) => `**${label}**`],
+  ["health.header.title", (label) => `**${label}**`],
+  ["waitlist.header.title", (label) => `Admin → ${label}`],
+  ["waitlist.invite", (label) => `**${label}**`],
+  ["organizations.header.title", (label) => `Admin → ${label}`],
+  ["organizations.organization.founding.title", (label) => `**${label}**`],
+  [
+    "organizations.organization.founding.grant.action",
+    (label) => `**${label}**`,
+  ],
+  [
+    "organizations.organization.founding.withdraw.action",
+    (label) => `**${label}**`,
+  ],
+  ...[
+    "activation",
+    "conversations",
+    "handover",
+    "quota",
+    "ownerLogin",
+    "payments",
+  ].map((signal) => [`health.signals.${signal}`, (label) => `| ${label} (`]),
+];
+
+/** Admin labels that `guide` no longer writes as the English admin shows them. */
+export function checkAdminLabels(guide, trees) {
+  return ADMIN_LABELS.flatMap(([key, written]) => {
+    const label = String(
+      key.split(".").reduce((node, part) => node?.[part], trees.en.admin),
+    );
+    return guide.includes(written(label))
+      ? []
+      : [`docs/OPERATIONS.md: does not name admin.${String(key)} "${label}"`];
+  });
+}
+
 if (
   process.argv[1] &&
   fileURLToPath(import.meta.url) === resolve(process.argv[1])
 ) {
-  const { errors, warnings } = check(load());
-  errors.push(...checkReplies(loadReplies()));
+  const trees = load();
+  const { errors, warnings } = check(trees);
+  errors.push(
+    ...checkReplies({ ...loadReplies(), ...loadDrafts() }),
+    ...checkAdminLabels(loadOperations(), trees),
+  );
   for (const w of warnings) console.warn(`warning: ${w}`);
   for (const e of errors) console.error(`error: ${e}`);
   if (errors.length) {

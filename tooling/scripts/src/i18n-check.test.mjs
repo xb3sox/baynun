@@ -6,9 +6,12 @@ import {
   ALLOWED_CODE,
   check,
   checkReplies,
+  checkAdminLabels,
   findBanned,
   flattenKeys,
   load,
+  loadDrafts,
+  loadOperations,
   loadReplies,
 } from "./i18n-check.mjs";
 
@@ -247,6 +250,55 @@ await test("reads every code file with Arabic, but not tests", () => {
   );
 });
 
+await test("in the demo seed only the customer's lines may use dialect", () => {
+  const seed = "packages/db/src/scripts/seed-demo.ts";
+  const flagged = (text) =>
+    checkReplies({ [seed]: text }, []).map((error) => error.split(": ")[0]);
+  assert.deepEqual(
+    flagged(
+      [
+        `{ from: "visitor", text: "ابغى موعد" },`,
+        `{`,
+        `  from: "visitor",`,
+        `  text: "بدي أبدل العطر",`,
+        `},`,
+        `s: "شو عندكم عروض",`,
+        `suggestedPrompts: [`,
+        `  "أبغى أحجز موعد",`,
+        `],`,
+        `{ from: "agent", text: "تبغى أرشح لك؟" },`,
+        `body: "أبشر، أرسل لي رقم الطلب",`,
+      ].join("\n"),
+    ),
+    [`${seed}:10`, `${seed}:11`],
+  );
+});
+
+await test("reads unpublished posts; بوت stays in their titles and H2", () => {
+  assert.ok(
+    Object.keys(loadDrafts()).includes(
+      "packages/cms/src/collections/blog/content/chatbot-lead-capture/ar.mdx",
+    ),
+  );
+  const post = "packages/cms/src/collections/blog/content/x/ar.mdx";
+  assert.equal(
+    checkReplies(
+      {
+        [post]: 'title: "شات بوت"\nkeyword: بوت\n## البوت\nاسأل البوت',
+      },
+      [],
+    ).length,
+    1,
+  );
+});
+
+await test("OPERATIONS.md names the admin labels as they are now", () => {
+  const trees = load();
+  assert.deepEqual(checkAdminLabels(loadOperations(), trees), []);
+  trees.en.admin.health.signals.quota = "Renamed";
+  assert.equal(checkAdminLabels(loadOperations(), trees).length, 1);
+});
+
 await test("tanwin sits on the letter before the alef", () => {
   assert.deepEqual(banned("شكراً"), ["اً"]);
   assert.deepEqual(banned("شكرًا"), []);
@@ -295,5 +347,5 @@ await test("the repo translations are in parity and use one word per feature", (
 });
 
 await test("the replies written in code use one word per feature", () => {
-  assert.deepEqual(checkReplies(loadReplies()), []);
+  assert.deepEqual(checkReplies({ ...loadReplies(), ...loadDrafts() }), []);
 });
