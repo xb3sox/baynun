@@ -21,6 +21,7 @@ import { actionsFor, contactLabel, threadActionLayout } from "../lib/state";
 import { useNow } from "../lib/use-now";
 import { CONTACT_PANEL_ID } from "./contact-panel";
 import { ChannelIcon, HandlingStatus } from "./conversation-meta";
+import { HandBackDialog } from "./hand-back-dialog";
 import { LabelChip } from "./label-chip";
 import { MacroMenu } from "./macro-menu";
 import { SlaBadge } from "./sla-badge";
@@ -29,7 +30,7 @@ import { RatingItems, SaveCaseDialog } from "./thread-rating";
 
 import type { HandoffAction } from "../lib/api";
 import type { ThreadAction } from "../lib/state";
-import type { ConversationSummary } from "../lib/types";
+import type { ConversationDetail } from "../lib/types";
 
 /** `focusableWhenDisabled` keeps focus on a button that just became inert, but
  * the base button only styles the native `disabled` attribute. */
@@ -52,6 +53,7 @@ export function ThreadHeader({
   onOpenSheet,
   onAction,
   onAssignMe,
+  onReply,
 }: {
   organizationId: string;
   canManage: boolean;
@@ -59,13 +61,15 @@ export function ThreadHeader({
   panelOpen: boolean;
   onTogglePanel: () => void;
   onOpenSheet: () => void;
-  conversation: ConversationSummary;
+  conversation: ConversationDetail;
   currentUserId: string | undefined;
   backHref: string;
   busy: boolean;
   titleRef: React.Ref<HTMLHeadingElement>;
   onAction: (action: HandoffAction) => void;
   onAssignMe: () => void;
+  /** Moves the focus to the reply box. */
+  onReply: () => void;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const actions = actionsFor(conversation.status, conversation.channel);
@@ -103,6 +107,8 @@ export function ThreadHeader({
     restoreFocus.current = true;
     run();
   };
+  const [handingBack, setHandingBack] = useState(false);
+  const giveBack = () => runAction(() => onAction("resume-ai"));
   const actionItems: Record<
     ThreadAction,
     { label: string; icon: React.ReactNode; run: () => void }
@@ -115,7 +121,10 @@ export function ThreadHeader({
     "resume-ai": {
       label: t("inbox.actions.resumeAi"),
       icon: <Icons.Bot aria-hidden />,
-      run: () => runAction(() => onAction("resume-ai")),
+      // The agent would never answer an open message: ask first (#1254).
+      run: conversation.lastMessageUnanswered
+        ? () => setHandingBack(true)
+        : giveBack,
     },
     resolve: {
       label: t("inbox.actions.resolve"),
@@ -138,6 +147,10 @@ export function ThreadHeader({
   // closed and given the focus back to its button, so it returns there too.
   const menuRef = useRef<HTMLButtonElement>(null);
   const afterMenu = useRef<(() => void) | null>(null);
+  const runFromMenu = (key: ThreadAction) => {
+    if (key === "resume-ai") afterMenu.current = actionItems[key].run;
+    else actionItems[key].run();
+  };
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [savingCase, setSavingCase] = useState(false);
   const now = useNow();
@@ -318,7 +331,7 @@ export function ThreadHeader({
                 key={key}
                 className={index === 0 ? "xl:hidden" : "min-[90rem]:hidden"}
                 disabled={busy}
-                onClick={actionItems[key].run}
+                onClick={() => runFromMenu(key)}
               >
                 {actionItems[key].icon}
                 {actionItems[key].label}
@@ -328,7 +341,7 @@ export function ThreadHeader({
               <DropdownMenuItem
                 key={key}
                 disabled={busy}
-                onClick={actionItems[key].run}
+                onClick={() => runFromMenu(key)}
               >
                 {actionItems[key].icon}
                 {actionItems[key].label}
@@ -368,6 +381,12 @@ export function ThreadHeader({
         open={labelsOpen}
         onOpenChange={setLabelsOpen}
         anchor={menuRef}
+      />
+      <HandBackDialog
+        open={handingBack}
+        onOpenChange={setHandingBack}
+        onReply={onReply}
+        onConfirm={giveBack}
       />
       {savingCase ? (
         <SaveCaseDialog
