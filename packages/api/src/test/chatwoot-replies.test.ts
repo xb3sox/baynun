@@ -47,6 +47,9 @@ import type { TelegramClient } from "../modules/channels/telegram/client";
 const mail = vi.hoisted(() => [] as unknown[]);
 vi.mock("@workspace/email/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/email/server")>()),
+  sendEmail: async (email: unknown) => {
+    mail.push(email);
+  },
   sendRawEmail: async (email: unknown) => {
     mail.push(email);
   },

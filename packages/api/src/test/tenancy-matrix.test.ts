@@ -159,6 +159,7 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["GET /assistant/report-settings", "admin", 200],
   ["PUT /assistant/report-settings", "admin", 422],
   ["GET /audit", "admin", 200],
+  ["GET /audit/log", "admin", 200],
   ["GET /audit/verify", "admin", 200],
   ["GET /inbox/conversations", "member", 200],
   ["GET /inbox/counts", "member", 200],

@@ -4,7 +4,9 @@ import { and, eq } from "@workspace/db";
 import { paymentAttempt, paymentEvent } from "@workspace/db/schema";
 import { logger } from "@workspace/shared/logger";
 
+import { planOfVariant } from "../moyasar/founding";
 import { BillingProvider } from "../types";
+import { FOUNDING_METADATA_KEY } from "./founding";
 import { sumRefunds } from "./refund-state";
 import { stripe } from "./sdk";
 import { subscriptionStatusChangeHandler } from "./subscription";
@@ -56,6 +58,21 @@ const findAttempt = async (tx: BillingTx, invoiceId: string) => {
 };
 
 /**
+ * Whether an invoice was paid at the Founding-50 price of `variantId`'s plan
+ * (#1081). Read from the invoice, as a full refund frees the seat (#984); its
+ * metadata outlives the coupon, so the discount itself must be there too.
+ */
+const isFoundingInvoice = (invoice: Stripe.Invoice, variantId: string) => {
+  const bought =
+    invoice.parent?.subscription_details?.metadata?.[FOUNDING_METADATA_KEY];
+  return (
+    !!bought &&
+    planOfVariant(bought) === planOfVariant(variantId) &&
+    !!invoice.total_discount_amounts?.some(({ amount }) => amount > 0)
+  );
+};
+
+/**
  * Brings an invoice's `payment_attempt` to its refunded total. A higher
  * total is new money returned: one ledger row and one audit row. A lower one
  * is a refund that was cancelled or failed after it succeeded.
@@ -93,6 +110,7 @@ const recordRefund = async (
           ? ("partially_refunded" as const)
           : ("paid" as const),
     refundedAmount: total,
+    founding: isFoundingInvoice(invoice, period.variantId),
   };
   const variant = findVariantById(period.variantId);
   const [attempt] = known

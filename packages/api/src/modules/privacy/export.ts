@@ -49,6 +49,8 @@ import { db } from "@workspace/db/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
+import { toWorkspaceEntries } from "../audit/log";
+
 export const WORKSPACE_EXPORT_FORMAT = "baynun-workspace-export-v1";
 
 /** Row caps per section (newest rows first). */
@@ -791,28 +793,20 @@ async function readSections(
     limits.usage,
   );
 
-  // The same fields the audit API shows admins, without the chain hashes.
-  const auditEvents = capped(
+  const auditRows = capped(
     await tx
-      .select({
-        id: auditEvent.id,
-        sequenceNumber: auditEvent.sequenceNumber,
-        actorType: auditEvent.actorType,
-        actorId: auditEvent.actorId,
-        action: auditEvent.action,
-        resourceType: auditEvent.resourceType,
-        resourceId: auditEvent.resourceId,
-        ipAddress: auditEvent.ipAddress,
-        userAgent: auditEvent.userAgent,
-        diff: auditEvent.diff,
-        createdAt: auditEvent.createdAt,
-      })
+      .select()
       .from(auditEvent)
       .where(eq(auditEvent.workspaceId, workspaceId))
       .orderBy(desc(auditEvent.sequenceNumber), desc(auditEvent.id))
       .limit(limits.auditEvents + 1),
     limits.auditEvents,
   );
+  // The same fields the audit API shows the workspace, without the hashes.
+  const auditEvents = {
+    ...auditRows,
+    rows: await toWorkspaceEntries(workspaceId, auditRows.rows, tx),
+  };
 
   return {
     workspace,

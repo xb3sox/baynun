@@ -61,6 +61,7 @@ import {
   alertAssignment,
   clearAnsweredAlerts,
   readConversationAlerts,
+  unreadConversationAlertId,
   visibleAlerts,
 } from "./alerts";
 import { autoAssignInTeam, openConversationCount } from "./assignment";
@@ -737,10 +738,10 @@ export async function exportConversation(
  * One conversation for the thread view. WhatsApp threads also carry the 24h
  * window and opt-out state, so the composer can offer a template instead of
  * a free-form reply Meta would refuse; Messenger and Instagram threads carry
- * their 24h window (issue #107).
+ * their 24h window (issue #107). `unreadAlertId` is the reader's own (#1061).
  */
 export async function getConversation(
-  workspaceId: string,
+  { workspaceId, userId }: Pick<InboxActor, "workspaceId" | "userId">,
   conversationId: string,
 ) {
   const rows = await summaryQuery(workspaceId)
@@ -756,19 +757,22 @@ export async function getConversation(
     await attachLabels(workspaceId, rows),
   );
   if (!summary) throw notFound();
-  const [state, metaState, records, procedure, links] = await Promise.all([
-    summary.channel === "whatsapp"
-      ? getWhatsAppThreadState(db, workspaceId, conversationId)
-      : null,
-    isMetaChannel(summary.channel)
-      ? getMetaThreadState(db, workspaceId, conversationId)
-      : null,
-    conversationRecords(workspaceId, conversationId),
-    conversationProcedure(workspaceId, conversationId),
-    ticketLinks(workspaceId, conversationId),
-  ]);
+  const [state, metaState, records, procedure, links, unreadAlertId] =
+    await Promise.all([
+      summary.channel === "whatsapp"
+        ? getWhatsAppThreadState(db, workspaceId, conversationId)
+        : null,
+      isMetaChannel(summary.channel)
+        ? getMetaThreadState(db, workspaceId, conversationId)
+        : null,
+      conversationRecords(workspaceId, conversationId),
+      conversationProcedure(workspaceId, conversationId),
+      ticketLinks(workspaceId, conversationId),
+      unreadConversationAlertId(db, { workspaceId, conversationId, userId }),
+    ]);
   return {
     ...summary,
+    unreadAlertId,
     ...records,
     ...links,
     procedure,
@@ -1040,18 +1044,22 @@ export async function markConversationRead(
     }
 
     const [after] = await tx
-      .select({ count: sql<number>`count(*)::int` })
+      .select({
+        count: sql<number>`(count(*) filter (where ${message.senderType} = 'visitor'))::int`,
+        // A handoff is a system message.
+        events: sql<number>`(count(*) filter (where ${message.senderType} = 'system'))::int`,
+      })
       .from(message)
       .where(
         and(
           inArray(message.conversationId, threadIds),
-          eq(message.senderType, "visitor"),
+          inArray(message.senderType, ["visitor", "system"]),
           isUnseen,
         ),
       );
-    // A newer customer message was not seen: an unread alert stands for it too
-    // (a burst alerts once), so the alerts stay until the agent reads it.
-    if (!after?.count) {
+    // A newer customer message or handoff was not seen: an unread alert stands
+    // for it too (a burst alerts once), so the alerts stay until it is.
+    if (!after?.count && !after?.events) {
       await readConversationAlerts(tx, {
         workspaceId: actor.workspaceId,
         conversationId,
@@ -1106,7 +1114,7 @@ export async function applyHandoffAction(
   event: InboxHandoffEvent,
 ) {
   await saveHandoffAction(actor, conversationId, event);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `applyHandoffAction`, without the read back (bulk). */
@@ -1139,7 +1147,7 @@ export async function assignConversation(
   assigneeId: string | null,
 ) {
   await saveAssignment(actor, conversationId, assigneeId);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `assignConversation`, without the read back (bulk). */
@@ -1202,7 +1210,7 @@ export async function setConversationTeam(
   teamId: string | null,
 ) {
   await saveConversationTeam(actor, conversationId, teamId);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `setConversationTeam`, without the read back (bulk). */
@@ -1491,7 +1499,7 @@ export async function updateConversationFlags(
       );
     await audit(actor, "conversation.update", conversationId, diff, tx);
   });
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 export async function addConversationLabel(
@@ -1500,7 +1508,7 @@ export async function addConversationLabel(
   labelId: string,
 ) {
   await saveLabelLink(actor, conversationId, labelId);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `addConversationLabel`, without the read back (bulk). */
@@ -1537,7 +1545,7 @@ export async function removeConversationLabel(
   labelId: string,
 ) {
   await dropLabelLink(actor, conversationId, labelId);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `removeConversationLabel`, without the read back (bulk). */
