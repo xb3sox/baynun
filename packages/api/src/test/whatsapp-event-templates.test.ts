@@ -643,6 +643,7 @@ describe("Issue #532: event templates", () => {
           templateId: tplCreatedEn,
           name: "order_created_notice",
           languageCode: "en",
+          category: "utility",
           parameters: ["Sara", o.name, "149.00 SAR"],
         },
         whatsappEvent: { event: "order_created" },
