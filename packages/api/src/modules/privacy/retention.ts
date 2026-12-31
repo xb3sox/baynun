@@ -34,6 +34,7 @@ import { getDeleteUrl } from "@workspace/storage/server";
 
 import {
   acquireWorkspaceAuditLock,
+  acquireWorkspaceAuditLocks,
   recordAuditEvent,
   tryShareEraseGate,
 } from "../audit/service";
@@ -416,10 +417,9 @@ export async function sweepExpiredConversations(
         (perWorkspace.get(row.workspaceId) ?? 0) + 1,
       );
     }
-    // Sorted, so concurrent sweeps take audit chain locks in one order.
-    for (const [workspaceId, count] of [...perWorkspace].sort(([a], [b]) =>
-      a.localeCompare(b),
-    )) {
+    // In the one order of every transaction that takes several chains.
+    await acquireWorkspaceAuditLocks(tx, perWorkspace.keys());
+    for (const [workspaceId, count] of perWorkspace) {
       await recordAuditEvent(
         {
           workspaceId,
