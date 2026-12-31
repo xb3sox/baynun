@@ -36,6 +36,7 @@ import { sendRawEmail } from "@workspace/email/server";
 import { logger } from "@workspace/shared/logger";
 import { generateId } from "@workspace/shared/utils";
 
+import { clearAnsweredAlerts } from "../../inbox/alerts";
 import { mergedThreadIds } from "../../inbox/merged-threads";
 import { isMailboxProviderError } from "./mailbox/providers";
 import { mailboxSenderFor } from "./mailbox/send";
@@ -258,6 +259,14 @@ export async function claimEmailReply(input: {
       )
       .returning({ metadata: message.metadata });
     if (!claimed) return { ok: false, reason: "not_pending" } as const;
+    // An approval is the approver's reply.
+    if (approvedBy) {
+      await clearAnsweredAlerts(tx, {
+        workspaceId: input.workspaceId,
+        conversationId: row.conversationId,
+        userId: approvedBy,
+      });
+    }
     return {
       ok: true,
       id: row.id,

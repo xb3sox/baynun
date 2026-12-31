@@ -59,6 +59,7 @@ import { findTemplate, renderTemplateBody } from "../whatsapp/templates";
 import { getWhatsAppThreadState } from "../whatsapp/window";
 import {
   alertAssignment,
+  clearAnsweredAlerts,
   readConversationAlerts,
   visibleAlerts,
 } from "./alerts";
@@ -1766,7 +1767,7 @@ export async function sendStaffReply(
       // The window closed since the check above: refuse, store nothing.
       if (!queued.queued) throw policyConflict(queued.code);
     }
-    await readConversationAlerts(tx, {
+    await clearAnsweredAlerts(tx, {
       workspaceId: actor.workspaceId,
       conversationId,
       userId: actor.userId,
@@ -2060,6 +2061,11 @@ export async function sendTemplateMessage(
       messageId: saved.id,
     });
     if (!queued.queued) throw policyConflict(queued.code);
+    await clearAnsweredAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
 
     await tx
       .update(conversation)

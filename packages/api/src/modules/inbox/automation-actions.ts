@@ -25,7 +25,7 @@ import {
   checkWhatsAppSendPolicy,
   sendWhatsAppMessage,
 } from "../whatsapp/outbox";
-import { alertAssignment, readConversationAlerts } from "./alerts";
+import { alertAssignment, clearAnsweredAlerts } from "./alerts";
 import { autoAssignInTeam } from "./assignment";
 import {
   assertAssignableMember,
@@ -372,7 +372,7 @@ async function sendCannedReply(
     if (!queued.queued) throw skip(`whatsapp.${queued.code}`);
   }
   if (source.kind === "macro") {
-    await readConversationAlerts(ctx.tx, {
+    await clearAnsweredAlerts(ctx.tx, {
       workspaceId: ctx.workspaceId,
       conversationId: ctx.conversationId,
       userId: source.userId,
