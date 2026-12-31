@@ -997,11 +997,12 @@ export async function listConversationMessages(input: {
  * becomes the number of visitor messages created after it. Exact, so a
  * visitor message that arrived after the snapshot stays unread, and
  * idempotent (the count never goes up, repeating the call is a no-op).
+ * Null when the thread had no message: every visitor message came after.
  */
 export async function markConversationRead(
   actor: InboxActor,
   conversationId: string,
-  throughMessageId: string,
+  throughMessageId: string | null,
 ) {
   await db.transaction(async (tx) => {
     const row = await assertConversation(
@@ -1016,17 +1017,21 @@ export async function markConversationRead(
       actor.workspaceId,
       conversationId,
     );
-    const [through] = await tx
-      .select({ createdAt: sql<string>`${message.createdAt}::text` })
-      .from(message)
-      .where(
-        and(
-          eq(message.id, throughMessageId),
-          inArray(message.conversationId, threadIds),
-        ),
-      )
-      .limit(1);
-    if (!through) throw notFound("Message");
+    let isUnseen: SQL | undefined;
+    if (throughMessageId !== null) {
+      const [through] = await tx
+        .select({ createdAt: sql<string>`${message.createdAt}::text` })
+        .from(message)
+        .where(
+          and(
+            eq(message.id, throughMessageId),
+            inArray(message.conversationId, threadIds),
+          ),
+        )
+        .limit(1);
+      if (!through) throw notFound("Message");
+      isUnseen = sql`(${message.createdAt}, ${message.id}) > (${through.createdAt}::timestamp, ${throughMessageId})`;
+    }
 
     const [after] = await tx
       .select({ count: sql<number>`count(*)::int` })
@@ -1035,7 +1040,7 @@ export async function markConversationRead(
         and(
           inArray(message.conversationId, threadIds),
           eq(message.senderType, "visitor"),
-          sql`(${message.createdAt}, ${message.id}) > (${through.createdAt}::timestamp, ${throughMessageId})`,
+          isUnseen,
         ),
       );
     // A newer customer message was not seen: an unread alert stands for it too
