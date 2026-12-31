@@ -2,11 +2,12 @@ import { Hono } from "hono";
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
-import { and, eq } from "@workspace/db";
+import { and, desc, eq } from "@workspace/db";
 import {
   agent,
   chatwootMapping,
   conversation,
+  message,
   organization,
   webhookDelivery,
 } from "@workspace/db/schema";
@@ -25,6 +26,7 @@ import {
   recordAuditEvent,
   recordCommittedAuditEvent,
 } from "../audit/service";
+import { customerLanguage } from "../chat/customer-language";
 import { pushAgentReply, storeAgentReply } from "./agent-reply";
 import { createChatwootEscalationAdapter } from "./chatwoot-adapter";
 import { HandoffTransitionError, transitionConversation } from "./handoff";
@@ -57,6 +59,9 @@ const chatwootPayloadSchema = z.object({
 const DELIVERED_CHANNELS = new Set<
   (typeof conversation.$inferSelect)["channel"]
 >(["email", "whatsapp", "telegram", "messenger", "instagram"]);
+
+/** How many of the customer's last messages may tell their language. */
+const LANGUAGE_LOOKBACK = 20;
 
 function isSubscribedEmail(
   escalatedTo: string | null | undefined,
@@ -418,6 +423,17 @@ export function createEscalationRouter(webhookSecret?: string) {
               )
               .limit(1);
             if (sender) {
+              const visitorMessages = await tx
+                .select({ content: message.content })
+                .from(message)
+                .where(
+                  and(
+                    eq(message.conversationId, locked.id),
+                    eq(message.senderType, "visitor"),
+                  ),
+                )
+                .orderBy(desc(message.createdAt), desc(message.id))
+                .limit(LANGUAGE_LOOKBACK);
               emailNotification = {
                 convId: locked.id,
                 workspaceId: mapping.workspaceId,
@@ -425,8 +441,13 @@ export function createEscalationRouter(webhookSecret?: string) {
                 recipientEmail: locked.escalatedTo,
                 messageContent: trimmedContent,
                 store: sender.store,
-                // The language the customer was answered in.
-                locale: sender.branding?.language ?? "ar",
+                // The customer's own language, else the agent's.
+                locale:
+                  customerLanguage({
+                    messages: visitorMessages.map(({ content }) => content),
+                  }) ??
+                  sender.branding?.language ??
+                  "ar",
               };
             }
           }
