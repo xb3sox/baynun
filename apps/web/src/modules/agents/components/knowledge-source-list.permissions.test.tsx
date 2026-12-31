@@ -67,12 +67,12 @@ const SOURCES: KnowledgeSource[] = [
   },
 ];
 
-const render = (role: string) => {
+const render = (role: string, sources = SOURCES) => {
   activeRole.current = role;
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
     <KnowledgeSourceList
-      sources={SOURCES}
+      sources={sources}
       now={Date.parse("2026-01-01T00:00:00.000Z")}
       retryingIds={new Set()}
       canSchedule={true}
@@ -91,7 +91,33 @@ const render = (role: string) => {
   return { host, labels };
 };
 
+/** A website that was read without trouble. */
+const WEBSITE: KnowledgeSource = {
+  ...SOURCES[0]!,
+  id: "w",
+  name: "https://example.com",
+  type: "url",
+  status: "ready",
+};
+
 describe("KnowledgeSourceList actions", () => {
+  // Issue #1074: a changed page should not have to wait for the schedule.
+  it("offers Refresh now on a healthy website, to roles that may add sources", () => {
+    const refresh = "agents.sources.list.refreshNow";
+    expect(render(MemberRole.OWNER, [WEBSITE]).labels).toContain(refresh);
+    expect(render(MemberRole.MEMBER, [WEBSITE]).labels).not.toContain(refresh);
+
+    // Failed: "Process again" is the one button. Text cannot be read again.
+    const failed = render(MemberRole.OWNER, [
+      { ...WEBSITE, status: "failed" },
+    ]).labels;
+    expect(failed).toContain("agents.sources.list.retry");
+    expect(failed).not.toContain(refresh);
+    expect(
+      render(MemberRole.OWNER, [{ ...WEBSITE, type: "text" }]).labels,
+    ).not.toContain(refresh);
+  });
+
   it("shows a member the list without Retry, Edit or Delete", () => {
     const { host, labels } = render(MemberRole.MEMBER);
     expect(host.querySelectorAll("li")).toHaveLength(3);

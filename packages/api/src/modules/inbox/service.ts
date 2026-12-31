@@ -76,6 +76,7 @@ import {
   storeReplyOriginal,
   translateStaffReply,
 } from "./translation";
+import { isLastMessageUnanswered } from "./unanswered";
 
 import type { AuditTx } from "../audit/service";
 import type { TelegramReplyExtras } from "../channels/telegram/outbound";
@@ -765,6 +766,10 @@ export async function getConversation(
     ...records,
     ...links,
     procedure,
+    lastMessageUnanswered: await isLastMessageUnanswered(
+      workspaceId,
+      conversationId,
+    ),
     whatsapp: state
       ? {
           connectionId: state.connectionId,
@@ -1790,8 +1795,8 @@ export async function pushChannelReply(
 }
 
 /**
- * Re-queues a failed WhatsApp, Telegram, Messenger or Instagram send (agent
- * or staff message) or staff email: WhatsApp through its send entry point,
+ * Re-queues a failed WhatsApp, Telegram, Messenger, Instagram or email send
+ * (agent or staff message): WhatsApp through its send entry point,
  * the others by `pushChannelReply` once committed (Meta's only inside its 24h
  * window; an appointment notice's email has its own retries). Only `failed`
  * outbound messages of such a conversation in the actor's workspace qualify;
@@ -1845,12 +1850,15 @@ export async function retryMessageSend(
       .limit(1)
       .for("update");
     if (!msg) throw notFound("Message");
-    const isStaffEmail =
-      row.channel === "email" && msg.senderType === "human" && !msg.isNotice;
+    const isEmailReply =
+      row.channel === "email" &&
+      !msg.isNotice &&
+      (msg.senderType === "human" ||
+        (msg.senderType === "agent" && msg.hasEmail));
     if (
       (row.channel !== "whatsapp" &&
         row.channel !== "telegram" &&
-        !isStaffEmail &&
+        !isEmailReply &&
         !isMetaChannel(row.channel)) ||
       (msg.senderType !== "agent" && msg.senderType !== "human") ||
       msg.deliveryStatus !== "failed"
@@ -1858,7 +1866,7 @@ export async function retryMessageSend(
       throw new HttpException(HttpStatusCode.CONFLICT, {
         code: "message.not_retryable",
         message:
-          "Only failed WhatsApp, Telegram, Messenger, Instagram or staff email replies can be re-sent",
+          "Only failed WhatsApp, Telegram, Messenger, Instagram or email replies can be re-sent",
       });
     }
     if (
@@ -1877,15 +1885,20 @@ export async function retryMessageSend(
 
     // Stored without one before staff replies were emailed.
     const email =
-      isStaffEmail && !msg.hasEmail
+      isEmailReply && !msg.hasEmail
         ? await staffReplyEnvelope(tx, actor.workspaceId, conversationId)
         : null;
+    // Kept on the email: a later try that sends nothing does not undo it.
+    const kept =
+      isEmailReply && msg.hasEmail && msg.errorCode === "delivery_unconfirmed"
+        ? sql`jsonb_set(${message.metadata}, '{email,mayHaveArrived}', 'true'::jsonb)`
+        : sql`${message.metadata}`;
     const [updated] = await tx
       .update(message)
       .set({
         deliveryStatus: "pending",
         // An email keeps its Message-ID: the first send may have arrived.
-        ...(isStaffEmail ? {} : { providerMessageId: null }),
+        ...(isEmailReply ? {} : { providerMessageId: null }),
         metadata:
           row.channel === "telegram"
             ? resetTelegramDelivery()
@@ -1893,7 +1906,10 @@ export async function retryMessageSend(
               ? resetMetaDelivery()
               : email
                 ? sql`(${message.metadata} - 'deliveryError') || ${JSON.stringify({ email })}::jsonb`
-                : sql`${message.metadata} - 'deliveryError'`,
+                : isEmailReply && msg.senderType === "agent"
+                  ? // Whose reply it is now: the outbox sends it.
+                    sql`jsonb_set(${kept} - 'deliveryError', '{email,approvedBy}', ${JSON.stringify(actor.userId)}::jsonb)`
+                  : sql`${kept} - 'deliveryError'`,
       })
       .where(eq(message.id, messageId))
       .returning();

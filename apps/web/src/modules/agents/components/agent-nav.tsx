@@ -26,6 +26,7 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 import { usePermission } from "~/modules/organization/hooks/use-permission";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
+import { useTestDraft } from "../hooks/use-test-draft";
 import { agents } from "../lib/api";
 import { toApiError } from "../lib/api-error";
 import { AGENT_TABS } from "../lib/playground";
@@ -170,7 +171,9 @@ export function AgentNav({ agentId }: { agentId: string }) {
     ),
   ];
   const published = detailQuery.data?.publishedVersionNumber;
-  const testing = published ?? detailQuery.data?.latestVersion?.versionNumber;
+  const newest = detailQuery.data?.latestVersion?.versionNumber;
+  const [wantsDraft] = useTestDraft();
+  const testing = wantsDraft ? newest : (published ?? newest);
 
   return (
     <PageHeader
@@ -352,7 +355,7 @@ export function AgentNav({ agentId }: { agentId: string }) {
           <p className="text-muted-foreground text-sm">
             {testing && (
               <strong>
-                {published
+                {published === testing
                   ? t("agents.review.testingLive", { number: testing })
                   : t("agents.review.testingDraft", { number: testing })}{" "}
                 ·{" "}

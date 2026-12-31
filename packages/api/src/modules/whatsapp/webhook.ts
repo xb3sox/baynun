@@ -50,13 +50,6 @@ function scheduleWithContext(c: Context, task: () => Promise<void>): boolean {
   return true;
 }
 
-const VERIFY_TOKEN_IN_URL = /(hub\.verify_token=)[^&#\s]*/g;
-
-/** Request-log redaction: the verify token is a credential. */
-export function redactWebhookSecrets(line: string): string {
-  return line.replace(VERIFY_TOKEN_IN_URL, "$1[REDACTED]");
-}
-
 /**
  * Public WhatsApp Cloud API webhook: `GET /webhook` verification handshake
  * and `POST /webhook` signed event receiver (issue #65). The 200 ack goes out

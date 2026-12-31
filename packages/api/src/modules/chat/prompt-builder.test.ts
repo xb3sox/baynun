@@ -320,6 +320,18 @@ describe("grounding rules (live evals: clinic-ortho-english, clinic-emergency-sa
     expect(prompt).toMatch(/name what they asked about/);
   });
 
+  // #1253: 3 x 90 riyals with free delivery over 250 was quoted as 295.
+  it("applies limits such as free delivery before an order total", () => {
+    const prompt = buildGroundedSystemPrompt({
+      baseInstructions: "Be helpful.",
+      refusalPhrase: "NO_ANSWER",
+      chunks: [],
+    });
+    expect(prompt).toMatch(
+      /For an order total, .*apply every rule in <context> whose limit that sum passes .*the total comes last/,
+    );
+  });
+
   // #922: golden q19/q20/q34 were refused on live runs once rule 1 told the
   // model to refuse when <context> lacked the exact detail asked for.
   describe.each(["q19", "q20", "q34"])(

@@ -21,10 +21,13 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
+import { lockChatAfterContact } from "../privacy/contact-links";
 import {
   decryptWorkspaceSecret,
   encryptWorkspaceSecret,
 } from "../tools/secrets-vault";
+
+import type { AuditTx } from "../audit/service";
 
 /** Vault AAD name: binds the envelope to this use within its workspace. */
 const SECRET_AAD = "widget_identity:secret";
@@ -246,7 +249,6 @@ export async function linkVerifiedIdentity(input: {
     return await db.transaction(async (tx): Promise<IdentityLink> => {
       const [conv] = await tx
         .select({
-          contactId: conversation.contactId,
           visitorId: conversation.visitorId,
           channel: conversation.channel,
         })
@@ -258,12 +260,11 @@ export async function linkVerifiedIdentity(input: {
             eq(conversation.agentId, input.agentId),
           ),
         )
-        .limit(1)
-        .for("update");
+        .limit(1);
       if (!conv) return "skipped";
 
-      const findVerified = async () => {
-        const [row] = await tx
+      const verifiedContact = (executor: AuditTx) =>
+        executor
           .select({ id: contact.id })
           .from(contact)
           .where(
@@ -273,28 +274,47 @@ export async function linkVerifiedIdentity(input: {
             ),
           )
           .limit(1);
-        return row ?? null;
-      };
 
-      if (conv.contactId) {
+      // A chat with no contact gets the verified one, created on first
+      // sight: it is locked before the chat, like any contact.
+      const chat = await lockChatAfterContact(tx, input, async (savepoint) => {
+        await savepoint
+          .insert(contact)
+          .values({
+            workspaceId: input.workspaceId,
+            externalId: input.externalId,
+            visitorId: conv.visitorId,
+            channel: conv.channel,
+          })
+          .onConflictDoNothing({
+            target: [contact.workspaceId, contact.externalId],
+            where: sql`${contact.externalId} IS NOT NULL`,
+          });
+        await verifiedContact(savepoint).for("key share");
+      });
+      if (!chat) return "skipped";
+
+      if (chat.contactId) {
         const [current] = await tx
           .select({ id: contact.id, externalId: contact.externalId })
           .from(contact)
           .where(
             and(
-              eq(contact.id, conv.contactId),
+              eq(contact.id, chat.contactId),
               eq(contact.workspaceId, input.workspaceId),
             ),
           )
           .limit(1)
-          .for("update");
+          // Not "update": another chat of this contact may share its lock.
+          .for("no key update");
         if (!current) return "skipped";
         if (current.externalId) {
           return current.externalId === input.externalId
             ? "linked"
             : "conflict";
         }
-        if (await findVerified()) return "skipped";
+        const [taken] = await verifiedContact(tx);
+        if (taken) return "skipped";
         const promoted = await tx
           .update(contact)
           .set({ externalId: input.externalId })
@@ -308,19 +328,7 @@ export async function linkVerifiedIdentity(input: {
         return promoted.length > 0 ? "linked" : "skipped";
       }
 
-      await tx
-        .insert(contact)
-        .values({
-          workspaceId: input.workspaceId,
-          externalId: input.externalId,
-          visitorId: conv.visitorId,
-          channel: conv.channel,
-        })
-        .onConflictDoNothing({
-          target: [contact.workspaceId, contact.externalId],
-          where: sql`${contact.externalId} IS NOT NULL`,
-        });
-      const verified = await findVerified();
+      const [verified] = await verifiedContact(tx);
       if (!verified) return "skipped";
       await tx
         .update(conversation)

@@ -10,6 +10,7 @@ import { emailChannel, emailMailbox } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
+import { recordEmailBounce } from "../outbound";
 import { runEmailAiTurn, storeInboundEmail } from "../service";
 import {
   accessTokenFor,
@@ -19,8 +20,7 @@ import {
   runDetached,
   withMailboxLock,
 } from "./clients";
-import { GRAPH_SINCE_PREFIX } from "./mail-api";
-import { isMailboxProviderError } from "./providers";
+import { GRAPH_SINCE_PREFIX, isTransient } from "./mail-api";
 import { verifyGraphClientState } from "./push-auth";
 import { dueMailboxes, renewMailboxPush, touch } from "./renewal";
 import { disconnectMailbox as deleteMailbox } from "./service";
@@ -38,21 +38,6 @@ export { ensureMailboxPush, isMailboxOAuthEnabled } from "./renewal";
 
 const MAX_MESSAGES_PER_SYNC = 50;
 
-/**
- * Worth retrying (5xx, 429, network, or 401: the token expired mid-sync and
- * the next sync refreshes it); anything else is skipped.
- */
-function isTransient(error: unknown): boolean {
-  if (!isMailboxProviderError(error)) return true;
-  if (error.code !== "http_error") return false;
-  return (
-    error.status === null ||
-    error.status === 401 ||
-    error.status === 429 ||
-    error.status >= 500
-  );
-}
-
 type IngestOutcome = "stored" | "skipped" | "transient";
 
 /** Fetches, stores and drafts one message; never throws. */
@@ -69,6 +54,9 @@ async function ingestOne(
     const email = await mail.getMessage(accessToken, id);
     // Unusable, a draft, our own sent mail, or the mailbox writing to itself.
     if (!email || email.from === channel.address) return "skipped";
+    const bounced = await recordEmailBounce(channel, email);
+    if (bounced === "recorded") return "skipped";
+    if (bounced === "sending") return "transient";
     saved = await storeInboundEmail(channel, email);
   } catch (error) {
     if (isTransient(error)) return "transient";
@@ -176,6 +164,10 @@ export async function syncMailbox(
     let handled = 0;
     let lastResumeAt: string | null = null;
     for (const change of listed.changes) {
+      if (runtime.signal?.aborted) {
+        cursor = change.resumeAt;
+        break;
+      }
       // The cap only stops between history records (Gmail) or pages
       // (Graph): a stop inside one would replay it forever.
       if (
@@ -266,6 +258,8 @@ export async function verifyGraphNotifications(
  * syncs a batch of mailboxes, oldest attempt first. That is the durable
  * retry: a push is acked before its sync runs, so mail a failed or capped
  * sync left behind is fetched here even if no more mail arrives.
+ *
+ * Replies run on `runtime.schedule`: the worker waits for them before it stops.
  */
 export async function runMailboxMaintenance(
   options: { workspaceId?: string; now?: Date; batchSize?: number } = {},
@@ -281,6 +275,7 @@ export async function runMailboxMaintenance(
   const renewal = await renewMailboxPush(options, runtime);
   let synced = 0;
   for (const { id } of catchUp) {
+    if (runtime.signal?.aborted) break;
     synced += await syncMailbox(id, runtime).catch((error: unknown) => {
       logFailure(error, "Mailbox catch-up sync failed", id);
       return 0;

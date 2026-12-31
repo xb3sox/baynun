@@ -32,7 +32,7 @@ export function MacroMenu({
     ...automation.queries.macros(organizationId),
     enabled: opened,
   });
-  const run = useRunMacro(organizationId);
+  const { run, isRunning } = useRunMacro(organizationId, conversationId);
   const macros = query.data?.macros ?? [];
 
   return (
@@ -41,7 +41,7 @@ export function MacroMenu({
         if (open) setOpened(true);
       }}
     >
-      <DropdownMenuSubTrigger disabled={run.isPending}>
+      <DropdownMenuSubTrigger disabled={isRunning}>
         <Icons.Zap aria-hidden />
         {t("automation.macros.run")}
       </DropdownMenuSubTrigger>
@@ -65,14 +65,8 @@ export function MacroMenu({
           macros.map((macro) => (
             <DropdownMenuItem
               key={macro.id}
-              disabled={run.isPending}
-              onClick={() =>
-                run.mutate({
-                  organizationId,
-                  macroId: macro.id,
-                  conversationId,
-                })
-              }
+              disabled={isRunning}
+              onClick={() => run(macro.id)}
             >
               <span dir="auto" className="truncate">
                 {macro.name}

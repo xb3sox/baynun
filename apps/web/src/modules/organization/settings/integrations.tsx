@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useId, useState } from "react";
 
+import { DEFAULT_WEBHOOK_EVENTS } from "@workspace/api/lib/webhook-defaults";
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Badge } from "@workspace/ui-web/badge";
@@ -580,7 +581,9 @@ function WebhooksCard({
   const queryClient = useQueryClient();
   const urlId = useId();
   const [url, setUrl] = useState("");
-  const [events, setEvents] = useState<WebhookEvent[]>(["message.created"]);
+  const [events, setEvents] = useState<WebhookEvent[]>([
+    ...DEFAULT_WEBHOOK_EVENTS,
+  ]);
   const [created, setCreated] = useState<string | null>(null);
   const queryKey = [KEY, organizationId, "webhooks"];
   const query = useQuery({

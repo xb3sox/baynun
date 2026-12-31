@@ -114,6 +114,17 @@
       "date": "Day",
       "conversations": "Conversations"
     },
+    "paused": {
+      "all": {
+        "title": "Automatic replies are paused",
+        "body": "You used all of this month's AI credits. Your agent replies again on {{date}}."
+      },
+      "new": {
+        "title": "Automatic replies are paused in new conversations",
+        "body": "You reached this month's conversation limit. Your agent still replies in conversations it already answered this month. It replies in new ones again on {{date}}."
+      },
+      "action": "Open Billing"
+    },
     "attention": {
       "title": "Needs your attention",
       "empty": "Nothing needs your attention right now.",
@@ -355,6 +366,8 @@
     "defaultName": "Agent",
     "knowledgeLoadError": "Failed to load knowledge sources",
     "knowledgeEmptyTitle": "No knowledge sources yet",
+    "draftToggle": "Test the draft",
+    "draftHint": "Answers use your unpublished changes. Customers still get the live version. Switching starts a new conversation.",
     "strictToggle": "Strict mode",
     "strictHint": "The agent declines unless a source matches the question closely (0.75 or more).",
     "playgroundEmpty": "Ask about a product or policy, then check the source.",
@@ -1436,6 +1449,7 @@
         "noReason": "No specific reason was recorded.",
         "addAgain": "Delete this source and add it again.",
         "retry": "Process again",
+        "refreshNow": "Refresh now",
         "retried": "Queued to be read again",
         "refreshFailed": "The last refresh failed. Your agent still answers from the previous version.",
         "delete": "Delete {{name}}",
@@ -1935,7 +1949,12 @@
       "changed": "This version changed. Close the dialog and review the latest edits.",
       "cancel": "Cancel",
       "history": "Version history",
-      "scope": "Only flows are restored to a new draft. Review them before publishing.",
+      "scope": "Restoring copies a version into a new draft. Customers see no change until you publish it.",
+      "restore": "Restore",
+      "restoreLabel": "Restore version {{number}}",
+      "restoreTitle": "Restore version {{number}}?",
+      "restoreDescription": "Its instructions, model, tone, procedures and flows replace the current draft. Customers see no change until you publish.",
+      "restored": "Version restored as a draft. Publish to make it live.",
       "setup": "The name updates immediately. Publish to apply instructions and tone.",
       "owner": "Only the workspace owner can publish.",
       "preview": "Private test. No message goes to customers.",
@@ -2048,6 +2067,13 @@
       "reopen": "Conversation reopened",
       "assignMe": "Conversation assigned to you"
     },
+    "handBack": {
+      "title": "Give back without replying?",
+      "description": "The customer's last message has no reply yet. The agent won't answer it: it replies only when they write again.",
+      "reply": "Reply first",
+      "confirm": "Give back anyway",
+      "stillOpen": "The customer's last message still has no reply. The agent replies only when they write again."
+    },
     "externalHint": "This conversation is handled in the external support inbox, so it cannot be changed here.",
     "chatwootHint": "This conversation comes from Chatwoot. To reply or take it over, open it in Chatwoot.",
     "thread": {
@@ -2146,6 +2172,11 @@
           "refused": "Not sent: the mail server refused this email. Try again shortly.",
           "unconfirmed": "The mail server did not confirm this email. Check before sending again.",
           "connection": "Not sent: this email inbox is disabled or disconnected.",
+          "mailboxUnreachable": "Not sent: the connected mailbox could not be reached. Try again shortly.",
+          "bouncedAddress": "Not delivered: the customer's address does not take email. Check it for a typo.",
+          "bouncedSender": "Not delivered: the customer's mail server did not accept this inbox's address.",
+          "bouncedBlocked": "Not delivered: the customer's mail server blocked this email.",
+          "bounced": "Not delivered: the customer's mail server sent this email back.",
           "noRecipient": "Not sent: this conversation has no customer email to reply to.",
           "stale": "Not sent: this reply was saved but never emailed.",
           "generic": "This email could not be sent."
@@ -2197,6 +2228,7 @@
     "errorWindowClosed": "The 24-hour reply window has closed. Send an approved template instead.",
     "errorMetaWindowClosed": "Meta's 24-hour reply window has closed. The customer has to message again before you can reply.",
     "errorOptedOut": "This customer opted out of WhatsApp messages from your business.",
+    "errorEmailUnconfirmed": "This email may have been sent. Check with the customer before sending it again.",
     "errorTemplate": "This template cannot be sent. Check it is approved and every value is filled.",
     "errorLabelConflict": "A label with this name already exists.",
     "errorCannedConflict": "A canned reply with this title already exists. Choose a different title.",
@@ -4032,6 +4064,11 @@
     "routeTitle": "Change the answering agent?",
     "routeBody": "New messages to {{number}} will go to {{to}} instead of {{from}}."
   },
+  "connectReturn": {
+    "cancelled": "You cancelled, so nothing was connected or changed.",
+    "failed": "We could not finish connecting.",
+    "retry": "Try again"
+  },
   "integrations": {
     "title": "Integrations",
     "description": "Connect your store and tools to this workspace.",
@@ -4084,7 +4121,7 @@
       "description": "We send a signed POST request to your HTTPS address when the events you pick happen. Failed deliveries are retried with increasing delays.",
       "events": {
         "legend": "Events to send",
-        "message_created": "New agent reply",
+        "message_created": "Reply to an API message",
         "conversation_created": "New conversation",
         "conversation_handed_off": "A conversation needs a person",
         "conversation_resolved": "Conversation resolved",

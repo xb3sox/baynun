@@ -60,6 +60,7 @@ import {
 } from "../leads/service";
 import { moveMissionContacts } from "../missions/merge";
 import { contactConversations, contactLeads } from "../privacy/contact-links";
+import { moveCampaignRecipients } from "../whatsapp/campaign-merge";
 import {
   ContactImportError,
   MAX_REPORTED_ERRORS,
@@ -1199,8 +1200,8 @@ async function moveOptOuts(
 
 /**
  * Merges `sourceId` into `targetId` (staff decision): conversations, leads,
- * appointments, calls, notes and the opt-outs of every channel move to the
- * target, which keeps its own values and fills its gaps from the source;
+ * appointments, calls, notes, campaign places and the opt-outs of every
+ * channel move to the target, which keeps its own values and fills its gaps from the source;
  * then the source is deleted. Chats and leads of the source's browser that
  * no contact claims move too, by the rules of a contact erase (#1095), unless
  * a third contact shares that browser. Two different phones or two trusted
@@ -1291,6 +1292,7 @@ export async function mergeContacts(
     // then the chat.
     const ids = { workspaceId: ws, targetId, sourceId };
     await moveMissionContacts(tx, ids);
+    await moveCampaignRecipients(tx, ids);
 
     // Another contact of the same browser (two website users who share it):
     // a chat or lead nobody claims may be theirs, so it stays unclaimed.

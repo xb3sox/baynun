@@ -82,6 +82,9 @@ measured against.
   erase finds them (#1027). Deleting an agent does the same. Each pass that
   deletes
   writes `conversation.retention_deleted` (a count) to the audit log.
+- Home and the assistant compare with an earlier period only when none of it
+  was past the window then or now: `getChatsKeptFrom` reads the earlier
+  settings from the audit log (#1221).
 - Not swept yet: contacts, leads, notifications, usage events. A versioned
   bucket keeps old object versions after a delete; keep versioning off or
   add a lifecycle rule for `workspaces/*/conversations/`.
@@ -184,7 +187,9 @@ Kept on purpose:
   open, then any other skip. One follow-up goes on per number, bot or Page,
   and a reply not judged yet in any of the person's chats there is judged
   before the next message, also when it came after its mission ended (#1120).
-  Campaign and call-campaign rows of the merged contact are deleted.
+  WhatsApp campaign places move too (#1123): a campaign that had both keeps one
+  row, a sent one first, then one still to send, so nobody gets it twice.
+  Call-campaign rows of the merged contact are deleted.
 - Inbound webhook bodies are never stored, so there is nothing to erase.
 - Work in flight: a message, tool call, question or reply event of an erased
   conversation waits for the erase, then stores nothing. An inbound message
