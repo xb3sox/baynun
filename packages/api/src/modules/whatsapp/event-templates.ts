@@ -686,6 +686,7 @@ export async function dispatchWhatsAppEvent(
     templateId: template.id,
     name: template.name,
     languageCode: template.languageCode,
+    category: template.category,
     parameters,
   };
   const [saved] = await tx
