@@ -67,8 +67,9 @@ measured against.
   owner and legal decision (the policy text changes with it).
 - The worker sweep (`runRetentionSweepLoop`, hourly, 100 per pass, a full
   batch runs the next pass at once, SKIP LOCKED so replicas can share it;
-  conversations held by a contact erase or merge are left out until the next
-  hour while the run goes on with the others)
+  conversations held by a contact erase or merge, or of a workspace being
+  deleted (#1237), are left out until the next hour while the run goes on
+  with the others)
   deletes a conversation once every activity is older than the window: its
   last message time, each message and attachment, and each appointment
   change. A pending outbound message or an upcoming appointment keeps it.

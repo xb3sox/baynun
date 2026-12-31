@@ -34,7 +34,12 @@ import {
 import { db } from "@workspace/db/server";
 import { getDeleteUrl } from "@workspace/storage/server";
 
-import { acquireWorkspaceAuditLock, recordAuditEvent } from "../audit/service";
+import {
+  acquireWorkspaceAuditLock,
+  acquireWorkspaceAuditLocks,
+  recordAuditEvent,
+  tryShareEraseGate,
+} from "../audit/service";
 import {
   keepContactLinks,
   lockChatContacts,
@@ -169,7 +174,10 @@ export interface RetentionSweepResult {
   deleted: number;
   /** Candidates left for a later pass (file not deleted, new activity, busy). */
   skipped: number;
-  /** The skipped ones that another transaction (an erase, a merge) held. */
+  /**
+   * The skipped ones that another transaction (an erase, a merge) held, or
+   * whose workspace is being erased.
+   */
   held: string[];
   filesDeleted: number;
 }
@@ -288,6 +296,7 @@ function expiredConversation(now: Date): SQL {
  * link cleared, and the contact's id written on them and on the webhook
  * events and notifications about the thread, so a later contact erase still
  * finds them (#1027). Several worker instances may run it: locks SKIP LOCKED.
+ * A workspace being erased is passed over: its rows go with it (#1237).
  */
 export async function sweepExpiredConversations(
   options: RetentionSweepOptions = {},
@@ -300,7 +309,7 @@ export async function sweepExpiredConversations(
     : undefined;
 
   const candidates = await db
-    .select({ id: conversation.id })
+    .select({ id: conversation.id, workspaceId: conversation.workspaceId })
     .from(conversation)
     .innerJoin(organization, eq(organization.id, conversation.workspaceId))
     .where(
@@ -345,6 +354,19 @@ export async function sweepExpiredConversations(
   }
 
   return db.transaction(async (tx) => {
+    // Before any row lock: deleting a chat needs the organization row, which
+    // an erase deletes before its chats (40P01).
+    const beingErased = new Set<string>();
+    for (const workspaceId of new Set(candidates.map((c) => c.workspaceId))) {
+      if (!(await tryShareEraseGate(tx, workspaceId))) {
+        beingErased.add(workspaceId);
+      }
+    }
+    const untouchable = new Set(
+      candidates
+        .filter((chat) => beingErased.has(chat.workspaceId))
+        .map((chat) => chat.id),
+    );
     const eligible = candidateIds.filter((id) => !fileFailed.has(id));
     const deletedRows: { id: string; workspaceId: string }[] = [];
     let held: string[] = [];
@@ -353,9 +375,14 @@ export async function sweepExpiredConversations(
       // waiting for it would hold up every workspace.
       const owners = new Map(
         (
-          await lockChatContacts(tx, inArray(conversation.id, eligible), {
-            skipLocked: true,
-          })
+          await lockChatContacts(
+            tx,
+            inArray(
+              conversation.id,
+              eligible.filter((id) => !untouchable.has(id)),
+            ),
+            { skipLocked: true },
+          )
         ).map((chat) => [chat.conversationId, chat.contactId]),
       );
       const locked = await tx
@@ -408,10 +435,16 @@ export async function sweepExpiredConversations(
     }
 
     // A row whose file is gone goes too, even where its thread stays.
-    if (filesGone.size > 0) {
-      await tx
-        .delete(messageAttachment)
-        .where(inArray(messageAttachment.id, [...filesGone]));
+    const goneRows = files.filter(
+      (file) => filesGone.has(file.id) && !untouchable.has(file.conversationId),
+    );
+    if (goneRows.length > 0) {
+      await tx.delete(messageAttachment).where(
+        inArray(
+          messageAttachment.id,
+          goneRows.map((file) => file.id),
+        ),
+      );
     }
 
     const perWorkspace = new Map<string, number>();
@@ -421,10 +454,9 @@ export async function sweepExpiredConversations(
         (perWorkspace.get(row.workspaceId) ?? 0) + 1,
       );
     }
-    // Sorted, so concurrent sweeps take audit chain locks in one order.
-    for (const [workspaceId, count] of [...perWorkspace].sort(([a], [b]) =>
-      a.localeCompare(b),
-    )) {
+    // In the one order of every transaction that takes several chains.
+    await acquireWorkspaceAuditLocks(tx, perWorkspace.keys());
+    for (const [workspaceId, count] of perWorkspace) {
       await recordAuditEvent(
         {
           workspaceId,
