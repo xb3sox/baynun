@@ -122,6 +122,18 @@ describe("email channel parsing (#108)", () => {
     ).toBeNull();
   });
 
+  it("keeps an email without text that has a subject or a file (#1062)", () => {
+    const headers = "Message-ID: <file@mail.example.com>";
+    const form = { from: "sara@example.com", text: "", headers };
+    expect(
+      parseInboundEmail({ ...form, subject: "Invoice" }, "form"),
+    ).toMatchObject({ subject: "Invoice", text: "" });
+    expect(
+      parseInboundEmail({ ...form, attachments: "1" }, "form"),
+    ).toMatchObject({ subject: "", text: "" });
+    expect(parseInboundEmail({ ...form, attachments: "0" }, "form")).toBeNull();
+  });
+
   it("converts HTML to text without choking on unclosed blocks", () => {
     expect(htmlToText("a<br>b<!-- hidden -->c<script>x()</script>d")).toBe(
       "a\nbcd",

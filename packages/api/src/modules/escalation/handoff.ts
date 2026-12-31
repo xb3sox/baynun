@@ -650,6 +650,32 @@ export async function withAiTurnGuard<T>(
 }
 
 /**
+ * A stored channel message the agent cannot answer goes to staff (#1061),
+ * once: a redelivery, a later message or a turn someone already took is a
+ * no-op.
+ */
+export async function handOffUnanswered(input: {
+  workspaceId: string;
+  conversationId: string;
+  channel: string;
+  recorded: { messageId: string; aiAnswers: boolean };
+  reason: string;
+}): Promise<void> {
+  if (!input.recorded.aiAnswers) return;
+  await withAiTurnGuard(
+    {
+      workspaceId: input.workspaceId,
+      conversationId: input.conversationId,
+      visitorMessageId: input.recorded.messageId,
+    },
+    (tx) => handOffToStaff(tx, input),
+  );
+}
+
+/** Why a message to a draft, paused or archived agent went to staff. */
+export const AGENT_NOT_LIVE_REASON = "agent_not_live";
+
+/**
  * Polls turn validity while a model stream is open and calls `onLost` once
  * (e.g. to abort the generation) after a transition took the turn away.
  * Returns a stop function; it also stops itself after `maxMs`.

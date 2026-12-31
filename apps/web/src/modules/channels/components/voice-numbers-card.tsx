@@ -38,6 +38,7 @@ import {
   validateVoiceNumberDraft,
   voiceNumberState,
 } from "../lib/voice";
+import { AgentNotLive } from "./agent-not-live";
 import { ConfirmAction } from "./confirm-action";
 import {
   useNow,
@@ -47,12 +48,8 @@ import {
 
 import type { VoiceNumber } from "../lib/api";
 import type { VoiceNumberDraft, VoiceNumberErrors } from "../lib/voice";
+import type { AgentOption } from "./agent-not-live";
 import type { VoiceVerifyTarget } from "./voice-number-verify";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
 
 const EMPTY: VoiceNumberDraft = { agentId: "", phoneNumber: "" };
 
@@ -164,6 +161,7 @@ export function VoiceNumbersCard({
                     organizationId={organizationId}
                     number={number}
                     agentName={nameOf(number.agentId)}
+                    agents={agents}
                     now={now}
                     onVerify={(target) =>
                       // Reopening the open number keeps its resend wait.
@@ -401,12 +399,14 @@ function NumberRow({
   organizationId,
   number,
   agentName,
+  agents,
   now,
   onVerify,
 }: {
   organizationId: string;
   number: VoiceNumber;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
   now: number;
   onVerify: (target: VoiceVerifyTarget) => void;
 }) {
@@ -473,6 +473,7 @@ function NumberRow({
           {t("channels.whatsapp.routedTo")}{" "}
           <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
         </p>
+        <AgentNotLive agents={agents} agentId={number.agentId} kind="calls" />
         <div className="flex items-start gap-2">
           <Switch
             id={switchId}

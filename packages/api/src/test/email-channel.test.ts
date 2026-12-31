@@ -55,6 +55,7 @@ import {
 import { createEscalationRouter } from "../modules/escalation/webhook";
 import { retryMessageSend } from "../modules/inbox/service";
 import { onError } from "../utils/on-error";
+import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -732,6 +733,74 @@ describe("Issue #108: email channel", () => {
     );
     expect(conflict.code).toBe("email.address_taken");
   });
+
+  it("puts an email to an agent that is not live in the waiting list, once (issue #1061)", async () => {
+    const mail = {
+      from: `noura-${RUN_ID}@example.com`,
+      subject: "Hours",
+      text: "Open today?",
+      messageId: `<p1-${RUN_ID}@mail.example.com>`,
+    };
+    let stored: { conversationId: string } | undefined;
+    await withAgentStatus(agentA, "paused", async () => {
+      stored = await json<{ conversationId: string }>(
+        postInbound(token, mail),
+        200,
+      );
+      await postInbound(token, mail);
+    });
+    expect(await staffStateOf(stored!.conversationId)).toEqual(
+      handedOff("agent_not_live"),
+    );
+    expect(spy.modelCalls).toHaveLength(0);
+
+    // An out-of-office answer is never one to hand over.
+    await withAgentStatus(agentA, "paused", async () => {
+      stored = await json<{ conversationId: string }>(
+        postInbound(token, {
+          ...mail,
+          from: `away-${RUN_ID}@example.com`,
+          messageId: `<p2-${RUN_ID}@mail.example.com>`,
+          autoSubmitted: "auto-replied",
+        }),
+        200,
+      );
+    });
+    expect((await staffStateOf(stored!.conversationId)).alerts).toEqual([]);
+  });
+
+  it.each([
+    { title: "with only a subject", subject: "Invoice", content: "Invoice" },
+    { title: "with only a file", hasAttachments: true, content: "[file]" },
+  ])(
+    "hands an email $title to an agent that is not live to staff, once (issue #1061)",
+    async ({ title: _title, content, ...parts }) => {
+      const id = `file-paused-${content.length}-${RUN_ID}`;
+      const mail = {
+        ...parts,
+        from: `${id}@example.com`,
+        text: "",
+        messageId: `<${id}@mail.example.com>`,
+      };
+      let conversationId = "";
+      await withAgentStatus(agentA, "paused", async () => {
+        const stored = await json<{ conversationId: string }>(
+          postInbound(token, mail),
+          200,
+        );
+        conversationId = stored.conversationId;
+        await json(postInbound(token, mail), 200);
+      });
+      expect((await messagesOf(conversationId))[0]).toMatchObject({
+        senderType: "visitor",
+        content,
+      });
+      expect(await staffStateOf(conversationId)).toEqual(
+        handedOff("agent_not_live"),
+      );
+      expect(spy.modelCalls).toHaveLength(0);
+    },
+  );
 
   it.each([
     { act: "approving", isMerged: false },

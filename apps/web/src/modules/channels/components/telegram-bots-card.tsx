@@ -33,16 +33,13 @@ import { channels } from "../lib/api";
 import { isPublicHttpsUrl } from "../lib/state";
 import { telegramBotLink, validateTelegramBotDraft } from "../lib/telegram";
 import { useChannelsErrorText } from "../lib/use-channels-error";
+import { AgentNotLive } from "./agent-not-live";
 import { ConfirmAction } from "./confirm-action";
 import { SecretInput } from "./secret-input";
 
 import type { TelegramBot } from "../lib/api";
 import type { TelegramBotDraft, TelegramBotErrors } from "../lib/telegram";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 const EMPTY: TelegramBotDraft = { agentId: "", botToken: "" };
 
@@ -137,6 +134,7 @@ export function TelegramBotsCard({
                       organizationId={organizationId}
                       bot={bot}
                       agentName={nameOf(bot.agentId)}
+                      agents={agents}
                     />
                   ))}
                 </ul>
@@ -315,10 +313,12 @@ function BotRow({
   organizationId,
   bot,
   agentName,
+  agents,
 }: {
   organizationId: string;
   bot: TelegramBot;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -371,6 +371,7 @@ function BotRow({
           {t("channels.whatsapp.routedTo")}{" "}
           <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
         </p>
+        <AgentNotLive agents={agents} agentId={bot.agentId} kind="messages" />
       </div>
       <ConfirmAction
         trigger={

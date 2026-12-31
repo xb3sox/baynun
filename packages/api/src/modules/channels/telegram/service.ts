@@ -36,7 +36,11 @@ import {
   assertAgentInWorkspace,
   executeGroundedChatTurn,
 } from "../../chat/service";
-import { recordVisitorMessage } from "../../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../../escalation/handoff";
 import { recordMissionReply } from "../../missions/service";
 import { encryptWorkspaceSecret } from "../../tools/secrets-vault";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
@@ -560,7 +564,17 @@ export async function runTelegramTurn(
         ),
       )
       .limit(1);
-    if (!foundAgent) return;
+    if (!foundAgent) {
+      if (update.type === "start") return;
+      await handOffUnanswered({
+        workspaceId: channel.workspaceId,
+        conversationId: stored.conversationId,
+        channel: "telegram",
+        recorded: stored.recorded,
+        reason: AGENT_NOT_LIVE_REASON,
+      });
+      return;
+    }
 
     if (update.type === "start") {
       if (stored.recorded.aiAnswers) {

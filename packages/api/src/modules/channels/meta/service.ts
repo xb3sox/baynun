@@ -57,7 +57,11 @@ import {
   assertAgentInWorkspace,
   executeGroundedChatTurn,
 } from "../../chat/service";
-import { recordVisitorMessage } from "../../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../../escalation/handoff";
 import { recordMissionReply } from "../../missions/service";
 import {
   decryptWorkspaceSecret,
@@ -1084,7 +1088,6 @@ export async function runMetaTurn(
 ): Promise<void> {
   const { event } = stored;
   try {
-    if (!event.aiText) return;
     // A redelivery that arrives after the window closed is not answered.
     if (!isServiceWindowOpen(event.sentAt ?? new Date())) return;
     const [foundAgent] = await db
@@ -1098,7 +1101,17 @@ export async function runMetaTurn(
         ),
       )
       .limit(1);
-    if (!foundAgent) return;
+    if (!foundAgent) {
+      await handOffUnanswered({
+        workspaceId: channel.workspaceId,
+        conversationId: stored.conversationId,
+        channel: event.platform,
+        recorded: stored.recorded,
+        reason: AGENT_NOT_LIVE_REASON,
+      });
+      return;
+    }
+    if (!event.aiText) return;
 
     const res = await executeGroundedChatTurn({
       foundAgent,

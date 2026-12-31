@@ -72,6 +72,7 @@ import { decryptWorkspaceSecret } from "../modules/tools/secrets-vault";
 import { computeMetaSignature } from "../modules/whatsapp/service";
 import { onError } from "../utils/on-error";
 import { holdAuditChains } from "./audit-chain-hold";
+import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -1913,6 +1914,40 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
         expect.stringContaining("rate limited"),
       );
       warn.mockRestore();
+    });
+
+    it("puts a photo to an agent that is not live in the waiting list (issue #1061)", async () => {
+      const senderId = metaId("68");
+      await withAgentStatus(agentA, "paused", () =>
+        postSigned(
+          recordedDm("webhook-instagram-image", {
+            accountId: pageA.igId,
+            senderId,
+          }),
+        ),
+      );
+      const thread = await metaThread(orgA, "instagram", senderId);
+      expect(await staffStateOf(thread!.conversation.id)).toEqual(
+        handedOff("agent_not_live"),
+      );
+      expect(spy.modelCalls).toHaveLength(0);
+    });
+
+    it("puts a DM to an agent that is not live in the waiting list, once (issue #1061)", async () => {
+      const senderId = metaId("67");
+      const dm = recordedDm("webhook-messenger-text", {
+        accountId: pageA.id,
+        senderId,
+      });
+      await withAgentStatus(agentA, "draft", async () => {
+        await postSigned(dm);
+        await postSigned(dm);
+      });
+      const thread = await metaThread(orgA, "messenger", senderId);
+      expect(await staffStateOf(thread!.conversation.id)).toEqual(
+        handedOff("agent_not_live"),
+      );
+      expect(spy.modelCalls).toHaveLength(0);
     });
 
     it("keeps a shared Instagram post as a shared post", async () => {

@@ -53,6 +53,7 @@ import {
 import { createWhatsAppWebhookRouter } from "../modules/whatsapp/webhook";
 import { getWhatsAppThreadState } from "../modules/whatsapp/window";
 import { onError } from "../utils/on-error";
+import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -1249,6 +1250,87 @@ describe("Issue #65: WhatsApp inbound webhook", () => {
       expect(reply).toMatchObject({
         content: AI_TEXT,
         deliveryStatus: "pending",
+      });
+    });
+
+    it.each([
+      { type: "image", from: "966500001063" },
+      { type: "audio", from: "966500001064" },
+    ])(
+      "puts a message of type $type to an agent that is not live in the waiting list (issue #1061)",
+      async ({ type, from }) => {
+        await withAgentStatus(agentA, "paused", () =>
+          postSigned(
+            payload(
+              change(connA.phoneNumberId, [
+                { from, type, extra: { [type]: { id: "media-1" } } },
+              ]),
+            ),
+            SECRET_A,
+          ),
+        );
+        const thread = await threadFor(orgA, `+${from}`);
+        expect(await staffStateOf(thread.conversation.id)).toEqual(
+          handedOff("agent_not_live"),
+        );
+        expect(spy.modelCalls).toHaveLength(0);
+      },
+    );
+
+    it("leaves a reaction to an agent that is not live alone", async () => {
+      const from = "966500001065";
+      await withAgentStatus(agentA, "paused", () =>
+        postSigned(
+          payload(
+            change(connA.phoneNumberId, [
+              {
+                from,
+                type: "reaction",
+                extra: { reaction: { emoji: "👍", message_id: "wamid.x" } },
+              },
+            ]),
+          ),
+          SECRET_A,
+        ),
+      );
+      const thread = await threadFor(orgA, `+${from}`);
+      expect(await staffStateOf(thread.conversation.id)).toEqual({
+        status: "active",
+        reason: null,
+        alerts: [],
+      });
+    });
+
+    it("puts a message to an agent that is not live in the waiting list, once (issue #1061)", async () => {
+      const from = "966500001061";
+      await withAgentStatus(agentA, "paused", async () => {
+        for (const body of ["Hours?", "Hello?"]) {
+          await postSigned(
+            payload(change(connA.phoneNumberId, [{ from, body }])),
+            SECRET_A,
+          );
+        }
+      });
+      const thread = await threadFor(orgA, `+${from}`);
+      expect(await staffStateOf(thread.conversation.id)).toEqual(
+        handedOff("agent_not_live"),
+      );
+      expect(spy.modelCalls).toHaveLength(0);
+    });
+
+    it("leaves an opt-out keyword to an agent that is not live alone", async () => {
+      const from = "966500001062";
+      await withAgentStatus(agentA, "paused", () =>
+        postSigned(
+          payload(change(connA.phoneNumberId, [{ from, body: "STOP" }])),
+          SECRET_A,
+        ),
+      );
+      const thread = await threadFor(orgA, `+${from}`);
+      expect(await staffStateOf(thread.conversation.id)).toEqual({
+        status: "active",
+        reason: null,
+        alerts: [],
       });
     });
 
