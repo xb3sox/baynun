@@ -1027,11 +1027,6 @@ export async function markConversationRead(
       )
       .limit(1);
     if (!through) throw notFound("Message");
-    await readConversationAlerts(tx, {
-      workspaceId: actor.workspaceId,
-      conversationId,
-      userId: actor.userId,
-    });
 
     const [after] = await tx
       .select({ count: sql<number>`count(*)::int` })
@@ -1043,6 +1038,15 @@ export async function markConversationRead(
           sql`(${message.createdAt}, ${message.id}) > (${through.createdAt}::timestamp, ${throughMessageId})`,
         ),
       );
+    // A newer customer message was not seen: an unread alert stands for it too
+    // (a burst alerts once), so the alerts stay until the agent reads it.
+    if (!after?.count) {
+      await readConversationAlerts(tx, {
+        workspaceId: actor.workspaceId,
+        conversationId,
+        userId: actor.userId,
+      });
+    }
     const unread = Math.min(row.unreadCount, after?.count ?? 0);
     if (unread === row.unreadCount) return;
     await tx
