@@ -11,11 +11,20 @@ export interface EmailBounce {
   status: string | null;
   /** Message-ID of the returned email; null when the notice names none. */
   messageId: string | null;
+  /** Which send of that email came back (`ATTEMPT_HEADER`); null when unsaid. */
+  attemptId: string | null;
 }
+
+/** Header of our replies: every send of one has its own, on one Message-ID. */
+export const ATTEMPT_HEADER = "X-Reply-Attempt";
 
 const STATUS_PART =
   /^content-type:[ \t]*message\/(?:global-)?delivery-status\b/im;
 const RETURNED_ID = /^message-id:\s*(<[^<>\s]{1,996}>)/im;
+const RETURNED_ATTEMPT = new RegExp(
+  String.raw`^${ATTEMPT_HEADER}:[ \t]*([\w-]{1,100})[ \t]*$`,
+  "im",
+);
 const RECIPIENT = /^(?:final|original)-recipient:[^;\n]*;\s*<?([^\s<>]+)>?/gim;
 const STATUS = /^status:\s*(\d\.\d{1,3}\.\d{1,3})/im;
 
@@ -46,11 +55,23 @@ export function parseBounce(raw: string): EmailBounce | null {
     ),
   );
   if (recipients.length === 0) return null;
+  // The returned email, or its headers, comes after the status. A later id
+  // belongs to an email inside it.
+  const returned = text.slice(end);
+  const id = RETURNED_ID.exec(returned);
   return {
     recipients: [...new Set(recipients)],
     status: STATUS.exec(failed[0] ?? "")?.[1] ?? null,
-    // The returned email, or its headers, comes after the status. A later id
-    // belongs to an email inside it.
-    messageId: RETURNED_ID.exec(text.slice(end))?.[1] ?? null,
+    messageId: id?.[1] ?? null,
+    attemptId: id
+      ? (RETURNED_ATTEMPT.exec(headersAround(returned, id.index))?.[1] ?? null)
+      : null,
   };
+}
+
+/** The header block that holds the line at `index`. */
+function headersAround(text: string, index: number): string {
+  const start = text.lastIndexOf("\n\n", index);
+  const end = text.indexOf("\n\n", index);
+  return text.slice(Math.max(start, 0), end === -1 ? undefined : end);
 }

@@ -7,7 +7,7 @@
  */
 import * as z from "zod";
 
-import { isDeliveryReport, parseBounce } from "../bounce";
+import { ATTEMPT_HEADER, isDeliveryReport, parseBounce } from "../bounce";
 import { htmlToText, parseInboundEmail } from "../parse";
 import { isMailboxProviderError, mailboxProviderError } from "./providers";
 import { generateGraphClientState } from "./push-auth";
@@ -85,6 +85,8 @@ export interface MailboxReply {
   text: string;
   /** Our Message-ID, angle brackets included. */
   messageId: string;
+  /** Which send of that Message-ID this is: a bounce notice returns it. */
+  attemptId?: string;
   inReplyTo?: string | null;
   references?: string[];
 }
@@ -179,6 +181,7 @@ export function buildReplyMime(
     `Subject: ${headerText(reply.subject)}`,
     `Date: ${date.toUTCString()}`,
     `Message-ID: ${messageId}`,
+    ...(reply.attemptId ? [`${ATTEMPT_HEADER}: ${reply.attemptId}`] : []),
     // One id per folded line: a long id or thread never makes an over-long line.
     ...(inReplyTo ? [`In-Reply-To:${FOLD}${inReplyTo}`] : []),
     ...(references.length > 0
