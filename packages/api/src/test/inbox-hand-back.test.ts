@@ -63,7 +63,7 @@ const say = (conversationId: string, values: NewMessage) =>
   });
 
 const flag = async (id: string) =>
-  (await getConversation(ORG, id)).lastMessageUnanswered;
+  (await getConversation(actor, id)).lastMessageUnanswered;
 
 beforeAll(async () => {
   await db

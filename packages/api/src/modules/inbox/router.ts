@@ -346,7 +346,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
   .get(conversationPath, member(), async (c) =>
     c.json({
       conversation: await getConversation(
-        c.req.param("id") ?? "",
+        actorOf(c),
         c.req.param("conversationId"),
       ),
     }),
@@ -678,7 +678,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
       );
       return c.json({
         conversation: await getConversation(
-          c.req.param("id") ?? "",
+          actorOf(c),
           c.req.param("conversationId"),
         ),
       });
@@ -696,7 +696,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
       );
       return c.json(
         {
-          conversation: await getConversation(c.req.param("id") ?? "", childId),
+          conversation: await getConversation(actorOf(c), childId),
         },
         201,
       );
@@ -722,7 +722,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
       );
       return c.json({
         conversation: await getConversation(
-          c.req.param("id") ?? "",
+          actorOf(c),
           c.req.param("conversationId"),
         ),
       });

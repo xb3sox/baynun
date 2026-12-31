@@ -16,8 +16,7 @@ import { and, eq } from "@workspace/db";
 import { contact, conversation, message } from "@workspace/db/schema";
 
 import { createAppointmentFromDirective } from "../appointments/service";
-import { transitionConversation } from "../escalation/handoff";
-import { alertHandoff } from "../inbox/alerts";
+import { handOffToStaff } from "../escalation/handoff";
 import { upsertConversationLead } from "../leads/service";
 import {
   extractEmailCandidates,
@@ -387,27 +386,12 @@ export async function applyChatDirectives(
 
   if (parsed.escalate && conv.status === "active") {
     const reason = `model:${parsed.escalate.reason.toLowerCase()}`;
-    await transitionConversation(
-      {
-        workspaceId: input.workspaceId,
-        conversationId: input.conversationId,
-        // Chatwoot conversations are handed to the Chatwoot agents (#525):
-        // the bridge opens the conversation there after the turn.
-        event: conv.channel === "chatwoot" ? "external_escalate" : "escalate",
-        actor: { type: "system" },
-        reason,
-      },
-      tx,
-    );
-    // The built-in handoff alerts staff itself; Chatwoot's agents are alerted
-    // there, and this workspace here.
-    if (conv.channel === "chatwoot") {
-      await alertHandoff(tx, {
-        workspaceId: input.workspaceId,
-        conversationId: input.conversationId,
-        reason,
-      });
-    }
+    await handOffToStaff(tx, {
+      workspaceId: input.workspaceId,
+      conversationId: input.conversationId,
+      channel: conv.channel,
+      reason,
+    });
     outcome.escalated = true;
     outcome.escalationReason = reason;
   }

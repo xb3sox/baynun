@@ -9,7 +9,7 @@
  * conversation row, so one trigger writes one alert, and older alerts about
  * the conversation are marked read for the assignee: they see one at a time.
  */
-import { and, eq, sql } from "@workspace/db";
+import { and, desc, eq, isNull, sql } from "@workspace/db";
 import {
   conversation,
   member,
@@ -20,6 +20,7 @@ import {
 
 import type { AuditTx } from "../audit/service";
 import type { SQL } from "@workspace/db";
+import type { db } from "@workspace/db/server";
 
 /** Notification titles (stored in English; the inbox translates them). */
 export const CONVERSATION_ALERT_TITLES = {
@@ -88,6 +89,40 @@ async function threadOf(tx: AuditTx, ref: ConversationRef) {
     )
     .limit(1);
   return { conversationId, assigneeId: assignee?.userId ?? null };
+}
+
+/**
+ * The newest alert about the conversation that `userId` sees and has not read,
+ * so an open thread knows there is something to mark read.
+ */
+export async function unreadConversationAlertId(
+  executor: AuditTx | typeof db,
+  ref: ConversationRef & { userId: string },
+): Promise<string | null> {
+  const [alert] = await executor
+    .select({ id: notification.id })
+    .from(notification)
+    .leftJoin(
+      notificationRead,
+      and(
+        eq(notificationRead.notificationId, notification.id),
+        eq(notificationRead.workspaceId, ref.workspaceId),
+        eq(notificationRead.userId, ref.userId),
+      ),
+    )
+    .where(
+      and(
+        eq(notification.workspaceId, ref.workspaceId),
+        eq(notification.resourceRef, ref.conversationId),
+        isNull(notification.readAt),
+        isNull(notificationRead.notificationId),
+        isConversationAlert,
+        visibleAlerts(ref.userId),
+      ),
+    )
+    .orderBy(desc(notification.createdAt), desc(notification.id))
+    .limit(1);
+  return alert?.id ?? null;
 }
 
 /** The user has seen the conversation: its alerts are read for them. */

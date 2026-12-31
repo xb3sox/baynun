@@ -351,6 +351,7 @@
     "youreWelcome": "You're welcome! If you need anything else, just ask."
   },
   "handoff": {
+    "outOfHours": "We're closed right now. Leave your phone number or email and a teammate will get back to you.",
     "teammateWillReply": "Thanks. A teammate will reply here.",
     "connecting": "A person was requested. Our team has received your conversation history.",
     "offlineEmail": "Our team is currently offline. We have your request and will follow up by email.",

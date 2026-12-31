@@ -333,6 +333,38 @@ export async function transitionConversation(
 }
 
 /**
+ * Hands an AI conversation to the people who answer its channel, with one
+ * alert here: the inbox, or for Chatwoot (#525) its agents, for whom the
+ * bridge opens the conversation there after the turn.
+ */
+export async function handOffToStaff(
+  tx: AuditTx,
+  input: {
+    workspaceId: string;
+    conversationId: string;
+    channel: string;
+    reason: string;
+  },
+): Promise<void> {
+  const { workspaceId, conversationId, reason } = input;
+  const isChatwoot = input.channel === "chatwoot";
+  await transitionConversation(
+    {
+      workspaceId,
+      conversationId,
+      event: isChatwoot ? "external_escalate" : "escalate",
+      actor: { type: "system" },
+      reason,
+    },
+    tx,
+  );
+  // The built-in handoff alerts by itself.
+  if (isChatwoot) {
+    await alertHandoff(tx, { workspaceId, conversationId, reason });
+  }
+}
+
+/**
  * Stores a visitor message and decides — under the conversation row lock —
  * whether the AI answers it. A closed conversation is reopened in AI mode,
  * a merged one (#518) `waiting` for staff. Every inbound message bumps
