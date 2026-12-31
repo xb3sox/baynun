@@ -4051,6 +4051,11 @@
     "routeTitle": "Change the answering agent?",
     "routeBody": "New messages to {{number}} will go to {{to}} instead of {{from}}."
   },
+  "connectReturn": {
+    "cancelled": "You cancelled, so nothing was connected or changed.",
+    "failed": "We could not finish connecting.",
+    "retry": "Try again"
+  },
   "integrations": {
     "title": "Integrations",
     "description": "Connect your store and tools to this workspace.",
