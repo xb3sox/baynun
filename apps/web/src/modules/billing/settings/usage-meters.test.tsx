@@ -91,6 +91,38 @@ describe("Conversations meter (#1028)", () => {
     await act(async () => credits.root.unmount());
   });
 
+  it("says in words when a limit is close (#1129)", async () => {
+    // 80%, as the warning email: 40 of 50, and 1,200 of 1,500 with top-ups.
+    const { host, root } = await render({
+      ...USAGE,
+      monthlyMessagesUsed: 1_200,
+    });
+    expect(meter(host, "messages")?.textContent).toContain(
+      "settings.usage.messagesNear",
+    );
+    expect(meter(host, "conversations")?.textContent).toContain(
+      "settings.usage.conversationsNear",
+    );
+    expect(host.textContent).not.toContain("Reached");
+    await act(async () => root.unmount());
+
+    const below = await render({
+      ...USAGE,
+      monthlyMessagesUsed: 1_199,
+      monthlyConversationsUsed: 39,
+    });
+    expect(below.host.textContent).not.toContain("Near");
+    await act(async () => below.root.unmount());
+
+    const at = await render({
+      ...USAGE,
+      monthlyMessagesUsed: 1_500,
+      monthlyConversationsUsed: 50,
+    });
+    expect(at.host.textContent).not.toContain("Near");
+    await act(async () => at.root.unmount());
+  });
+
   it("starts at zero in a new month", async () => {
     const { host, root } = await render({
       ...USAGE,

@@ -3574,6 +3574,8 @@ export async function executeConversationEscalation(input: {
   reason: "user_request" | "frustration_detected" | "unsupported_query";
   visitorEmail?: string;
   visitorName?: string;
+  /** The test chat hands off test chats only, as it continues them. */
+  testChatOnly?: boolean;
   availableAgentsOverride?: number;
   /** Locale for the built-in "a teammate will reply" notice. */
   locale?: string;
@@ -3595,7 +3597,7 @@ export async function executeConversationEscalation(input: {
     )
     .limit(1);
 
-  if (!conv) {
+  if (!conv || (input.testChatOnly && conv.channel !== "playground")) {
     throw new HttpException(HttpStatusCode.NOT_FOUND, {
       code: "error.not_found",
       message: "Conversation not found",

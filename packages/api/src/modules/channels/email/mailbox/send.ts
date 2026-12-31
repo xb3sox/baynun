@@ -9,13 +9,14 @@ import { and, eq } from "@workspace/db";
 import { emailMailbox } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { accessTokenFor, clientsFor } from "./clients";
+import { accessTokenFor, clientsFor, logFailure } from "./clients";
 import { isMailboxOAuthEnabled } from "./config";
-import { buildReplyMime } from "./mail-api";
-import { mailboxProviderError } from "./providers";
+import { buildReplyMime, isReplyAddress } from "./mail-api";
+import { isMailboxProviderError, mailboxProviderError } from "./providers";
 
 import type { EmailSender } from "../outbound";
 import type { MailboxRuntime } from "./clients";
+import type { EmailMailboxRow } from "./service";
 
 /**
  * The sender for an inbox's replies when a mailbox backs it; null when none
@@ -41,22 +42,43 @@ export async function mailboxSenderFor(
     if (!isMailboxOAuthEnabled() || row.status !== "connected") {
       throw mailboxProviderError("invalid_grant");
     }
+    if (!isReplyAddress(email.to)) {
+      throw mailboxProviderError("bad_recipient");
+    }
+    const { mail, accessToken, mime } = await prepareSend(row, email, runtime);
+    // From here on a failure may leave the email sent.
+    await mail.sendMessage(accessToken, mime, { inReplyTo: email.inReplyTo });
+  };
+}
+
+/** All a send needs first; any failure here is `not_sent` (or a revocation). */
+async function prepareSend(
+  row: EmailMailboxRow,
+  email: Parameters<EmailSender>[0],
+  runtime: MailboxRuntime,
+) {
+  try {
     const clients = clientsFor(row, runtime);
     if (!clients) throw mailboxProviderError("http_error");
     const accessToken = await accessTokenFor(row, clients.adapter);
     if (!accessToken) throw mailboxProviderError("invalid_grant");
-    await clients.mail.sendMessage(
-      accessToken,
-      buildReplyMime({
-        from: row.accountEmail,
-        to: email.to,
-        subject: email.subject,
-        text: email.text,
-        messageId: email.messageId,
-        inReplyTo: email.inReplyTo,
-        references: email.references,
-      }),
-      { inReplyTo: email.inReplyTo },
+    const mime = buildReplyMime({
+      from: row.accountEmail,
+      to: email.to,
+      subject: email.subject,
+      text: email.text,
+      messageId: email.messageId,
+      inReplyTo: email.inReplyTo,
+      references: email.references,
+    });
+    return { mail: clients.mail, accessToken, mime };
+  } catch (error) {
+    const isProviderError = isMailboxProviderError(error);
+    if (isProviderError && error.code === "invalid_grant") throw error;
+    logFailure(error, "Mailbox could not be used for a reply", row.id);
+    throw mailboxProviderError(
+      "not_sent",
+      isProviderError ? error.status : null,
     );
-  };
+  }
 }

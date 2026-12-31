@@ -26,6 +26,7 @@ import {
   acquireWorkspaceEraseGate,
   extractRequestAuditMeta,
   recordAuditEvent,
+  shareEraseGate,
 } from "../audit/service";
 import { sallaEventsOfContact } from "../integrations/salla/events";
 import { redactContactCarts } from "../whatsapp/abandoned-carts";
@@ -161,6 +162,9 @@ export async function eraseContact(input: {
   });
 
   const outcome = await db.transaction(async (tx) => {
+    // Before any row lock: a workspace erase then waits for this one, or
+    // this one is refused (409), instead of a deadlock (#1265).
+    await shareEraseGate(tx, workspaceId);
     // Carts before the contact: the reminder worker locks a cart, then the
     // contact it writes to.
     const carts = await redactContactCarts(

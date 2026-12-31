@@ -8,6 +8,10 @@ export const strategy = {
   captureException: (exception) => {
     Sentry.captureException(exception);
   },
+  captureExceptionNow: async (exception) => {
+    Sentry.captureException(exception);
+    await Sentry.flush();
+  },
   initialize: () => {
     const environment = env.NEXT_PUBLIC_SENTRY_ENVIRONMENT;
 

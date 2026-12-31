@@ -327,6 +327,21 @@ describe("SallaCard", () => {
     );
   });
 
+  it.each(["cancelled", "failed"])(
+    "says a connect %s and offers to try again (#1079)",
+    async (outcome) => {
+      state.search = `salla=${outcome}`;
+      await render(status(), "connectReturn.retry");
+      expect(host.textContent).toContain(`connectReturn.${outcome}`);
+
+      await act(async () => button("connectReturn.retry")?.click());
+
+      await vi.waitFor(() =>
+        expect(calls("POST", `${SALLA}/install`)).toHaveLength(1),
+      );
+    },
+  );
+
   it("confirms a finished install once and clears the address", async () => {
     state.search = "salla=connected";
     await render(

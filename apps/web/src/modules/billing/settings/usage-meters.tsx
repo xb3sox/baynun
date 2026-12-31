@@ -1,5 +1,6 @@
 "use client";
 
+import { reachedThreshold } from "@workspace/billing";
 import { formatDate, useTranslation } from "@workspace/i18n";
 import { Progress, ProgressLabel } from "@workspace/ui-web/progress";
 
@@ -49,6 +50,8 @@ interface Meter {
   readonly used: number;
   readonly limit: number | null;
   readonly format: (value: number) => string;
+  /** Shown close to the limit (from the warning email's share, #1129). */
+  readonly near?: string;
   /** Shown once the limit is reached: what stops, and until when. */
   readonly reached?: string;
 }
@@ -86,6 +89,7 @@ export const UsageMeters = ({
       used: usage.monthlyMessagesUsed,
       limit: limits.maxMonthlyMessages + usage.activeCredits,
       format: (value) => formatCount(value, locale),
+      near: t("settings.usage.messagesNear"),
       reached: t("settings.usage.messagesReached", { date: resetsOn }),
     },
     {
@@ -94,6 +98,7 @@ export const UsageMeters = ({
       used: usage.monthlyConversationsUsed,
       limit: usage.conversationLimit,
       format: (value) => formatCount(value, locale),
+      near: t("settings.usage.conversationsNear"),
       reached: t("settings.usage.conversationsReached", { date: resetsOn }),
     },
     {
@@ -162,7 +167,7 @@ export const UsageMeters = ({
 
 const UsageMeter = ({ meter }: { meter: Meter }) => {
   const { t } = useTranslation("billing");
-  const { id, label, used, limit, format, reached } = meter;
+  const { id, label, used, limit, format, near, reached } = meter;
   const testId = `billing-usage-${id}`;
 
   if (limit === null) {
@@ -180,6 +185,8 @@ const UsageMeter = ({ meter }: { meter: Meter }) => {
     used: format(used),
     limit: format(limit),
   });
+  const note =
+    used >= limit ? reached : reachedThreshold(used, limit) ? near : undefined;
   return (
     <div className="grid gap-2" data-testid={testId}>
       <Progress
@@ -197,7 +204,7 @@ const UsageMeter = ({ meter }: { meter: Meter }) => {
           {text}
         </span>
       </Progress>
-      {reached && used >= limit && <p className="text-sm">{reached}</p>}
+      {note && <p className="text-sm">{note}</p>}
     </div>
   );
 };

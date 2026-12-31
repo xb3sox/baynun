@@ -19,6 +19,7 @@ import {
 } from "../../../middleware";
 import { extractRequestAuditMeta } from "../../audit/service";
 import { enqueueInlineSource } from "../../knowledge/router";
+import { returnToStartOnFailure } from "../connect-return";
 import {
   connectorReturnPathSchema,
   connectorReturnUrl,
@@ -147,6 +148,13 @@ async function requireAccessToken(workspaceId: string): Promise<string> {
 export const notionCallbackRouter = new Hono().get(
   "/callback",
   requireNotionEnabled,
+  // An expired state still names the page to go back to (`now` = 0).
+  returnToStartOnFailure(
+    "notion",
+    (raw) =>
+      verifyNotionState(raw, getNotionConfig().clientSecret, 0).returnPath ??
+      "/dashboard",
+  ),
   enforceAuth,
   (c, next) =>
     enforceOrganizationPermission({
