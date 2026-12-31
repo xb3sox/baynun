@@ -275,21 +275,23 @@ async function getSubscriptionRates(
     createdAt: Date | string;
     periodEndsAt: Date | string;
     store: string;
+    isRefundedFounding: boolean;
   }>(sql`
     select cu.reference_id as "workspaceId",
       s.variant_id as "variantId",
       s.created_at as "createdAt",
       s.period_ends_at as "periodEndsAt",
       s.store,
+      r.founding as "isRefundedFounding",
       greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) as "activeFrom",
       paid.until as "activeTo"
     from subscription s
     join customer cu on cu.id = s.customer_id
     cross join lateral (
-      select exists (
-        select 1 from payment_attempt pa
-        where pa.subscription_id = s.id and pa.status = 'refunded'
-      ) as "refunded"
+      select count(*) > 0 as "refunded",
+        coalesce(bool_or(pa.founding), false) as "founding"
+      from payment_attempt pa
+      where pa.subscription_id = s.id and pa.status = 'refunded'
     ) r
     cross join lateral (
       select case when r.refunded then s.period_starts_at
@@ -316,6 +318,7 @@ async function getSubscriptionRates(
         createdAt: fromUtc(row.createdAt),
         periodEndsAt: fromUtc(row.periodEndsAt),
         store: row.store,
+        isRefundedFounding: row.isRefundedFounding,
       },
       { from: fromUtc(row.activeFrom), to: fromUtc(row.activeTo) },
     ).flatMap(({ priced, from, to }) => {

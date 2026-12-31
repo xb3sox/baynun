@@ -12,6 +12,7 @@ import {
   customer,
   foundingSeat,
   organization,
+  paymentAttempt,
   subscription,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -202,6 +203,9 @@ describe("admin numbers for founding stores (#1081)", () => {
     await db.delete(foundingSeat);
     await unlock();
     await db
+      .delete(paymentAttempt)
+      .where(inArray(paymentAttempt.referenceId, workspaceIds));
+    await db
       .delete(customer)
       .where(inArray(customer.referenceId, workspaceIds));
     await db.delete(organization).where(inArray(organization.id, workspaceIds));
@@ -313,6 +317,61 @@ describe("admin numbers for founding stores (#1081)", () => {
           .where(eq(subscription.customerId, store.customerId));
         expect(await revenue(store.id, 5)).toBe(may);
       }
+    },
+  );
+
+  it.each(VARIANTS)(
+    "margin report: %s keeps a past month's figure once its refund frees the seat",
+    async (variantId) => {
+      /** Paid from January, the period from February refunded and cancelled. */
+      const refundedStore = async (label: string, isFounding: boolean) => {
+        const store = await createStore(`${label}-${variantId}`);
+        await subscribe(store.customerId, {
+          variantId,
+          status: "canceled",
+          from: at(1),
+          to: at(2, 10),
+        });
+        const [row] = await db
+          .update(subscription)
+          .set({ periodStartsAt: at(2) })
+          .where(eq(subscription.customerId, store.customerId))
+          .returning({ id: subscription.id });
+        const amount = (isFounding ? foundingCost : listCost)(variantId);
+        await db.insert(paymentAttempt).values({
+          provider: "stripe",
+          referenceId: store.id,
+          variantId,
+          amount,
+          refundedAmount: amount,
+          currency: pricedVariant(variantId)!.currency.toUpperCase(),
+          status: "refunded",
+          subscriptionId: row!.id,
+          founding: isFounding,
+        });
+        return store;
+      };
+      const store = await refundedStore("margin-refunded", true);
+      const founding = monthUsd(variantId, foundingCost(variantId));
+
+      await giveSeat(store.id, at(1), at(1, 1, YEAR + 2));
+      const january = await revenue(store.id, 1);
+      expect(january).toBeCloseTo(founding, 1);
+      expect(await revenue(store.id, 2)).toBe(0);
+      // The full refund frees the seat; the store may then take a new one.
+      await db
+        .delete(foundingSeat)
+        .where(eq(foundingSeat.workspaceId, store.id));
+      expect(await revenue(store.id, 1)).toBe(january);
+      expect(await revenue(store.id, 2)).toBe(0);
+      await giveSeat(store.id, at(6), at(6, 1, YEAR + 2));
+      expect(await revenue(store.id, 1)).toBe(january);
+
+      const listStore = await refundedStore("margin-refunded-list", false);
+      expect(await revenue(listStore.id, 1)).toBeCloseTo(
+        monthUsd(variantId, listCost(variantId)),
+        1,
+      );
     },
   );
 

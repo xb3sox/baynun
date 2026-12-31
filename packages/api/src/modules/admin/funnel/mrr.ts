@@ -60,6 +60,8 @@ export interface FoundingPeriod {
   /** End of the subscription's current period. */
   periodEndsAt: Date;
   store: string;
+  /** Ended by the refund of a payment made at the founding price. */
+  isRefundedFounding?: boolean;
 }
 
 /**
@@ -86,9 +88,14 @@ const canBeDiscounted = (
  * renewal overwrites the current one, so the allowance always counts in full:
  * a renewal never changes a past report or counts discounted days at list. It
  * can understate each store once, by up to 7 days of the discount.
+ *
+ * A full refund frees the seat (#984) and the store may take a new one, so a
+ * subscription ended by the refund of a founding payment does not ask the
+ * seat: its last payment was discounted, so all before it were.
  */
 const foundingSpan = (variantId: string, period: FoundingPeriod) => {
-  const { seat, periodEndsAt, store } = period;
+  const { seat, createdAt, periodEndsAt, store } = period;
+  if (period.isRefundedFounding) return { from: createdAt, to: periodEndsAt };
   const planId = planOfVariant(variantId);
   if (!seat?.startsAt || !seat.endsAt || seat.planId !== planId) return null;
   if (!canBeDiscounted(seat.startsAt, period)) return null;
