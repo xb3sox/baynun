@@ -921,10 +921,20 @@ describe("Issue #522: Telegram channel", () => {
     it.each([
       { words: "مرحبا", agentLanguage: "en", notice: MEDIA_NOTICE.ar },
       { words: "Hello", agentLanguage: "ar", notice: MEDIA_NOTICE.en },
+      {
+        words: "[عاجل] متى تفتحون؟",
+        agentLanguage: "en",
+        notice: MEDIA_NOTICE.ar,
+      },
+      {
+        words: "[urgent] When do you open?",
+        agentLanguage: "ar",
+        notice: MEDIA_NOTICE.en,
+      },
       { words: null, agentLanguage: "ar", notice: MEDIA_NOTICE.ar },
       { words: null, agentLanguage: "en", notice: MEDIA_NOTICE.en },
     ] as const)(
-      "a /start is not the customer's language: $words, agent $agentLanguage",
+      "the notice is in the language of the customer's own words, never a /start: $words, agent $agentLanguage",
       async ({ words, agentLanguage, notice }) => {
         const chatId = nextChatId();
         await db
@@ -955,6 +965,35 @@ describe("Issue #522: Telegram channel", () => {
         expect(await mediaNoticesOf(thread!.conversation.id)).toEqual([notice]);
       },
     );
+
+    it("a file's name is not the customer's language", async () => {
+      const chatId = nextChatId();
+      const file = recordedUpdate("update-photo", { chatId });
+      const sent = file.message as Json;
+      delete sent.caption;
+      delete sent.photo;
+      sent.document = {
+        file_id: "contract",
+        file_name: "عقد الإيجار.pdf",
+        mime_type: "application/pdf",
+      };
+      await db
+        .update(agent)
+        .set({ branding: { language: "en" } })
+        .where(eq(agent.id, agentA));
+      try {
+        await postUpdate(botA.id, file, botA.secret);
+      } finally {
+        await db
+          .update(agent)
+          .set({ branding: null })
+          .where(eq(agent.id, agentA));
+      }
+      const thread = await telegramThread(orgA, chatId);
+      expect(await mediaNoticesOf(thread!.conversation.id)).toEqual([
+        MEDIA_NOTICE.en,
+      ]);
+    });
 
     it.each(["[VIP] When do you open?", "When do you open?"])(
       "an album captioned %s is answered like one photo",

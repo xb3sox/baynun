@@ -79,6 +79,14 @@ export async function storeEscalationNotice(
 const MEDIA_NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * Stored content that is not the customer's words: a placeholder the channels
+ * write (`[image]`, or `[document] price.pdf` with a detail), or a bot command
+ * such as `/start`. A text such as "[urgent] Are you open?" is their words.
+ */
+const NOT_THEIR_WORDS =
+  "^(\\[[a-z0-9_ ]+\\]$|\\[(document|sticker|location|reaction)\\] |/[a-zA-Z])";
+
+/**
  * A photo, voice note or other message without text (issue #1062): the AI
  * cannot read it, so the chat goes to staff and the customer is told, at most
  * once a day per chat. Checked and written under the conversation lock, so a
@@ -109,8 +117,7 @@ export async function handOffMediaOnly(input: {
         )
         .limit(1);
       if (!noticed) {
-        // The customer's last own words: not our `[image]` placeholder, nor
-        // a bot command such as `/start`.
+        // The customer's last own words.
         const [lastWords] = await tx
           .select({ content: message.content })
           .from(message)
@@ -118,7 +125,7 @@ export async function handOffMediaOnly(input: {
             and(
               eq(message.conversationId, conversationId),
               eq(message.senderType, "visitor"),
-              sql`${message.content} !~ '^(\\[|/[a-zA-Z])'`,
+              sql`${message.content} !~ ${NOT_THEIR_WORDS}`,
             ),
           )
           .orderBy(desc(message.createdAt))
