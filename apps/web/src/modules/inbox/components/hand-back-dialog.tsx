@@ -32,8 +32,10 @@ export function HandBackDialog({
   // The choice runs once the dialog has closed and given the focus back, so
   // the reply box (or the next action) can take it.
   const afterClose = useRef<(() => void) | null>(null);
+  const replying = useRef(false);
   const choose = (run: () => void) => {
     afterClose.current = run;
+    replying.current = run === onReply;
     onOpenChange(false);
   };
 
@@ -42,13 +44,20 @@ export function HandBackDialog({
       open={open}
       onOpenChange={onOpenChange}
       onOpenChangeComplete={(isOpen) => {
-        if (isOpen) return;
+        if (isOpen) {
+          replying.current = false;
+          return;
+        }
         const run = afterClose.current;
         afterClose.current = null;
         run?.();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        // "Reply first" moves the focus itself: the dialog must not take it
+        // back to the button that opened it.
+        finalFocus={() => !replying.current}
+      >
         <DialogHeader>
           <DialogTitle>{t("inbox.handBack.title")}</DialogTitle>
           <DialogDescription>

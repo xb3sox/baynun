@@ -68,8 +68,8 @@ export function ThreadHeader({
   titleRef: React.Ref<HTMLHeadingElement>;
   onAction: (action: HandoffAction) => void;
   onAssignMe: () => void;
-  /** Moves the focus to the reply box. */
-  onReply: () => void;
+  /** Moves the focus to the reply box; false when no reply is possible. */
+  onReply: () => boolean;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const actions = actionsFor(conversation.status, conversation.channel);
@@ -385,7 +385,9 @@ export function ThreadHeader({
       <HandBackDialog
         open={handingBack}
         onOpenChange={setHandingBack}
-        onReply={onReply}
+        onReply={() => {
+          if (!onReply()) primaryRef.current?.focus();
+        }}
         onConfirm={giveBack}
       />
       {savingCase ? (

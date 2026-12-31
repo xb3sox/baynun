@@ -36,7 +36,7 @@ vi.mock("@workspace/i18n", async (importOriginal) => ({
 
 const ORG = "org-1";
 const fetchMock = vi.fn<typeof fetch>();
-const onReply = vi.fn<() => void>();
+const onReply = vi.fn<() => boolean>();
 
 const conversation = (lastMessageUnanswered: boolean): ConversationDetail => ({
   id: "conv-1",
