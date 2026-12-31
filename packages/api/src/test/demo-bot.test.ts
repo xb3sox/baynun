@@ -56,6 +56,7 @@ import {
   countDemoFunnel,
   createPublicDemoBot,
   createSalesDemoBots,
+  demoStoreUrlSchema,
   getDemoBotStatus,
   listClaimTargets,
 } from "../modules/demo/service";
@@ -291,6 +292,27 @@ describe("demo creation", () => {
       .from(demoBot)
       .where(eq(demoBot.domain, storeHost("private")));
     expect(rows).toEqual([]);
+  });
+
+  it("refuses a mistyped store link before any DNS lookup (#1251)", async () => {
+    let lookups = 0;
+    // As on the live site: a bare word fails with a resolver error, not ENOTFOUND.
+    const deps = {
+      resolveDns: async (): Promise<LookupAddress[]> => {
+        lookups += 1;
+        throw Object.assign(new Error("lookup failed"), { code: "EAI_AGAIN" });
+      },
+    };
+    for (const storeUrl of ["hello", "https://hello", "hello./shop"]) {
+      expect(demoStoreUrlSchema.safeParse(storeUrl).success).toBe(false);
+      await expect(
+        createPublicDemoBot(
+          { storeUrl, locale: "ar", headers: from() },
+          { deps },
+        ),
+      ).rejects.toThrow("Not a website address");
+    }
+    expect(lookups).toBe(0);
   });
 
   it("limits demos per client IP", async () => {
