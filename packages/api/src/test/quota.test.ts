@@ -28,6 +28,7 @@ import { db } from "@workspace/db/server";
 import {
   checkWorkspaceChatQuota,
   CONVERSATION_QUOTA_NOTICE,
+  getMonthlyMessageQuota,
   QUOTA_EXCEEDED_NOTICE,
   resolveWorkspaceEntitlements,
   TRIAL_ENDED_NOTICE,
@@ -135,6 +136,35 @@ describe("Issue #71: monthly conversation quota", () => {
       first,
     );
     expect(ongoing.allowed).toBe(true);
+  });
+
+  it("tells Home which replies are paused: none, new conversations, all (#1129)", async () => {
+    const ws = await createWorkspace(null);
+    const pausedNow = async () =>
+      (await getMonthlyMessageQuota(ws.id, now)).paused;
+
+    expect(await pausedNow()).toBeNull();
+    // Close to the limit: still answering.
+    const [first] = await answeredConversations(ws, FREE_CONVERSATIONS - 1);
+    expect(await pausedNow()).toBeNull();
+    await answeredConversations(ws, 1);
+    expect(await getMonthlyMessageQuota(ws.id, now)).toMatchObject({
+      paused: "new",
+      resetsAt: new Date("2030-07-01T00:00:00.000Z"),
+    });
+
+    // Used-up credits stop the conversations already answered too.
+    await db.insert(message).values({
+      conversationId: first!,
+      senderType: "agent",
+      content: "answer",
+      metadata: {
+        creditMultiplier:
+          PLAN_ENTITLEMENTS[BillingPlan.FREE].maxMonthlyMessages,
+      },
+      createdAt: thisMonth,
+    });
+    expect(await pausedNow()).toBe("all");
   });
 
   it("allows new conversations below the quota", async () => {

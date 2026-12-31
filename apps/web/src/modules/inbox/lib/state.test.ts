@@ -325,6 +325,12 @@ describe("WhatsApp composer and delivery rules", () => {
     expect(emailFailureReasonKey("no_recipient")).toBe("noRecipient");
     expect(emailFailureReasonKey("stale_pending")).toBe("stale");
     expect(emailFailureReasonKey("bounced_address")).toBe("bouncedAddress");
+    // Our own address, and a send that never began (#1235).
+    expect(emailFailureReasonKey("bounced_sender")).toBe("bouncedSender");
+    expect(emailFailureReasonKey("mailbox_unreachable")).toBe(
+      "mailboxUnreachable",
+    );
+    expect(retryActionFor(failed("mailbox_unreachable"), thread)).toBe("retry");
     expect(emailFailureReasonKey("bounced_blocked")).toBe("bouncedBlocked");
     expect(emailFailureReasonKey("bounced")).toBe("bounced");
     expect(emailFailureReasonKey("toString")).toBe("generic");

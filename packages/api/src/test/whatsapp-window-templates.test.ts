@@ -28,7 +28,10 @@ import { db } from "@workspace/db/server";
 import { appRouter } from "../index";
 import { requestBodyLimit } from "../modules/abuse/body-limit";
 import { executeConversationEscalation } from "../modules/chat/service";
-import { transitionConversation } from "../modules/escalation/handoff";
+import {
+  recordVisitorMessage,
+  transitionConversation,
+} from "../modules/escalation/handoff";
 import {
   classifyGraphError,
   createGraphProvider,
@@ -860,6 +863,54 @@ describe("Issue #66 slice 2: service window, templates, opt-out", () => {
           ),
         );
       expect(audit?.diff).toMatchObject({ templateId: template.id });
+    });
+
+    it("Issue #1061: a template clears the sender's alert, so the next message alerts again", async () => {
+      const template = await createTemplate({
+        name: `alerts_${RUN_ID}`,
+        bodyText: "Hi",
+      });
+      const thread = await seedThread(SERVICE_WINDOW_MS * 2);
+      await db
+        .update(conversation)
+        .set({ assignedUserId: teammate.id })
+        .where(eq(conversation.id, thread.conversationId));
+      const write = () =>
+        recordVisitorMessage({
+          workspaceId: orgA,
+          conversationId: thread.conversationId,
+          content: "Hello?",
+        });
+      const alerts = async () => {
+        const { notifications } = await json<{
+          notifications: Array<{ title: string; resourceRef: string | null }>;
+        }>(
+          call(
+            teammate,
+            "GET",
+            `/api/organizations/${orgA}/inbox/notifications?unread=true&limit=100`,
+          ),
+          200,
+        );
+        return notifications
+          .filter((row) => row.resourceRef === thread.conversationId)
+          .map((row) => row.title);
+      };
+      const replied = "A customer wrote in a conversation you handle";
+      await write();
+      expect(await alerts()).toEqual([replied]);
+      await json(
+        call(
+          teammate,
+          "POST",
+          `${inboxPath(orgA, thread.conversationId)}/template-messages`,
+          { templateId: template.id, parameters: [] },
+        ),
+        201,
+      );
+      expect(await alerts()).toEqual([]);
+      await write();
+      expect(await alerts()).toEqual([replied]);
     });
 
     it("Issue #517: checks a template for a reply collision like a reply", async () => {

@@ -126,6 +126,7 @@ export const chatRouter = new Hono()
         workspaceId,
         agentId,
         conversationId,
+        testChatOnly: true,
         reason: body.reason,
         visitorEmail: body.visitorEmail,
         visitorName: body.visitorName,

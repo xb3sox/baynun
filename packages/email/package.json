@@ -17,6 +17,7 @@
   "dependencies": {
     "@react-email/ui": "6.11.17",
     "@workspace/i18n": "workspace:*",
+    "@workspace/monitoring-web": "workspace:*",
     "@workspace/ui": "workspace:*",
     "culori": "4.0.2",
     "nodemailer": "10.1.7",

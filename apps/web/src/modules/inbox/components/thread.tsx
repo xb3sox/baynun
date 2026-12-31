@@ -426,6 +426,7 @@ export function Thread({
               })
             : undefined
         }
+        onReply={() => composerRef.current?.focusReply() ?? false}
       />
 
       <div className="flex min-h-0 flex-1">

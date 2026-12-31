@@ -106,6 +106,18 @@ export async function readConversationAlerts(
     on conflict do nothing`);
 }
 
+/**
+ * The user answered the customer, in this conversation or the one it was
+ * merged into: its alerts are read for them, so the next message alerts again.
+ */
+export async function clearAnsweredAlerts(
+  tx: AuditTx,
+  ref: ConversationRef & { userId: string },
+): Promise<void> {
+  const { conversationId } = await threadOf(tx, ref);
+  await readConversationAlerts(tx, { ...ref, conversationId });
+}
+
 /** A handoff to staff: one alert, for the assignee it was routed to if any. */
 export async function alertHandoff(
   tx: AuditTx,
