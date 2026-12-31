@@ -22,7 +22,10 @@ export const generateMetadata = getMetadata({
   description: "admin:waitlist.header.description",
 });
 
-const CELL = "px-2 text-xs whitespace-normal break-words sm:px-4 sm:text-sm";
+// Where six columns cannot fit (a phone, or beside the sidebar), each entry
+// stacks, with its status and button side by side.
+const CELL =
+  "px-2 text-xs whitespace-normal break-words sm:px-4 sm:text-sm @max-3xl:col-span-2 @max-3xl:block @max-3xl:py-1 rtl:@max-3xl:text-right";
 
 /** The waitlist (issue #582): invite confirmed stores, send the launch email. */
 export default async function WaitlistPage() {
@@ -51,19 +54,27 @@ export default async function WaitlistPage() {
               pending: waitlist.launchPending,
             })}
           </p>
+          {waitlist.isInviteOnly && (
+            <p className="mt-1 max-w-prose text-sm">
+              {t("admin:waitlist.launch.inviteOnly")}
+            </p>
+          )}
         </div>
         <LaunchButton
           batch={Math.min(waitlist.launchPending, WAITLIST_LAUNCH_BATCH_SIZE)}
-          disabled={waitlist.launchPending === 0}
+          disabled={waitlist.launchPending === 0 || waitlist.isInviteOnly}
         />
       </div>
 
-      <div className="rounded-lg border" data-testid="waitlist-table">
-        <Table className="table-fixed">
-          <TableCaption className="mt-0 caption-top p-3 text-start font-medium">
+      <div
+        className="@container w-full rounded-lg border"
+        data-testid="waitlist-table"
+      >
+        <Table className="table-fixed @max-3xl:block">
+          <TableCaption className="mt-0 caption-top p-3 text-start font-medium @max-3xl:block">
             {t("admin:waitlist.tableCaption")}
           </TableCaption>
-          <TableHeader>
+          <TableHeader className="@max-3xl:sr-only">
             <TableRow>
               <TableHead className={`${CELL} w-1/4`}>
                 {t("admin:waitlist.columns.email")}
@@ -80,21 +91,24 @@ export default async function WaitlistPage() {
               <TableHead className={CELL}>
                 {t("admin:waitlist.columns.status")}
               </TableHead>
-              <TableHead className={CELL}>
+              <TableHead className={`${CELL} w-40`}>
                 {t("admin:waitlist.columns.actions")}
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="@max-3xl:block">
             {waitlist.entries.length === 0 && (
-              <TableRow>
+              <TableRow className="@max-3xl:block">
                 <TableCell colSpan={6} className={CELL}>
                   {t("admin:waitlist.empty")}
                 </TableCell>
               </TableRow>
             )}
             {waitlist.entries.map((entry) => (
-              <TableRow key={entry.id}>
+              <TableRow
+                key={entry.id}
+                className="@max-3xl:grid @max-3xl:grid-cols-[1fr_auto] @max-3xl:items-center @max-3xl:py-2"
+              >
                 <TableCell className={CELL} dir="ltr">
                   {entry.email}
                 </TableCell>
@@ -119,7 +133,7 @@ export default async function WaitlistPage() {
                 <TableCell className={CELL}>
                   {date.format(entry.createdAt)}
                 </TableCell>
-                <TableCell className={CELL}>
+                <TableCell className={`${CELL} @max-3xl:col-span-1`}>
                   <Badge variant={entry.confirmedAt ? "default" : "outline"}>
                     {t(
                       `admin:waitlist.status.${
@@ -132,7 +146,7 @@ export default async function WaitlistPage() {
                     )}
                   </Badge>
                 </TableCell>
-                <TableCell className={CELL}>
+                <TableCell className={`${CELL} @max-3xl:col-span-1`}>
                   {entry.confirmedAt ? (
                     <InviteButton
                       email={entry.email}

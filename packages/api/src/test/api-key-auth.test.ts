@@ -471,6 +471,8 @@ describe("API keys and public v1 messages (issue #75)", () => {
   it("rate limits failed key attempts per client IP", async () => {
     // The client IP comes from X-Forwarded-For only behind a trusted proxy.
     setTrustedProxyProviderForTest("forwarded");
+    // The limit counts per clock minute: hold the clock so none starts midway.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
     try {
       const ip = nextIp();
       const body = { publicId: agentA, message: "hi" };
@@ -492,6 +494,7 @@ describe("API keys and public v1 messages (issue #75)", () => {
       // Another client is unaffected.
       expect(await statusOf(sendMessage(null, body))).toBe(401);
     } finally {
+      clock.mockRestore();
       setTrustedProxyProviderForTest(null);
     }
   });

@@ -8,7 +8,9 @@ import * as z from "zod";
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
 import {
+  agent,
   auditEvent,
+  chatwootMapping,
   conversation,
   dataSource,
   documentChunk,
@@ -17,6 +19,7 @@ import {
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+import { EmailTemplate } from "@workspace/email";
 
 import { env } from "../env";
 import { appRouter } from "../index";
@@ -47,6 +50,17 @@ vi.mock("../modules/escalation/builtin-adapter", async (importOriginal) => {
       }),
   };
 });
+
+// Emails are read here instead of being sent.
+const mail = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("@workspace/email/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/email/server")>()),
+  sendEmail: async (email: Record<string, unknown>) => {
+    mail.push(email);
+  },
+}));
+const replyEmails = () =>
+  mail.filter(({ template }) => template === EmailTemplate.VISITOR_REPLY);
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -886,6 +900,24 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     expect(JSON.stringify(emailAuditsBeforeUnsub[0]?.diff)).not.toContain(
       "visitor@example.com",
     );
+    expect(JSON.stringify(emailAuditsBeforeUnsub[0]?.diff)).not.toContain(
+      `Phase2 Org ${RUN_ID}`,
+    );
+    // One email, from the business by name, in the English this customer wrote.
+    expect(replyEmails()).toEqual([
+      {
+        to: "visitor@example.com",
+        template: EmailTemplate.VISITOR_REPLY,
+        locale: "en",
+        variables: {
+          store: `Phase2 Org ${RUN_ID}`,
+          message: "Hi! Alex from Billing here — reviewing your invoice now.",
+          unsubscribeUrl: expect.stringContaining(
+            `/api/escalation/unsubscribe/${onlineConvId}?token=${createUnsubscribeToken(onlineConvId)}`,
+          ),
+        },
+      },
+    ]);
 
     const syncedMessagesRes = await appRouter.request(
       `${ORIGIN}/api/widget/${agentId}/conversations/${onlineConvId}/messages`,
@@ -1091,4 +1123,138 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     const resumedBody = await resumedTurnRes.text();
     expect(resumedBody).toContain("99.999%");
   }, 30_000);
+
+  describe("reply email", () => {
+    const router = createEscalationRouter(WEBHOOK_SECRET);
+
+    /**
+     * A conversation handed to a teammate, whose customer left an email and
+     * wrote `messages`, oldest first.
+     */
+    const startThread = async (
+      language?: "ar" | "en",
+      messages: readonly string[] = [],
+    ) => {
+      const key = `${RUN_ID}-${crypto.randomUUID().slice(0, 8)}`;
+      const [created] = await db
+        .insert(agent)
+        .values({
+          workspaceId: orgId,
+          name: `Agent ${key}`,
+          slug: `p2-lang-${key}`,
+          status: "active",
+          branding: language ? { language } : null,
+        })
+        .returning({ id: agent.id });
+      const [conv] = await db
+        .insert(conversation)
+        .values({
+          workspaceId: orgId,
+          agentId: created!.id,
+          visitorId: `visitor-${key}`,
+          status: "escalated",
+          escalatedTo: "visitor@example.com",
+        })
+        .returning({ id: conversation.id });
+      const startedAt = Date.now() - 60_000;
+      for (const [index, content] of messages.entries()) {
+        await db.insert(message).values({
+          conversationId: conv!.id,
+          senderType: "visitor",
+          content,
+          createdAt: new Date(startedAt + index * 1000),
+        });
+      }
+      await db.insert(chatwootMapping).values({
+        workspaceId: orgId,
+        conversationId: conv!.id,
+        chatwootAccountId: "acct_lang",
+        chatwootInboxId: "inbox_lang",
+        chatwootConversationId: `cw-${key}`,
+      });
+      return { key };
+    };
+
+    /** A teammate answers in Chatwoot; returns the email the customer gets. */
+    const reply = async (key: string) => {
+      const body = JSON.stringify({
+        id: `msg-${key}`,
+        event: "message_created",
+        account: { id: "acct_lang" },
+        conversation: { id: `cw-${key}` },
+        content: "Yes.",
+        message_type: "outgoing",
+      });
+      const res = await router.request("http://localhost/webhooks/chatwoot", {
+        method: "POST",
+        headers: {
+          "x-chatwoot-signature": signChatwootPayload(body, WEBHOOK_SECRET),
+          "x-chatwoot-timestamp": String(Math.floor(Date.now() / 1000)),
+        },
+        body,
+      });
+      expect(res.status).toBe(200);
+      return replyEmails().at(-1);
+    };
+
+    it.each([
+      { language: "ar", email: "ar" },
+      { language: "en", email: "en" },
+      { language: undefined, email: "ar" },
+    ] as const)(
+      "no customer message, agent language $language: email in $email",
+      async ({ language, email }) => {
+        const { key } = await startThread(language);
+        expect(await reply(key)).toMatchObject({
+          locale: email,
+          variables: { message: "Yes.", store: `Phase2 Org ${RUN_ID}` },
+        });
+      },
+    );
+
+    it.each([
+      {
+        name: "English customer, Arabic agent",
+        language: "ar",
+        messages: ["What is your refund policy?"],
+        email: "en",
+      },
+      {
+        name: "English customer, no agent language",
+        language: undefined,
+        messages: ["What is your refund policy?"],
+        email: "en",
+      },
+      {
+        name: "Arabic customer, English agent",
+        language: "en",
+        messages: ["كم السعر؟"],
+        email: "ar",
+      },
+      {
+        name: "customer who changed to English",
+        language: "ar",
+        messages: ["كم السعر؟", "What is your refund policy?", "iPhone 15?"],
+        email: "en",
+      },
+      {
+        name: "no readable text, English agent",
+        language: "en",
+        messages: ["iPhone 15?", "👍"],
+        email: "en",
+      },
+      {
+        name: "no readable text, no agent language",
+        language: undefined,
+        messages: ["iPhone 15?", "👍"],
+        email: "ar",
+      },
+    ] as const)(
+      "$name: email in $email",
+      async ({ language, messages, email }) => {
+        const { key } = await startThread(language, messages);
+        expect(await reply(key)).toMatchObject({ locale: email });
+      },
+    );
+  });
 });

@@ -40,7 +40,7 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 import { contacts } from "../lib/api";
 import { contactLabel } from "../lib/state";
 import { useContactError } from "../lib/use-contact-error";
-import { ContactLines } from "./contacts-view";
+import { ContactLines, TypedPhone } from "./contacts-view";
 import { FilterSelect } from "./filter-select";
 import { WhatsAppBadge } from "./whatsapp-badge";
 
@@ -292,6 +292,7 @@ function DetailsCard({ organizationId, contactId, detail }: CardProps) {
             aria-describedby={`${id}-phone-hint`}
             onChange={(e) => setPhone(e.target.value)}
           />
+          {detail.typedPhone ? <TypedPhone phone={detail.typedPhone} /> : null}
           <p id={`${id}-phone-hint`} className="text-muted-foreground text-xs">
             {t("contacts.detail.phoneHint")}
           </p>
@@ -895,7 +896,7 @@ function DuplicatesCard({
               <span className="truncate text-sm font-medium">
                 <bdi dir="auto">{contactLabel(row, t("contacts.guest"))}</bdi>
               </span>
-              <ContactLines phone={row.phone} email={row.email} />
+              <ContactLines {...row} />
               <span className="text-muted-foreground text-xs">
                 {formatDate(row.createdAt, i18n.language)}
               </span>

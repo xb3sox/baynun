@@ -56,7 +56,7 @@ function customFieldsCell(fields: AnalyzedConversation["fields"]) {
 
 /**
  * Tables separated by a blank line: the period summary (metric, value, the
- * equal period before where there is one), one row per UTC day, the top
+ * equal period before while its chats are kept), one row per UTC day, the top
  * topics, and (issue #477) one row per analysed conversation with its
  * sentiment, intent, topic, follow-up need and custom fields. CRLF line
  * ends (RFC 4180).
@@ -71,7 +71,7 @@ export function toAnalyticsCsv(report: ReportInput): string {
     row(["time_zone", period.timeZone, null]),
     row(["agent", report.agentName ?? "all", null]),
     ...TOTALS.map(([label, key]) =>
-      row([label, totals[key], previousTotals[key]]),
+      row([label, totals[key], previousTotals?.[key] ?? null]),
     ),
     row(["csat_up", csat.up, null]),
     row(["csat_down", csat.down, null]),

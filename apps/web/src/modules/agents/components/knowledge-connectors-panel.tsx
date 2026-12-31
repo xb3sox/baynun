@@ -31,6 +31,10 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { api } from "~/lib/api/client";
 import { ConfirmAction } from "~/modules/channels/components/confirm-action";
+import {
+  ConnectReturnNotice,
+  useConnectReturn,
+} from "~/modules/common/connect-return-notice";
 import { RecordsApiError, unwrap } from "~/modules/common/records/errors";
 
 import { openGooglePicker } from "../lib/google-picker";
@@ -201,6 +205,7 @@ function ConnectorCard({
   /** Chosen in Google Picker, before the import dialog opens. */
   const [chosen, setChosen] = useState<ConnectorItem[]>([]);
   useConnectedToast(connector);
+  const connectReturn = useConnectReturn(RETURN_FLAG[connector]);
   const keyPrefix = `agents.sources.connectors.${connector}` as const;
 
   const connect = useMutation({
@@ -267,6 +272,7 @@ function ConnectorCard({
           </p>
         </div>
       </div>
+      <ConnectReturnNotice outcome={connectReturn} />
       {status.isPending ? (
         <Skeleton className="h-9 w-40" />
       ) : status.isError ? (
@@ -351,7 +357,7 @@ function ConnectorCard({
             ) : (
               <Icons.Plug aria-hidden="true" />
             )}
-            {t(`${keyPrefix}.connect`)}
+            {t(connectReturn ? "connectReturn.retry" : `${keyPrefix}.connect`)}
           </Button>
         </div>
       )}

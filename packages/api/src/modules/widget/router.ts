@@ -51,6 +51,7 @@ import {
 } from "../chat/service";
 import { isDemoWorkspace } from "../demo/config";
 import { assertDemoAgentLive, consumeDemoChatTurn } from "../demo/service";
+import { lockChatAfterContact } from "../privacy/contact-links";
 import { getVoiceProviders } from "../voice/providers";
 import { voiceLanguageOf } from "../voice/service";
 import {
@@ -1152,16 +1153,18 @@ export const widgetRouter = new Hono()
       const { savedLead, isUpdate } = await db.transaction(async (tx) => {
         // Same lock as the chat turn's lead capture: serialises the two
         // writers so a conversation never gets two leads for one visitor.
-        await tx
-          .select({ id: conversation.id })
-          .from(conversation)
-          .where(
-            and(
-              eq(conversation.id, conv.id),
-              eq(conversation.workspaceId, found.workspaceId),
-            ),
-          )
-          .for("update");
+        const chat = await lockChatAfterContact(tx, {
+          workspaceId: found.workspaceId,
+          conversationId: conv.id,
+        });
+        if (!chat) {
+          throw new HttpException(HttpStatusCode.NOT_FOUND, {
+            code: "error.not_found",
+            message: "Conversation not found",
+          });
+        }
+        // The chat's contact, when it has one, shows this lead's details.
+        const { contactId } = chat;
         const [existingLead] = await tx
           .select()
           .from(lead)
@@ -1189,6 +1192,7 @@ export const widgetRouter = new Hono()
               phone: body.phone ?? existingLead.phone,
               company: body.company ?? existingLead.company,
               metadata: body.metadata ?? existingLead.metadata,
+              contactId: existingLead.contactId ?? contactId,
             })
             .where(eq(lead.id, existingLead.id))
             .returning();
@@ -1201,6 +1205,7 @@ export const widgetRouter = new Hono()
             workspaceId: found.workspaceId,
             agentId: found.id,
             conversationId: conv.id,
+            contactId,
             visitorId: conv.visitorId,
             email: normalizedEmail,
             name: body.name,

@@ -17,6 +17,7 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   ne,
   notInArray,
@@ -59,6 +60,7 @@ import {
 } from "../leads/service";
 import { moveMissionContacts } from "../missions/merge";
 import { contactConversations, contactLeads } from "../privacy/contact-links";
+import { moveCampaignRecipients } from "../whatsapp/campaign-merge";
 import {
   ContactImportError,
   MAX_REPORTED_ERRORS,
@@ -72,7 +74,11 @@ import {
   RESERVED_FIELD_KEYS,
 } from "./fields";
 import { contactFilterSql } from "./filters";
-import { normalizeContactEmail, normalizeContactPhone } from "./identity";
+import {
+  normalizeContactEmail,
+  normalizeContactPhone,
+  phoneMatchKey,
+} from "./identity";
 import { listContactMemory } from "./memory";
 
 import type { AuditTx } from "../audit/service";
@@ -462,6 +468,21 @@ export async function deleteContactSegment(
 // Contacts: list, export
 // ---------------------------------------------------------------------------
 
+/**
+ * The number the customer last typed, as typed (issue #1131), while the
+ * contact has none of its own. Anyone can type any number, so it stays on the
+ * lead and is only shown, marked as not verified.
+ */
+function typedPhoneSql(workspaceId: string): SQL<string | null> {
+  return sql<
+    string | null
+  >`case when ${contact.phone} is null then (select ${lead.phone} from ${lead} where ${and(
+    eq(lead.contactId, contact.id),
+    eq(lead.workspaceId, workspaceId),
+    ne(lead.phone, ""),
+  )} order by ${desc(lead.createdAt)}, ${desc(lead.id)} limit 1) end`;
+}
+
 function contactSummarySelect(workspaceId: string) {
   return {
     id: contact.id,
@@ -469,6 +490,7 @@ function contactSummarySelect(workspaceId: string) {
     email: contact.email,
     emailTrusted: contact.emailTrusted,
     phone: contact.phone,
+    typedPhone: typedPhoneSql(workspaceId),
     channel: contact.channel,
     customFields: contact.customFields,
     whatsappStatus: whatsappConsentSql(workspaceId),
@@ -1045,10 +1067,43 @@ export async function deleteContactNote(
 // Duplicates and merge
 // ---------------------------------------------------------------------------
 
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹";
+/** Fewest digits `phoneMatchKey` accepts, so the SQL below misses none. */
+const MATCH_DIGITS = 6;
+
+/** Contacts of the workspace whose leads hold one of these numbers. */
+async function contactsWithTypedPhone(
+  workspaceId: string,
+  phones: ReadonlySet<string>,
+): Promise<string[]> {
+  if (phones.size === 0) return [];
+  const endings = [...phones].map((phone) => phone.slice(-MATCH_DIGITS));
+  // The ending only narrows the rows; the whole number decides.
+  const rows = await db
+    .selectDistinct({ contactId: lead.contactId, phone: lead.phone })
+    .from(lead)
+    .where(
+      and(
+        eq(lead.workspaceId, workspaceId),
+        isNotNull(lead.contactId),
+        inArray(
+          sql`right(regexp_replace(translate(${lead.phone}, ${ARABIC_DIGITS}, '01234567890123456789'), '[^0-9]', '', 'g'), ${MATCH_DIGITS}::int)`,
+          endings,
+        ),
+      ),
+    );
+  return rows.flatMap((row) => {
+    const key = row.phone ? phoneMatchKey(row.phone) : null;
+    return row.contactId && key && phones.has(key) ? [row.contactId] : [];
+  });
+}
+
 /**
- * Other contacts of the workspace that share a phone or email with this
- * one, or with what its visitor typed into a lead (self-reported, so only a
- * suggestion: staff confirm by merging).
+ * Other contacts of the workspace that share a phone or email with this one.
+ * A phone is compared with the numbers customers typed into leads too, on
+ * both sides, and a local `05...` matches its `+9665...` (issue #1131).
+ * Typed details are self-reported, so this is only a suggestion: staff
+ * confirm by merging.
  */
 export async function findContactDuplicates(
   workspaceId: string,
@@ -1065,18 +1120,20 @@ export async function findContactDuplicates(
   const phones = new Set<string>();
   const emails = new Set<string>();
   for (const key of [row, ...leadKeys]) {
-    const phone = key.phone ? normalizeContactPhone(key.phone) : null;
+    const phone = key.phone ? phoneMatchKey(key.phone) : null;
     const email = key.email ? normalizeContactEmail(key.email) : null;
     if (phone) phones.add(phone);
     if (email) emails.add(email);
   }
   if (phones.size === 0 && emails.size === 0) return [];
+  const typedBy = await contactsWithTypedPhone(workspaceId, phones);
   return db
     .select({
       id: contact.id,
       name: contact.name,
       email: contact.email,
       phone: contact.phone,
+      typedPhone: typedPhoneSql(workspaceId),
       channel: contact.channel,
       createdAt: contact.createdAt,
     })
@@ -1087,6 +1144,7 @@ export async function findContactDuplicates(
         ne(contact.id, contactId),
         or(
           phones.size > 0 ? inArray(contact.phone, [...phones]) : undefined,
+          typedBy.length > 0 ? inArray(contact.id, typedBy) : undefined,
           emails.size > 0
             ? inArray(sql`lower(${contact.email})`, [...emails])
             : undefined,
@@ -1142,8 +1200,8 @@ async function moveOptOuts(
 
 /**
  * Merges `sourceId` into `targetId` (staff decision): conversations, leads,
- * appointments, calls, notes and the opt-outs of every channel move to the
- * target, which keeps its own values and fills its gaps from the source;
+ * appointments, calls, notes, campaign places and the opt-outs of every
+ * channel move to the target, which keeps its own values and fills its gaps from the source;
  * then the source is deleted. Chats and leads of the source's browser that
  * no contact claims move too, by the rules of a contact erase (#1095), unless
  * a third contact shares that browser. Two different phones or two trusted
@@ -1234,6 +1292,7 @@ export async function mergeContacts(
     // then the chat.
     const ids = { workspaceId: ws, targetId, sourceId };
     await moveMissionContacts(tx, ids);
+    await moveCampaignRecipients(tx, ids);
 
     // Another contact of the same browser (two website users who share it):
     // a chat or lead nobody claims may be theirs, so it stays unclaimed.

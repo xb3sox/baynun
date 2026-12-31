@@ -26,7 +26,7 @@ function idealResponses(): ArabicCaseResponse[] {
       ? { caseId: c.id, answer: ARABIC_EVAL_REFUSAL_PHRASE, refused: true }
       : {
           caseId: c.id,
-          answer: "حسب المصادر المتوفرة لدينا، هذه هي الإجابة [1]",
+          answer: `حسب المصادر المتوفرة لدينا، هذه هي الإجابة ${c.total === undefined ? "" : `والتوصيل مجاني: ${c.total}`} [1]`,
           refused: false,
           citedChunkIds: c.expected,
         },
@@ -83,6 +83,36 @@ describe("refusal and grounding heuristics", () => {
 });
 
 describe("scoreArabicDialectRun", () => {
+  // Issue #1253: the answer cites the right source but adds up wrongly.
+  it.each([
+    ["nj-23", "المجموع 315 ريال: 290 للطلب و25 للتوصيل [1]", true],
+    ["nj-23", "المجموع 290 ريال والتوصيل مجاني [1]", false],
+    ["nj-24", "طلبك ٣١٠ ريال والتوصيل مجاني، فالمجموع ٣١٠ ريال [1]", true],
+    ["nj-24", "طلبك 310 ريال ورسوم التوصيل 0 ريال [1]", true],
+    ["nj-24", "طلبك 310 ريال والتوصيل 25 ريال [1]", false],
+    ["nj-24", "المجموع ٣٣٥ ريال: ٣١٠ للطلب و٢٥ للتوصيل [1]", false],
+  ])("checks the total of %s: %s", (caseId, answer, right) => {
+    const report = scoreArabicDialectRun({
+      system: "totals",
+      generationMode: "fixture",
+      dataset,
+      chunks,
+      responses: idealResponses().map((r) =>
+        r.caseId === caseId ? { ...r, answer } : r,
+      ),
+    });
+    expect(report.cases.find((c) => c.id === caseId)?.totalCorrect).toBe(right);
+    // The dialect scores do not move with the totals.
+    expect(report.overall.cases).toBe(110);
+    expect(report.overall.grounding).toBe(1);
+    expect(report.totals).toEqual({ cases: 4, correct: right ? 4 : 3 });
+  });
+
+  it("has totals just below and just above a free-delivery limit", () => {
+    const totals = dataset.cases.filter((c) => c.total !== undefined);
+    expect(totals.map((c) => c.total)).toEqual([315, 310, 315, 320]);
+  });
+
   it("scores a perfect run at 100% on every metric", () => {
     const report = scoreArabicDialectRun({
       system: "ideal",
@@ -92,7 +122,7 @@ describe("scoreArabicDialectRun", () => {
       responses: idealResponses(),
     });
     expect(report.overall).toMatchObject({
-      cases: dataset.cases.length,
+      cases: 110,
       grounding: 1,
       refusal: 1,
       languageMatch: 1,

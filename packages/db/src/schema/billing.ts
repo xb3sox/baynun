@@ -179,7 +179,7 @@ export const paymentAttempt = pgTable(
     /**
      * Priced at the Founding-50 price (#689): a checkout that holds or
      * reserves the workspace's `founding_seat`, or a renewal inside its
-     * 24 months.
+     * 24 months. On Stripe: a refunded invoice that carried the coupon.
      */
     founding: boolean().notNull().default(false),
     createdAt: timestamp().notNull().defaultNow(),
@@ -284,6 +284,9 @@ export const messageCredit = pgTable(
  * limit warns again; rows from before that hold the month alone, and the email
  * that credits ran out ends in `:credits`. The unique
  * key makes each email at most once per period, even when turns race.
+ * The trial-ending email (#1065) claims each email here too: the period is
+ * `trial:<user id>`, the threshold the days before it (3), or 0 for when the
+ * address was last refused.
  */
 export const quotaNotice = pgTable(
   "quota_notice",
