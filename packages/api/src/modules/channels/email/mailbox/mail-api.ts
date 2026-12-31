@@ -7,7 +7,7 @@
  */
 import * as z from "zod";
 
-import { ATTEMPT_HEADER, isDeliveryReport, parseBounce } from "../bounce";
+import { isDeliveryReport, parseBounce } from "../bounce";
 import { htmlToText, parseInboundEmail } from "../parse";
 import { isMailboxProviderError, mailboxProviderError } from "./providers";
 import { generateGraphClientState } from "./push-auth";
@@ -85,8 +85,6 @@ export interface MailboxReply {
   text: string;
   /** Our Message-ID, angle brackets included. */
   messageId: string;
-  /** Which send of that Message-ID this is: a bounce notice returns it. */
-  attemptId?: string;
   inReplyTo?: string | null;
   references?: string[];
 }
@@ -149,10 +147,14 @@ function headerText(value: string): string {
     .join(FOLD);
 }
 
+/** Whether an address can be written into a reply's headers. */
+export function isReplyAddress(value: string): boolean {
+  return PLAIN_ADDRESS.test(value.trim());
+}
+
 function address(value: string): string {
-  const trimmed = value.trim();
-  if (!PLAIN_ADDRESS.test(trimmed)) throw new Error("Invalid reply address");
-  return trimmed;
+  if (!isReplyAddress(value)) throw new Error("Invalid reply address");
+  return value.trim();
 }
 
 function messageIds(values: Array<string | null | undefined>): string[] {
@@ -181,7 +183,6 @@ export function buildReplyMime(
     `Subject: ${headerText(reply.subject)}`,
     `Date: ${date.toUTCString()}`,
     `Message-ID: ${messageId}`,
-    ...(reply.attemptId ? [`${ATTEMPT_HEADER}: ${reply.attemptId}`] : []),
     // One id per folded line: a long id or thread never makes an over-long line.
     ...(inReplyTo ? [`In-Reply-To:${FOLD}${inReplyTo}`] : []),
     ...(references.length > 0

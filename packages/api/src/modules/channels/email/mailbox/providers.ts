@@ -61,7 +61,9 @@ export type MailboxProviderErrorCode =
   | "bad_response"
   | "http_error"
   /** A reply that failed before its email was handed over. */
-  | "not_sent";
+  | "not_sent"
+  /** A reply to an address that cannot be written into an email. */
+  | "bad_recipient";
 
 export interface MailboxProviderError extends Error {
   name: "MailboxProviderError";

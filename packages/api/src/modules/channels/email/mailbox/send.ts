@@ -11,7 +11,7 @@ import { db } from "@workspace/db/server";
 
 import { accessTokenFor, clientsFor, logFailure } from "./clients";
 import { isMailboxOAuthEnabled } from "./config";
-import { buildReplyMime } from "./mail-api";
+import { buildReplyMime, isReplyAddress } from "./mail-api";
 import { isMailboxProviderError, mailboxProviderError } from "./providers";
 
 import type { EmailSender } from "../outbound";
@@ -42,6 +42,9 @@ export async function mailboxSenderFor(
     if (!isMailboxOAuthEnabled() || row.status !== "connected") {
       throw mailboxProviderError("invalid_grant");
     }
+    if (!isReplyAddress(email.to)) {
+      throw mailboxProviderError("bad_recipient");
+    }
     const { mail, accessToken, mime } = await prepareSend(row, email, runtime);
     // From here on a failure may leave the email sent.
     await mail.sendMessage(accessToken, mime, { inReplyTo: email.inReplyTo });
@@ -65,7 +68,6 @@ async function prepareSend(
       subject: email.subject,
       text: email.text,
       messageId: email.messageId,
-      attemptId: email.attemptId,
       inReplyTo: email.inReplyTo,
       references: email.references,
     });

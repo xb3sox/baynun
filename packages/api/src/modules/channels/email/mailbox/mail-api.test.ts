@@ -403,10 +403,6 @@ describe("Outlook mail client", () => {
       "",
       "Message-ID:",
       " <ours@contoso.example>",
-      "X-Reply-Attempt: try-2",
-      "",
-      // Quoted in the returned email: not about it.
-      "X-Reply-Attempt: try-1",
       "",
       "--b--",
     ].join("\r\n");
@@ -434,7 +430,6 @@ describe("Outlook mail client", () => {
         recipients: ["omar@customer.example"],
         status: "5.1.10",
         messageId: "<ours@contoso.example>",
-        attemptId: "try-2",
       },
     });
   });
@@ -541,12 +536,6 @@ describe("reply MIME", () => {
       "<root@customer.example> <abc@customer.example>",
     );
     expect(headers.get("auto-submitted")).toBe(undefined);
-    expect(headers.has("x-reply-attempt")).toBe(false);
-    expect(
-      headersOf(buildReplyMime({ ...reply, attemptId: "try-2" })).get(
-        "x-reply-attempt",
-      ),
-    ).toBe("try-2");
     expect(headers.get("content-transfer-encoding")).toBe("base64");
     const body = mime.split("\r\n\r\n")[1] ?? "";
     expect(
