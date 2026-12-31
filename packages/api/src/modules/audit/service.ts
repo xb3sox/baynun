@@ -236,17 +236,7 @@ export async function acquireWorkspaceAuditLock(
   workspaceId: string,
   options: AuditLockOptions = {},
 ): Promise<void> {
-  const [gate] = options.holdsEraseGate
-    ? [{ isOpen: true }]
-    : await executor.execute<{ isOpen: boolean }>(
-        sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${eraseGateKey(workspaceId)}, 0)) AS "isOpen"`,
-      );
-  if (!gate?.isOpen) {
-    throw new HttpException(HttpStatusCode.CONFLICT, {
-      code: WORKSPACE_ERASING_CODE,
-      message: "The workspace is being erased",
-    });
-  }
+  if (!options.holdsEraseGate) await shareEraseGate(executor, workspaceId);
   const lockKey = `audit_chain:${workspaceId}`;
   await executor.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
@@ -275,6 +265,39 @@ export async function acquireWorkspaceEraseGate(
   await executor.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${eraseGateKey(workspaceId)}, 0))`,
   );
+}
+
+/**
+ * Takes the workspace's erase gate shared until the transaction ends, so an
+ * erase that starts later waits holding none of its rows. Never waits: false
+ * means an erase is running or queued. For a transaction that locks rows an
+ * erase deletes and then needs the organization row (deleting a chat keeps
+ * its usage, migration 0116): call it before the first row lock and leave
+ * the workspace alone on false (#1237).
+ */
+export async function tryShareEraseGate(
+  executor: AuditTx,
+  workspaceId: string,
+): Promise<boolean> {
+  const [gate] = await executor.execute<{ isOpen: boolean }>(
+    sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${eraseGateKey(workspaceId)}, 0)) AS "isOpen"`,
+  );
+  return gate?.isOpen ?? false;
+}
+
+/**
+ * `tryShareEraseGate` for a write to one workspace: refuses with the 409 of
+ * an audited write while the workspace is being erased (#1265).
+ */
+export async function shareEraseGate(
+  executor: AuditTx,
+  workspaceId: string,
+): Promise<void> {
+  if (await tryShareEraseGate(executor, workspaceId)) return;
+  throw new HttpException(HttpStatusCode.CONFLICT, {
+    code: WORKSPACE_ERASING_CODE,
+    message: "The workspace is being erased",
+  });
 }
 
 function eraseGateKey(workspaceId: string): string {

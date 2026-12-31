@@ -114,6 +114,17 @@
       "date": "Day",
       "conversations": "Conversations"
     },
+    "paused": {
+      "all": {
+        "title": "Automatic replies are paused",
+        "body": "You used all of this month's AI credits. Your agent replies again on {{date}}."
+      },
+      "new": {
+        "title": "Automatic replies are paused in new conversations",
+        "body": "You reached this month's conversation limit. Your agent still replies in conversations it already answered this month. It replies in new ones again on {{date}}."
+      },
+      "action": "Open Billing"
+    },
     "attention": {
       "title": "Needs your attention",
       "empty": "Nothing needs your attention right now.",
@@ -2056,6 +2067,13 @@
       "reopen": "Conversation reopened",
       "assignMe": "Conversation assigned to you"
     },
+    "handBack": {
+      "title": "Give back without replying?",
+      "description": "The customer's last message has no reply yet. The agent won't answer it: it replies only when they write again.",
+      "reply": "Reply first",
+      "confirm": "Give back anyway",
+      "stillOpen": "The customer's last message still has no reply. The agent replies only when they write again."
+    },
     "externalHint": "This conversation is handled in the external support inbox, so it cannot be changed here.",
     "chatwootHint": "This conversation comes from Chatwoot. To reply or take it over, open it in Chatwoot.",
     "thread": {
@@ -2154,7 +2172,9 @@
           "refused": "Not sent: the mail server refused this email. Try again shortly.",
           "unconfirmed": "The mail server did not confirm this email. Check before sending again.",
           "connection": "Not sent: this email inbox is disabled or disconnected.",
+          "mailboxUnreachable": "Not sent: the connected mailbox could not be reached. Try again shortly.",
           "bouncedAddress": "Not delivered: the customer's address does not take email. Check it for a typo.",
+          "bouncedSender": "Not delivered: the customer's mail server did not accept this inbox's address.",
           "bouncedBlocked": "Not delivered: the customer's mail server blocked this email.",
           "bounced": "Not delivered: the customer's mail server sent this email back.",
           "noRecipient": "Not sent: this conversation has no customer email to reply to.",
@@ -4043,6 +4063,11 @@
     "affected": "This affects {{name}}.",
     "routeTitle": "Change the answering agent?",
     "routeBody": "New messages to {{number}} will go to {{to}} instead of {{from}}."
+  },
+  "connectReturn": {
+    "cancelled": "You cancelled, so nothing was connected or changed.",
+    "failed": "We could not finish connecting.",
+    "retry": "Try again"
   },
   "integrations": {
     "title": "Integrations",

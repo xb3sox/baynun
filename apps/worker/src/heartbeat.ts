@@ -55,6 +55,7 @@ const MAX_PASS_MS = {
   "ai-margin-alerts": DEFAULT_MAX_PASS_MS,
   "health-digest": DEFAULT_MAX_PASS_MS,
   "win-back": LONG_MAX_PASS_MS,
+  "trial-ending": LONG_MAX_PASS_MS,
   "abandoned-carts": DEFAULT_MAX_PASS_MS,
 } as const satisfies Record<string, number>;
 

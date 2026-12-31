@@ -1,3 +1,4 @@
+import { wasReportedAsOutage } from "@workspace/monitoring-web/server";
 import { onLoggedError } from "@workspace/shared/logger";
 
 /**
@@ -12,6 +13,7 @@ export function startErrorTracking(
 ): ErrorTracking {
   const unsubscribe = reporter
     ? onLoggedError((args) => {
+        if (args.some(isReportedOutage)) return;
         const { error, properties } = toTrackedError(args);
         reporter.captureException(error, properties);
       })
@@ -35,6 +37,17 @@ export function startErrorTracking(
       }
     },
   };
+}
+
+/** An outage already sent, logged as it is or in the `error` field (#1071). */
+function isReportedOutage(arg: unknown): boolean {
+  return (
+    wasReportedAsOutage(arg) ||
+    (typeof arg === "object" &&
+      arg !== null &&
+      "error" in arg &&
+      wasReportedAsOutage(arg.error))
+  );
 }
 
 /** Error tracking is on only when the PostHog key is set and non-empty. */

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { reportOutage } from "@workspace/monitoring-web/server";
 import { logger } from "@workspace/shared/logger";
 
 import { flushBudgetMs } from "../drain";
@@ -102,6 +103,21 @@ describe("startErrorTracking", () => {
       errorName: "Error",
     });
     expect(JSON.stringify(captured)).not.toContain("sk_live");
+  });
+
+  it("skips an outage that was already reported (#1071)", async () => {
+    const { captured, reporter } = fakeReporter();
+    tracking = startErrorTracking(reporter);
+    const outage = new Error(SECRET);
+    await reportOutage("email", outage);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    logger.error(outage, "Failed to send email");
+    logger.error({ error: outage }, "Notice not sent");
+    expect(captured).toHaveLength(0);
+    logger.error({ error: new Error(SECRET) }, "Outbox sweep failed");
+    spy.mockRestore();
+
+    expect(captured).toHaveLength(1);
   });
 
   it("sends nothing without a reporter (key unset)", async () => {

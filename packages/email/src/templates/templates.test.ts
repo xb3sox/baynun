@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BRAND } from "@workspace/shared/constants";
 
 import { EmailTemplate } from "../types";
+import { fixtures } from "./fixtures";
 import { getTemplate, templates } from "./index";
 
 import type { EmailVariables } from "../types";
@@ -80,6 +81,11 @@ const BUTTON = /data-email-button/g;
 
 const render = (id: LifecycleTemplate, locale: string) =>
   getTemplate({ id, locale, variables: lifecycle[id] });
+
+const renderSample = <Id extends keyof typeof fixtures>(
+  id: Id,
+  locale: string,
+) => getTemplate({ id, locale, variables: fixtures[id] });
 
 describe("lifecycle email templates", () => {
   it("are all registered", () => {
@@ -287,6 +293,225 @@ describe("existing templates", () => {
   });
 });
 
+describe("account emails", () => {
+  // Better Auth's own limits (`packages/auth/src/server.ts` changes none).
+  it.each([
+    [EmailTemplate.RESET_PASSWORD, "works for one hour", "لمدة ساعة"],
+    [EmailTemplate.CONFIRM_EMAIL, "works for one hour", "لمدة ساعة"],
+    [EmailTemplate.CHANGE_EMAIL, "works for one hour", "لمدة ساعة"],
+    [EmailTemplate.DELETE_ACCOUNT, "works for 24 hours", "لمدة 24 ساعة"],
+    [EmailTemplate.MAGIC_LINK, "within 5 minutes", "خلال 5 دقائق"],
+    [EmailTemplate.SIGN_IN_OTP, "within 5 minutes", "خلال 5 دقائق"],
+    [EmailTemplate.ORGANIZATION_INVITATION, "works for two days", "يومين"],
+  ] as const)("%s says how long it works", async (id, en, ar) => {
+    expect((await renderSample(id, "en")).text).toContain(en);
+    expect((await renderSample(id, "ar")).text).toContain(ar);
+  });
+
+  describe.each(LOCALES)("$locale", ({ locale }) => {
+    it.each([EmailTemplate.CHANGE_EMAIL, EmailTemplate.DELETE_ACCOUNT])(
+      "%s leads who did not ask for it to a new password",
+      async (id) => {
+        const { html, text } = await renderSample(id, locale);
+        const page = `https://app.baynun.example/${locale}/auth/password/forgot`;
+        expect(html).toMatch(
+          new RegExp(`<a [^>]*href="${page}"[^>]*>[^<]+</a>`),
+        );
+        expect(text).toContain(page);
+        expect(html.match(BUTTON)).toHaveLength(1);
+      },
+    );
+  });
+
+  it("prints the button's address as one link that parts between its pieces", async () => {
+    const { url } = fixtures[EmailTemplate.CONFIRM_EMAIL];
+    const { html } = await renderSample(EmailTemplate.CONFIRM_EMAIL, "en");
+    const [, printed = ""] =
+      html.match(/<a href="[^"]*"[^>]*>(https:.*?)<\/a>/) ?? [];
+    expect(printed).toContain("https://<wbr/>app.baynun.example/<wbr/>api/");
+    expect(printed).toContain("verify-email?<wbr/>token=");
+    // Nothing but tags between the pieces: a copied address still works.
+    expect(printed.replaceAll("<wbr/>", "").replaceAll("&amp;", "&")).toBe(url);
+  });
+});
+
+describe("the address to copy", () => {
+  const COPIED = [
+    EmailTemplate.CHANGE_EMAIL,
+    EmailTemplate.CONFIRM_EMAIL,
+    EmailTemplate.DELETE_ACCOUNT,
+    EmailTemplate.MAGIC_LINK,
+    EmailTemplate.ORGANIZATION_INVITATION,
+    EmailTemplate.RESET_PASSWORD,
+  ] as const;
+
+  describe.each([
+    { locale: "ar", side: "right" },
+    { locale: "en", side: "left" },
+  ])("$locale", ({ locale, side }) => {
+    it.each(COPIED)("%s ends with it, under its label", async (id) => {
+      const { html } = await renderSample(id, locale);
+      const card = [...html.matchAll(/<p\b([^>]*)>(.*?)<\/p>/gs)];
+      const address = card.findIndex(([, , words]) =>
+        words!.includes("<wbr/>"),
+      );
+      expect(card[address]![1]).toContain('dir="ltr"');
+      expect(card[address]![1]).toContain(`text-align:${side}`);
+      // Only the footer comes after it, whose words every email has.
+      const footer = (await renderSample(EmailTemplate.SIGN_IN_OTP, locale))
+        .html;
+      for (const [, , words] of card.slice(address + 1)) {
+        expect(footer).toContain(words);
+      }
+    });
+  });
+});
+
+describe("appointment notice (issue #145)", () => {
+  const body = "Your appointment has been cancelled.";
+  const appointment = {
+    store: "Al Reef Store",
+    service: "Haircut",
+    at: "2030-01-03T10:30:00.000Z",
+    timeZone: "Asia/Riyadh",
+  };
+  const notice = (
+    locale: string,
+    status: "confirmed" | "rescheduled" | "rejected" | "cancelled",
+  ) =>
+    getTemplate({
+      id: EmailTemplate.APPOINTMENT_NOTICE,
+      locale,
+      variables: { body, appointment: { ...appointment, status } },
+    });
+
+  it.each([
+    ["confirmed", "is confirmed", "تم تأكيد موعدك"],
+    ["rescheduled", "has a new time", "وقت جديد لموعدك"],
+    ["rejected", "cannot take this appointment", "تعذّر قبول موعدك"],
+    ["cancelled", "is cancelled", "تم إلغاء موعدك"],
+  ] as const)("%s: the title says the news and the shop", async (...news) => {
+    const [status, en, ar] = news;
+    for (const [locale, words] of [
+      ["en", en],
+      ["ar", ar],
+    ] as const) {
+      const { html, subject, text } = await notice(locale, status);
+      const [, title] = html.match(/<h1[^>]*>(.*?)<\/h1>/s) ?? [];
+      expect(title).toContain(words);
+      expect(title).toContain("Al Reef Store");
+      expect(subject).toContain(words);
+      expect(subject).toContain("Al Reef Store");
+      expect(text).not.toContain(body);
+    }
+  });
+
+  it("gives the time only of an appointment that stands", async () => {
+    const [stands, moved, cancelled, rejected] = await Promise.all([
+      notice("en", "confirmed"),
+      notice("en", "rescheduled"),
+      notice("en", "cancelled"),
+      notice("en", "rejected"),
+    ]);
+    for (const { text } of [stands, moved]) {
+      expect(text.replaceAll("\u00a0", " ")).toContain(
+        "Thursday, 3 January 2030",
+      );
+      expect(text).toContain("1:30 pm · Riyadh time");
+      expect(text).toContain("Haircut");
+    }
+    for (const { text } of [cancelled, rejected]) {
+      expect(text).not.toMatch(/2030|1:30/);
+    }
+  });
+
+  it("asks for no reply, since none arrives", async () => {
+    const [en, ar] = await Promise.all([
+      notice("en", "confirmed"),
+      notice("ar", "confirmed"),
+    ]);
+    expect(en.text).toContain("Replies to this email do not arrive.");
+    expect(ar.text).toContain("الردود على هذه الرسالة لا تصلنا.");
+  });
+
+  it("is the shop's own email in both languages, whatever the news", async () => {
+    for (const { locale, dir } of LOCALES) {
+      for (const status of [
+        "confirmed",
+        "rescheduled",
+        "rejected",
+        "cancelled",
+      ] as const) {
+        const { html, subject, text } = await notice(locale, status);
+        expect(html).toMatch(new RegExp(`<html[^>]*lang="${locale}"`));
+        expect(html).toMatch(new RegExp(`<html[^>]*dir="${dir}"`));
+        expect(html.match(/<h1/g)).toHaveLength(1);
+        expect(html).not.toContain("<img");
+        expect(html).not.toMatch(BUTTON);
+        expect(html).toContain("prefers-color-scheme:dark");
+        expect(html).not.toMatch(/\drem\b/);
+        expect(`${subject}${text}`).not.toMatch(
+          /baynun|بَيْنُون|[!！]|\{\{|undefined/i,
+        );
+        expect(text).toContain("\u2068Al Reef Store\u2069");
+        expect(subject.length).toBeLessThanOrEqual(62);
+      }
+    }
+  });
+
+  it("keeps the names people typed as text", async () => {
+    const EVIL =
+      '</strong><img src=x onerror=alert(1)><a href="https://evil.example">y</a>\u202E\r\nz';
+    const { html, subject } = await getTemplate({
+      id: EmailTemplate.APPOINTMENT_NOTICE,
+      locale: "ar",
+      variables: {
+        body,
+        appointment: {
+          ...appointment,
+          status: "confirmed",
+          store: EVIL,
+          service: EVIL,
+        },
+      },
+    });
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain('href="https://evil.example"');
+    expect(html.match(/&lt;img src=x onerror=alert\(1\)&gt;/g)).toHaveLength(2);
+    expect(html).not.toContain("\u202E");
+    expect(subject).not.toMatch(/[\r\n\u202E]/);
+  });
+
+  it.each([{ timeZone: "Mars/Base" }, { at: "soon" }, { at: null }])(
+    "shows the stored notice when its time cannot be read: %o",
+    async (unreadable) => {
+      const { html, text } = await getTemplate({
+        id: EmailTemplate.APPOINTMENT_NOTICE,
+        locale: "en",
+        variables: {
+          body,
+          appointment: { ...appointment, ...unreadable, status: "confirmed" },
+        },
+      });
+      expect(html).toContain("is confirmed</h1>");
+      expect(text).toContain(body);
+    },
+  );
+
+  it("without them, shows the notice as it is stored", async () => {
+    const { html, subject, text } = await getTemplate({
+      id: EmailTemplate.APPOINTMENT_NOTICE,
+      locale: "en",
+      variables: { body },
+    });
+    expect(subject).toBe("An update on your appointment");
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html).not.toContain("<img");
+    expect(text).toContain(body);
+    expect(text).not.toMatch(/undefined|\{\{/);
+  });
+});
+
 describe("weekly report (issue #512)", () => {
   const variables = {
     url: `${URL}/acme/analytics?period=7`,
@@ -311,15 +536,37 @@ describe("weekly report (issue #512)", () => {
 
       expect(html).toMatch(new RegExp(`<html[^>]*lang="${locale}"`));
       expect(html).toMatch(new RegExp(`<html[^>]*dir="${dir}"`));
-      for (const value of ["128", "97", "82%", "14", "shipping (41)"]) {
+      for (const value of ["128 (97 ", "82%", "14"]) {
         expect(text).toContain(value);
       }
+      // A topic is a name and its count, each in its own column.
+      expect(text).toContain("\u2068shipping\u2069: 41");
+      expect(html).toMatch(
+        /data-fact-label[^>]*>\u2068returns\u2069<\/td><td[^>]*data-fact-value[^>]*>22<\/td>/,
+      );
       expect(text).toContain(variables.url);
       expect(html).toContain(`href="${variables.settingsUrl}"`);
       expect(html.match(BUTTON)).toHaveLength(1);
       expect(EMOJI.test(subject)).toBe(false);
       expect(subject.length).toBeLessThanOrEqual(60);
     });
+  });
+
+  it("compares the rows whose week before is known", async () => {
+    const report = (previous?: typeof before) =>
+      getTemplate({
+        id: EmailTemplate.WEEKLY_REPORT,
+        locale: "en",
+        variables: { ...variables, previous },
+      });
+    const before = { resolutionRate: "", handedOff: "20", unanswered: "9" };
+
+    expect((await report()).text.match(/the week before/g)).toHaveLength(1);
+    const { text } = await report(before);
+    expect(text).toContain("14 (20 the week before)");
+    expect(text).toContain("6 (9 the week before)");
+    // No conversations then, so no rate to compare with.
+    expect(text).toMatch(/82%$/m);
   });
 
   it("says so without conversations or topics", async () => {
@@ -489,6 +736,34 @@ describe("health digest (issue #586)", () => {
     });
   });
 
+  it("calls the stores the riskiest only when others are left out", async () => {
+    const intro = async (needHelp: number) =>
+      (
+        await getTemplate({
+          id: EmailTemplate.HEALTH_DIGEST,
+          locale: "en",
+          variables: { ...variables, needHelp },
+        })
+      ).text;
+    expect(await intro(2)).toContain("2 of 40 stores score below healthy:");
+    expect(await intro(14)).toContain("The riskiest:");
+  });
+
+  it("links a store whose page is known", async () => {
+    const [first, ...others] = variables.workspaces;
+    const url = "https://app.baynun.example/admin/organizations/1";
+    const { html, text } = await getTemplate({
+      id: EmailTemplate.HEALTH_DIGEST,
+      locale: "en",
+      variables: { ...variables, workspaces: [{ ...first!, url }, ...others] },
+    });
+    expect(html).toMatch(
+      new RegExp(`<a [^>]*href="${url}"[^>]*>\u2068Acme\u2069</a>`),
+    );
+    expect(html).toContain(">\u2068Noor\u2069</td>");
+    expect(text).toContain(url);
+  });
+
   it("says so when every store is healthy", async () => {
     const { text } = await getTemplate({
       id: EmailTemplate.HEALTH_DIGEST,
@@ -523,4 +798,137 @@ describe("win-back (issue #585)", () => {
       expect(text).toContain(`${URL}/out`);
     },
   );
+});
+
+describe("facts", () => {
+  const receipt = (locale: string) =>
+    getTemplate({
+      id: EmailTemplate.PAYMENT_RECEIPT,
+      locale,
+      variables: lifecycle[EmailTemplate.PAYMENT_RECEIPT],
+    });
+
+  it("read as one line each in the text version", async () => {
+    const { text } = await receipt("en");
+    expect(text.replace(/[\u2066-\u2069]/g, "")).toContain(
+      "Amount: SAR 449\nPlan: Pro\nDate: 5 December 2026",
+    );
+  });
+
+  it.each([
+    { locale: "ar", side: "left" },
+    { locale: "en", side: "right" },
+  ])("put the values on the $side in $locale", async ({ locale, side }) => {
+    const { html } = await receipt(locale);
+    const values = html.match(/<td[^>]*data-fact-value[^>]*>/g) ?? [];
+    expect(values).toHaveLength(3);
+    for (const cell of values) {
+      expect(cell).toContain(`align="${side}"`);
+      expect(cell).toContain(`text-align:${side}`);
+    }
+  });
+
+  it("say each value once", async () => {
+    for (const id of [
+      EmailTemplate.PAYMENT_RECEIPT,
+      EmailTemplate.PAYMENT_FAILED,
+      EmailTemplate.PRICE_CHANGE,
+      EmailTemplate.RENEWAL_NOTICE,
+      EmailTemplate.RENEWAL_OVERDUE,
+    ] as const) {
+      const { url: _, ...values } = lifecycle[id];
+      const { text } = await getTemplate({
+        id,
+        locale: "en",
+        variables: lifecycle[id],
+      });
+      for (const value of Object.values(values)) {
+        if (value === "first") continue;
+        const times = text.split(value).length - 1;
+        expect({ id, value, times }).toEqual({ id, value, times: 1 });
+      }
+    }
+  });
+});
+
+describe("contact form", () => {
+  const form = (email: string) =>
+    getTemplate({
+      id: EmailTemplate.CONTACT_FORM,
+      locale: "en",
+      variables: { url: URL, name: "Noor", email, message: "One\nTwo" },
+    });
+
+  it("answers with one click, only to a plain address", async () => {
+    expect((await form("noor@example.com")).html).toContain(
+      'href="mailto:noor@example.com"',
+    );
+    const odd = await form("noor@example.com?bcc=all@example.com");
+    expect(odd.html).not.toContain('href="mailto:noor@');
+    expect(odd.text).toContain("noor@example.com?bcc=all@example.com");
+  });
+
+  it("keeps the sender's line breaks", async () => {
+    const { html, text } = await form("noor@example.com");
+    expect(html).toMatch(/<div[^>]*>One<\/div><div[^>]*>Two<\/div>/);
+    expect(text).toContain("One\nTwo");
+  });
+});
+
+describe("reply to a visitor", () => {
+  const reply = (locale: string, store: string) =>
+    getTemplate({
+      id: EmailTemplate.VISITOR_REPLY,
+      locale,
+      variables: {
+        store,
+        message: "Yes, we have it.\nCome by today.",
+        unsubscribeUrl: `${URL}/stop?token=a`,
+      },
+    });
+
+  it("is in the shop's language, with the reply and a way out", async () => {
+    const ar = await reply("ar", "متجر الريف");
+    const en = await reply("en", "Al Reef Store");
+
+    expect(ar.html).toMatch(/<html[^>]*dir="rtl"[^>]*lang="ar"/);
+    expect(ar.subject).toBe("رد جديد من \u2068متجر الريف\u2069");
+    expect(ar.text).toContain("إيقاف رسائل البريد عن هذه المحادثة");
+    expect(en.html).toMatch(/<html[^>]*dir="ltr"[^>]*lang="en"/);
+    expect(en.subject).toBe("New reply from \u2068Al Reef Store\u2069");
+    expect(en.text).toContain("Stop emails about this conversation");
+    // The email has no reply address of the shop's, so it says where to write.
+    expect(ar.text).toContain("للرد، افتح المحادثة");
+    expect(en.text).toContain("To answer, open the chat");
+    for (const { html, text } of [ar, en]) {
+      expect(text).toContain("Yes, we have it.\nCome by today.");
+      expect(html).toContain(`href="${URL}/stop?token=a"`);
+      expect(text).toContain(`${URL}/stop?token=a`);
+      // A link to a page that asks first is not the email's button.
+      expect(html).not.toMatch(BUTTON);
+    }
+  });
+
+  it.each(LOCALES)(
+    "cuts a long name in the $locale subject only",
+    async ({ locale }) => {
+      const name = "مؤسّسةُ ركنِ الرِّيفِ للعُودِ والعُطورِ الشَّرقيّةِ والهَدايا";
+      const { subject, text } = await reply(locale, name);
+
+      expect(subject).toMatch(/…\u2069$/);
+      expect([...new Intl.Segmenter().segment(subject)].length).toBeLessThan(
+        60,
+      );
+      // The cut never parts a letter from its vowel mark.
+      const kept = subject.slice(subject.indexOf("\u2068") + 1, -2);
+      expect(name.startsWith(kept)).toBe(true);
+      expect(name.slice(kept.length)).not.toMatch(/^\p{M}/u);
+      expect(text).toContain(name);
+    },
+  );
+
+  it("cannot add a header through the name", async () => {
+    const { subject } = await reply("en", "Shop\r\nBcc: all@example.com\0");
+    expect(subject).not.toMatch(/\p{Cc}/u);
+  });
 });

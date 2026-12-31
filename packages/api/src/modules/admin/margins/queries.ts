@@ -1,10 +1,15 @@
 import { addInterval } from "@workspace/billing-web/moyasar";
 import { inArray, sql } from "@workspace/db";
-import { order, organization } from "@workspace/db/schema";
+import { foundingSeat, order, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
-import { monthlyRevenue, pricedVariant } from "../funnel/mrr";
-import { computeMarginReport, marginConfigFromEnv, monthBounds } from "./calc";
+import { monthlyRevenue, paidSegments, pricedVariant } from "../funnel/mrr";
+import {
+  computeMarginReport,
+  marginConfigFromEnv,
+  marginPeriod,
+  monthBounds,
+} from "./calc";
 
 import type {
   CashRevenue,
@@ -99,13 +104,16 @@ async function getAiCosts(executor: Executor, start: Date, end: Date) {
   }));
 }
 
-/** Delivered (charged) template sends on WhatsApp, by template category. */
+/**
+ * Delivered (charged) template sends on WhatsApp, by template category, with
+ * those of deleted chats (`deleted_template_send`, #1101).
+ */
 function getWhatsAppTemplateCounts(
   executor: Executor,
   start: Date,
   end: Date,
 ): Promise<WhatsAppTemplateCount[]> {
-  return countWhatsAppTemplates(executor, start, end, sql`true`);
+  return countWhatsAppTemplates(executor, start, end, () => sql`true`);
 }
 
 /**
@@ -123,35 +131,52 @@ export async function getWorkspaceWhatsAppTemplateCounts(
     executor,
     start,
     end,
-    sql`c.workspace_id = ${workspaceId}`,
+    (column) => sql`${column} = ${workspaceId}`,
   );
 }
 
+/**
+ * Live and kept rows in one statement, so a delete in between is counted
+ * once. The triggers of migration 0120 repeat what counts as charged and its
+ * category: change both together. `start` and `end` are month bounds.
+ */
 async function countWhatsAppTemplates(
   executor: Executor,
   start: Date,
   end: Date,
-  scope: SQL,
+  scope: (workspaceId: SQL) => SQL,
 ): Promise<WhatsAppTemplateCount[]> {
   const rows = await executor.execute<{
     workspaceId: string;
     category: string | null;
     count: string;
   }>(sql`
-    select c.workspace_id as "workspaceId",
-      t.category::text as "category",
-      count(*)::text as "count"
-    from message m
-    join conversation c on c.id = m.conversation_id
-    left join whatsapp_template t
-      on t.id = m.metadata -> 'whatsappTemplate' ->> 'templateId'
-      and t.workspace_id = c.workspace_id
-    where m.created_at >= ${utc(start)} and m.created_at < ${utc(end)}
-      and c.channel = 'whatsapp'
-      and m.metadata ? 'whatsappTemplate'
-      and m.delivery_status in ('delivered', 'read')
-      and ${scope}
-    group by c.workspace_id, t.category
+    select sent.workspace_id as "workspaceId", sent.category as "category",
+      sum(sent.count)::text as "count"
+    from (
+      select c.workspace_id,
+        coalesce(
+          m.metadata -> 'whatsappTemplate' ->> 'category', t.category::text
+        ) as category,
+        1 as count
+      from message m
+      join conversation c on c.id = m.conversation_id
+      left join whatsapp_template t
+        on t.id = m.metadata -> 'whatsappTemplate' ->> 'templateId'
+        and t.workspace_id = c.workspace_id
+      where m.created_at >= ${utc(start)} and m.created_at < ${utc(end)}
+        and c.channel = 'whatsapp'
+        and m.metadata ? 'whatsappTemplate'
+        and m.delivery_status in ('delivered', 'read')
+        and ${scope(sql`c.workspace_id`)}
+      union all
+      select d.workspace_id, d.category, d.count
+      from deleted_template_send d
+      where d.period >= ${marginPeriod(start)}
+        and d.period < ${marginPeriod(end)}
+        and ${scope(sql`d.workspace_id`)}
+    ) sent
+    group by 1, 2
   `);
   return rows.map((row) => ({
     workspaceId: row.workspaceId,
@@ -247,18 +272,26 @@ async function getSubscriptionRates(
     variantId: string;
     activeFrom: Date | string;
     activeTo: Date | string;
+    createdAt: Date | string;
+    periodEndsAt: Date | string;
+    store: string;
+    isRefundedFounding: boolean;
   }>(sql`
     select cu.reference_id as "workspaceId",
       s.variant_id as "variantId",
+      s.created_at as "createdAt",
+      s.period_ends_at as "periodEndsAt",
+      s.store,
+      r.founding as "isRefundedFounding",
       greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) as "activeFrom",
       paid.until as "activeTo"
     from subscription s
     join customer cu on cu.id = s.customer_id
     cross join lateral (
-      select exists (
-        select 1 from payment_attempt pa
-        where pa.subscription_id = s.id and pa.status = 'refunded'
-      ) as "refunded"
+      select count(*) > 0 as "refunded",
+        coalesce(bool_or(pa.founding), false) as "founding"
+      from payment_attempt pa
+      where pa.subscription_id = s.id and pa.status = 'refunded'
     ) r
     cross join lateral (
       select case when r.refunded then s.period_starts_at
@@ -270,20 +303,38 @@ async function getSubscriptionRates(
       and greatest(s.created_at, coalesce(s.trial_ends_at, s.created_at)) < ${utc(end)}
       and paid.until > ${utc(start)}
   `);
-  return rows.flatMap((row) => {
-    const priced = pricedVariant(row.variantId);
-    const monthlyMinor = monthlyRevenue(priced);
-    if (!priced || monthlyMinor <= 0) return [];
-    return [
+  // At most 50 rows. These stores pay the founding price (#1081).
+  const seats = new Map(
+    (await executor.select().from(foundingSeat)).map((seat) => [
+      seat.workspaceId,
+      seat,
+    ]),
+  );
+  return rows.flatMap((row) =>
+    paidSegments(
+      row.variantId,
       {
-        workspaceId: row.workspaceId,
-        monthlyMinor,
-        currency: priced.currency,
-        activeFrom: fromUtc(row.activeFrom),
-        activeTo: fromUtc(row.activeTo),
+        seat: seats.get(row.workspaceId) ?? null,
+        createdAt: fromUtc(row.createdAt),
+        periodEndsAt: fromUtc(row.periodEndsAt),
+        store: row.store,
+        isRefundedFounding: row.isRefundedFounding,
       },
-    ];
-  });
+      { from: fromUtc(row.activeFrom), to: fromUtc(row.activeTo) },
+    ).flatMap(({ priced, from, to }) => {
+      const monthlyMinor = monthlyRevenue(priced);
+      if (!priced || monthlyMinor <= 0) return [];
+      return [
+        {
+          workspaceId: row.workspaceId,
+          monthlyMinor,
+          currency: priced.currency,
+          activeFrom: from,
+          activeTo: to,
+        },
+      ];
+    }),
+  );
 }
 
 /** Other stores' succeeded one-time orders in the month, at config price. */

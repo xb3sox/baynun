@@ -24,19 +24,19 @@ export const Footer = ({
 
   return (
     <>
-      <Hr className="e-rule border-border mt-10 mb-6" />
-      <Text muted className="my-2">
+      <Hr className="e-rule border-border mt-6 mb-5 border-0 border-t border-solid" />
+      <Text muted className="mb-1 text-balance">
         {tagline}
       </Text>
       {support && (
-        <Text muted className="my-2">
+        <Text muted className="mb-1">
           {supportLabel}{" "}
           <Link href={`mailto:${support}`} dir="ltr">
             {support}
           </Link>
         </Text>
       )}
-      <Text muted className="my-2">
+      <Text muted className="mb-0">
         <Link href={origin}>{name}</Link>
         {" · "}
         <Link href={`${origin}/${locale}/docs`}>{helpLabel}</Link>
