@@ -32,24 +32,28 @@ export const TryDemo = () => {
   }, [state]);
 
   // Every "try it" link on this page leads to the field, ready to type in.
-  // The browser's own jump clears the focus, so ours comes after it.
+  // The browser's own jump clears the focus, so ours comes after it: Chrome
+  // jumps at once, Firefox a moment later, just before it says so.
   useEffect(() => {
     let timer = 0;
+    const focus = () => inputRef.current?.focus({ preventScroll: true });
+    const focusAfterJump = () => {
+      if (window.location.hash === "#try") focus();
+    };
     const focusField = (event: MouseEvent) => {
       const link =
         event.target instanceof Element
           ? event.target.closest('a[href$="#try"]')
           : null;
       if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      timer = window.setTimeout(
-        () => inputRef.current?.focus({ preventScroll: true }),
-        0,
-      );
+      timer = window.setTimeout(focus, 0);
+      window.addEventListener("popstate", focusAfterJump, { once: true });
     };
     window.addEventListener("click", focusField);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("click", focusField);
+      window.removeEventListener("popstate", focusAfterJump);
     };
   }, []);
 

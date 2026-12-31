@@ -259,7 +259,14 @@ for (const { locale } of MATRIX_LOCALES) {
         await tabTo(page, inRecord(t("inbox.labels.edit")));
         // The rare actions are folded away until they are asked for.
         const otherActions = inRecord(t("inbox.details.more"));
-        await expect(inRecord(t("inbox.export.open"))).toHaveCount(0);
+        // Asked of the page itself: Playwright counts folded parts in WebKit.
+        const folded = record.getByRole("button", {
+          name: t("inbox.export.open"),
+          includeHidden: true,
+        });
+        await expect
+          .poll(() => folded.evaluate((node) => node.checkVisibility()))
+          .toBe(false);
         await tabTo(page, otherActions);
         await page.keyboard.press("Enter");
         await expect(otherActions).toHaveAttribute("aria-expanded", "true");

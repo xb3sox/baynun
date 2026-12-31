@@ -285,7 +285,10 @@ for (const {
       // The closing list gives the focus back to its field.
       await expect(page.getByRole("option")).toHaveCount(0);
       await form.getByRole("checkbox").click();
-      await form.getByRole("button", { name: join, exact: true }).click();
+      // By keyboard: Safari gives a clicked button no focus to keep.
+      await form
+        .getByRole("button", { name: join, exact: true })
+        .press("Enter");
       await expect(page.getByText(failed)).toBeVisible();
       await expect(field).toHaveValue("noor@example.com");
       await expect(
