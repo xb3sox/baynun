@@ -1,9 +1,9 @@
 import {
   Body,
   Container,
-  Font,
   Head,
   Html,
+  pixelBasedPreset,
   Preview,
   Section,
   Tailwind,
@@ -14,7 +14,7 @@ import { getTranslation } from "@workspace/i18n/server";
 
 import { Footer } from "./footer";
 import { Header } from "./header";
-import { colors, darkStyles } from "./theme";
+import { baseStyles, colors, darkStyles, FONTS, typography } from "./theme";
 
 import type { PropsWithChildren } from "react";
 
@@ -46,27 +46,37 @@ export const Layout = async ({
 
   return (
     <Html lang={locale} dir={dir}>
-      <Tailwind config={{ theme: { extend: { colors } } }}>
+      <Tailwind
+        config={{
+          presets: [pixelBasedPreset],
+          theme: { extend: { colors, ...typography[dir] } },
+        }}
+      >
         <Head>
           <meta name="color-scheme" content="light dark" />
           <meta name="supported-color-schemes" content="light dark" />
-          <Font
-            fontFamily="Segoe UI"
-            fallbackFontFamily={["Arial", "sans-serif"]}
-            fontWeight={400}
-            fontStyle="normal"
-          />
+          {/* Two blocks: a client that rejects one still reads the other. */}
+          <style dangerouslySetInnerHTML={{ __html: baseStyles }} />
           <style dangerouslySetInnerHTML={{ __html: darkStyles }} />
         </Head>
         <Body lang={locale} dir={dir} className="e-page bg-muted m-0 p-0">
           <Preview>{preview}</Preview>
           <Section className="e-page bg-muted px-2 py-6">
-            <Container className="e-card bg-card text-card-foreground rounded-md p-6">
-              {/* Webmail drops <html> and <body>: the card has its own direction. */}
+            <Container
+              className="e-card bg-card text-card-foreground border-border rounded-xl border border-solid p-8"
+              tdClassName="e-pad"
+            >
+              {/* Webmail drops <html> and <body>: the card has its own
+                    direction and font. */}
               <div
                 lang={locale}
                 dir={dir}
-                style={{ textAlign: dir === "rtl" ? "right" : "left" }}
+                style={{
+                  textAlign: dir === "rtl" ? "right" : "left",
+                  fontFamily: FONTS,
+                  // Not `overflow-wrap`: in a table a long word pushes out.
+                  wordBreak: "break-word",
+                }}
               >
                 {origin && (
                   <Header origin={origin} locale={locale} name={name} />

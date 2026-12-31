@@ -90,8 +90,8 @@
       "email": {
         "subject": "You're invited to a workspace on Baynun",
         "preview": "{{inviter}} sent you this invitation.",
-        "body": "<bold>{{inviter}}</bold> invited you to join the workspace <bold>{{organization}}</bold> on Baynun.",
-        "or": "Or copy this link into your browser:",
+        "body": "{{inviter}} invited you to work with the team on customer conversations. The invitation works for two days.",
+        "or": "Button not working? Copy this link into your browser:",
         "cta": "Open the invitation",
         "disclaimer": "If you were not expecting this invitation, ignore this email."
       }

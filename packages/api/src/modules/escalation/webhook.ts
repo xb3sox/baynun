@@ -4,13 +4,16 @@ import * as z from "zod";
 
 import { and, eq } from "@workspace/db";
 import {
+  agent,
   chatwootMapping,
   conversation,
   message,
+  organization,
   webhookDelivery,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { sendRawEmail } from "@workspace/email/server";
+import { EmailTemplate } from "@workspace/email";
+import { sendEmail } from "@workspace/email/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
@@ -358,6 +361,8 @@ export function createEscalationRouter(webhookSecret?: string) {
           deliveryId: string;
           recipientEmail: string;
           messageContent: string;
+          store: string;
+          locale: string;
         } | null = null;
 
         let isEmailThread = false;
@@ -390,9 +395,27 @@ export function createEscalationRouter(webhookSecret?: string) {
             .select({
               id: conversation.id,
               escalatedTo: conversation.escalatedTo,
+              store: organization.name,
+              branding: agent.branding,
             })
             .from(conversation)
-            .where(eq(conversation.id, mapping.conversationId))
+            .innerJoin(
+              organization,
+              eq(organization.id, conversation.workspaceId),
+            )
+            .innerJoin(
+              agent,
+              and(
+                eq(agent.id, conversation.agentId),
+                eq(agent.workspaceId, mapping.workspaceId),
+              ),
+            )
+            .where(
+              and(
+                eq(conversation.id, mapping.conversationId),
+                eq(conversation.workspaceId, mapping.workspaceId),
+              ),
+            )
             .limit(1);
 
           if (conv && !isEmailThread && isSubscribedEmail(conv.escalatedTo)) {
@@ -402,6 +425,9 @@ export function createEscalationRouter(webhookSecret?: string) {
               deliveryId: effectiveDeliveryId,
               recipientEmail: conv.escalatedTo,
               messageContent: trimmedContent,
+              store: conv.store,
+              // The language the customer was answered in.
+              locale: conv.branding?.language ?? "ar",
             };
           }
         }
@@ -489,6 +515,8 @@ export function createEscalationRouter(webhookSecret?: string) {
           deliveryId,
           recipientEmail,
           messageContent,
+          store,
+          locale,
         } = txResult.emailNotification;
         const baseUrl = (env.URL ?? "http://localhost:3000").replace(
           /\/+$/,
@@ -499,11 +527,15 @@ export function createEscalationRouter(webhookSecret?: string) {
 
         let smtpDelivered = true;
         try {
-          await sendRawEmail({
+          await sendEmail({
             to: recipientEmail,
-            subject: "New reply from support",
-            html: `<p>Support team replied to your conversation:</p><blockquote>${escapeHtml(messageContent)}</blockquote><p><a href="${escapeHtml(unsubUrl)}">Unsubscribe from email updates</a></p>`,
-            text: `Support team replied:\n\n${messageContent}\n\nUnsubscribe: ${unsubUrl}`,
+            template: EmailTemplate.VISITOR_REPLY,
+            locale,
+            variables: {
+              store,
+              message: messageContent,
+              unsubscribeUrl: unsubUrl,
+            },
           });
         } catch (error) {
           smtpDelivered = false;

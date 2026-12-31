@@ -5,6 +5,7 @@ import { getOrigin } from "@workspace/shared/utils";
 
 import { Button } from "../_components/button";
 import { Layout } from "../_components/layout/layout";
+import { NotYou } from "../_components/not-you";
 import { CopyLink, Heading, Text } from "../_components/text";
 
 import type {
@@ -17,7 +18,7 @@ type Props = EmailVariables[typeof EmailTemplate.DELETE_ACCOUNT] &
   CommonEmailProps;
 
 export const DeleteAccount = async ({ url, locale }: Props) => {
-  const { t } = await getTranslation({ locale, ns: "auth" });
+  const { t, i18n } = await getTranslation({ locale, ns: "auth" });
   const origin = getOrigin(url);
 
   return (
@@ -30,10 +31,15 @@ export const DeleteAccount = async ({ url, locale }: Props) => {
 
       <Text>{t("account.delete.email.body")}</Text>
 
-      <Button href={url}>{t("account.delete.email.cta")}</Button>
+      <Button href={url} variant="destructive">
+        {t("account.delete.email.cta")}
+      </Button>
+      <NotYou
+        i18n={i18n}
+        i18nKey="account.delete.email.disclaimer"
+        origin={origin}
+      />
       <CopyLink url={url} label={t("account.delete.email.or")} />
-
-      <Text muted>{t("account.delete.email.disclaimer")}</Text>
     </Layout>
   );
 };

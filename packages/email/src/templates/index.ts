@@ -27,6 +27,7 @@ import { TrialEnding } from "./lifecycle/trial-ending";
 import { WeeklyReport } from "./lifecycle/weekly-report";
 import { Welcome } from "./lifecycle/welcome";
 import { WinBack } from "./lifecycle/win-back";
+import { VisitorReply } from "./visitor-reply";
 import { WaitlistConfirm, WaitlistInvite, WaitlistLaunch } from "./waitlist";
 
 import type { CommonEmailProps, EmailVariables } from "../types";
@@ -54,6 +55,7 @@ export const templates: {
   [EmailTemplate.ORGANIZATION_INVITATION]: OrganizationInvitation,
   [EmailTemplate.CONTACT_FORM]: ContactForm,
   [EmailTemplate.APPOINTMENT_NOTICE]: AppointmentNotice,
+  [EmailTemplate.VISITOR_REPLY]: VisitorReply,
   [EmailTemplate.AI_MARGIN_ALERT]: AiMarginAlert,
   [EmailTemplate.WAITLIST_CONFIRM]: WaitlistConfirm,
   [EmailTemplate.WAITLIST_INVITE]: WaitlistInvite,
@@ -76,6 +78,51 @@ export const templates: {
   [EmailTemplate.WIN_BACK]: WinBack,
 } as const;
 
+/**
+ * How the plain text differs from the library's: headings keep their letters
+ * (a shop's name is not shouted), a person's message stands on its own, and a
+ * row of facts is one "Label: value (detail)", with an empty line above a row
+ * that has notes, each a "Text (value)".
+ */
+const TEXT_OPTIONS = {
+  selectors: [
+    { selector: "h1", options: { uppercase: false } },
+    { selector: "h2", options: { uppercase: false } },
+    {
+      selector: "div[data-message]",
+      format: "block",
+      options: { leadingLineBreaks: 2, trailingLineBreaks: 2 },
+    },
+    {
+      selector: "tr[data-fact]",
+      format: "block",
+      options: { leadingLineBreaks: 1, trailingLineBreaks: 1 },
+    },
+    {
+      selector: 'tr[data-fact="group"]',
+      format: "block",
+      options: { leadingLineBreaks: 2, trailingLineBreaks: 1 },
+    },
+    {
+      selector: "td[data-fact-label]",
+      format: "inlineSurround",
+      options: { suffix: ": " },
+    },
+    { selector: "td[data-fact-value]", format: "inline" },
+    {
+      selector: "span[data-fact-detail]",
+      format: "inlineSurround",
+      options: { prefix: "(", suffix: ")" },
+    },
+    { selector: "td[data-fact-note]", format: "inline" },
+    {
+      selector: "td[data-fact-note-value]",
+      format: "inlineSurround",
+      options: { prefix: " (", suffix: ")" },
+    },
+  ],
+};
+
 export const getTemplate = async <T extends EmailTemplate>({
   id,
   locale,
@@ -93,7 +140,10 @@ export const getTemplate = async <T extends EmailTemplate>({
   const email = await template({ ...variables, locale });
 
   const html = await render(email);
-  const text = await render(email, { plainText: true });
+  const text = await render(email, {
+    plainText: true,
+    htmlToTextOptions: TEXT_OPTIONS,
+  });
 
   return { html, text, subject };
 };
