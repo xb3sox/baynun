@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { getTranslation } from "@workspace/i18n/server";
 
+import { ltr, personal } from "../../utils/personal";
 import { LifecycleEmail } from "../_components/lifecycle-email";
 
 import type {
@@ -22,7 +23,11 @@ export const PaymentFailed = async ({ url, amount, plan, locale }: Props) => {
       url={url}
       preview={t("lifecycleEmail.paymentFailed.preview")}
       heading={t("lifecycleEmail.paymentFailed.heading")}
-      body={t("lifecycleEmail.paymentFailed.body", { amount, plan })}
+      body={t("lifecycleEmail.paymentFailed.body")}
+      facts={[
+        { label: t("lifecycleEmail.facts.amount"), value: ltr(amount) },
+        { label: t("lifecycleEmail.facts.plan"), value: personal(plan) },
+      ]}
       cta={t("lifecycleEmail.paymentFailed.cta")}
     />
   );
@@ -35,7 +40,7 @@ PaymentFailed.subject = async ({ locale }: CommonEmailProps) => {
 
 PaymentFailed.PreviewProps = {
   url: "http://localhost:3000/dashboard/billing",
-  amount: "449 ر.س",
+  amount: "449.00 SAR",
   plan: "الاحترافية",
   locale: "ar",
 };

@@ -29,12 +29,15 @@ import {
   dbClockUtc,
   lead,
   message,
+  organization,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { isEmailConfigured, sendEmail } from "@workspace/email/server";
 import { logger } from "@workspace/shared/logger";
+import { resolveTimeZone } from "@workspace/shared/utils";
 
 import type { AuditTx } from "../audit/service";
+import type { AppointmentNews } from "@workspace/email";
 
 export const MAX_EMAIL_ATTEMPTS = 5;
 /** Wait before the second attempt after a failed send; doubles after. */
@@ -57,7 +60,7 @@ type Executor = AuditTx | typeof db;
 
 export interface NoticeEmailDependencies {
   /** Defaults to the mail provider (`sendEmail`, appointment-notice template). */
-  send?: (email: { to: string; locale: string; body: string }) => Promise<void>;
+  send?: (email: NoticeEmail) => Promise<void>;
   /** Defaults to `isEmailConfigured`. */
   isConfigured?: () => boolean;
 }
@@ -120,12 +123,17 @@ export async function customerEmail(
   return row?.email?.trim() || null;
 }
 
-interface ClaimedEmail {
-  messageId: string;
-  attempt: number;
+interface NoticeEmail {
   to: string;
   body: string;
   locale: string;
+  /** Whose appointment it is and when; absent for a status without news. */
+  appointment?: AppointmentNews;
+}
+
+interface ClaimedEmail extends NoticeEmail {
+  messageId: string;
+  attempt: number;
 }
 
 type Claim =
@@ -258,10 +266,13 @@ async function claimNoticeEmail(options: {
         createdAt: message.createdAt,
         conversationId: message.conversationId,
         workspaceId: conversation.workspaceId,
+        store: organization.name,
+        workspaceTimeZone: organization.timeZone,
         tooOld: sql<boolean>`${message.createdAt} < ${dbClockUtc()} - make_interval(secs => ${EMAIL_MAX_AGE_MS / 1000})`,
       })
       .from(message)
       .innerJoin(conversation, eq(conversation.id, message.conversationId))
+      .innerJoin(organization, eq(organization.id, conversation.workspaceId))
       .where(
         and(
           eq(message.deliveryStatus, "pending"),
@@ -319,6 +330,8 @@ async function claimNoticeEmail(options: {
         contactId: appointmentRequest.contactId,
         status: appointmentRequest.status,
         confirmedAt: appointmentRequest.confirmedAt,
+        service: appointmentRequest.service,
+        timeZone: appointmentRequest.timezone,
       })
       .from(appointmentRequest)
       .where(
@@ -364,6 +377,15 @@ async function claimNoticeEmail(options: {
         to,
         body: row.content,
         locale: notice.language ?? DEFAULT_LOCALE,
+        ...(isNews(appt.status) && {
+          appointment: {
+            store: row.store,
+            status: appt.status,
+            service: appt.service,
+            at: appt.confirmedAt?.toISOString() ?? null,
+            timeZone: resolveTimeZone(appt.timeZone, row.workspaceTimeZone),
+          },
+        }),
       },
     };
   });
@@ -409,15 +431,21 @@ async function failNotice(
 const leaseUntil = (ms: number) =>
   sql`${dbClockUtc()} + make_interval(secs => ${ms / 1000})`;
 
-async function sendNoticeTemplate(email: {
-  to: string;
-  locale: string;
-  body: string;
-}): Promise<void> {
+const NEWS = [
+  "confirmed",
+  "rescheduled",
+  "rejected",
+  "cancelled",
+] as const satisfies readonly AppointmentNews["status"][];
+
+const isNews = (status: string): status is AppointmentNews["status"] =>
+  NEWS.some((news) => news === status);
+
+async function sendNoticeTemplate(email: NoticeEmail): Promise<void> {
   await sendEmail({
     to: email.to,
     template: "appointment-notice",
     locale: email.locale,
-    variables: { body: email.body },
+    variables: { body: email.body, appointment: email.appointment },
   });
 }

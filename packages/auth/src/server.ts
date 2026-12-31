@@ -27,6 +27,7 @@ import { DEFAULT_REGION } from "@workspace/shared/schema";
 
 import { env } from "./env";
 import { hooks } from "./hooks";
+import { teamChangeAfterHook } from "./hooks/organization/audit";
 import { twoFactorPolicyBeforeHook } from "./hooks/organization/two-factor";
 import { keepAlive } from "./lib/background";
 import { breachedPassword } from "./lib/breached-password";
@@ -172,6 +173,7 @@ export const auth = betterAuth({
     before: twoFactorPolicyBeforeHook,
     after: createAuthMiddleware(async (ctx) => {
       await resendInvitationAfterHook(ctx);
+      await teamChangeAfterHook(ctx);
       if (ctx.path !== "/organization/leave") {
         return;
       }

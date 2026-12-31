@@ -19,7 +19,9 @@ export default async function AgentTestPage({
   const { agentId } = await params;
 
   return (
-    <div className="flex w-full flex-col gap-6">
+    // One screen tall (less the app bar and page padding): the chat takes what
+    // the agent header leaves, so its box is on the first screen (#1083).
+    <div className="flex h-[calc(100svh-8.5rem)] w-full flex-col gap-6">
       <Suspense fallback={<Skeleton className="h-16 w-full" />}>
         <AgentNav agentId={agentId} />
       </Suspense>

@@ -2,14 +2,18 @@ import { Hono } from "hono";
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
-import { and, eq } from "@workspace/db";
+import { and, desc, eq } from "@workspace/db";
 import {
+  agent,
   chatwootMapping,
   conversation,
+  message,
+  organization,
   webhookDelivery,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { sendRawEmail } from "@workspace/email/server";
+import { EmailTemplate } from "@workspace/email";
+import { sendEmail } from "@workspace/email/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
@@ -22,6 +26,7 @@ import {
   recordAuditEvent,
   recordCommittedAuditEvent,
 } from "../audit/service";
+import { customerLanguage } from "../chat/customer-language";
 import { pushAgentReply, storeAgentReply } from "./agent-reply";
 import { createChatwootEscalationAdapter } from "./chatwoot-adapter";
 import { HandoffTransitionError, transitionConversation } from "./handoff";
@@ -54,6 +59,9 @@ const chatwootPayloadSchema = z.object({
 const DELIVERED_CHANNELS = new Set<
   (typeof conversation.$inferSelect)["channel"]
 >(["email", "whatsapp", "telegram", "messenger", "instagram"]);
+
+/** How many of the customer's last messages may tell their language. */
+const LANGUAGE_LOOKBACK = 20;
 
 function isSubscribedEmail(
   escalatedTo: string | null | undefined,
@@ -367,6 +375,8 @@ export function createEscalationRouter(webhookSecret?: string) {
           deliveryId: string;
           recipientEmail: string;
           messageContent: string;
+          store: string;
+          locale: string;
         } | null = null;
 
         let hasReply = false;
@@ -388,13 +398,58 @@ export function createEscalationRouter(webhookSecret?: string) {
             !DELIVERED_CHANNELS.has(locked.channel) &&
             isSubscribedEmail(locked.escalatedTo)
           ) {
-            emailNotification = {
-              convId: locked.id,
-              workspaceId: mapping.workspaceId,
-              deliveryId: effectiveDeliveryId,
-              recipientEmail: locked.escalatedTo,
-              messageContent: trimmedContent,
-            };
+            const [sender] = await tx
+              .select({
+                store: organization.name,
+                branding: agent.branding,
+              })
+              .from(conversation)
+              .innerJoin(
+                organization,
+                eq(organization.id, conversation.workspaceId),
+              )
+              .innerJoin(
+                agent,
+                and(
+                  eq(agent.id, conversation.agentId),
+                  eq(agent.workspaceId, mapping.workspaceId),
+                ),
+              )
+              .where(
+                and(
+                  eq(conversation.id, locked.id),
+                  eq(conversation.workspaceId, mapping.workspaceId),
+                ),
+              )
+              .limit(1);
+            if (sender) {
+              const visitorMessages = await tx
+                .select({ content: message.content })
+                .from(message)
+                .where(
+                  and(
+                    eq(message.conversationId, locked.id),
+                    eq(message.senderType, "visitor"),
+                  ),
+                )
+                .orderBy(desc(message.createdAt), desc(message.id))
+                .limit(LANGUAGE_LOOKBACK);
+              emailNotification = {
+                convId: locked.id,
+                workspaceId: mapping.workspaceId,
+                deliveryId: effectiveDeliveryId,
+                recipientEmail: locked.escalatedTo,
+                messageContent: trimmedContent,
+                store: sender.store,
+                // The customer's own language, else the agent's.
+                locale:
+                  customerLanguage({
+                    messages: visitorMessages.map(({ content }) => content),
+                  }) ??
+                  sender.branding?.language ??
+                  "ar",
+              };
+            }
           }
         }
 
@@ -474,6 +529,8 @@ export function createEscalationRouter(webhookSecret?: string) {
           deliveryId,
           recipientEmail,
           messageContent,
+          store,
+          locale,
         } = txResult.emailNotification;
         const baseUrl = (env.URL ?? "http://localhost:3000").replace(
           /\/+$/,
@@ -484,11 +541,15 @@ export function createEscalationRouter(webhookSecret?: string) {
 
         let smtpDelivered = true;
         try {
-          await sendRawEmail({
+          await sendEmail({
             to: recipientEmail,
-            subject: "New reply from support",
-            html: `<p>Support team replied to your conversation:</p><blockquote>${escapeHtml(messageContent)}</blockquote><p><a href="${escapeHtml(unsubUrl)}">Unsubscribe from email updates</a></p>`,
-            text: `Support team replied:\n\n${messageContent}\n\nUnsubscribe: ${unsubUrl}`,
+            template: EmailTemplate.VISITOR_REPLY,
+            locale,
+            variables: {
+              store,
+              message: messageContent,
+              unsubscribeUrl: unsubUrl,
+            },
           });
         } catch (error) {
           smtpDelivered = false;

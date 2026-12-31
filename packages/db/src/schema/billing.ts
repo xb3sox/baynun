@@ -179,7 +179,7 @@ export const paymentAttempt = pgTable(
     /**
      * Priced at the Founding-50 price (#689): a checkout that holds or
      * reserves the workspace's `founding_seat`, or a renewal inside its
-     * 24 months.
+     * 24 months. On Stripe: a refunded invoice that carried the coupon.
      */
     founding: boolean().notNull().default(false),
     createdAt: timestamp().notNull().defaultNow(),

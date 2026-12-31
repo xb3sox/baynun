@@ -31,9 +31,8 @@ export const ResetPassword = async ({ url, locale }: Props) => {
       <Text>{t("account.password.update.email.body")}</Text>
 
       <Button href={url}>{t("account.password.update.email.cta")}</Button>
-      <CopyLink url={url} label={t("account.password.update.email.or")} />
-
       <Text muted>{t("account.password.update.email.disclaimer")}</Text>
+      <CopyLink url={url} label={t("account.password.update.email.or")} />
     </Layout>
   );
 };

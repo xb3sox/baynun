@@ -51,7 +51,19 @@ export interface RecordAuditEventInput {
   ipAddress?: string | null;
   userAgent?: string | null;
   diff?: Record<string, unknown> | null;
+  /**
+   * Baynun's staff did it (#1076): the workspace sees "Baynun support", also
+   * after the person leaves. `onBehalfOf` is the user whose account support
+   * was signed in to. Stored in the diff, and only from here.
+   */
+  support?: { onBehalfOf?: string };
 }
+
+const withSupportMark = ({ diff, support }: RecordAuditEventInput) => {
+  if (!diff && !support) return null;
+  const { isSupport: _mark, onBehalfOf: _user, ...details } = diff ?? {};
+  return support ? { ...details, isSupport: true, ...support } : details;
+};
 
 export interface AuditChainFailure {
   eventId: string;
@@ -362,10 +374,8 @@ async function insertChainedAuditEvent(
   const actorId = input.actorId ?? null;
   const ipAddress = input.ipAddress ?? null;
   const userAgent = input.userAgent ?? null;
-  const normalizedDiff =
-    input.diff === undefined || input.diff === null
-      ? null
-      : canonicalizeRecord(input.diff);
+  const diff = withSupportMark(input);
+  const normalizedDiff = diff && canonicalizeRecord(diff);
 
   const entryHash = computeAuditEntryHash({
     id,
