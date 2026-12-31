@@ -1,44 +1,36 @@
 import { cva } from "class-variance-authority";
-import { Button as ReactEmailButton } from "react-email";
+import { Button as ReactEmailButton, Section } from "react-email";
 
 import { cn } from "@workspace/ui";
 
 import type { VariantProps } from "class-variance-authority";
 import type { ButtonProps as ReactEmailButtonProps } from "react-email";
 
-export const buttonVariants = cva(
-  "block rounded-md text-center text-base font-semibold",
+/** 44 px high: 13 px of padding around an 18 px line. */
+const buttonVariants = cva(
+  "box-border inline-block rounded-lg px-5 py-[13px] text-center text-[15px] font-semibold",
   {
     variants: {
       variant: {
         default: "e-button bg-primary text-primary-foreground",
-        destructive: "bg-destructive text-destructive-foreground",
-        outline: "border-input bg-background border",
-        secondary: "bg-secondary text-secondary-foreground",
-        link: "text-primary underline-offset-4",
-      },
-      size: {
-        default: "px-4 py-3.5",
-        sm: "rounded-md px-3",
-        lg: "rounded-md px-8",
+        destructive:
+          "e-button-danger bg-destructive text-destructive-foreground",
       },
     },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
+    defaultVariants: { variant: "default" },
   },
 );
 
-export type ButtonProps = ReactEmailButtonProps &
-  VariantProps<typeof buttonVariants>;
+type ButtonProps = ReactEmailButtonProps & VariantProps<typeof buttonVariants>;
 
-export const Button = ({ variant, size, className, ...props }: ButtonProps) => {
-  return (
+/** The email's one action, at the start of its own line. */
+export const Button = ({ variant, className, ...props }: ButtonProps) => (
+  // The space around it is cell padding: Outlook drops a link's margin.
+  <Section className="pt-2 pb-6">
     <ReactEmailButton
       data-email-button
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant }), className)}
       {...props}
     />
-  );
-};
+  </Section>
+);

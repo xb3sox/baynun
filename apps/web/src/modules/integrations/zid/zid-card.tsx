@@ -23,6 +23,10 @@ import { toast } from "@workspace/ui-web/toast";
 import { api } from "~/lib/api/client";
 import { ConfirmAction } from "~/modules/channels/components/confirm-action";
 import {
+  ConnectReturnNotice,
+  useConnectReturn,
+} from "~/modules/common/connect-return-notice";
+import {
   SettingsCard,
   SettingsCardContent,
   SettingsCardDescription,
@@ -72,6 +76,7 @@ export function ZidCard({ organizationId }: { organizationId: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   const selected = picked ?? agents[0]?.id ?? null;
   useConnectedToast();
+  const connectReturn = useConnectReturn("zid");
 
   const install = useMutation({
     mutationFn: () =>
@@ -135,6 +140,7 @@ export function ZidCard({ organizationId }: { organizationId: string }) {
         </SettingsCardDescription>
       </SettingsCardHeader>
       <SettingsCardContent className="flex flex-col gap-4">
+        <ConnectReturnNotice outcome={connectReturn} />
         {query.isPending ? (
           <Skeleton className="h-16 w-full" />
         ) : query.isError ? (
@@ -157,7 +163,11 @@ export function ZidCard({ organizationId }: { organizationId: string }) {
               onClick={() => install.mutate()}
             >
               {install.isPending ? <Spinner /> : null}
-              {t("integrations.zid.connect")}
+              {t(
+                connectReturn
+                  ? "connectReturn.retry"
+                  : "integrations.zid.connect",
+              )}
             </Button>
           </div>
         ) : (

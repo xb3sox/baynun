@@ -18,6 +18,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
+import { lockChatAfterContact } from "../privacy/contact-links";
 import { leadCreatedEventData } from "../webhooks/events";
 import {
   enqueueWebhookEvent,
@@ -242,8 +243,10 @@ export type LeadCapture =
 /**
  * The one writer for a conversation's lead (chat directive, handoff with
  * contact details): creates it, or updates it when one exists, so repeated
- * captures never duplicate. Locks the conversation row first, the same lock
- * the widget's lead endpoint takes, so concurrent writers serialise.
+ * captures never duplicate. Locks the conversation row (after its contact),
+ * the same lock the widget's lead endpoint takes, so concurrent writers
+ * serialise. A caller that writes to the conversation before this calls
+ * `lockChatAfterContact` first itself.
  * Tenant-scoped by `workspaceId` throughout. Notification + audit on create;
  * audit on a real change; nothing when the same details arrive again.
  */
@@ -265,17 +268,9 @@ export async function upsertConversationLead(
     input.capture.by === "directive"
       ? { source: "directive", messageId: input.capture.messageId }
       : { source: input.capture.by };
-  const [locked] = await tx
-    .select({ id: conversation.id })
-    .from(conversation)
-    .where(
-      and(
-        eq(conversation.id, input.conversationId),
-        eq(conversation.workspaceId, input.workspaceId),
-      ),
-    )
-    .for("update");
-  if (!locked) throw notFound("Conversation");
+  if (!(await lockChatAfterContact(tx, input))) {
+    throw notFound("Conversation");
+  }
   const linked = await findOrCreateConversationContact(tx, {
     workspaceId: input.workspaceId,
     conversationId: input.conversationId,

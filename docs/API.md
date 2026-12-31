@@ -104,7 +104,7 @@ Pasted text (`POST /inline`) and websites (`POST /crawl`) are queued in one call
 **Received**
 
 - Billing: `/api/billing/webhook/<provider>`, for the selected provider only ([`OPERATIONS.md`](./OPERATIONS.md) section 4).
-- Chatwoot: `/api/escalation/webhooks/chatwoot`. `X-Chatwoot-Signature` (HMAC) and a timestamp window are checked, and repeats are dropped. A teammate's public reply is added to the conversation; private notes are not.
+- Chatwoot: `/api/escalation/webhooks/chatwoot`. `X-Chatwoot-Signature` (HMAC) and a timestamp window are checked, and repeats are dropped. A teammate's public reply is added to the conversation and sent on the customer's channel (WhatsApp, Telegram, Messenger, Instagram or email), like a staff reply from the inbox; private notes are not.
 - Others live with their module in `packages/api/src/modules/`. Verify the sender before reading the body, and make repeats harmless.
 
 **Sent** to customers' endpoints: signed, retried with backoff, then dead-lettered. The format is described in [`api/public-v1.yaml`](./api/public-v1.yaml).

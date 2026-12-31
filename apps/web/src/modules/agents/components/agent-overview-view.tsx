@@ -30,6 +30,7 @@ import {
   AgentTechnicalMetrics,
   AgentUnansweredInquiries,
 } from "./agent-operational-panel";
+import { AnsweringModel } from "./answering-model";
 
 import type { ReactNode } from "react";
 
@@ -106,7 +107,12 @@ export function AgentOverviewView({ agentId }: { agentId: string }) {
                       {t("agents.modelLabel")}
                     </dt>
                     <dd className="text-sm font-medium">
-                      <bdi translate="no">{data.latestVersion.modelName}</bdi>
+                      <AnsweringModel
+                        orgId={orgId}
+                        stored={
+                          data.activeModelName ?? data.latestVersion.modelName
+                        }
+                      />
                     </dd>
                   </div>
                   <div>

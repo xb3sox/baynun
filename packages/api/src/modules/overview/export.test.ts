@@ -14,64 +14,66 @@ const totals = {
   aiCredits: 6,
 };
 
+const report: Parameters<typeof toAnalyticsCsv>[0] = {
+  period: {
+    days: 7,
+    from: new Date("2030-06-09T00:00:00.000Z"),
+    until: new Date("2030-06-16T00:00:00.000Z"),
+    previousFrom: new Date("2030-06-02T00:00:00.000Z"),
+    timeZone: "UTC",
+  },
+  totals,
+  previousTotals: { ...totals, conversations: 1 },
+  csat: { up: 4, down: 1 },
+  sla: {
+    firstResponse: { met: 6, missed: 2 },
+    nextResponse: { met: 0, missed: 0 },
+    resolution: { met: 3, missed: 1 },
+  },
+  series: [{ date: "2030-06-15", conversations: 3, handedOff: 1 }],
+  insights: {
+    sentiment: { analyzed: 3, positive: 1, neutral: 0, negative: 2 },
+    topics: [
+      { topic: "تأخير الشحن", conversations: 2 },
+      { topic: "=refund", conversations: 1 },
+    ],
+    followUp: { count: 1, items: [] },
+  },
+  conversations: [
+    {
+      id: "conv_1",
+      createdAt: new Date("2030-06-15T10:00:00.000Z"),
+      channel: "whatsapp",
+      status: "waiting",
+      priority: "urgent",
+      sentiment: "negative",
+      intent: "طلب استرجاع",
+      topic: "تأخير الشحن",
+      needsFollowUp: true,
+      fields: {
+        order_number: { name: "رقم الطلب", value: "12345" },
+        amount: { name: "Amount", value: 250 },
+      },
+    },
+    {
+      id: "conv_2",
+      createdAt: new Date("2030-06-15T11:00:00.000Z"),
+      channel: "widget",
+      status: "closed",
+      priority: "normal",
+      sentiment: "positive",
+      intent: "shipping question",
+      topic: "delivery",
+      needsFollowUp: false,
+      fields: null,
+    },
+  ],
+  agentName: '+Sales, "VIP"',
+};
+
 describe("analytics CSV (issues #105, #477)", () => {
   it("writes the summary then one row per day, CRLF ended", () => {
-    const csv = toAnalyticsCsv({
-      period: {
-        days: 7,
-        from: new Date("2030-06-09T00:00:00.000Z"),
-        until: new Date("2030-06-16T00:00:00.000Z"),
-        previousFrom: new Date("2030-06-02T00:00:00.000Z"),
-        timeZone: "UTC",
-      },
-      totals,
-      previousTotals: { ...totals, conversations: 1 },
-      csat: { up: 4, down: 1 },
-      sla: {
-        firstResponse: { met: 6, missed: 2 },
-        nextResponse: { met: 0, missed: 0 },
-        resolution: { met: 3, missed: 1 },
-      },
-      series: [{ date: "2030-06-15", conversations: 3, handedOff: 1 }],
-      insights: {
-        sentiment: { analyzed: 3, positive: 1, neutral: 0, negative: 2 },
-        topics: [
-          { topic: "تأخير الشحن", conversations: 2 },
-          { topic: "=refund", conversations: 1 },
-        ],
-        followUp: { count: 1, items: [] },
-      },
-      conversations: [
-        {
-          id: "conv_1",
-          createdAt: new Date("2030-06-15T10:00:00.000Z"),
-          channel: "whatsapp",
-          status: "waiting",
-          priority: "urgent",
-          sentiment: "negative",
-          intent: "طلب استرجاع",
-          topic: "تأخير الشحن",
-          needsFollowUp: true,
-          fields: {
-            order_number: { name: "رقم الطلب", value: "12345" },
-            amount: { name: "Amount", value: 250 },
-          },
-        },
-        {
-          id: "conv_2",
-          createdAt: new Date("2030-06-15T11:00:00.000Z"),
-          channel: "widget",
-          status: "closed",
-          priority: "normal",
-          sentiment: "positive",
-          intent: "shipping question",
-          topic: "delivery",
-          needsFollowUp: false,
-          fields: null,
-        },
-      ],
-      agentName: '+Sales, "VIP"',
-    });
+    const csv = toAnalyticsCsv(report);
     expect(csv.endsWith("\r\n")).toBe(true);
     expect(csv.split("\r\n")).toEqual([
       "metric,value,previous_period",
@@ -111,6 +113,14 @@ describe("analytics CSV (issues #105, #477)", () => {
       "conv_2,2030-06-15T11:00:00.000Z,widget,closed,normal,positive,shipping question,delivery,no,",
       "",
     ]);
+  });
+
+  it("leaves the earlier period empty when its chats are not kept (#1177)", () => {
+    const lines = toAnalyticsCsv({ ...report, previousTotals: null }).split(
+      "\r\n",
+    );
+    expect(lines).toContain("conversations,3,");
+    expect(lines).toContain("appointments,0,");
   });
 
   it("names the file by period, last day and agent", () => {

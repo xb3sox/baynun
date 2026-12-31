@@ -13,6 +13,11 @@ export interface MonitoringProviderServerStrategy extends Omit<
   MonitoringProviderStrategy,
   "identify"
 > {
+  /** Resolves once the report is sent, not when it is queued. */
+  captureExceptionNow: (
+    error: unknown,
+    extra: Record<string, unknown>,
+  ) => Promise<void>;
   /** Sends pending events, waiting at most timeoutMs (worker drain, #702). */
   flush: (timeoutMs: number) => Promise<void>;
   onRequestError: (

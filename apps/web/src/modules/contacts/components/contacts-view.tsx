@@ -508,7 +508,7 @@ function ContactsTable({ rows, hrefFor }: RowsProps) {
                 </Link>
               </TableCell>
               <TableCell>
-                <ContactLines phone={row.phone} email={row.email} />
+                <ContactLines {...row} />
               </TableCell>
               <TableCell>
                 <ChannelLabel channel={row.channel} />
@@ -552,7 +552,7 @@ function ContactsCards({ rows, hrefFor }: RowsProps) {
               </span>
               <WhatsAppBadge status={row.whatsappStatus} />
             </div>
-            <ContactLines phone={row.phone} email={row.email} />
+            <ContactLines {...row} />
             <div className="text-muted-foreground flex flex-wrap items-center gap-2 border-t pt-3 text-xs">
               <ChannelLabel channel={row.channel} />
               <time dateTime={row.createdAt} className="ms-auto shrink-0">
@@ -568,13 +568,11 @@ function ContactsCards({ rows, hrefFor }: RowsProps) {
 
 export function ContactLines({
   phone,
+  typedPhone,
   email,
-}: {
-  phone: string | null;
-  email: string | null;
-}) {
+}: Pick<ContactSummary, "phone" | "typedPhone" | "email">) {
   const { t } = useTranslation("dashboard");
-  if (!phone && !email) {
+  if (!phone && !typedPhone && !email) {
     return (
       <span className="text-muted-foreground text-sm">
         {t("records.notProvided")}
@@ -584,16 +582,36 @@ export function ContactLines({
   return (
     <div className="flex min-w-0 flex-col text-sm">
       {phone ? (
-        <bdi dir="ltr" className="truncate text-start">
+        <bdi dir="ltr" className="max-w-full self-start truncate">
           {phone}
         </bdi>
+      ) : typedPhone ? (
+        <TypedPhone phone={typedPhone} />
       ) : null}
       {email ? (
-        <bdi dir="ltr" className="text-muted-foreground truncate text-start">
+        <bdi
+          dir="ltr"
+          className="text-muted-foreground max-w-full self-start truncate"
+        >
           {email}
         </bdi>
       ) : null}
     </div>
+  );
+}
+
+/** A number the customer typed: shown as typed, never as a verified one. */
+export function TypedPhone({ phone }: { phone: string }) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <span className="flex min-w-0 flex-col">
+      <bdi dir="ltr" className="max-w-full self-start truncate text-sm">
+        {phone}
+      </bdi>
+      <span className="text-muted-foreground text-xs">
+        {t("inbox.contact.phoneFromVisitor")}
+      </span>
+    </span>
   );
 }
 

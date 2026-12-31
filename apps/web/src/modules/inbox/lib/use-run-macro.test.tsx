@@ -34,19 +34,9 @@ const hrefOf = (input: string | URL | Request | undefined) =>
       : (input?.url ?? "");
 
 function Harness() {
-  const run = useRunMacro("org-1");
+  const { run } = useRunMacro("org-1", "conv-1");
   return (
-    <button
-      type="button"
-      aria-label={RUN}
-      onClick={() =>
-        run.mutate({
-          organizationId: "org-1",
-          macroId: "macro-1",
-          conversationId: "conv-1",
-        })
-      }
-    />
+    <button type="button" aria-label={RUN} onClick={() => run("macro-1")} />
   );
 }
 

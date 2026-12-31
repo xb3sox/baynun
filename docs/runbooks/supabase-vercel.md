@@ -51,6 +51,7 @@ Migration `0016` runs `CREATE EXTENSION IF NOT EXISTS vector`, so `db:migrate` e
 2. **Settings → Functions → Function Region**: `Dublin, Ireland (dub1)`, next to the database.
 3. **Settings → Environment Variables** (tick **Production** only, never Preview: see [section 8](#8-release-and-roll-back)): `DATABASE_URL` (transaction pooler, port `6543`), `DATABASE_URL_UNPOOLED` (session pooler, port `5432`), plus every other variable listed by the production config check (`docs/OPERATIONS.md`). The web app needs both: inbox presence (`LISTEN`) needs a session connection and uses `SESSION_DATABASE_URL` in `packages/db/src/server.ts`. The session pooler takes **15 connections in all** on the free plan (measured 2026-12-28; more fail with `EMAXCONNSESSION`): 11 for a running worker (its rate limiter included), 1 for each web instance that has opened an inbox. More than 4 such instances, or two workers at once, do not fit: raise **Pool Size** in the database settings first (Postgres itself allows 60 connections). Everything else in the web app, including the rate limiter and hosted chat lookups, uses the transaction pooler (#1045).
 4. **File storage:** the bucket is private, and `S3_PUBLIC_READ=false` is set here and for the worker (the default is `true`). Check: open a customer file by its plain address, without signing in; it must be refused (#1037).
+5. **Build memory:** `GOMEMLIMIT=5GiB` for Production. The type check needs about 4.5 GB, and without this limit a build from an empty cache can run out of memory on the 8 GB build machine (2026-12-29, #1247). Four builds from an empty cache passed with it. 3 GB is too low: the check slows to a crawl.
 
 ## 5. Run migrations
 
@@ -76,6 +77,14 @@ The worker (`apps/worker`) is a long-running poller (`SKIP LOCKED`); Vercel func
 | Not running yet                                        | $0          | Web works; background jobs (ingestion, outboxes, SLA, campaigns) do not run. |
 
 Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DATABASE_URL` and the rest of the production config. The worker prefers `DATABASE_URL_UNPOOLED` (`apps/worker/src/database-url.ts`).
+
+### Test environment
+
+- **Address:** `https://baynun-git-release-candidate-xb3soxs-projects.vercel.app`, behind Vercel's login. It is a preview of `release-candidate`, updated by hand.
+- **Access:** people sign in to Vercel. Automated checks send the project's bypass secret (Vercel → Settings → Deployment Protection) as the `x-vercel-protection-bypass` header, to this address only. Never commit or print it.
+- **Holds:** its own Supabase project and private bucket in Ireland, test keys only, offline AI, invite-only sign-up. No customer data.
+- **Worker:** started by hand on the owner's PC until a server exists ([#1037](https://github.com/xb3sox/baynun/issues/1037)).
+- **Load tests and security scans:** only after [Vercel's written answer](go-live.md#load-test).
 
 ## 7. Free plan limits
 
@@ -103,12 +112,12 @@ Worker env: `DATABASE_URL_UNPOOLED` = session pooler URL (port `5432`), plus `DA
 
 ## 8. Release and roll back
 
-A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's own deploys of `main`. The only supported way to put a commit live is the **CD / Release (Vercel)** workflow (`.github/workflows/release-vercel.yml`).
+A merge to `main` never goes live: `apps/web/vercel.json` switches off Vercel's own deploys of every branch. (Skipped branch builds also count towards the free plan's 100 deployments a day, which a release needs too.) The only supported way to put a commit live is the **CD / Release (Vercel)** workflow (`.github/workflows/release-vercel.yml`).
 
 **Set up once, before any production secret is added to Vercel (owner):**
 
 1. GitHub → Settings → Environments → `Production`: the owner is a required reviewer, and deployment branches are exactly `main`. The workflow refuses to run otherwise.
-2. In that environment, add the secrets `VERCEL_TOKEN` (scoped to this project's team) and `PRODUCTION_DATABASE_URL_UNPOOLED` (session pooler, port `5432`).
+2. In that environment, add the secrets `VERCEL_TOKEN` (scope **Full Account**, with an expiry date: the CLI asks Vercel who the user is, and a key limited to a team or project gets "User not found"; check a new one with `vercel whoami --token`) and `PRODUCTION_DATABASE_URL_UNPOOLED` (session pooler, port `5432`).
 3. Add the repository variables `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and, last, `PRODUCTION_VERCEL_URL` (for example `https://baynun.com`). Until that last one exists the workflow does nothing.
 4. In Vercel → Settings → Environments → Production → Branch Tracking, turn **Auto-assign Custom Production Domains** off. Without this, `vercel --prod` or a redeploy from the dashboard goes live at once. Check it again after a rollback: undoing one can switch it back on.
 5. In Vercel, tick only **Production** for every production value. Preview and Development must never hold one: a preview runs the code of any pushed branch. Check with `npx vercel env ls preview`: it lists no production value.

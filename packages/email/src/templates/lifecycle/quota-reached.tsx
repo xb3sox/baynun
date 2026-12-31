@@ -23,14 +23,6 @@ export const QuotaReached = async ({
   locale,
 }: Props) => {
   const { t, i18n } = await getTranslation({ locale, ns: "common" });
-  const whatStops = t(`lifecycleEmail.quotaReached.${kind}.body`, {
-    used,
-    limit,
-    date: resetsOn,
-  });
-  const howToContinue = hasHigherPlan
-    ? t("lifecycleEmail.quotaNext.upgrade")
-    : t("lifecycleEmail.quotaNext.highest");
 
   return (
     <LifecycleEmail
@@ -38,7 +30,19 @@ export const QuotaReached = async ({
       url={url}
       preview={t(`lifecycleEmail.quotaReached.${kind}.preview`)}
       heading={t(`lifecycleEmail.quotaReached.${kind}.heading`)}
-      body={`${whatStops} ${howToContinue}`}
+      body={t(`lifecycleEmail.quotaReached.${kind}.body`)}
+      facts={[
+        {
+          label: t(`lifecycleEmail.facts.used.${kind}`),
+          value: t("lifecycleEmail.facts.used.value", { used, limit }),
+        },
+        { label: t("lifecycleEmail.facts.resetsOn"), value: resetsOn },
+      ]}
+      next={
+        hasHigherPlan
+          ? t("lifecycleEmail.quotaNext.upgrade")
+          : t("lifecycleEmail.quotaNext.highest")
+      }
       note={t("lifecycleEmail.quotaNext.inbox")}
       cta={
         hasHigherPlan

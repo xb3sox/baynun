@@ -1,4 +1,7 @@
+import { queryOptions } from "@tanstack/react-query";
 import * as z from "zod";
+
+import { toApiError } from "./api-error";
 
 const modelOptionSchema = z.object({
   /** Provider-qualified id (`anthropic:…`); OpenAI's are bare (issue #534). */
@@ -22,6 +25,19 @@ export const agentModelsSchema = z.object({
 
 export type AgentModels = z.infer<typeof agentModelsSchema>;
 export type AgentModelOption = z.infer<typeof modelOptionSchema>;
+
+export const agentModelsQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: ["agent-models", orgId],
+    enabled: !!orgId,
+    queryFn: async () => {
+      const res = await fetch(`/api/organizations/${orgId}/agents/models`, {
+        credentials: "include",
+      });
+      if (!res.ok) throw await toApiError(res);
+      return agentModelsSchema.parse(await res.json());
+    },
+  });
 
 /**
  * The model that actually answers for `stored` on this plan, mirroring the

@@ -97,6 +97,7 @@ import { addTextSourceKey, KnowledgeTextTab } from "./knowledge-text-tab";
 import { LanguageField } from "./language-field";
 import { PlaygroundView } from "./playground-view";
 import { SeasonPackTab } from "./season-pack-tab";
+import { WhatsAppHint } from "./whatsapp-hint";
 
 import type {
   AgentLanguage,
@@ -1637,19 +1638,7 @@ function EmbedCard({
           </Alert>
         )}
 
-        <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-muted-foreground text-sm">
-            {t("agents.create.live.whatsappBody")}
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            nativeButton={false}
-            render={<TurboLink href={channelsHref} />}
-          >
-            {t("agents.create.live.whatsappAction")}
-          </Button>
-        </div>
+        <WhatsAppHint channelsHref={channelsHref} />
       </CardContent>
     </Card>
   );
