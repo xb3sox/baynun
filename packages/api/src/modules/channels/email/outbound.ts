@@ -58,6 +58,8 @@ export interface EmailReplyMetadata {
   /** The claim, on the database clock. */
   sendingAt?: string;
   lastError?: string;
+  /** Message-ID of the bounce notice that failed it last. */
+  bounceId?: string;
 }
 
 export interface EmailSender {
@@ -319,7 +321,10 @@ type EmailFailureCode =
   | "delivery_unconfirmed"
   | "channel_disconnected"
   | "no_recipient"
-  | "stale_pending";
+  | "stale_pending"
+  | "bounced_address"
+  | "bounced_blocked"
+  | "bounced";
 
 const FAILURE_MESSAGES: Record<EmailFailureCode, string> = {
   refused: "The mail server refused the email",
@@ -327,6 +332,9 @@ const FAILURE_MESSAGES: Record<EmailFailureCode, string> = {
   channel_disconnected: "The email inbox of this conversation is not connected",
   no_recipient: "This conversation has no email to answer",
   stale_pending: "This reply was stored but never emailed",
+  bounced_address: "The customer's address does not take email",
+  bounced_blocked: "The customer's mail server blocked the email",
+  bounced: "The customer's mail server returned the email",
 };
 
 /** SMTP failures that end a send before the message is handed over. */
@@ -387,6 +395,74 @@ function failWith(code: EmailFailureCode) {
 const claimStamp = sql`${message.metadata} -> 'email' ->> 'sendingAt'`;
 const unclaimed = sql`(${claimStamp}) is null`;
 const staleClaim = sql`(${claimStamp})::timestamptz < clock_timestamp() - make_interval(secs => ${STALE_CLAIM_MS / 1000})`;
+const isSending = sql`${message.metadata} -> 'email' ->> 'state' = 'sending'`;
+
+function bounceCode(status: string | null): EmailFailureCode {
+  // RFC 3463: 1.x bad address, 2.1 mailbox disabled, 7.x security or policy.
+  if (status?.startsWith("5.1.") || status === "5.2.1") {
+    return "bounced_address";
+  }
+  return status?.startsWith("5.7.") ? "bounced_blocked" : "bounced";
+}
+
+/**
+ * Fails the reply a bounce notice is about (issue #1094). Only one this inbox
+ * sent to the address the notice names: anyone can write such a notice. Null
+ * when there is none; "sending" while its send may still be running.
+ */
+export async function recordEmailBounce(
+  channel: { id: string; workspaceId: string },
+  email: InboundEmail,
+): Promise<"recorded" | "sending" | null> {
+  const { bounce } = email;
+  if (!bounce) return null;
+  // One id only: the others are older replies, which may have arrived.
+  const returnedId =
+    bounce.messageId ?? email.inReplyTo ?? email.references.at(-1);
+  if (!returnedId) return null;
+  const [reply] = await db
+    .select({
+      id: message.id,
+      isBeingSent: sql<boolean>`${isSending} and coalesce(not (${staleClaim}), false)`,
+      bounceId: sql<
+        string | null
+      >`${message.metadata} -> 'email' ->> 'bounceId'`,
+    })
+    .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
+    .where(
+      and(
+        eq(conversation.workspaceId, channel.workspaceId),
+        eq(message.providerMessageId, emailProviderKey(channel.id, returnedId)),
+        inArray(message.senderType, ["agent", "human"]),
+        inArray(
+          sql`lower(${message.metadata} -> 'email' ->> 'to')`,
+          bounce.recipients,
+        ),
+      ),
+    )
+    .limit(1);
+  if (!reply) return null;
+  // Read before, and maybe sent again since.
+  if (reply.bounceId === email.messageId) return "recorded";
+  // Minutes at most: the caller holds back the mailbox's later email.
+  if (reply.isBeingSent) return "sending";
+  const failed = failWith(bounceCode(bounce.status));
+  await db
+    .update(message)
+    .set({
+      ...failed,
+      metadata: sql`jsonb_set(${failed.metadata}, '{email,bounceId}', ${JSON.stringify(email.messageId)}::jsonb)`,
+    })
+    .where(
+      and(
+        eq(message.id, reply.id),
+        // Not one waiting to be sent again.
+        or(inArray(message.deliveryStatus, ["sent", "failed"]), isSending),
+      ),
+    );
+  return "recorded";
+}
 
 /** An AI draft being sent; `unclaimed` when that began before claims were dated. */
 const draftInSending = and(

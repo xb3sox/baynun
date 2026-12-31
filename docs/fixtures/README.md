@@ -7,7 +7,7 @@ Purpose: evaluation fixtures and how to run them. Last reviewed: 2026-12-15.
 | `golden-set-v0.json`                 | 50 English questions (35 answerable, 15 out of domain) over `evaluations/golden-handbook.ts`.       |
 | `golden-set-ar-v1.json`              | 73 Arabic-first, bilingual questions over 24 chunks, each labelled with a category and the answer.  |
 | `ragas-benchmark-trend.json`         | Ragas golden-set trend and baseline, one history per generation mode (#624).                        |
-| `golden-set-ar-dialects-v1.json`     | 110 Saudi dialect questions (Najdi, Hijazi, Gulf, MSA, Arabizi) over the `golden-set-ar-v1` chunks. |
+| `golden-set-ar-dialects-v1.json`     | 114 Saudi dialect questions (Najdi, Hijazi, Gulf, MSA, Arabizi) over the `golden-set-ar-v1` chunks. |
 | `eval-gate-scenarios-v1.json`        | 13 simulated-customer scenarios (answered, declined) gated in CI (#614).                            |
 | `eval-multi-session-v1.json`         | 4 returning contacts (2-3 chats each): repetition, memory recall, objection handling (#601).        |
 | `eval-baseline.json`                 | Recorded baselines the dialect and scenario gates check against (#614).                             |
@@ -33,8 +33,11 @@ offline model only smoke-tests it; the baseline comes from the first live run.
 
 22 questions per dialect (Najdi, Hijazi, Gulf, MSA, Arabizi): 6 each for
 clinics (`clinic-*`), retail (`store-*`) and services (`rest-*`), plus 4 that
-nothing answers. The knowledge base is the 24 chunks of `golden-set-ar-v1.json`.
-Scorers live in `packages/api/src/modules/evaluations/golden-arabic.ts`:
+nothing answers. Four more retail questions ask for an order total just below or
+above the free-delivery limit (#1253). They are counted on their own line, not in
+the scores below: the highest number in the answer must be `total`, and free
+delivery must be said. The knowledge base is the 24 chunks of
+`golden-set-ar-v1.json`. Scorers live in `packages/api/src/modules/evaluations/golden-arabic.ts`:
 
 | Score          | Over             | Passes when                                                                                                                                                                            |
 | -------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
