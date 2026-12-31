@@ -889,7 +889,7 @@ export async function getWorkspaceOverview(
     getSetup(workspaceId),
     getActivity(workspaceId, window, now, agentId),
     getAttention(workspaceId, now),
-    getMonthlyMessageQuota(workspaceId),
+    getMonthlyMessageQuota(workspaceId, now),
     listWorkspaceAgents(workspaceId),
   ]);
   return {

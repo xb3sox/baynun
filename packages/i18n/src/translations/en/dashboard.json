@@ -114,6 +114,17 @@
       "date": "Day",
       "conversations": "Conversations"
     },
+    "paused": {
+      "all": {
+        "title": "Automatic replies are paused",
+        "body": "You used all of this month's AI credits. Your agent replies again on {{date}}."
+      },
+      "new": {
+        "title": "Automatic replies are paused in new conversations",
+        "body": "You reached this month's conversation limit. Your agent still replies in conversations it already answered this month. It replies in new ones again on {{date}}."
+      },
+      "action": "Open Billing"
+    },
     "attention": {
       "title": "Needs your attention",
       "empty": "Nothing needs your attention right now.",
