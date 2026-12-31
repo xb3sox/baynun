@@ -50,11 +50,18 @@ import {
 import { getEnrichedConversationMessages } from "../modules/chat/service";
 import { templatePayloadOf } from "../modules/whatsapp/outbox";
 
+import type { AppointmentNews } from "@workspace/email";
+
 const mail = vi.hoisted(() => ({
   configured: false,
   fail: false,
   delayMs: 0,
-  sent: [] as { to: string; locale?: string; body: string }[],
+  sent: [] as {
+    to: string;
+    locale?: string;
+    body: string;
+    appointment?: AppointmentNews;
+  }[],
 }));
 
 vi.mock("@workspace/email/server", async (importOriginal) => {
@@ -66,7 +73,7 @@ vi.mock("@workspace/email/server", async (importOriginal) => {
     sendEmail: async (input: {
       to: string;
       locale?: string;
-      variables: { body: string };
+      variables: { body: string; appointment?: AppointmentNews };
     }) => {
       if (mail.delayMs) {
         await new Promise((resolve) => setTimeout(resolve, mail.delayMs));
@@ -76,6 +83,7 @@ vi.mock("@workspace/email/server", async (importOriginal) => {
         to: input.to,
         locale: input.locale,
         body: input.variables.body,
+        appointment: input.variables.appointment,
       });
     },
   };
@@ -859,6 +867,31 @@ describe("Issue #145: customer notices on staff actions", () => {
       expect.objectContaining({ to: `l-${RUN_ID}@x.test`, locale: "ar" }),
     ]);
     expect(mail.sent[0]?.body).toContain("تم تأكيد موعدك");
+    // The email names the business, the service and the time in its zone.
+    const store = `i145-a-${RUN_ID}`;
+    expect(mail.sent[0]?.appointment).toEqual({
+      store,
+      status: "confirmed",
+      service: viaLead.service,
+      at: viaLead.requestedAt!.toISOString(),
+      timeZone: resolveNoticeTimeZone(viaLead.timezone, null),
+    });
+
+    // Moved: the new time. Cancelled: still says whose appointment it was.
+    const moved = nextTime();
+    await json<ActionResponse>(
+      act(viaLead.id, "reschedule", { time: moved.toISOString() }),
+      200,
+    );
+    expect(mail.sent[1]?.appointment).toMatchObject({
+      status: "rescheduled",
+      at: moved.toISOString(),
+    });
+    await json<ActionResponse>(act(viaLead.id, "cancel"), 200);
+    expect(mail.sent[2]?.appointment).toMatchObject({
+      store,
+      status: "cancelled",
+    });
     const [stored] = await notices(viaLead.conversationId);
     expect(stored?.deliveryStatus).toBe("sent");
 

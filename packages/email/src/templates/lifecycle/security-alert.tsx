@@ -23,11 +23,12 @@ export const SecurityAlert = async ({ url, device, time, locale }: Props) => {
       url={url}
       preview={t("lifecycleEmail.securityAlert.preview")}
       heading={t("lifecycleEmail.securityAlert.heading")}
-      body={t("lifecycleEmail.securityAlert.body", {
-        device: personal(device),
-        time,
-      })}
-      note={t("lifecycleEmail.securityAlert.note")}
+      body={t("lifecycleEmail.securityAlert.body")}
+      facts={[
+        { label: t("lifecycleEmail.facts.device"), value: personal(device) },
+        { label: t("lifecycleEmail.facts.time"), value: time },
+      ]}
+      next={t("lifecycleEmail.securityAlert.note")}
       cta={t("lifecycleEmail.securityAlert.cta")}
     />
   );

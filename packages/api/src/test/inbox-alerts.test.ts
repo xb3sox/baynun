@@ -144,6 +144,16 @@ const bells = async (conversationId: string) => ({
   omar: await bell(omar, conversationId),
 });
 
+/** What the open thread polls: the user's newest unread alert about it. */
+const openAlert = async (actor: Actor, id: string) =>
+  (
+    await call<{ conversation: { unreadAlertId: string | null } }>(
+      actor,
+      "GET",
+      one(id),
+    )
+  ).conversation.unreadAlertId;
+
 async function seed(values: Partial<typeof conversation.$inferInsert> = {}) {
   const status = values.status ?? "active";
   const [row] = await db
@@ -775,5 +785,75 @@ describe("Issue #1061: tenancy", () => {
       .set({ assignedUserId: null })
       .where(eq(conversation.id, id));
     expect(await bell(omar, id)).toEqual([NEEDS_PERSON]);
+  });
+});
+
+describe("Issue #1061: alerts while the thread is open", () => {
+  const readThrough = (
+    actor: Actor,
+    id: string,
+    throughMessageId: string | null,
+  ) => call(actor, "POST", `${one(id)}/read`, { throughMessageId });
+  const newestMessage = async (id: string) => {
+    const { messages } = await call<{ messages: { id: string }[] }>(
+      owner,
+      "GET",
+      `${one(id)}/messages`,
+    );
+    return messages.at(-1)!.id;
+  };
+
+  it("an assignment shows to its assignee until seen, then a reply alerts again", async () => {
+    const id = await seed({ status: "human_handling" });
+    const seen = await write(id);
+    for (const actor of [owner, sara]) {
+      await readThrough(actor, id, seen.messageId);
+      expect(await openAlert(actor, id)).toBeNull();
+    }
+
+    await call(owner, "POST", `${one(id)}/assign`, { userId: sara.id });
+    expect(await openAlert(sara, id)).toEqual(expect.any(String));
+    expect(await openAlert(owner, id)).toBeNull();
+    expect(await openAlert(omar, id)).toBeNull();
+
+    await readThrough(sara, id, seen.messageId);
+    expect(await openAlert(sara, id)).toBeNull();
+    await write(id, "Are you there?");
+    expect(await bell(sara, id)).toEqual([REPLIED]);
+  });
+
+  it("a handoff counts as seen only once its place in the thread is", async () => {
+    const id = await seed();
+    const seen = await write(id, "A person, please");
+    await readThrough(sara, id, seen.messageId);
+    await escalate(id);
+    const alertId = await openAlert(sara, id);
+    expect(alertId).toEqual(expect.any(String));
+
+    // The thread on screen still ends before the handoff.
+    for (const before of [seen.messageId, null]) {
+      await readThrough(sara, id, before);
+      expect(await openAlert(sara, id)).toBe(alertId);
+    }
+
+    await readThrough(sara, id, await newestMessage(id));
+    expect(await openAlert(sara, id)).toBeNull();
+    expect(await openAlert(omar, id)).toBe(alertId);
+    await write(id, "Hello?");
+    expect(await bell(sara, id)).toEqual([REPLIED]);
+  });
+
+  it("another workspace gets no answer about the alert", async () => {
+    const id = await seed();
+    await escalate(id);
+    await call(ownerB, "GET", one(id), undefined, 403);
+    await call(
+      ownerB,
+      "GET",
+      `${inbox(orgB)}/conversations/${id}`,
+      undefined,
+      404,
+    );
+    expect(await openAlert(owner, id)).toEqual(expect.any(String));
   });
 });

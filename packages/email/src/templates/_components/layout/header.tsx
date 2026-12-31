@@ -21,7 +21,7 @@ export const Header = ({ origin, locale, name }: HeaderProps) => {
       alt={name}
       {...LOGO[language]}
       // The font is for the name shown while images are blocked.
-      className="mb-8 rounded-md text-xl font-bold"
+      className="mb-6 rounded-md text-xl font-bold"
     />
   );
 };

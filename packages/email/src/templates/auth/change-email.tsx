@@ -1,12 +1,12 @@
 import * as React from "react";
 
-import { Trans } from "@workspace/i18n";
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
-import { ESCAPE_VALUES, personal } from "../../utils/personal";
+import { personal } from "../../utils/personal";
 import { Button } from "../_components/button";
 import { Layout } from "../_components/layout/layout";
+import { NotYou } from "../_components/not-you";
 import { CopyLink, Heading, Text } from "../_components/text";
 
 import type {
@@ -32,21 +32,19 @@ export const ChangeEmail = async ({ url, locale, ...props }: Props) => {
       <Heading>{t("account.email.change.email.subject")}</Heading>
 
       <Text>
-        <Trans
-          i18n={i18n}
-          ns="auth"
-          i18nKey="account.email.change.email.body"
-          values={{ newEmail }}
-          {...ESCAPE_VALUES}
-          components={{
-            bold: <strong />,
-          }}
-        />
+        {t("account.email.change.email.body")}
+        <br />
+        {/* On its own line: a full stop beside it would read as part of it. */}
+        <strong className="font-semibold">{newEmail}</strong>
       </Text>
+      <Text>{t("account.email.change.email.confirm")}</Text>
       <Button href={url}>{t("account.email.change.email.cta")}</Button>
+      <NotYou
+        i18n={i18n}
+        i18nKey="account.email.change.email.disclaimer"
+        origin={origin}
+      />
       <CopyLink url={url} label={t("account.email.change.email.or")} />
-
-      <Text muted>{t("account.email.change.email.disclaimer")}</Text>
     </Layout>
   );
 };

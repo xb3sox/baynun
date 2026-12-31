@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { getTranslation } from "@workspace/i18n/server";
 
+import { unbroken } from "../../utils/personal";
 import { LifecycleEmail } from "../_components/lifecycle-email";
 
 import type {
@@ -21,7 +22,9 @@ export const TrialEnding = async ({ url, endsOn, locale }: Props) => {
       locale={i18n.language}
       url={url}
       preview={t("lifecycleEmail.trialEnding.preview")}
-      heading={t("lifecycleEmail.trialEnding.heading", { date: endsOn })}
+      heading={t("lifecycleEmail.trialEnding.heading", {
+        date: unbroken(endsOn),
+      })}
       body={t("lifecycleEmail.trialEnding.body")}
       cta={t("lifecycleEmail.trialEnding.cta")}
     />

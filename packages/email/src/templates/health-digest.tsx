@@ -1,11 +1,12 @@
 import * as React from "react";
-import { Section } from "react-email";
 
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
+import { weekStart } from "../utils/period";
 import { ltr, personal } from "../utils/personal";
 import { Button } from "./_components/button";
+import { Facts } from "./_components/facts";
 import { Layout } from "./_components/layout/layout";
 import { Heading, Text } from "./_components/text";
 
@@ -35,37 +36,39 @@ export const HealthDigest = async ({
     <Layout
       origin={getOrigin(url)}
       locale={i18n.language}
-      preview={t(`${KEY}.preview`, { week: ltr(week) })}
+      preview={t(`${KEY}.preview`)}
     >
-      <Heading>{t(`${KEY}.heading`, { week: ltr(week) })}</Heading>
+      <Heading className="mb-1">{t(`${KEY}.heading`)}</Heading>
+      <Text muted>
+        {t(`${KEY}.week`, { date: weekStart(week, i18n.language) })}
+      </Text>
       <Text>
         {workspaces.length > 0
-          ? t(`${KEY}.intro`, { needHelp, total })
+          ? // The list is cut to the riskiest when many need help.
+            t(`${KEY}.${workspaces.length < needHelp ? "intro" : "introAll"}`, {
+              needHelp,
+              total,
+            })
           : t(`${KEY}.allHealthy`)}
       </Text>
-      {workspaces.map((workspace, index) => (
-        <Section key={`${index}-${workspace.name}`} className="mb-3">
-          <Text className="m-0 font-semibold">
-            {t(`${KEY}.workspace`, {
-              rank: index + 1,
-              name: personal(workspace.name),
-              score: workspace.score,
-            })}
-          </Text>
-          {workspace.reasons.map((entry) => (
-            <Text key={entry.signal} className="m-0">
-              {`• ${t(`${KEY}.reason`, {
-                reason: t(`healthReasons.${entry.signal}.${entry.reason}`, {
-                  ...entry.values,
-                  defaultValue: entry.reason,
-                }),
-                points: entry.points,
-              })}`}
-            </Text>
-          ))}
-        </Section>
-      ))}
-      <Text />
+      {workspaces.length > 0 && (
+        <Facts
+          locale={i18n.language}
+          items={workspaces.map(({ name, url: store, score, reasons }) => ({
+            label: personal(name),
+            labelHref: store,
+            value: ltr(`${score}/100`),
+            // The points each reason cost, under the score they add up to.
+            notes: reasons.map((entry) => ({
+              text: t(`healthReasons.${entry.signal}.${entry.reason}`, {
+                ...entry.values,
+                defaultValue: entry.reason,
+              }),
+              value: t(`${KEY}.points`, { points: entry.points }),
+            })),
+          }))}
+        />
+      )}
       <Button href={url}>{t(`${KEY}.cta`)}</Button>
       <Text muted>{t(`${KEY}.note`)}</Text>
     </Layout>
@@ -80,19 +83,13 @@ HealthDigest.subject = async ({ locale }: CommonEmailProps) => {
 HealthDigest.PreviewProps = {
   url: "http://localhost:3000/admin/health",
   week: "2026-W50",
-  needHelp: 14,
-  total: 120,
+  needHelp: 2,
+  total: 40,
   workspaces: [
     {
       name: "Al Reef Store",
       score: 25,
       reasons: [
-        {
-          signal: "payments",
-          reason: "failed",
-          points: 20,
-          values: { count: 2 },
-        },
         {
           signal: "activation",
           reason: "notActivated",
@@ -106,6 +103,12 @@ HealthDigest.PreviewProps = {
           values: { count: 0, previous: 0 },
         },
         {
+          signal: "payments",
+          reason: "failed",
+          points: 20,
+          values: { count: 1 },
+        },
+        {
           signal: "ownerLogin",
           reason: "idleLong",
           points: 15,
@@ -115,13 +118,19 @@ HealthDigest.PreviewProps = {
     },
     {
       name: "Noor Boutique",
-      score: 62,
+      score: 70,
       reasons: [
         {
           signal: "handover",
           reason: "high",
           points: 15,
           values: { percent: 60, count: 12, total: 20 },
+        },
+        {
+          signal: "conversations",
+          reason: "dropped",
+          points: 10,
+          values: { count: 20, previous: 52 },
         },
         {
           signal: "quota",

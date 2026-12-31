@@ -116,6 +116,7 @@ export function ProceduresEditor({
       id={ID}
       title={t("agents.behaviour.procedures.title")}
       description={t("agents.behaviour.procedures.description")}
+      needsPublish
     >
       <div className="flex flex-col gap-4">
         {saved.length === 0 ? (

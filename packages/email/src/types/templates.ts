@@ -145,6 +145,12 @@ interface LifecycleEmailVariables {
     resolutionRate: string;
     handedOff: string;
     unanswered: string;
+    /** The other three in the week before, as `resolutionRate` is written. */
+    previous?: {
+      resolutionRate: string;
+      handedOff: string;
+      unanswered: string;
+    };
     /** "shipping (5)", busiest first; empty without analysed topics. */
     topics: string[];
   };
@@ -154,6 +160,7 @@ export const EmailTemplate = {
   ...AuthEmailTemplate,
   CONTACT_FORM: "contact-form",
   APPOINTMENT_NOTICE: "appointment-notice",
+  VISITOR_REPLY: "visitor-reply",
   AI_MARGIN_ALERT: "ai-margin-alert",
   WAITLIST_CONFIRM: "waitlist-confirm",
   WAITLIST_INVITE: "waitlist-invite",
@@ -163,6 +170,18 @@ export const EmailTemplate = {
 } as const;
 
 export type EmailTemplate = (typeof EmailTemplate)[keyof typeof EmailTemplate];
+
+/** What the team decided about an appointment request. */
+export interface AppointmentNews {
+  /** The business the customer asked. */
+  store: string;
+  status: "confirmed" | "rescheduled" | "rejected" | "cancelled";
+  service: string | null;
+  /** ISO 8601, for a confirmed or a new time. */
+  at: string | null;
+  /** IANA id, e.g. "Asia/Riyadh". */
+  timeZone: string;
+}
 
 export type EmailVariables = AuthEmailVariables &
   LifecycleEmailVariables & {
@@ -176,6 +195,16 @@ export type EmailVariables = AuthEmailVariables &
     [EmailTemplate.APPOINTMENT_NOTICE]: {
       /** The translated notice, as stored in the conversation. */
       body: string;
+      /** With it, the email says whose appointment it is, and when. */
+      appointment?: AppointmentNews;
+    };
+    /** A teammate's reply to a customer who left the chat and an email. */
+    [EmailTemplate.VISITOR_REPLY]: {
+      /** The business the customer wrote to. */
+      store: string;
+      message: string;
+      /** Stops emails about this one conversation. */
+      unsubscribeUrl: string;
     };
     /**
      * AI cost vs revenue alert for the platform admins (issue #588). `url`
@@ -212,6 +241,8 @@ export type EmailVariables = AuthEmailVariables &
       total: number;
       workspaces: {
         name: string;
+        /** The store's page in the admin. */
+        url?: string;
         /** 0 to 100, lower is riskier. */
         score: number;
         /** Signals that cost points, most first. */

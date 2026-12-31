@@ -253,5 +253,10 @@
     "colors": ["oklab(0.579999 0.00378209 -0.0134633 / 0.3)"],
     "radii": ["16px"],
     "fontSizes": []
+  },
+  "settings-audit": {
+    "colors": ["oklab(0.191999 0.00110052 -0.00384033 / 0.8)"],
+    "radii": [],
+    "fontSizes": []
   }
 }

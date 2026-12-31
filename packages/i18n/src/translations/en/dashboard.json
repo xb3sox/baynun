@@ -553,6 +553,12 @@
       "saveError": "Couldn't save country access. Try again."
     },
     "behaviour": {
+      "applies": {
+        "now": "Apply when you save",
+        "later": "Wait for publish",
+        "liveOnSave": "Live on save",
+        "needsPublish": "Needs publish"
+      },
       "loadError": "Unable to load the behaviour settings.",
       "readOnly": "Only members who can edit agents can change these settings.",
       "saving": "Saving…",
