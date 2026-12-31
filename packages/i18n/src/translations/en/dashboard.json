@@ -423,7 +423,7 @@
     "publishing": "Publishing...",
     "agentStatus": {
       "draft": "Draft",
-      "active": "Live",
+      "active": "Published",
       "paused": "Paused",
       "archived": "Archived"
     },
@@ -431,7 +431,7 @@
     "knowledgeLoadError": "Couldn't load your sources",
     "knowledgeEmptyTitle": "No sources yet",
     "draftToggle": "Test the draft",
-    "draftHint": "Customers still get the live version. Switching starts a new chat.",
+    "draftHint": "Customers still get the published version. Switching starts a new chat.",
     "strictToggle": "Strict mode",
     "strictHint": "Answers only when a source clearly matches the question.",
     "playgroundEmpty": "Ask about a product or policy.",
@@ -700,7 +700,7 @@
         "remove": "Remove variable {{number}}",
         "empty": "No variables yet",
         "missing": "These variables need a value before you publish:",
-        "inUse": "The live version still uses this variable. Publish without it first.",
+        "inUse": "The published version still uses this variable. Publish without it first.",
         "errors": {
           "keyInvalid": "Use English letters, digits and _, not starting with a digit.",
           "keyReserved": "This name is built in. Choose another.",
@@ -1024,7 +1024,7 @@
         "empty": "No versions yet.",
         "loadError": "Couldn't load the version history",
         "version": "Version {{number}}",
-        "live": "Live",
+        "live": "Published",
         "flowCount": "Flows: {{count}}",
         "restore": "Restore flows",
         "restoreLabel": "Restore flows from version {{number}}",
@@ -1238,7 +1238,7 @@
       "addAnother": "Add another address",
       "other": {
         "title": "Other channels",
-        "body": "Instagram, email, Telegram, phone and more, for the whole workspace.",
+        "body": "{{channels}}, for the whole workspace.",
         "open": "Manage channels"
       },
       "choosePlatform": "Choose your platform",
@@ -1248,7 +1248,8 @@
       "hide": "Hide",
       "domainExample": "For example, yourshop.com.",
       "addressHint": "Add it so the chat can appear there.",
-      "appliesHint": "Changes go live when you save."
+      "appliesHint": "Changes go live when you save.",
+      "notOnSite": "Not on your website yet"
     },
     "listTitle": "Agents",
     "newAgent": "New agent",
@@ -2128,16 +2129,16 @@
       },
       "feedback": {
         "title": "On rated chats",
-        "scores": "Passed live: {{live}} of {{total}} · Passed on the draft: {{draft}} of {{total}}",
+        "scores": "Passed on the published version: {{live}} of {{total}} · Passed on the draft: {{draft}} of {{total}}",
         "changed": "Changed: {{fields}}",
         "regressions": "Now failing",
         "fixes": "Now passing",
-        "livePassed": "Live: passed",
-        "liveFailed": "Live: failed",
+        "livePassed": "Published: passed",
+        "liveFailed": "Published: failed",
         "errored": "Couldn't run: {{errored}}",
-        "live": "Live (version {{version}}): {{passed}} of {{total}}",
+        "live": "Published (version {{version}}): {{passed}} of {{total}}",
         "draft": "Draft: {{passed}} of {{total}}",
-        "liveThen": "Live then (version {{version}}): {{passed}} of {{total}}"
+        "liveThen": "Published then (version {{version}}): {{passed}} of {{total}}"
       },
       "choose": "Choose a test customer",
       "writeOwn": "Write your own",
@@ -2176,7 +2177,7 @@
       "publish": "Publish",
       "warning": "After publishing, test a reply on each channel.",
       "version": "Version {{number}}",
-      "live": "Live",
+      "live": "Published",
       "draft": "To publish",
       "none": "Not published yet",
       "changed": "This version changed. Close this and review the latest edits.",
@@ -2201,7 +2202,7 @@
       "changes": "Changed: {{fields}}.",
       "same": "No changes to the published settings.",
       "testChat": "Test chat",
-      "testingLive": "Testing live version {{number}}",
+      "testingLive": "Testing published version {{number}}",
       "testingDraft": "Testing draft {{number}}",
       "result": "Your agent will answer customers with these changes.",
       "first": "Customers can't reach this agent yet. Publish it, then connect a channel.",
@@ -2213,8 +2214,8 @@
       "fromTo": "From {{from}} to {{to}}",
       "notPublished": "Not published",
       "back": "Back to agent",
-      "restoreLive": "Restore live",
-      "restoreLiveLabel": "Restore live version {{number}}",
+      "restoreLive": "Restore published",
+      "restoreLiveLabel": "Restore published version {{number}}",
       "sameAs": "Same as version {{number}}"
     },
     "searchList": "Search agents",
@@ -2228,7 +2229,7 @@
       "liveVersion": "Version {{number}} is live",
       "unpublished": "Unpublished changes",
       "test": "Test",
-      "liveDetails": "Live version details",
+      "liveDetails": "Published version details",
       "loadError": "Couldn't open this agent",
       "unansweredCount": "Unanswered questions: {{count}}",
       "pickerHint": "Choosing a page opens it."

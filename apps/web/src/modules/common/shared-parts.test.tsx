@@ -199,13 +199,18 @@ describe("save bar", () => {
 });
 
 describe("applies tag", () => {
-  it("tells live and needs publishing apart by word and by colour", () => {
+  it("is amber only while something really waits to be published", () => {
     const saved = renderToStaticMarkup(<AppliesTag when="saved" />);
     const published = renderToStaticMarkup(<AppliesTag when="published" />);
+    const waiting = renderToStaticMarkup(
+      <AppliesTag when="published" isWaiting />,
+    );
     expect(saved).toContain("ui.liveWhenSaved");
     expect(saved).toContain('data-tone="neutral"');
-    expect(published).toContain("ui.needsPublishing");
-    expect(published).toContain('data-tone="warning"');
+    expect(published).toContain("ui.liveWhenPublished");
+    expect(published).toContain('data-tone="neutral"');
+    expect(waiting).toContain("ui.needsPublishing");
+    expect(waiting).toContain('data-tone="warning"');
   });
 });
 

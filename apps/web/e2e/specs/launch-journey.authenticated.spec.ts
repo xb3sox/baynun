@@ -357,7 +357,7 @@ for (const locale of ["ar", "en"] as const) {
       expect((await published).ok()).toBe(true);
       await expect(page.getByText(t("agents.releasePublished"))).toBeVisible();
       await expect(review).toBeHidden();
-      // The review summary can also say "Live". Verify the agent badge (#241).
+      // The review summary can also say "Published". Verify the agent badge (#241).
       const status = page.locator(
         '[data-slot="page-header"] [data-slot="badge"]',
       );

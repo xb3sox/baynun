@@ -11,6 +11,7 @@ import type { AppRouter } from "@workspace/api";
 import type { Root } from "react-dom/client";
 
 const role = vi.hoisted(() => ({ canEdit: true }));
+const open = vi.hoisted(() => ({ channels: [] as string[] }));
 // The real client reads the public env, which unit tests do not have.
 vi.mock("~/lib/api/client", async () => {
   const { hc } = await import("hono/client");
@@ -22,7 +23,9 @@ vi.mock("@workspace/i18n", () => ({
       // Without the Unicode isolates put around the address.
       values?.domain
         ? `${key}(${values.domain.replace(/[\u2068\u2069]/g, "")})`
-        : key,
+        : values?.channels
+          ? `${key}(${values.channels})`
+          : key,
     i18n: { language: "en" },
   }),
 }));
@@ -62,6 +65,9 @@ vi.mock("~/modules/common/forms/leave-guard", () => ({
 vi.mock("../appearance/appearance-card", () => ({
   AppearanceCard: () => null,
 }));
+vi.mock("~/modules/channels/components/channel-directory", () => ({
+  useOpenChannels: () => open.channels,
+}));
 vi.mock("./country-access-card", () => ({ CountryAccessCard: () => null }));
 vi.mock("./identity-verification-card", () => ({
   IdentityVerificationCard: () => null,
@@ -100,6 +106,7 @@ describe("deploy steps for a website (#1051)", () => {
     fetchMock.mockReset();
     embed = null;
     role.canEdit = true;
+    open.channels = ["email", "chatwoot"];
     fetchMock.mockImplementation(async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       const method = init?.method ?? "GET";
@@ -348,9 +355,13 @@ describe("deploy steps for a website (#1051)", () => {
 
   it("opens the tab in the address, and Install for a link to a channel", async () => {
     await render([], "?tab=access");
-    const selected = () =>
-      host.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
-    expect(selected()).toBe("agents.deploy.tabs.access");
+    const isShown = (id: string) =>
+      host
+        .querySelector(`[data-deploy-tab="${id}"]`)
+        ?.hasAttribute("hidden") === false;
+    expect(["install", "appearance", "access"].filter(isShown)).toEqual([
+      "access",
+    ]);
 
     await act(async () => root.render(null));
     window.location.hash = "#channels";
@@ -367,11 +378,33 @@ describe("deploy steps for a website (#1051)", () => {
       await settled(() =>
         expect(host.querySelector("#channels")).not.toBeNull(),
       );
-      expect(selected()).toBe("agents.deploy.tabs.install");
+      expect(["install", "appearance", "access"].filter(isShown)).toEqual([
+        "install",
+      ]);
       expect(document.activeElement?.id).toBe("channels");
     } finally {
       window.location.hash = "";
     }
+  });
+
+  it("says it is not on the site yet, only while no address is allowed", async () => {
+    await render([]);
+    expect(host.textContent).toContain("agents.deploy.notOnSite");
+    await act(async () => root.render(null));
+    await render([{ id: "d1", domain: "clinic.example" }]);
+    expect(host.textContent).not.toContain("agents.deploy.notOnSite");
+  });
+
+  it("names only the other channels that can be connected", async () => {
+    await render([]);
+    expect(host.textContent).toContain(
+      "agents.deploy.other.body(channels.email.title and channels.chatwoot.title)",
+    );
+    await act(async () => root.render(null));
+    open.channels = [];
+    await render([]);
+    expect(host.textContent).not.toContain("agents.deploy.other.body");
+    expect(host.textContent).toContain("agents.deploy.other.open");
   });
 
   it("removes an address only after a confirmation", async () => {

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +15,7 @@ import type { Root } from "react-dom/client";
 
 const state = vi.hoisted(() => ({
   pathname: "",
+  search: "",
   isWide: true,
   mayPublish: true,
 }));
@@ -132,13 +134,15 @@ describe("AgentWorkspace", () => {
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <AgentWorkspace
-            agentId="a1"
-            defaultTestOpen={remembered}
-            testCookieName="dock"
-          >
-            <p>{BODY}</p>
-          </AgentWorkspace>
+          <NuqsTestingAdapter searchParams={state.search} hasMemory>
+            <AgentWorkspace
+              agentId="a1"
+              defaultTestOpen={remembered}
+              testCookieName="dock"
+            >
+              <p>{BODY}</p>
+            </AgentWorkspace>
+          </NuqsTestingAdapter>
         </QueryClientProvider>,
       ),
     );
@@ -157,7 +161,7 @@ describe("AgentWorkspace", () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
-    Object.assign(state, { isWide: true, mayPublish: true });
+    Object.assign(state, { isWide: true, mayPublish: true, search: "" });
     document.cookie = "dock=; max-age=0";
     client = new QueryClient();
     host = document.createElement("div");
@@ -168,6 +172,28 @@ describe("AgentWorkspace", () => {
     act(() => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+  });
+
+  it("puts Deploy's pages in the same second row as the other tabs", async () => {
+    state.search = "?tab=access";
+    await show({ page: "/deploy" });
+    const nav = document.querySelector("nav");
+    const pages = [...(nav?.querySelectorAll("a[aria-current]") ?? [])].map(
+      (link) => [link.textContent, link.getAttribute("aria-current")],
+    );
+    expect(pages).toEqual([
+      ["agents.deploy.nav", "location"],
+      ["agents.deploy.tabs.access", "page"],
+    ]);
+    // The phone's list has the same three.
+    expect(nav?.querySelector("select")?.value).toBe("access");
+    const hrefs = [...(nav?.querySelectorAll("a") ?? [])].map((link) =>
+      link.getAttribute("href"),
+    );
+    // With the language, as in the address bar: else it counts as leaving.
+    expect(hrefs).toContain(
+      "/en/dashboard/acme/agents/a1/deploy?tab=appearance",
+    );
   });
 
   it.each([

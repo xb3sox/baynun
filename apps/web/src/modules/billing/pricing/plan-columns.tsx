@@ -82,12 +82,9 @@ export const PlanColumns = async ({ plans, tb }: PlanColumnsProps) => {
                     count(plan.monthlyConversations),
                   )}
                 </li>
-                {/* The free plan's reply ceiling is low enough to matter. */}
-                {plan.monthly === 0 && (
-                  <li>
-                    {t("landing.pricing.replies", count(plan.monthlyAiReplies))}
-                  </li>
-                )}
+                <li>
+                  {t("landing.pricing.replies", count(plan.monthlyAiReplies))}
+                </li>
                 <li>{t("landing.pricing.members", count(plan.members))}</li>
                 {plan.features
                   .filter((feature) => !shared.includes(feature))

@@ -39,6 +39,15 @@ for (const { locale, h1, plans, cta, yearly } of cases) {
     for (const name of plans) {
       await expect(main.getByRole("heading", { level: 2, name })).toBeVisible();
     }
+    // Every plan says how many replies it has, in the same place.
+    const replies = locale === "en" ? /AI repl\w+ a month/ : /ذكي\S* شهريًا/;
+    const cards = main.locator("li").filter({
+      has: page.getByRole("heading", { level: 2 }),
+    });
+    await expect(cards).toHaveCount(plans.length);
+    for (const card of await cards.all()) {
+      await expect(card.getByRole("listitem").nth(1)).toHaveText(replies);
+    }
     // Paid checkout is not open: paid plans point to the contact page,
     // plus the "Questions about a plan?" band below the comparison (#294).
     await expect(main.getByRole("link", { name: cta })).toHaveCount(3);

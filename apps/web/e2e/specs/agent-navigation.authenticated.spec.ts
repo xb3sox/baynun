@@ -52,7 +52,9 @@ test("on a phone the page list opens each page and the main tabs stay", async ({
       "Flows",
       "Actions",
       "General",
-      "Deploy",
+      "Install",
+      "Appearance",
+      "Access",
       "Version history",
     ]);
 
@@ -67,5 +69,12 @@ test("on a phone the page list opens each page and the main tabs stay", async ({
     await expect(page).toHaveURL(
       new RegExp(`${routes.agents.settings(agentId)}$`),
     );
+
+    // Deploy's own pages are in the same list, each with its address.
+    await list.selectOption({ label: "Access" });
+    await expect(page).toHaveURL(
+      new RegExp(`${routes.agents.deploy(agentId)}\\?tab=access$`),
+    );
+    await expect(list.locator("option:checked")).toHaveText("Access");
   });
 });

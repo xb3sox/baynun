@@ -13,6 +13,7 @@ import { organization } from "~/modules/organization/lib/api";
 
 import { AfterChatSection } from "../analysis/after-chat-section";
 import { AgentPageSkeleton } from "../components/agent-page-skeleton";
+import { useAgentWorkspace } from "../hooks/use-agent-workspace";
 import { agentBehaviourQuery, toBusinessHoursDraft } from "./behaviour";
 import { BehaviourReadOnly } from "./behaviour-read-only";
 import { ConversationSection } from "./conversation-section";
@@ -83,6 +84,7 @@ function BehaviourForm({
   hours: BusinessHoursDraft;
 }) {
   const { t } = useTranslation("common");
+  const changed = useAgentWorkspace().detail?.changedFields ?? [];
   const ids = { orgId, agentId };
   const form = useBehaviourForm({
     ...ids,
@@ -97,17 +99,22 @@ function BehaviourForm({
     <>
       <div
         role="region"
-        aria-label={t("ui.needsPublishing")}
+        aria-label={t("ui.liveWhenPublished")}
         className="flex flex-col gap-6"
       >
         <InstructionsSection
           {...ids}
+          isWaiting={changed.includes("systemPrompt")}
           value={form.instructions}
           onChange={form.changeInstructions}
           isEmpty={form.isEmpty}
           variables={agent.promptVariables ?? null}
         />
-        <ProceduresSection {...ids} saved={latestVersion?.procedures ?? []} />
+        <ProceduresSection
+          {...ids}
+          isWaiting={changed.includes("procedures")}
+          saved={latestVersion?.procedures ?? []}
+        />
       </div>
       <div
         role="region"

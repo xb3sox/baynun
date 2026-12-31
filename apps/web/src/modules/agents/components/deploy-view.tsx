@@ -1,17 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@workspace/ui-web/tabs";
 
 import { UnsavedChanges } from "~/modules/common/forms/unsaved";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
@@ -19,11 +12,11 @@ import { useActiveOrganization } from "~/modules/organization/hooks/use-active-o
 import { usePermission } from "~/modules/organization/hooks/use-permission";
 
 import { AppearanceCard } from "../appearance/appearance-card";
+import { useDeployTab } from "../hooks/use-deploy-tab";
 import { agents } from "../lib/api";
 import {
   buildEmbedSnippet,
   buildHostedChatUrl,
-  DEPLOY_TABS,
   deployChannelFromHash,
 } from "../lib/deploy";
 import { DeployAccess } from "./deploy-access";
@@ -31,7 +24,6 @@ import { DeployInstall } from "./deploy-install";
 import { DeploySkeleton } from "./deploy-skeleton";
 
 import type { AgentDetail } from "../lib/api";
-import type { DeployTab } from "../lib/deploy";
 
 const subscribeNothing = () => () => undefined;
 const readOrigin = () => window.location.origin;
@@ -41,7 +33,14 @@ const serverOrigin = () => "";
  * Where the agent goes live: putting it on a site or a link, how it looks
  * there, and who can write to it.
  */
-export function DeployView({ agentId }: { agentId: string }) {
+export function DeployView({
+  agentId,
+  isMailboxOn = false,
+}: {
+  agentId: string;
+  /** This deployment has Gmail and Outlook sign-in switched on. */
+  isMailboxOn?: boolean;
+}) {
   const { t } = useTranslation("dashboard");
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
@@ -73,6 +72,7 @@ export function DeployView({ agentId }: { agentId: string }) {
       agent={agentQuery.data.agent}
       origin={origin}
       canEdit={permission.allowed}
+      isMailboxOn={isMailboxOn}
     />
   );
 }
@@ -83,64 +83,43 @@ function DeployTabs({
   agent,
   origin,
   canEdit,
+  isMailboxOn,
 }: {
   orgId: string;
   agent: AgentDetail["agent"];
   origin: string;
   canEdit: boolean;
+  isMailboxOn: boolean;
 }) {
-  const { t, i18n } = useTranslation("dashboard");
+  const { i18n } = useTranslation("dashboard");
   const { activeOrganization, activeMember } = useActiveOrganization();
   const orgSlug = activeOrganization?.slug ?? "";
   // The identity secret API is admins and owners only (#514).
   const isAdmin =
     activeMember?.role === "owner" || activeMember?.role === "admin";
-  const [saved, setSaved] = useQueryState(
-    "tab",
-    parseAsStringLiteral(DEPLOY_TABS).withDefault("install"),
-  );
+  const [tab, openTab] = useDeployTab();
   // A link to `#channels` means Install, whatever tab the address names.
-  const [isLinked, setIsLinked] = useState(
-    () => deployChannelFromHash(window.location.hash) !== "website",
+  const isLinked = useRef(
+    deployChannelFromHash(window.location.hash) !== "website",
   );
-  const tab = isLinked ? "install" : saved;
-  const openTab = (next: DeployTab) => {
-    setIsLinked(false);
-    void setSaved(next);
-  };
+  useLayoutEffect(() => {
+    if (!isLinked.current) return;
+    isLinked.current = false;
+    void openTab("install", { history: "replace" });
+  }, [openTab]);
 
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(next) => {
-        const match = DEPLOY_TABS.find((id) => id === next);
-        if (match) openTab(match);
-      }}
+    <div
       className={cn(
-        "w-full min-w-0 gap-6",
+        "flex w-full min-w-0 flex-col gap-6 text-sm",
         // The save bar is as wide as what it saves.
         tab === "appearance" ? "max-w-260" : "max-w-180",
       )}
     >
-      {/* The same plain row as the pages of the other groups in the header. */}
-      <TabsList
-        variant="line"
-        className="gap-5 border-b-0 group-data-horizontal/tabs:h-6 max-md:-my-2 max-md:group-data-horizontal/tabs:h-11 [&>[data-slot=tab-indicator]]:hidden"
-      >
-        {DEPLOY_TABS.map((id) => (
-          <TabsTrigger
-            key={id}
-            value={id}
-            className="font-normal group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:px-0 group-data-[variant=line]/tabs-list:hover:bg-transparent data-active:font-medium"
-          >
-            {t(`agents.deploy.tabs.${id}`)}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      {/* One Save for all of them. The panels stay in the page, so what was
+      {/* One Save for all of them. The three stay in the page, so what was
           typed in one is still there after a look at another. */}
       <UnsavedChanges>
-        <TabsContent value="install" keepMounted>
+        <div data-deploy-tab="install" hidden={tab !== "install"}>
           <DeployInstall
             orgId={orgId}
             agentId={agent.id}
@@ -154,9 +133,10 @@ function DeployTabs({
             )}
             canEdit={canEdit}
             isAdmin={isAdmin}
+            isMailboxOn={isMailboxOn}
           />
-        </TabsContent>
-        <TabsContent value="appearance" keepMounted>
+        </div>
+        <div data-deploy-tab="appearance" hidden={tab !== "appearance"}>
           <AppearanceCard
             orgId={orgId}
             agentId={agent.id}
@@ -164,19 +144,19 @@ function DeployTabs({
             questions={agent.suggestedPrompts ?? []}
             canEdit={canEdit}
             isAdmin={isAdmin}
-            onInvalid={() => openTab("appearance")}
+            onInvalid={() => void openTab("appearance")}
           />
-        </TabsContent>
-        <TabsContent value="access" keepMounted>
+        </div>
+        <div data-deploy-tab="access" hidden={tab !== "access"}>
           <DeployAccess
             orgId={orgId}
             agentId={agent.id}
             canEdit={canEdit}
             isAdmin={isAdmin}
-            onInvalid={() => openTab("access")}
+            onInvalid={() => void openTab("access")}
           />
-        </TabsContent>
+        </div>
       </UnsavedChanges>
-    </Tabs>
+    </div>
   );
 }

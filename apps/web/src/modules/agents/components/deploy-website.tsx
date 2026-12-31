@@ -104,7 +104,7 @@ export function DeployWebsite({
     );
   }
 
-  return (
+  const steps = (
     <StepList
       aria-label={t("agents.deploy.stepper.label")}
       className="gap-3 [&_h2]:text-sm"
@@ -132,6 +132,16 @@ export function DeployWebsite({
         {!address.isMissing && <WidgetStatus query={activity} />}
       </WebsiteStep>
     </StepList>
+  );
+  // "Published" in the header is not yet "on the site": no address, no chat.
+  if (!address.isMissing || !activity.data || isSeen) return steps;
+  return (
+    <div className="flex flex-col gap-4">
+      <StatusDot tone="neutral" className="text-sm font-medium">
+        {t("agents.deploy.notOnSite")}
+      </StatusDot>
+      {steps}
+    </div>
   );
 }
 

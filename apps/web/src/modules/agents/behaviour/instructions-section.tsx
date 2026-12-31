@@ -35,6 +35,7 @@ const COUNT_FROM = 8_000;
 export function InstructionsSection({
   orgId,
   agentId,
+  isWaiting,
   value,
   onChange,
   isEmpty,
@@ -42,6 +43,7 @@ export function InstructionsSection({
 }: {
   orgId: string;
   agentId: string;
+  isWaiting: boolean;
   value: string;
   onChange: (text: string) => void;
   isEmpty: boolean;
@@ -73,6 +75,7 @@ export function InstructionsSection({
       title={t("agents.behaviour.instructions.title")}
       description={t("agents.behaviour.instructions.hint")}
       applies="published"
+      isWaiting={isWaiting}
       className="flex flex-col gap-3"
     >
       <Textarea

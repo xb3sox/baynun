@@ -13,7 +13,7 @@ test("the behaviour page says when each save takes effect", async ({
   await withWorkspace(page, "applies", async ({ routes, agentId }) => {
     await page.goto(localized(routes.agents.behaviour(agentId), "en"));
     const now = page.getByRole("region", { name: "Live when saved" });
-    const later = page.getByRole("region", { name: "Needs publishing" });
+    const later = page.getByRole("region", { name: "Live when published" });
 
     // Three sections save to the agent itself; two save to a new version.
     await expect(now.getByRole("heading", { level: 2 })).toHaveText([
@@ -29,8 +29,10 @@ test("the behaviour page says when each save takes effect", async ({
       "Procedures",
     ]);
     await expect(
-      later.getByText("Needs publishing", { exact: true }),
+      later.getByText("Live when published", { exact: true }),
     ).toHaveCount(2);
+    // Nothing is changed: no section says that something waits.
+    await expect(page.getByText("Needs publishing")).toHaveCount(0);
   });
 });
 

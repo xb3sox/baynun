@@ -328,8 +328,14 @@ test("WhatsApp shows as coming soon and cannot be connected while its flag is of
       },
     ]) {
       await page.goto(localized(routes.channels, locale));
-      await expect(page.getByText(soon, { exact: true })).toBeVisible();
-      await page.locator('a[href="#channel-whatsapp"]').click();
+      const link = page.locator('a[href="#channel-whatsapp"]');
+      await expect(
+        page
+          .getByRole("listitem")
+          .filter({ has: link })
+          .getByText(soon, { exact: true }),
+      ).toBeVisible();
+      await link.click();
       await expect(page.getByText(soon, { exact: true })).toBeVisible();
       await expect(page.getByText(body, { exact: false })).toBeVisible();
     }

@@ -18,6 +18,8 @@ vi.mock("~/lib/api/client", async () => {
 const state = vi.hoisted(() => ({
   mayEdit: true,
   toast: vi.fn<(toast: { title: string }) => void>(),
+  /** What differs from the published version. */
+  changedFields: [] as string[],
 }));
 
 vi.mock("@workspace/i18n", async (original) => ({
@@ -37,6 +39,12 @@ vi.mock("~/modules/common/forms/leave-guard", () => ({
 }));
 vi.mock("../components/agent-page-skeleton", () => ({
   AgentPageSkeleton: () => "loading",
+}));
+vi.mock("../hooks/use-agent-workspace", () => ({
+  useAgentWorkspace: () => ({
+    detail: { changedFields: state.changedFields },
+    openTest: () => undefined,
+  }),
 }));
 vi.mock("../hooks/use-api-error-text", () => ({
   useApiErrorText: () => () => "generic error",
@@ -179,6 +187,7 @@ describe("agent behaviour page", () => {
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     state.mayEdit = true;
+    state.changedFields = [];
     state.toast.mockReset();
     agent = EMPTY;
     version = { systemPrompt: "Be kind.", modelName: "gpt-6-luna" };
@@ -260,7 +269,7 @@ describe("agent behaviour page", () => {
         section.querySelector("h2")?.textContent,
         section.querySelector("header")?.textContent?.includes(name),
       ]);
-    expect(parts("ui.needsPublishing")).toEqual([
+    expect(parts("ui.liveWhenPublished")).toEqual([
       [key("instructions.title"), true],
       [key("procedures.title"), true],
     ]);
@@ -269,6 +278,16 @@ describe("agent behaviour page", () => {
       [key("hours.title"), true],
       [key("analysis.title"), true],
     ]);
+    expect(host.textContent).not.toContain("ui.needsPublishing");
+  });
+
+  it("marks only the section whose change is not published yet", async () => {
+    state.changedFields = ["procedures"];
+    await render();
+    const marked = [...host.querySelectorAll("section")]
+      .filter((section) => section.textContent?.includes("ui.needsPublishing"))
+      .map((section) => section.querySelector("h2")?.textContent);
+    expect(marked).toEqual([key("procedures.title")]);
   });
 
   it("saves edited starter questions", async () => {

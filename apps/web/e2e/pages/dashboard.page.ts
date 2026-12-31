@@ -24,9 +24,7 @@ export class DashboardPage {
     if (!/\/en\/dashboard\/?$/.test(this.page.url())) await this.goto();
     await expect(this.page).toHaveURL(/\/en\/dashboard\/?$/);
     await expect(
-      this.page
-        .locator("header")
-        .getByRole("button", { name: "Choose a workspace" }),
+      this.page.getByRole("heading", { level: 1, name: "Your workspaces" }),
     ).toBeVisible();
   }
 

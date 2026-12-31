@@ -12,6 +12,8 @@ import { Icons } from "@workspace/ui-web/icons";
 import { pathsConfig } from "~/config/paths";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
+import { useDeployTab } from "../hooks/use-deploy-tab";
+import { DEPLOY_TABS } from "../lib/deploy";
 import { openInquiriesQuery } from "../lib/inquiries";
 import { MAIN_ROW, SECOND_ROW } from "./agent-nav-skeleton";
 
@@ -26,6 +28,8 @@ interface AgentPage {
   readonly href: string;
   /** How many things wait there. */
   readonly count?: string;
+  /** Opens it in place, where the page that holds it is open already. */
+  readonly onNavigate?: React.ComponentProps<typeof Link>["onNavigate"];
 }
 
 interface PageGroup {
@@ -63,6 +67,7 @@ export function AgentTabs({
           <Link
             key={group.label}
             href={group.pages[0].href}
+            onNavigate={group.pages[0].onNavigate}
             aria-current={group === currentGroup ? "location" : undefined}
             className="text-muted-foreground hover:text-foreground aria-[current]:text-foreground aria-[current]:border-primary focus-visible:outline-ring -mb-px flex h-10 items-center justify-center border-b-2 border-transparent text-sm font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid max-md:h-11 max-sm:flex-auto max-sm:px-1.5"
           >
@@ -82,6 +87,7 @@ export function AgentTabs({
             <Link
               key={page.id}
               href={page.href}
+              onNavigate={page.onNavigate}
               aria-current={page.id === currentPage ? "page" : undefined}
               className="text-muted-foreground hover:text-foreground aria-[current]:text-foreground focus-visible:outline-ring flex h-6 items-center gap-1.5 rounded-sm text-sm whitespace-nowrap transition-colors duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid aria-[current]:font-medium"
             >
@@ -112,7 +118,25 @@ function useAgentPages(agentId: string, tab: AgentTab) {
     enabled: !!activeOrganization && tab === "knowledge",
   });
   const open = questions.data?.inquiries.length ?? 0;
-  const isQueue = usePathname().endsWith(routes.unanswered(agentId));
+  const [deployTab, openDeployTab] = useDeployTab();
+  const pathname = usePathname();
+  const isQueue = pathname.endsWith(routes.unanswered(agentId));
+
+  // One page with three parts: a switch keeps what was typed in each.
+  const deployPage = (id: (typeof DEPLOY_TABS)[number]): AgentPage => ({
+    id,
+    label: t(`agents.deploy.tabs.${id}`),
+    // On the page itself, its own address: the question about unsaved changes
+    // is only for links that lead away from it.
+    href: `${tab === "deploy" ? pathname : routes.deploy(agentId)}${id === DEPLOY_TABS[0] ? "" : `?tab=${id}`}`,
+    onNavigate:
+      tab === "deploy"
+        ? (event) => {
+            event.preventDefault();
+            void openDeployTab(id);
+          }
+        : undefined,
+  });
 
   const groups: readonly PageGroup[] = [
     {
@@ -179,15 +203,18 @@ function useAgentPages(agentId: string, tab: AgentTab) {
     {
       label: t("agents.deploy.nav"),
       pages: [
-        {
-          id: "deploy",
-          label: t("agents.deploy.nav"),
-          href: routes.deploy(agentId),
-        },
+        deployPage("install"),
+        deployPage("appearance"),
+        deployPage("access"),
       ],
     },
   ];
-  const currentPage = tab === "knowledge" && isQueue ? "unanswered" : tab;
+  const currentPage =
+    tab === "deploy"
+      ? deployTab
+      : tab === "knowledge" && isQueue
+        ? "unanswered"
+        : tab;
   // Version history belongs to no tab: it opens from the header.
   const currentGroup = groups.find((group) =>
     group.pages.some((page) => page.id === currentPage),
@@ -277,7 +304,13 @@ function PagePicker({
       </select>
       <div ref={linksRef} hidden>
         {pages.map((page) => (
-          <Link key={page.id} href={page.href} prefetch={false} tabIndex={-1}>
+          <Link
+            key={page.id}
+            href={page.href}
+            onNavigate={page.onNavigate}
+            prefetch={false}
+            tabIndex={-1}
+          >
             {page.label}
           </Link>
         ))}

@@ -219,11 +219,15 @@ for (const width of [1440, 390]) {
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(/\/en\/dashboard$/);
+      // No workspace is open there: the page lists them, the bar does not.
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Your workspaces" }),
+      ).toBeVisible();
       await expect(
         page
           .locator("header")
-          .getByRole("button", { name: "Choose a workspace" }),
-      ).toBeVisible();
+          .getByRole("button", { name: /^(Choose a|Switch) workspace/ }),
+      ).toHaveCount(0);
       await expectHealthy(page, health);
     });
   });

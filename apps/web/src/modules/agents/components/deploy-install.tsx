@@ -9,9 +9,11 @@ import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import { Segmented } from "@workspace/ui-web/segmented";
+import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
+import { useOpenChannels } from "~/modules/channels/components/channel-directory";
 import {
   SettingsCard,
   SettingsCardDescription,
@@ -36,6 +38,7 @@ export function DeployInstall({
   chatUrl,
   canEdit,
   isAdmin,
+  isMailboxOn,
 }: {
   orgId: string;
   agentId: string;
@@ -44,9 +47,9 @@ export function DeployInstall({
   chatUrl: string;
   canEdit: boolean;
   isAdmin: boolean;
+  isMailboxOn: boolean;
 }) {
   const { t } = useTranslation("dashboard");
-  const { activeOrganization } = useActiveOrganization();
   const [channel, setChannel] = useState<DeployChannel>(() =>
     deployChannelFromHash(window.location.hash),
   );
@@ -98,31 +101,50 @@ export function DeployInstall({
       ) : (
         <WhatsAppSection agentId={agentId} />
       )}
-      {isAdmin && (
-        <SettingsCard className="gap-3">
-          <SettingsCardHeader>
-            <SettingsCardTitle>
-              {t("agents.deploy.other.title")}
-            </SettingsCardTitle>
-            <SettingsCardDescription>
-              {t("agents.deploy.other.body")}
-            </SettingsCardDescription>
-          </SettingsCardHeader>
-          <Link
-            href={
-              pathsConfig.dashboard.organization(activeOrganization?.slug ?? "")
-                .channels
-            }
-            className={buttonVariants({
-              variant: "outline",
-              className: "w-fit",
-            })}
-          >
-            {t("agents.deploy.other.open")}
-          </Link>
-        </SettingsCard>
-      )}
+      {isAdmin && <OtherChannels orgId={orgId} isMailboxOn={isMailboxOn} />}
     </div>
+  );
+}
+
+/** What else can be connected now: the Channels page's own answer. */
+function OtherChannels({
+  orgId,
+  isMailboxOn,
+}: {
+  orgId: string;
+  isMailboxOn: boolean;
+}) {
+  const { t, i18n } = useTranslation("dashboard");
+  const { activeOrganization } = useActiveOrganization();
+  const channels = useOpenChannels(orgId, isMailboxOn);
+  return (
+    <SettingsCard className="gap-3">
+      <SettingsCardHeader>
+        <SettingsCardTitle>{t("agents.deploy.other.title")}</SettingsCardTitle>
+        {channels ? (
+          channels.length > 0 && (
+            <SettingsCardDescription>
+              {t("agents.deploy.other.body", {
+                channels: new Intl.ListFormat(i18n.language).format(
+                  channels.map((key) => t(`channels.${key}.title`)),
+                ),
+              })}
+            </SettingsCardDescription>
+          )
+        ) : (
+          <Skeleton className="h-5 w-72 max-w-full" />
+        )}
+      </SettingsCardHeader>
+      <Link
+        href={
+          pathsConfig.dashboard.organization(activeOrganization?.slug ?? "")
+            .channels
+        }
+        className={buttonVariants({ variant: "outline", className: "w-fit" })}
+      >
+        {t("agents.deploy.other.open")}
+      </Link>
+    </SettingsCard>
   );
 }
 

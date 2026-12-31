@@ -146,6 +146,8 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
         <DashboardActionBar
           menu={items}
           user={user}
+          // No workspace is open here. The menu leads back to them.
+          switcher={false}
           latestChangelogAt={getLatestChangelogAt(await getLocale())}
         />
         <DashboardInset>{children}</DashboardInset>

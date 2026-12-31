@@ -44,10 +44,12 @@ const rowId = (id: string) => `${ID}-${id}`;
 export function ProceduresSection({
   orgId,
   agentId,
+  isWaiting,
   saved,
 }: {
   orgId: string;
   agentId: string;
+  isWaiting: boolean;
   saved: SavedProcedure[];
 }) {
   const { t } = useTranslation(["dashboard", "common"]);
@@ -74,6 +76,7 @@ export function ProceduresSection({
       title={t("agents.behaviour.procedures.title")}
       description={t("agents.behaviour.procedures.description")}
       applies="published"
+      isWaiting={isWaiting}
       className="flex flex-col gap-3"
     >
       {saved.length > 0 ? (

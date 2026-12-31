@@ -941,7 +941,8 @@
     "openLink": "فتح {{label}}",
     "any": "الكل",
     "anyDate": "أي تاريخ",
-    "unsavedShort": "غير محفوظة"
+    "unsavedShort": "غير محفوظة",
+    "liveWhenPublished": "يُطبَّق عند النشر"
   },
   "yourWorkspaces": "مساحات العمل",
   "accountSettings": "إعدادات الحساب",

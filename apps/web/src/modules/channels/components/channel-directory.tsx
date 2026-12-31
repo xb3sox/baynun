@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
+import { Badge } from "@workspace/ui-web/badge";
 import { RetryButton } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
 import {
@@ -312,6 +314,36 @@ function useChannelRows({
   ];
 }
 
+/**
+ * The channels, besides the website and WhatsApp, that are connected or can be
+ * now: what this list shows above "Coming soon". Null while it loads.
+ */
+export function useOpenChannels(
+  organizationId: string,
+  isMailboxOn: boolean,
+): ChannelKey[] | null {
+  const rows = useChannelRows({
+    organizationId,
+    agents: [],
+    agentsPending: false,
+    nameOf: () => undefined,
+    isWhatsAppOn: false,
+    isMailboxOn,
+  });
+  return (
+    rows &&
+    CHANNELS.filter(
+      (key) =>
+        key !== "website" &&
+        key !== "whatsapp" &&
+        rows.some(
+          ({ key: rowKey, group }) =>
+            rowKey === key && group !== "unavailable" && group !== "unknown",
+        ),
+    )
+  );
+}
+
 /** Every way customers can write in: what is connected first. */
 export function ChannelDirectory({
   focus,
@@ -406,6 +438,7 @@ function DirectoryRow({ row }: { row: Row }) {
   );
   const state = <RowState status={row.status} waiting={row.waiting} />;
   // With something connected, its state has a line of its own on a phone.
+  const isSoon = row.group === "unavailable";
   const hasStateLine = row.group === "connected" && row.status !== "agents";
   return (
     <RecordRow className="min-h-16 md:min-h-16">
@@ -414,7 +447,11 @@ function DirectoryRow({ row }: { row: Row }) {
         <div className="flex min-w-0 flex-col">
           <RecordLink
             render={<HashLink href={`#${channelId(row.key)}`} />}
-            className="max-md:overflow-visible max-md:whitespace-normal"
+            className={cn(
+              "max-md:overflow-visible max-md:whitespace-normal",
+              // Quieter than what works, by colour that still reads well.
+              isSoon && "text-muted-foreground font-normal",
+            )}
           >
             {t(`channels.${row.key}.title`)}
           </RecordLink>
@@ -480,14 +517,13 @@ function RowState({
   waiting,
 }: Pick<Row, "status"> & { waiting: string | undefined }) {
   const { t } = useTranslation("dashboard");
-  // Its group's heading says it for a channel that is not here yet.
-  if (
-    status === "agents" ||
-    status === "unavailable" ||
-    status === "soon" ||
-    status === "error"
-  ) {
-    return null;
+  if (status === "agents" || status === "error") return null;
+  if (status === "unavailable" || status === "soon") {
+    return (
+      <Badge variant="outline" className="text-muted-foreground font-normal">
+        {t("channels.whatsapp.soon")}
+      </Badge>
+    );
   }
   if (status === "connect") {
     return (

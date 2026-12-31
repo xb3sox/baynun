@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ChannelDirectory } from "./channel-directory";
+import { ChannelDirectory, useOpenChannels } from "./channel-directory";
 
 import type { Root } from "react-dom/client";
 
@@ -44,6 +44,11 @@ const number = (
   verifiedAt,
   verificationExpiresAt: "2999-01-01T00:00:00.000Z",
 });
+
+/** The names Deploy shows, from the same source as the list. */
+const Names = () => (
+  <p>{useOpenChannels("org-1", false)?.join(" ") ?? "loading"}</p>
+);
 
 /** The list says what each channel needs, and never guesses */
 describe("ChannelDirectory", () => {
@@ -149,6 +154,31 @@ describe("ChannelDirectory", () => {
     await vi.waitFor(() => expect(section("unknown")).toBeUndefined());
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(section("add")?.textContent).toContain("channels.voice.title");
+  });
+
+  it("says on the row itself that a channel is not here yet", async () => {
+    await render();
+    const soon = [...(section("unavailable")?.querySelectorAll("li") ?? [])];
+    expect(soon.length).toBeGreaterThan(0);
+    for (const row of soon) {
+      expect(row.textContent).toContain("channels.whatsapp.soon");
+      expect(row.querySelector("a")).not.toBeNull();
+    }
+    expect(section("add")?.textContent).not.toContain("channels.whatsapp.soon");
+  });
+
+  it("offers Deploy the same channels as this list, never one that is soon", async () => {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Names />
+        </QueryClientProvider>,
+      ),
+    );
+    await vi.waitFor(() =>
+      // Telegram has no public address here: it is under "Coming soon".
+      expect(host.textContent).toBe("email voice metaPages chatwoot helpdesk"),
+    );
   });
 
   it("keeps a single failed check in its own row", async () => {

@@ -921,7 +921,8 @@
     "openLink": "Open {{label}}",
     "any": "Any",
     "anyDate": "Any date",
-    "unsavedShort": "Unsaved"
+    "unsavedShort": "Unsaved",
+    "liveWhenPublished": "Live when published"
   },
   "yourWorkspaces": "Your workspaces",
   "accountSettings": "Account settings",

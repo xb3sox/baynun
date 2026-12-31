@@ -26,6 +26,7 @@ export function BehaviourSection({
   title,
   description,
   applies,
+  isWaiting,
   className,
   children,
 }: {
@@ -34,6 +35,8 @@ export function BehaviourSection({
   description?: string;
   /** Left out where nobody can change it. */
   applies?: "saved" | "published";
+  /** It holds a change that is not published yet. */
+  isWaiting?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -42,7 +45,7 @@ export function BehaviourSection({
       <SettingsCardHeader>
         <div className="flex flex-wrap items-center gap-x-3">
           <SettingsCardTitle id={`${id}-title`}>{title}</SettingsCardTitle>
-          {applies ? <AppliesTag when={applies} /> : null}
+          {applies ? <AppliesTag when={applies} isWaiting={isWaiting} /> : null}
         </div>
         {description ? (
           <SettingsCardDescription id={`${id}-hint`}>
