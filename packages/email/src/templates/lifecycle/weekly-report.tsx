@@ -5,6 +5,7 @@ import { getOrigin } from "@workspace/shared/utils";
 
 import { personal } from "../../utils/personal";
 import { Button } from "../_components/button";
+import { Facts } from "../_components/facts";
 import { Layout } from "../_components/layout/layout";
 import { Heading, Link, Text } from "../_components/text";
 
@@ -18,6 +19,13 @@ type Props = EmailVariables[typeof EmailTemplate.WEEKLY_REPORT] &
   CommonEmailProps;
 
 const KEY = "lifecycleEmail.weeklyReport";
+
+/** "shipping (5)" as a row: a name reads its own way, its count stays put. */
+const topicRow = (topic: string) => {
+  const [, name = topic, count = ""] =
+    topic.match(/^(.*) \(([^()]+)\)$/s) ?? [];
+  return { label: personal(name), value: count };
+};
 
 /**
  * The weekly workspace report (issue #512): volume, resolution rate,
@@ -33,12 +41,15 @@ export const WeeklyReport = async ({
   resolutionRate,
   handedOff,
   unanswered,
+  previous,
   topics,
   locale,
   ...props
 }: Props) => {
   const workspace = personal(props.workspace);
   const { t, i18n } = await getTranslation({ locale, ns: "common" });
+  const weekBefore = (value?: string) =>
+    value && t(`${KEY}.facts.weekBefore`, { previous: value });
 
   return (
     <Layout
@@ -46,36 +57,41 @@ export const WeeklyReport = async ({
       locale={i18n.language}
       preview={t(`${KEY}.preview`, { workspace, conversations })}
     >
-      <Heading>{t(`${KEY}.heading`, { workspace })}</Heading>
+      <Heading className="mb-1">{t(`${KEY}.heading`, { workspace })}</Heading>
       <Text muted>{t(`${KEY}.period`, { period })}</Text>
-      <Text className="m-0">
-        {t(`${KEY}.conversations`, {
-          count: conversations,
-          previous: previousConversations,
-        })}
-      </Text>
-      <Text className="m-0">
-        {resolutionRate
-          ? t(`${KEY}.resolutionRate`, { rate: resolutionRate })
-          : t(`${KEY}.noResolutionRate`)}
-      </Text>
-      <Text className="m-0">{t(`${KEY}.handedOff`, { count: handedOff })}</Text>
-      <Text className="mt-0">
-        {t(`${KEY}.unanswered`, { count: unanswered })}
-      </Text>
-      <Heading as="h2" className="text-base">
+      <Facts
+        locale={i18n.language}
+        items={[
+          {
+            label: t(`${KEY}.facts.conversations`),
+            value: conversations,
+            detail: weekBefore(previousConversations),
+          },
+          {
+            label: t(`${KEY}.facts.resolutionRate`),
+            value: resolutionRate || t(`${KEY}.facts.noConversations`),
+            detail: weekBefore(previous?.resolutionRate),
+          },
+          {
+            label: t(`${KEY}.facts.handedOff`),
+            value: handedOff,
+            detail: weekBefore(previous?.handedOff),
+          },
+          {
+            label: t(`${KEY}.facts.unanswered`),
+            value: unanswered,
+            detail: weekBefore(previous?.unanswered),
+          },
+        ]}
+      />
+      <Heading as="h2" className="mb-1">
         {t(`${KEY}.topicsHeading`)}
       </Heading>
       {topics.length > 0 ? (
-        topics.map((topic) => (
-          <Text key={topic} className="m-0">
-            {`• ${personal(topic)}`}
-          </Text>
-        ))
+        <Facts locale={i18n.language} items={topics.map(topicRow)} />
       ) : (
-        <Text className="m-0">{t(`${KEY}.noTopics`)}</Text>
+        <Text>{t(`${KEY}.noTopics`)}</Text>
       )}
-      <Text />
       <Button href={url}>{t(`${KEY}.cta`)}</Button>
       <Text muted>
         {t(`${KEY}.optOut`, { workspace })}{" "}

@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { getTranslation } from "@workspace/i18n/server";
 
+import { ltr } from "../../utils/personal";
 import { LifecycleEmail } from "../_components/lifecycle-email";
 
 import type {
@@ -27,10 +28,11 @@ export const RenewalNotice = async ({
       url={url}
       preview={t("lifecycleEmail.renewalNotice.preview")}
       heading={t("lifecycleEmail.renewalNotice.heading")}
-      body={t("lifecycleEmail.renewalNotice.body", {
-        amount,
-        date: renewsOn,
-      })}
+      body={t("lifecycleEmail.renewalNotice.body")}
+      facts={[
+        { label: t("lifecycleEmail.facts.amountVat"), value: ltr(amount) },
+        { label: t("lifecycleEmail.facts.endsOn"), value: renewsOn },
+      ]}
       cta={t("lifecycleEmail.renewalNotice.cta")}
     />
   );
