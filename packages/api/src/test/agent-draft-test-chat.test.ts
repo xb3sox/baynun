@@ -318,6 +318,51 @@ describe("draft in the test chat (issue #1074)", () => {
     60_000,
   );
 
+  it("the test chat only hands off test chats; the inbox still takes over (#1236)", async () => {
+    const [widgetChat] = await db
+      .insert(conversation)
+      .values({
+        workspaceId: orgId,
+        agentId,
+        visitorId: `vis_handoff_${RUN_ID}`,
+        channel: "widget",
+      })
+      .returning();
+    if (!widgetChat) throw new Error("conversation insert failed");
+    const handoff = (conversationId: string) =>
+      request(
+        "POST",
+        `/${agentId}/chat/conversations/${conversationId}/escalate`,
+        { reason: "user_request", visitorEmail: "v@draft.example" },
+      );
+
+    // The same answer as for a conversation that does not exist.
+    const refused = await handoff(widgetChat.id);
+    const unknown = await handoff("no-such-conversation");
+    expect(refused.status).toBe(404);
+    expect(unknown.status).toBe(404);
+    expect(await refused.json()).toMatchObject({ code: "error.not_found" });
+    const [after] = await db
+      .select()
+      .from(conversation)
+      .where(eq(conversation.id, widgetChat.id));
+    expect(after).toEqual(widgetChat);
+
+    const takeover = await appRouter.request(
+      `${ORIGIN}/api/organizations/${orgId}/inbox/conversations/${widgetChat.id}/takeover`,
+      { method: "POST", headers: { cookie, origin: ORIGIN } },
+    );
+    expect(takeover.status).toBe(200);
+
+    const first = await request("POST", `/${agentId}/chat/stream`, {
+      messages: [{ role: "user", content: "When do you open?" }],
+    });
+    await first.text();
+    const handed = await handoff(first.headers.get("x-conversation-id") ?? "");
+    expect(handed.status).toBe(200);
+    expect(await handed.json()).toMatchObject({ status: "escalated" });
+  }, 60_000);
+
   it("a refused draft answer opens no knowledge gap", async () => {
     model.answer = (await latest()).refusalPhrase;
     const gaps = () =>
