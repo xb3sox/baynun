@@ -295,7 +295,7 @@ The worker (`runHandoffEmailLoop`, every 30 seconds) emails the team when a buil
 - **Once:** the due time is stored on the handoff's own `system` message (`message.next_attempt_at`) and cleared before the send, so several workers, or a restart, never send it twice. A send the mail server refused for everyone, or that never got past connecting to it, is retried, 5 tries in all; so is a handoff whose email could not be prepared, without holding up the others. A send whose outcome is unknown (a stall once connected, a crash) is not.
 - **Never:** playground chats, demo bots, child tickets, handoffs to an external help desk or Chatwoot (it alerts its own agents), handoffs over a day old, and conversations already waiting when this shipped.
 - **Business hours:** it is sent at any hour. There is no setting to turn it off.
-- **Needs:** email configured (`EMAIL_FROM`, `NODEMAILER_HOST`) and `URL` set on the worker. The log line `Handoff emails processed` counts `sent`, `failed` and `skipped` (nobody to email).
+- **Needs:** email configured (`EMAIL_FROM`, `NODEMAILER_HOST`) and `URL` set on the worker. The log line `Handoff emails processed` counts emails: `sent`, `failed` and `skipped` (paid or left while the pass ran).
 
 ## 9. Welcome email
 
@@ -306,3 +306,13 @@ Auth sends it (`packages/auth/src/lib/welcome-email.ts`, issue #1059), not the w
 - **Never:** guests, accounts created or confirmed by an admin, accounts from before this shipped, and a later change of address.
 - **If it fails:** sign-up goes on. The log says `Welcome email failed for user <id>`, or Better Auth's own background-task error. It is not sent again.
 - **Needs:** email configured. The link uses `URL`, else the address of the request.
+
+## 10. Trial-ending email
+
+The worker (`runTrialEndingLoop`, hourly, issue #1065) emails the owners and admins of a workspace in the last 3 days of its trial: the date and what changes on the Free plan.
+
+- **Who:** verified members who are not banned. Each gets it in their inbox language (Arabic or English), else their weekly report's, else the default. The date is in the workspace's time zone.
+- **Once:** each email is claimed in `quota_notice` (period `trial:<user id>`) before the send, so several workers, or a restart, never send it twice. An address the mail server refused is tried again every hour until the trial ends, after the addresses that were not tried yet; the others are left alone.
+- **Extended trial:** an end that moves but leaves 4 days or less sends nothing new. If more than 4 days are left, it is announced again 3 days before the new date.
+- **Never:** a workspace that pays for a plan, canceled or was refunded (extra AI credits are not a plan), one whose trial already ended, and the demo workspace.
+- **Needs:** email configured and `URL` set on the worker. The log line `Trial-ending email pass` counts emails: `sent`, `failed` and `skipped` (paid or left while the pass ran).
