@@ -377,3 +377,27 @@ test("five consecutive inbox loads never show the error page", async ({
     }
   });
 });
+
+// #1254: jsdom does not show where a closing dialog really puts the focus.
+test("giving back an open question warns, and Reply first goes to the reply box", async ({
+  page,
+}) => {
+  await withWorkspace(page, "hand-back", async ({ id, agentId, routes }) => {
+    const conversationId = await seedContactConversation({
+      workspaceId: id,
+      agentId,
+      ...CONTACT,
+    });
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto(localized(routes.inbox.conversation(conversationId)));
+    await page.getByRole("button", { name: "Give back to agent" }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "Give back without replying?",
+    });
+    await dialog.getByRole("button", { name: "Reply first" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole("textbox", { name: "Reply to customer" }),
+    ).toBeFocused();
+  });
+});

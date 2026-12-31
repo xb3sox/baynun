@@ -29,7 +29,8 @@ export type NavId =
   | "general"
   | "members"
   | "billing"
-  | "privacy";
+  | "privacy"
+  | "audit";
 
 type OrganizationPaths = ReturnType<typeof pathsConfig.dashboard.organization>;
 
@@ -202,6 +203,14 @@ export const NAV: readonly NavEntry[] = [
         exact: false,
         href: (p) => p.settings.privacy,
       },
+      {
+        id: "audit",
+        label: "auditLog",
+        icon: "FileText",
+        // `audit: read` is admin and above (packages/auth rbac/roles.ts).
+        minRole: "admin",
+        href: (p) => p.settings.audit,
+      },
     ],
   },
 ];
@@ -233,6 +242,6 @@ export const canAccessNav = (id: NavId, role: MemberRole) => {
   return entry ? canUseNav(entry.minRole, role) : false;
 };
 
-/** The settings sections (Workspace, Team, Channels, Integrations, Automation, Billing, Data & privacy) the role may open. */
+/** The settings sections (Workspace, Team, Channels, Integrations, Automation, Billing, Data & privacy, Audit log) the role may open. */
 export const getSettingsNav = (role: MemberRole): readonly NavEntry[] =>
   getVisibleNav(role).find((entry) => entry.id === "settings")?.children ?? [];

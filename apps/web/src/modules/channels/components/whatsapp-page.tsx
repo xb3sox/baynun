@@ -24,6 +24,7 @@ import { formatRelativeTime } from "~/modules/inbox/lib/format";
 
 import { channels } from "../lib/api";
 import { buildWebhookUrl, whatsappView } from "../lib/state";
+import { AgentNotLive } from "./agent-not-live";
 import { CampaignsCard } from "./campaigns-card";
 import { ChannelPage, RowsSkeleton } from "./channel-page";
 import { ConnectSheet } from "./connect-sheet";
@@ -34,6 +35,7 @@ import { SimulatorPanel } from "./simulator-panel";
 import { StuckSendsPanel } from "./stuck-sends-panel";
 
 import type { Connection } from "../lib/api";
+import type { AgentOption } from "./agent-not-live";
 
 const WEBHOOK_URL = buildWebhookUrl(appConfig.url);
 
@@ -54,7 +56,7 @@ export function WhatsAppPage({
   isWhatsAppOn: boolean;
   roleKnown: boolean;
   canManage: boolean;
-  agents: readonly { id: string; name: string }[];
+  agents: readonly AgentOption[];
   agentsReady: boolean;
   nameOf: (agentId: string) => string | undefined;
 }) {
@@ -164,6 +166,7 @@ export function WhatsAppPage({
                   key={connection.id}
                   connection={connection}
                   agentName={nameOf(connection.agentId)}
+                  agents={agents}
                   agentHref={routes.agents.detail(connection.agentId)}
                   manageHref={manage.hrefFor(connection.id)}
                 />
@@ -264,11 +267,13 @@ function EmptyWhatsApp({ connectHref }: { connectHref: string }) {
 function ConnectionRow({
   connection,
   agentName,
+  agents,
   agentHref,
   manageHref,
 }: {
   connection: Connection;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
   agentHref: string;
   manageHref: string;
 }) {
@@ -311,6 +316,11 @@ function ConnectionRow({
           {t("channels.whatsapp.manage")}
         </Link>
       </RecordActions>
+      <AgentNotLive
+        agents={agents}
+        agentId={connection.agentId}
+        kind="messages"
+      />
     </RecordRow>
   );
 }

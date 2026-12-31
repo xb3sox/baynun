@@ -16,7 +16,6 @@ import {
   messageAttachment,
   messageFeedback,
   messageSource,
-  notification,
   organization,
   unresolvedInquiry,
 } from "@workspace/db/schema";
@@ -57,6 +56,7 @@ import { createChatwootEscalationAdapter } from "../escalation/chatwoot-adapter"
 import {
   aiMayAnswer,
   beginVisitorRetryTurn,
+  handOffToStaff,
   HandoffTransitionError,
   isAiTurnCurrent,
   recordVisitorMessage,
@@ -70,6 +70,9 @@ import {
   resolveWorkspaceEscalationProvider,
 } from "../escalation/helpdesk-service";
 import {
+  customerLocale,
+  OUT_OF_HOURS_REASON,
+  outOfHoursText,
   storeEscalationNotice,
   teammateWillReplyText,
 } from "../escalation/notice";
@@ -98,10 +101,7 @@ import {
   loadConversationToolCalls,
 } from "./action-tools";
 import { downloadAttachmentFromStorage } from "./attachments";
-import {
-  DEFAULT_OUT_OF_HOURS_MESSAGE,
-  evaluateBusinessHours,
-} from "./business-hours";
+import { evaluateBusinessHours } from "./business-hours";
 import {
   CLARIFY_METADATA_KEY,
   clarifyModeFor,
@@ -1816,8 +1816,17 @@ async function runGroundedChatTurn(
     }
 
     if (!businessHoursCheck.isOpen) {
-      const outOfHoursText =
-        businessHoursCheck.outOfHoursMessage ?? DEFAULT_OUT_OF_HOURS_MESSAGE;
+      // The business's own text goes out as written.
+      const awayText =
+        input.foundAgent.businessHours?.outOfHoursMessage?.trim() ||
+        (await outOfHoursText(
+          customerLocale({
+            text: latestUserMessage.content,
+            agentLanguage: input.foundAgent.branding?.language,
+            requestLocale: input.locale,
+          }),
+        ));
+      const isTest = input.channel === "playground";
       const stored = await withAiTurnGuard(aiTurn, async (tx) => {
         const [saved] = await tx
           .insert(message)
@@ -1826,17 +1835,27 @@ async function runGroundedChatTurn(
             senderType: "agent",
             metadata: replyMetadata,
             deliveryStatus: agentReplyDelivery,
-            content: outOfHoursText,
+            content: awayText,
           })
           .returning({ id: message.id });
         await queueChannelReply(tx, input, saved?.id);
+        // The reply promises a follow-up: the chat waits for a person (#1061).
+        if (!isTest) {
+          await handOffToStaff(tx, {
+            workspaceId: input.workspaceId,
+            conversationId: convId,
+            channel: input.channel,
+            reason: OUT_OF_HOURS_REASON,
+          });
+        }
         return saved;
       });
       if (stored === null) return lostTurn();
-      const res = createStaticStreamResponse(outOfHoursText);
+      const res = createStaticStreamResponse(awayText);
       res.headers.set("X-Conversation-Id", convId);
       res.headers.set("X-Visitor-Token", visitorToken);
       res.headers.set("X-Out-Of-Hours", "true");
+      if (!isTest) res.headers.set("X-Escalated", "true");
       return res;
     }
 
@@ -3556,6 +3575,8 @@ export async function executeConversationEscalation(input: {
   reason: "user_request" | "frustration_detected" | "unsupported_query";
   visitorEmail?: string;
   visitorName?: string;
+  /** The test chat hands off test chats only, as it continues them. */
+  testChatOnly?: boolean;
   availableAgentsOverride?: number;
   /** Locale for the built-in "a teammate will reply" notice. */
   locale?: string;
@@ -3577,7 +3598,7 @@ export async function executeConversationEscalation(input: {
     )
     .limit(1);
 
-  if (!conv) {
+  if (!conv || (input.testChatOnly && conv.channel !== "playground")) {
     throw new HttpException(HttpStatusCode.NOT_FOUND, {
       code: "error.not_found",
       message: "Conversation not found",
@@ -3760,13 +3781,6 @@ export async function executeConversationEscalation(input: {
       );
       await storeEscalationNotice(tx, conv, input.workspaceId, statusText);
       await captureHandoffLead(tx, conv, input);
-      await tx.insert(notification).values({
-        workspaceId: input.workspaceId,
-        type: "escalation",
-        title: "A conversation needs a person",
-        body: `Reason: ${input.reason}`,
-        resourceRef: conv.id,
-      });
     });
     return {
       conversationId: conv.id,

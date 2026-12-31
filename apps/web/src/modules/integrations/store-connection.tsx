@@ -29,6 +29,10 @@ import { StatusDot } from "@workspace/ui-web/status-dot";
 import { toast } from "@workspace/ui-web/toast";
 
 import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import {
+  ConnectReturnNotice,
+  useConnectReturn,
+} from "~/modules/common/connect-return-notice";
 import { useAgents } from "~/modules/common/records/use-workspace-lookups";
 import { Bone } from "~/modules/common/states/skeletons";
 import { formatRelativeTime } from "~/modules/inbox/lib/format";
@@ -86,6 +90,7 @@ export function StoreConnection({ organizationId, store, api }: StoreProps) {
         : false,
   });
   useConnectedToast(store);
+  const connectReturn = useConnectReturn(store);
   const state = query.data;
   const needsAgent = state?.connected && state.sources.length === 0;
 
@@ -123,6 +128,9 @@ export function StoreConnection({ organizationId, store, api }: StoreProps) {
             ? t("integrations.storeNext")
             : t(`integrations.${store}.description`)}
         </p>
+        {state?.connected ? null : (
+          <ConnectReturnNotice outcome={connectReturn} />
+        )}
       </div>
       <div className="flex min-h-9 items-center gap-4 max-md:justify-between md:justify-end">
         {state ? (
@@ -157,6 +165,7 @@ function StoreStatus({
   const { t } = useTranslation("dashboard");
   const { store, api } = props;
   const router = useRouter();
+  const connectReturn = useConnectReturn(store);
   const install = useMutation({
     mutationFn: api.install,
     onSuccess: ({ url }) => router.push(url),
@@ -174,7 +183,11 @@ function StoreStatus({
         onClick={() => install.mutate()}
       >
         {isLeaving ? <Spinner /> : null}
-        {t(`integrations.${store}.connect`)}
+        {t(
+          connectReturn
+            ? "connectReturn.retry"
+            : `integrations.${store}.connect`,
+        )}
       </Button>
     );
   }

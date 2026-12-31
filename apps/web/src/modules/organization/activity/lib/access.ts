@@ -3,9 +3,9 @@ import { toMemberRole } from "@workspace/auth";
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 
-/** The activity log lives under Data & privacy, not in the settings list. */
+/** The audit log has its own page in the settings list (#1076). */
 export const activityPath = (slug: string) =>
-  `${pathsConfig.dashboard.organization(slug).settings.privacy}/activity`;
+  pathsConfig.dashboard.organization(slug).settings.audit;
 
 /** Owners and admins, as the audit API checks it. */
 export const canReadActivity = (role: string | null | undefined): boolean =>

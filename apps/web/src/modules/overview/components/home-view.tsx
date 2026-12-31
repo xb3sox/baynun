@@ -25,6 +25,7 @@ import { CreditsAlert } from "./credits-alert";
 import { HomeNumbers, HomePeriod } from "./home-numbers";
 import { NeedsYou } from "./needs-you";
 import { loadOverview } from "./overview-parts";
+import { RepliesPaused } from "./replies-paused";
 import { SetupCard, SetupDone } from "./setup-card";
 import { SetupVisibility } from "./setup-visibility";
 
@@ -82,6 +83,7 @@ export async function HomeView({
   });
   const total = totalOf(groups);
   const isQuiet = total === 0;
+  const isPaused = overview.aiReplyQuota.paused !== null;
 
   const setupCookie = setupHiddenCookie(
     session?.user.id ?? "anonymous",
@@ -180,12 +182,21 @@ export async function HomeView({
           </div>
         }
       />
-      <CreditsAlert
-        t={t}
-        quota={overview.aiReplyQuota}
-        href={paths.settings.billing}
-        locale={locale}
-      />
+      {isPaused ? (
+        <RepliesPaused
+          t={t}
+          locale={locale}
+          quota={overview.aiReplyQuota}
+          billingHref={paths.settings.billing}
+        />
+      ) : (
+        <CreditsAlert
+          t={t}
+          quota={overview.aiReplyQuota}
+          href={paths.settings.billing}
+          locale={locale}
+        />
+      )}
       {isLive ? numbers : null}
       <div
         className={cn(
@@ -196,7 +207,10 @@ export async function HomeView({
             "xl:has-data-[testid=home-setup]:*:data-[testid=home-needs-you]:order-last",
         )}
       >
-        <NeedsYou t={t} groups={groups} locale={locale} />
+        {/* "Nothing needs you" is not true while the agent is paused. */}
+        {isPaused && isQuiet ? null : (
+          <NeedsYou t={t} groups={groups} locale={locale} />
+        )}
         {setup}
         {isSetupDone && isSetupNews(overview.setup.firstConversationAt) ? (
           <SetupDone

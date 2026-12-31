@@ -139,6 +139,7 @@ const recordFoundingAudit = (
       action: `billing.founding_seat.${change}`,
       resourceType: "founding_seat",
       resourceId: workspaceId,
+      support: {},
     },
     tx,
   );

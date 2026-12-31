@@ -537,6 +537,6 @@ export async function runMacro(
   return {
     status: runStatus(results),
     results,
-    conversation: await getConversation(actor.workspaceId, conversationId),
+    conversation: await getConversation(actor, conversationId),
   };
 }

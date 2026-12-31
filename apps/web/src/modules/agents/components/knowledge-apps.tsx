@@ -16,6 +16,10 @@ import { StatusDot } from "@workspace/ui-web/status-dot";
 import { toast } from "@workspace/ui-web/toast";
 
 import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import {
+  ConnectReturnNotice,
+  useConnectReturn,
+} from "~/modules/common/connect-return-notice";
 import { RowMenu } from "~/modules/common/records/row-menu";
 import { Bone } from "~/modules/common/states/skeletons";
 import { neverLoaded } from "~/modules/inbox/lib/api";
@@ -99,6 +103,12 @@ export function ConnectorAddRows({
               : status.data?.needsReconnect
                 ? t("agents.sources.connectors.googleDrive.reconnectNotice")
                 : t(`agents.sources.connectors.${connector}.description`)
+          }
+          notice={
+            status.data &&
+            (!status.data.isConnected || status.data.needsReconnect) ? (
+              <ConnectorReturn connector={connector} />
+            ) : null
           }
         >
           {neverLoaded(status) ? (
@@ -225,6 +235,7 @@ function AppRow({
   name,
   state,
   description,
+  notice,
   children,
 }: {
   icon: React.ReactNode;
@@ -232,6 +243,7 @@ function AppRow({
   /** Left out while nobody knows it. */
   state?: ConnectionState;
   description?: string;
+  notice?: React.ReactNode;
   children: React.ReactNode;
 }) {
   // Only its state under the name: the button always fits beside it.
@@ -258,6 +270,7 @@ function AppRow({
               {description}
             </p>
           ) : null}
+          {notice}
         </div>
       </div>
       <div
@@ -291,6 +304,13 @@ function AppState({ state }: { state: ConnectionState }) {
   );
 }
 
+/** Said when the last connect of this app ended without a connection. */
+function ConnectorReturn({ connector }: { connector: Connector }) {
+  return (
+    <ConnectReturnNotice outcome={useConnectReturn(RETURN_FLAG[connector])} />
+  );
+}
+
 function ConnectButton({
   orgId,
   connector,
@@ -303,6 +323,7 @@ function ConnectButton({
   const { t } = useTranslation("dashboard");
   const router = useRouter();
   const pathname = usePathname();
+  const connectReturn = useConnectReturn(RETURN_FLAG[connector]);
   const connect = useMutation({
     mutationFn: () =>
       connectorApi(connector, orgId).authorize(stripLocale(pathname)),
@@ -316,16 +337,18 @@ function ConnectButton({
       size="sm"
       disabled={connect.isPending}
       aria-label={
-        isReconnect
+        isReconnect || connectReturn
           ? undefined
           : t(`agents.sources.connectors.${connector}.connect`)
       }
       onClick={() => connect.mutate()}
     >
       {connect.isPending ? <Spinner aria-hidden /> : null}
-      {isReconnect
-        ? t("agents.sources.connectors.googleDrive.reconnect")
-        : t("agents.sources.apps.connect")}
+      {connectReturn
+        ? t("connectReturn.retry")
+        : isReconnect
+          ? t("agents.sources.connectors.googleDrive.reconnect")
+          : t("agents.sources.apps.connect")}
     </Button>
   );
 }
@@ -413,7 +436,8 @@ function Disconnect({
 
 /**
  * Back from connecting an app: says so once, takes the flag off the address,
- * and opens the Apps part, where its pages or files are chosen next.
+ * and opens the Apps part, where its pages or files are chosen next. A connect
+ * that was cancelled or failed (#1079) opens it too: its row says what happened.
  */
 export function useConnectedToast() {
   const { t } = useTranslation("dashboard");
@@ -423,18 +447,27 @@ export function useConnectedToast() {
   const connected = CONNECTORS.find(
     (connector) => searchParams.get(RETURN_FLAG[connector]) === "connected",
   );
+  const isUnfinished = CONNECTORS.some((connector) =>
+    ["cancelled", "failed"].includes(
+      searchParams.get(RETURN_FLAG[connector]) ?? "",
+    ),
+  );
   const shown = useRef(false);
   useEffect(() => {
-    if (!connected || shown.current) return;
+    if (shown.current || (!connected && !isUnfinished)) return;
     shown.current = true;
+    const rest = new URLSearchParams(searchParams.toString());
+    if (!rest.has("add")) rest.set("add", "apps");
+    if (!connected) {
+      router.replace(`${pathname}?${rest.toString()}`, { scroll: false });
+      return;
+    }
     toast.add({
       title: t(`agents.sources.connectors.${connected}.connectedToast`),
       type: "success",
     });
     // Only the flag goes; anything else on the address stays.
-    const rest = new URLSearchParams(searchParams.toString());
     rest.delete(RETURN_FLAG[connected]);
-    if (!rest.has("add")) rest.set("add", "apps");
     router.replace(`${pathname}?${rest.toString()}`, { scroll: false });
-  }, [connected, pathname, router, searchParams, t]);
+  }, [connected, isUnfinished, pathname, router, searchParams, t]);
 }

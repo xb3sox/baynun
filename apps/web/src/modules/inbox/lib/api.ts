@@ -476,7 +476,7 @@ const mutations = {
     }: {
       organizationId: string;
       conversationId: string;
-      throughMessageId: string;
+      throughMessageId: string | null;
     }) =>
       unwrap(
         api.organizations[":id"].inbox.conversations[

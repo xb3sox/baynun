@@ -39,7 +39,6 @@ import {
   dbClockUtc,
   label,
   message,
-  notification,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
@@ -552,13 +551,6 @@ async function storeAnalysis(input: {
         input.workspaceId,
         notice,
       );
-      await tx.insert(notification).values({
-        workspaceId: input.workspaceId,
-        type: "escalation",
-        title: "A conversation needs a person",
-        body: `Reason: ${NEGATIVE_SENTIMENT_REASON}`,
-        resourceRef: input.conversationId,
-      });
     }
     return { handedOff: handsOff };
   });

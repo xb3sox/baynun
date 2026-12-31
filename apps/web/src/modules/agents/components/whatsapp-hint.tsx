@@ -4,15 +4,19 @@ import { Flag, isFlagEnabled } from "@workspace/flags";
 import { useTranslation } from "@workspace/i18n";
 import { buttonVariants } from "@workspace/ui-web/button";
 
+import { claims } from "~/config/claims";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 /**
  * WhatsApp as one more place to answer. Hidden while the channels page would
- * only answer "coming soon" (#849, #1132).
+ * only answer "coming soon" (#849, #1132), or the Deploy page calls WhatsApp
+ * coming soon (#1252).
  */
 export function WhatsAppHint({ channelsHref }: { channelsHref: string }) {
   const { t } = useTranslation("dashboard");
-  if (!isFlagEnabled(Flag.WHATSAPP_CONNECT)) return null;
+  if (!isFlagEnabled(Flag.WHATSAPP_CONNECT) || !claims.whatsappLive) {
+    return null;
+  }
 
   return (
     <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">

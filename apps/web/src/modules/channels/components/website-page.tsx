@@ -13,7 +13,10 @@ import {
 import { pathsConfig } from "~/config/paths";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
+import { AgentNotLive } from "./agent-not-live";
 import { ChannelPage, RowsSkeleton } from "./channel-page";
+
+import type { AgentOption } from "./agent-not-live";
 
 /** The website chat is set up per agent, on its Deploy tab. */
 export function WebsitePage({
@@ -22,7 +25,7 @@ export function WebsitePage({
   agentsReady,
 }: {
   organizationSlug: string;
-  agents: readonly { id: string; name: string }[];
+  agents: readonly AgentOption[];
   agentsReady: boolean;
 }) {
   const { t } = useTranslation("dashboard");
@@ -60,6 +63,7 @@ export function WebsitePage({
                   />
                 </span>
               </RecordCell>
+              <AgentNotLive agents={agents} agentId={agent.id} kind="website" />
             </RecordRow>
           ))}
         </RecordList>

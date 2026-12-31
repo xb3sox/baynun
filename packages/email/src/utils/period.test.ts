@@ -40,6 +40,17 @@ describe("periods as a person reads them", () => {
     expect(appointmentTime(at, zone, "ar")?.zone).toMatch(/^[\p{L} ]+$/u);
   });
 
+  // The sign in these ids is the reverse of the offset: Etc/GMT-3 is GMT+3.
+  it.each([
+    ["Etc/GMT-3", "1:30 pm", /^GMT\+0?3/],
+    ["etc/gmt-3", "1:30 pm", /^GMT\+0?3/],
+    ["Etc/GMT+5", "5:30 am", /^GMT-0?5/],
+  ])("names the real offset of %s", (zone, hour, name) => {
+    const time = appointmentTime("2030-01-03T10:30:00.000Z", zone, "en");
+    expect(time?.hour).toBe(hour);
+    expect(time?.zone).toMatch(name);
+  });
+
   it.each([
     ["2030-01-03T10:30:00.000Z", "Mars/Base"],
     ["soon", "Asia/Riyadh"],

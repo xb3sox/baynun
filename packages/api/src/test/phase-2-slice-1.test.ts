@@ -906,12 +906,12 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     expect(JSON.stringify(emailAuditsBeforeUnsub[0]?.diff)).not.toContain(
       `Phase2 Org ${RUN_ID}`,
     );
-    // One email, from the business by name, in Arabic when no language is set.
+    // One email, from the business by name, in the English this customer wrote.
     expect(replyEmails()).toEqual([
       {
         to: "visitor@example.com",
         template: EmailTemplate.VISITOR_REPLY,
-        locale: "ar",
+        locale: "en",
         variables: {
           store: `Phase2 Org ${RUN_ID}`,
           message: "Hi! Alex from Billing here — reviewing your invoice now.",
@@ -1133,8 +1133,14 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     const router = createEscalationRouter(WEBHOOK_SECRET);
     const FORM = "application/x-www-form-urlencoded";
 
-    /** A conversation handed to a teammate, whose customer left an email. */
-    const startThread = async (language?: "ar" | "en") => {
+    /**
+     * A conversation handed to a teammate, whose customer left an email and
+     * wrote `messages`, oldest first.
+     */
+    const startThread = async (
+      language?: "ar" | "en",
+      messages: readonly string[] = [],
+    ) => {
       const key = `${RUN_ID}-${crypto.randomUUID().slice(0, 8)}`;
       const [created] = await db
         .insert(agent)
@@ -1156,6 +1162,15 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
           escalatedTo: "visitor@example.com",
         })
         .returning({ id: conversation.id });
+      const startedAt = Date.now() - 60_000;
+      for (const [index, content] of messages.entries()) {
+        await db.insert(message).values({
+          conversationId: conv!.id,
+          senderType: "visitor",
+          content,
+          createdAt: new Date(startedAt + index * 1000),
+        });
+      }
       await db.insert(chatwootMapping).values({
         workspaceId: orgId,
         conversationId: conv!.id,
@@ -1187,6 +1202,66 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
       expect(res.status).toBe(200);
       return replyEmails().at(-1);
     };
+
+    it.each([
+      { language: "ar", email: "ar" },
+      { language: "en", email: "en" },
+      { language: undefined, email: "ar" },
+    ] as const)(
+      "no customer message, agent language $language: email in $email",
+      async ({ language, email }) => {
+        const { key } = await startThread(language);
+        expect(await reply(key)).toMatchObject({
+          locale: email,
+          variables: { message: "Yes.", store: `Phase2 Org ${RUN_ID}` },
+        });
+      },
+    );
+
+    it.each([
+      {
+        name: "English customer, Arabic agent",
+        language: "ar",
+        messages: ["What is your refund policy?"],
+        email: "en",
+      },
+      {
+        name: "English customer, no agent language",
+        language: undefined,
+        messages: ["What is your refund policy?"],
+        email: "en",
+      },
+      {
+        name: "Arabic customer, English agent",
+        language: "en",
+        messages: ["كم السعر؟"],
+        email: "ar",
+      },
+      {
+        name: "customer who changed to English",
+        language: "ar",
+        messages: ["كم السعر؟", "What is your refund policy?", "iPhone 15?"],
+        email: "en",
+      },
+      {
+        name: "no readable text, English agent",
+        language: "en",
+        messages: ["iPhone 15?", "👍"],
+        email: "en",
+      },
+      {
+        name: "no readable text, no agent language",
+        language: undefined,
+        messages: ["iPhone 15?", "👍"],
+        email: "ar",
+      },
+    ] as const)(
+      "$name: email in $email",
+      async ({ language, messages, email }) => {
+        const { key } = await startThread(language, messages);
+        expect(await reply(key)).toMatchObject({ locale: email });
+      },
+    );
 
     // The browser asks for `accept`; it only counts when the agent has no
     // language of its own.

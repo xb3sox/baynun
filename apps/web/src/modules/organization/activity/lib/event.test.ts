@@ -1,62 +1,47 @@
 import { describe, expect, it } from "vitest";
 
-import { actorOf, subjectOf } from "./event";
+import { actionKeys, actorOf } from "./event";
 
-const NAMES = { "user-1": "Sara" };
-
-const byUser = (actorId: string | null, action = "label.create") => ({
-  actorType: "user" as const,
-  actorId,
-  action,
-});
+const NOBODY = { name: null, onBehalfOf: null };
 
 describe("actorOf", () => {
   it("names the person who did it", () => {
-    expect(actorOf(byUser("user-1"), NAMES)).toEqual({
-      kind: "person",
-      name: "Sara",
+    expect(
+      actorOf({ actor: { ...NOBODY, kind: "person", name: "Sara" } }),
+    ).toEqual({ kind: "person", name: "Sara" });
+  });
+
+  it("calls someone whose account is gone a former teammate", () => {
+    expect(actorOf({ actor: { ...NOBODY, kind: "person" } })).toEqual({
+      kind: "words",
+      key: "activity.formerTeammate",
     });
   });
 
-  it("calls someone who is no longer a member a former teammate", () => {
-    expect(actorOf(byUser("gone"), NAMES)).toEqual({ kind: "former" });
-    expect(actorOf(byUser(null), NAMES)).toEqual({ kind: "former" });
-  });
-
-  it("calls nobody a former teammate before every name is there", () => {
-    expect(actorOf(byUser("user-1"), undefined)).toEqual({ kind: "unknown" });
-  });
-
   it("says when no person did it", () => {
-    for (const actorType of ["system", "webhook"] as const) {
-      expect(
-        actorOf({ actorType, actorId: "user-1", action: "x" }, NAMES),
-      ).toEqual({ kind: "automatic" });
-    }
+    expect(actorOf({ actor: { ...NOBODY, kind: "system" } })).toEqual({
+      kind: "words",
+      key: "activity.automatic",
+    });
   });
 
-  it("does not take Baynun's staff for a former teammate", () => {
+  it("says Baynun's staff did it, and in whose account", () => {
+    expect(actorOf({ actor: { ...NOBODY, kind: "staff" } })).toEqual({
+      kind: "words",
+      key: "st.actorStaff",
+    });
     expect(
-      actorOf(byUser("staff", "billing.founding_seat.granted"), NAMES),
-    ).toEqual({ kind: "baynun" });
+      actorOf({ actor: { ...NOBODY, kind: "staff", onBehalfOf: "Sara" } }),
+    ).toEqual({ kind: "words", key: "st.actorStaffFor", name: "Sara" });
   });
 });
 
-describe("subjectOf", () => {
-  it("gives the name of what changed", () => {
-    expect(subjectOf({ diff: { name: "VIP" } })).toBe("VIP");
-    expect(subjectOf({ diff: { title: "Opening hours" } })).toBe(
-      "Opening hours",
-    );
-    expect(subjectOf({ diff: { key: "city" } })).toBe("city");
-    expect(subjectOf({ diff: { toolName: "track_order" } })).toBe(
-      "track_order",
-    );
-  });
-
-  it("shows nothing else of the entry", () => {
-    expect(subjectOf({ diff: null })).toBeUndefined();
-    expect(subjectOf({ diff: { name: "  ", secret: "abc" } })).toBeUndefined();
-    expect(subjectOf({ diff: { name: { en: "VIP" } } })).toBeUndefined();
+describe("actionKeys", () => {
+  it("goes from the exact words to the part of the workspace", () => {
+    expect(actionKeys("team.role_change")).toEqual([
+      "activity.actions.team.role_change",
+      "st.audit.team.role_change",
+      "st.auditArea.team",
+    ]);
   });
 });

@@ -12,12 +12,14 @@ import {
   HANDOFF_ALERTS_KEY,
   parseAlertsSetting,
 } from "../lib/handoff-alerts";
+import { notificationKind } from "../lib/notifications";
 
 import type { NotificationType } from "../lib/notifications";
 
 interface AlertItem {
   id: string;
   type: NotificationType;
+  title: string;
   readAt: string | null;
   resourceRef: string | null;
 }
@@ -45,10 +47,14 @@ export function useHandoffAlerts(
       return;
     for (const item of fresh) {
       const ref = item.resourceRef;
+      const kind = notificationKind(item);
       showNotification(
-        t("inbox.notifications.kinds.escalation"),
+        t(`inbox.notifications.kinds.${kind}`),
         {
-          body: t("inbox.notifications.alerts.body"),
+          // Only a handoff still needs someone to take it over.
+          ...(kind === "escalation"
+            ? { body: t("inbox.notifications.alerts.body") }
+            : {}),
           tag: `handoff-${item.id}`,
         },
         () => {

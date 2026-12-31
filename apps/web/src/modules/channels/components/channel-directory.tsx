@@ -30,10 +30,12 @@ import {
 } from "../lib/channel-status";
 import { isMailboxProviderReady } from "../lib/mailboxes";
 import { isPublicHttpsUrl, whatsappView } from "../lib/state";
+import { AgentNotLive } from "./agent-not-live";
 import { CHANNEL_ICONS, RowsSkeleton, STATE_TONES } from "./channel-page";
 
 import type { ChannelKey } from "../lib/channel-route";
 import type { ChannelStatus, ItemState } from "../lib/channel-status";
+import type { AgentOption } from "./agent-not-live";
 
 type Group = "connected" | "unknown" | "add" | "helpdesk" | "unavailable";
 const GROUPS: readonly Group[] = [
@@ -55,12 +57,14 @@ interface Row {
   detail?: React.ReactNode;
   /** Who answers there, when that is one agent. */
   agent?: string | undefined;
+  /** Who should answer there and does not: a draft, paused or archived one. */
+  notLive?: AgentOption | undefined;
   retry?: (() => Promise<unknown>) | undefined;
 }
 
 interface Source {
   organizationId: string;
-  agents: readonly { id: string; name: string }[];
+  agents: readonly AgentOption[];
   agentsPending: boolean;
   nameOf: (agentId: string) => string | undefined;
   isWhatsAppOn: boolean;
@@ -174,6 +178,10 @@ function useChannelRows({
           : group,
       detail: named(key, items),
       agent: soleAgent(items),
+      notLive: agents.find(
+        ({ id, isLive }) =>
+          isLive === false && items.some(({ agentId }) => agentId === id),
+      ),
     };
   };
 
@@ -450,6 +458,14 @@ function DirectoryRow({ row }: { row: Row }) {
         </RecordCell>
       )}
       <RecordCell>{arrow}</RecordCell>
+      {row.notLive ? (
+        <AgentNotLive
+          agents={[row.notLive]}
+          agentId={row.notLive.id}
+          kind={row.key === "voice" ? "calls" : "messages"}
+          className="pointer-events-none ps-7"
+        />
+      ) : null}
     </RecordRow>
   );
 }

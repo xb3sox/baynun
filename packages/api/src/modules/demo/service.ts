@@ -92,12 +92,18 @@ export type DemoStatus =
 
 type DnsDeps = Pick<SafeHttpDeps, "resolveDns">;
 
-const urlPort = (value: string) => {
+const urlPart = (value: string, part: "hostname" | "port") => {
   try {
-    return new URL(value).port;
+    return new URL(value)[part];
   } catch {
     return "";
   }
+};
+
+/** A dotted name or an IPv6 literal: a bare word ("hello") is a typo. */
+const hasWebsiteHost = (value: string) => {
+  const host = urlPart(value, "hostname").replace(/\.+$/, "");
+  return host.includes(".") || host.startsWith("[");
 };
 
 /** A store address as typed: a scheme is optional ("mystore.com"). */
@@ -113,9 +119,10 @@ export const demoStoreUrlSchema = z
   .refine((value) => /^https?:\/\//i.test(value), {
     message: "Only http and https addresses",
   })
-  .refine((value) => ["", "80", "443"].includes(urlPort(value)), {
+  .refine((value) => ["", "80", "443"].includes(urlPart(value, "port")), {
     message: "Only ports 80 and 443",
-  });
+  })
+  .refine(hasWebsiteHost, { message: "Not a website address" });
 
 export const createDemoBotSchema = z.object({
   storeUrl: demoStoreUrlSchema,

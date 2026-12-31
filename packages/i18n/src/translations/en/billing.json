@@ -50,7 +50,9 @@
       "whatsappFees": "WhatsApp template fees this month",
       "whatsappFeesValue_one": "{{amount}} SAR · {{messages}} message",
       "whatsappFeesValue_other": "{{amount}} SAR · {{messages}} messages",
-      "conversationsNoLimit": "No limit with top-up credits"
+      "conversationsNoLimit": "No limit with top-up credits",
+      "messagesNear": "You are close to the limit. All automatic replies will pause when you reach it.",
+      "conversationsNear": "You are close to the limit. Automatic replies in new conversations will pause when you reach it."
     },
     "renewal": {
       "title": "Renewal invoice",

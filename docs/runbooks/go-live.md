@@ -281,6 +281,7 @@ Test on the test environment:
 2. **Server:** pause the test Supabase project (dashboard; not verified for paid projects), call `GET /api/widget/<agentId>/config`, resume it.
 3. **Worker:** the same pause makes the worker log an error; it arrives tagged `service: worker`.
 4. **Alert:** a PostHog alert on new errors reaches a person.
+5. **Outages:** a second PostHog alert on the count of `$exception` events where `outage` is set, split by `outage`, reaches a person. One refused address, bad picture or over-long prompt also counts (`statusCode` 400 to 499), so alert on several in a short time, not on one.
 
 ### Uptime alerts
 

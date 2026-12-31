@@ -1,41 +1,38 @@
-import type { ActivityEvent, MemberNames } from "./api";
+import type { ActivityEvent } from "./api";
 
-/** Who did it, as the log says it. */
+/** The words for who did it, and the name they take, if any. */
 export type Actor =
   | { kind: "person"; name: string }
-  /** `unknown`: a person whose name did not load. */
-  | { kind: "automatic" | "baynun" | "former" | "unknown" };
+  | { kind: "words"; key: ActorWords; name?: string };
 
-/** Only Baynun's own staff can do this. */
-const BY_BAYNUN = "billing.founding_seat.";
+type ActorWords =
+  | "activity.automatic"
+  | "activity.formerTeammate"
+  | "st.actorStaff"
+  | "st.actorStaffFor";
 
-/**
- * `names` is undefined until every member has loaded: nobody is called a
- * former teammate because a request failed.
- */
-export function actorOf(
-  event: Pick<ActivityEvent, "action" | "actorId" | "actorType">,
-  names: MemberNames | undefined,
-): Actor {
-  if (event.actorType !== "user") return { kind: "automatic" };
-  if (event.action.startsWith(BY_BAYNUN)) return { kind: "baynun" };
-  if (!names) return { kind: "unknown" };
-  const name = event.actorId ? names[event.actorId] : undefined;
-  return name ? { kind: "person", name } : { kind: "former" };
-}
-
-const NAME_FIELDS = ["name", "title", "key", "toolName"] as const;
-
-/**
- * The name of what changed, when the entry has one: a label, a field, an
- * action. Nothing else of the entry is shown, and never an address or a device.
- */
-export function subjectOf({
-  diff,
-}: Pick<ActivityEvent, "diff">): string | undefined {
-  for (const field of NAME_FIELDS) {
-    const value: unknown = diff?.[field];
-    if (typeof value === "string" && value.trim()) return value;
+/** The server names people; Baynun's staff stay without a name (#1076). */
+export function actorOf({ actor }: Pick<ActivityEvent, "actor">): Actor {
+  if (actor.kind === "system") {
+    return { kind: "words", key: "activity.automatic" };
   }
-  return undefined;
+  if (actor.kind === "staff") {
+    return actor.onBehalfOf
+      ? { kind: "words", key: "st.actorStaffFor", name: actor.onBehalfOf }
+      : { kind: "words", key: "st.actorStaff" };
+  }
+  return actor.name
+    ? { kind: "person", name: actor.name }
+    : { kind: "words", key: "activity.formerTeammate" };
 }
+
+/**
+ * Where the words for an action may be, the most exact first. A code nobody
+ * wrote words for says which part of the workspace it is about.
+ */
+export const actionKeys = (action: string) =>
+  [
+    `activity.actions.${action}`,
+    `st.audit.${action}`,
+    `st.auditArea.${action.split(".")[0]}`,
+  ] as const;

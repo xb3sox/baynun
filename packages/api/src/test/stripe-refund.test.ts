@@ -29,7 +29,13 @@ interface StubInvoice {
   total: number;
   amount_paid: number;
   status_transitions: { paid_at: number | null };
-  parent: { subscription_details: { subscription: string } } | null;
+  parent: {
+    subscription_details: {
+      subscription: string;
+      metadata?: Record<string, string>;
+    };
+  } | null;
+  total_discount_amounts?: { amount: number }[];
   lines: {
     has_more: boolean;
     data: { period: { start: number; end: number } }[];
@@ -864,6 +870,25 @@ describe("Stripe refunds in billing status (#980)", () => {
     // The plan's period, not the upgrade's part of it.
     expect(row!.periodStartsAt).toEqual(new Date(start * 1000));
   });
+
+  it.each([
+    ["with its coupon", "starter-month-usd", PRICE, true],
+    ["after its coupon was removed", "starter-month-usd", 0, false],
+    ["after a change of plan", "growth-month-usd", PRICE, false],
+    ["at list price with a typed code", undefined, PRICE, false],
+  ])(
+    "records whether a refunded payment was founding: %s (#1081)",
+    async (_, founding, discount, isFounding) => {
+      const { ws, invoice } = await subscribed();
+      const stored = stub.invoices.get(invoice.id)!;
+      if (founding) stored.parent!.subscription_details.metadata = { founding };
+      stored.total_discount_amounts = discount ? [{ amount: discount }] : [];
+      await refund(invoice.payment);
+      expect(await attempts(ws)).toMatchObject([
+        { status: "refunded", founding: isFounding },
+      ]);
+    },
+  );
 
   it("an upgrade's refund does not end a period paid from credit", async () => {
     const { ws, start } = await subscribed({

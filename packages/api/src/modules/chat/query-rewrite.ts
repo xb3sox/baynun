@@ -2,6 +2,7 @@ import { generateText } from "ai";
 
 import { logger } from "@workspace/shared/logger";
 
+import { reportModelFailure } from "../ai/outage";
 import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
 import { screenRetrievedChunks } from "./injection-guard";
 import { calculateModelCostUsd, estimateTokens } from "./model-gateway";
@@ -416,9 +417,11 @@ export async function rewriteFirstTurnQuery(input: {
         res.usage.inputTokens ?? estimateTokens(`${REWRITE_SYSTEM}\n${prompt}`),
       completionTokens: res.usage.outputTokens ?? estimateTokens(res.text),
     };
-  } catch {
+  } catch (error) {
     // Timed out or failed: the original query; the prompt may be billed.
     usageStatus = timeout.aborted ? "aborted" : "errored";
+    // Not waited for: the turn goes on. Its short time limit is no outage.
+    if (!timeout.aborted) void reportModelFailure(error, { model });
     result = {
       queries: [query],
       status: usageStatus,

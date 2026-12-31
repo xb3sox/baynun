@@ -156,6 +156,7 @@ const pathsConfig = {
         integrations: `${DASHBOARD_PREFIX}/${slug}/settings/integrations`,
         automation: `${DASHBOARD_PREFIX}/${slug}/settings/automation`,
         privacy: `${DASHBOARD_PREFIX}/${slug}/settings/privacy`,
+        audit: `${DASHBOARD_PREFIX}/${slug}/settings/audit`,
       },
       members: `${DASHBOARD_PREFIX}/${slug}/settings/team`,
     }),

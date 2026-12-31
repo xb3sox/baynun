@@ -59,7 +59,11 @@ export type MailboxProviderErrorCode =
   | "no_refresh_token"
   | "missing_scope"
   | "bad_response"
-  | "http_error";
+  | "http_error"
+  /** A reply that failed before its email was handed over. */
+  | "not_sent"
+  /** A reply to an address that cannot be written into an email. */
+  | "bad_recipient";
 
 export interface MailboxProviderError extends Error {
   name: "MailboxProviderError";

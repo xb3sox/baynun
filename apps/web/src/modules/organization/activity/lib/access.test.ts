@@ -16,9 +16,7 @@ describe("canReadActivity", () => {
 });
 
 describe("activityPath", () => {
-  it("sits under Data & privacy", () => {
-    expect(activityPath("acme")).toBe(
-      "/dashboard/acme/settings/privacy/activity",
-    );
+  it("is the settings page of the audit log", () => {
+    expect(activityPath("acme")).toBe("/dashboard/acme/settings/audit");
   });
 });

@@ -70,7 +70,11 @@ export function useConversationActions({
       );
       toast.add({
         title: t(`inbox.actionDone.${DONE_KEY[variables.action]}`),
-        type: "success",
+        // Also when the customer wrote just before the hand-back (#1254).
+        ...(variables.action === "resume-ai" &&
+        data.conversation.lastMessageUnanswered
+          ? { description: t("inbox.handBack.stillOpen"), type: "warning" }
+          : { type: "success" }),
       });
       await refresh();
     },

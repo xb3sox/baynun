@@ -54,7 +54,9 @@
       "whatsappFeesValue_few": "{{amount}} ر.س · {{messages}} رسائل",
       "whatsappFeesValue_many": "{{amount}} ر.س · {{messages}} رسالة",
       "whatsappFeesValue_other": "{{amount}} ر.س · {{messages}} رسالة",
-      "conversationsNoLimit": "بلا حد مع رصيد الشحن"
+      "conversationsNoLimit": "بلا حد مع رصيد الشحن",
+      "messagesNear": "اقتربت من الحد. ستتوقف كل الردود الآلية عند الوصول إليه.",
+      "conversationsNear": "اقتربت من الحد. ستتوقف الردود الآلية في المحادثات الجديدة عند الوصول إليه."
     },
     "renewal": {
       "title": "فاتورة التجديد",
@@ -156,7 +158,7 @@
   },
   "additionalUsage": "{{unit}} إضافية",
   "forFirst": "لأول {{upTo}} {{unit}}",
-  "forNext": "للـ {{upTo}} {{unit}} التالية",
+  "forNext": "عن {{upTo}} {{unit}} التالية",
   "upToIncluded": "يشمل حتى {{upTo}} {{unit}}",
   "infiniteUsage": "فوق {{threshold}} {{unit}}",
   "currentBillingCycle": "دورة الفوترة الحالية",

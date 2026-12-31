@@ -35,7 +35,12 @@ import {
 import { matchButton, matchTappedChoice } from "../chat/flows";
 import { quickRepliesOf } from "../chat/quick-replies";
 import { executeGroundedChatTurn } from "../chat/service";
-import { recordVisitorMessage } from "../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../escalation/handoff";
+import { handOffMediaOnly } from "../escalation/notice";
 import { recordMissionReply } from "../missions/service";
 import {
   decryptWorkspaceSecret,
@@ -622,10 +627,15 @@ function withChoice(
   };
 }
 
+/** Nothing for anyone to read or answer. */
+const NOT_CONTENT_TYPES = new Set(["reaction", "system"]);
+
 export interface StoredInboundMessage {
   conversationId: string;
   recorded: RecordedVisitorMessage;
   aiText: string | null;
+  /** A photo, voice note or other content without text (issue #1062). */
+  isMediaOnly: boolean;
 }
 
 /**
@@ -693,6 +703,8 @@ export async function storeInboundMessage(
       conversationId,
       recorded,
       aiText: isKeyword ? null : answer.aiText,
+      isMediaOnly:
+        !isKeyword && !answer.aiText && !NOT_CONTENT_TYPES.has(answer.type),
     };
   } catch (error) {
     // A concurrent redelivery of the same message won the unique index.
@@ -704,7 +716,8 @@ export async function storeInboundMessage(
 /**
  * Runs the existing chat pipeline on a stored message: the AI answers when
  * the handoff state lets it (reply stored `pending`), otherwise stays silent.
- * Only text the AI can read (text, captions, button titles) starts a turn.
+ * Only text the AI can read (text, captions, button titles) starts a turn;
+ * a message without text goes to staff.
  */
 export async function runAiTurnForStoredMessage(
   conn: ConnectionRow,
@@ -712,7 +725,7 @@ export async function runAiTurnForStoredMessage(
   /** Collects work that outlives the turn (usage writes); see the webhook. */
   waitUntil?: (task: Promise<unknown>) => void,
 ): Promise<void> {
-  if (!stored.aiText) return;
+  if (!stored.aiText && !stored.isMediaOnly) return;
   const [foundAgent] = await db
     .select()
     .from(agent)
@@ -724,7 +737,26 @@ export async function runAiTurnForStoredMessage(
       ),
     )
     .limit(1);
-  if (!foundAgent) return;
+  if (!foundAgent) {
+    await handOffUnanswered({
+      workspaceId: conn.workspaceId,
+      conversationId: stored.conversationId,
+      channel: "whatsapp",
+      recorded: stored.recorded,
+      reason: AGENT_NOT_LIVE_REASON,
+    });
+    return;
+  }
+  if (!stored.aiText) {
+    await handOffMediaOnly({
+      workspaceId: conn.workspaceId,
+      conversationId: stored.conversationId,
+      channel: "whatsapp",
+      recorded: stored.recorded,
+      agentLanguage: foundAgent.branding?.language,
+    });
+    return;
+  }
 
   const res = await executeGroundedChatTurn({
     foundAgent,
@@ -860,6 +892,8 @@ export async function receiveWhatsAppWebhook(input: {
     failed: 0,
     unconfigured: 0,
   };
+  // Run last: their handoff would silence the AI for text in the same batch.
+  const mediaTurns: WebhookReceipt["turns"] = [];
   for (const change of changes) {
     const conn = verified.get(change.phoneNumberId);
     // Unknown, disabled or not signed for this connection: never processed.
@@ -875,7 +909,7 @@ export async function receiveWhatsAppWebhook(input: {
           continue;
         }
         receipt.stored += 1;
-        receipt.turns.push((waitUntil) =>
+        (stored.isMediaOnly ? mediaTurns : receipt.turns).push((waitUntil) =>
           runAiTurnForStoredMessage(conn, stored, waitUntil),
         );
       } catch (error) {
@@ -907,6 +941,7 @@ export async function receiveWhatsAppWebhook(input: {
       }
     }
   }
+  receipt.turns.push(...mediaTurns);
   return receipt;
 }
 

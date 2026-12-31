@@ -2,6 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
+import { Fragment } from "react";
 
 import { isKey, useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
@@ -24,25 +25,13 @@ import {
 } from "@workspace/ui-web/select";
 import { Spinner } from "@workspace/ui-web/spinner";
 
-import {
-  dayRangeToIso,
-  formatDay,
-  timeZoneCity,
-} from "~/modules/common/records/format";
-import { LtrValue } from "~/modules/common/records/values";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { Bone } from "~/modules/common/states/skeletons";
 import { neverLoaded } from "~/modules/inbox/lib/api";
-import {
-  dayKey,
-  formatClock,
-  formatDateTime,
-  formatDayLabel,
-} from "~/modules/inbox/lib/format";
 
-import { RETENTION_OPTIONS } from "../lib/privacy";
 import { activity } from "./lib/api";
-import { actorOf, subjectOf } from "./lib/event";
+import { actionKeys, actorOf } from "./lib/event";
+import { dayRangeIn, formatFull, formatWhen } from "./lib/time";
 import { useItemNames } from "./lib/use-item-names";
 
 import type { ActivityEvent, ActivityPage, MemberNames } from "./lib/api";
@@ -60,14 +49,20 @@ const filterParsers = {
 };
 
 /**
- * Settings → Data & privacy → Audit log: who changed what, newest first.
- * Render it only for who may read it: the page decides that.
+ * Settings → Audit log: who changed what, newest first, on the workspace's
+ * clock. Render it only for who may read it: the page decides that.
  */
-export function ActivityLog({ organizationId }: { organizationId: string }) {
+export function ActivityLog({
+  organizationId,
+  timeZone,
+}: {
+  organizationId: string;
+  timeZone: string;
+}) {
   const { t } = useTranslation(["organization", "dashboard"]);
   const [filter, setFilter] = useQueryStates(filterParsers);
   const names = useQuery(activity.queries.names(organizationId));
-  const range = dayRangeToIso(filter.from ?? "", filter.to ?? "");
+  const range = dayRangeIn(timeZone, filter.from ?? "", filter.to ?? "");
   const isFiltered = !!(filter.by || range.from || range.to);
   const log = useInfiniteQuery(
     activity.queries.log(organizationId, {
@@ -116,7 +111,12 @@ export function ActivityLog({ organizationId }: { organizationId: string }) {
           </Button>
         </EmptyState>
       ) : (
-        <Entries organizationId={organizationId} log={log} names={names} />
+        <Entries
+          organizationId={organizationId}
+          timeZone={timeZone}
+          log={log}
+          names={names}
+        />
       )}
     </div>
   );
@@ -191,10 +191,12 @@ function DaysFilter(props: {
 /** What loaded so far, and the way to the next ones. */
 function Entries({
   organizationId,
+  timeZone,
   log,
   names,
 }: {
   organizationId: string;
+  timeZone: string;
   log: UseInfiniteQueryResult<InfiniteData<ActivityPage>>;
   names: UseQueryResult<MemberNames>;
 }) {
@@ -217,8 +219,7 @@ function Entries({
             key={event.id}
             event={event}
             itemName={event.resourceId ? itemName(event.resourceId) : undefined}
-            names={names.data}
-            isNaming={names.isPending}
+            timeZone={timeZone}
           />
         ))}
       </ActivityList>
@@ -274,54 +275,46 @@ function WhoAndWhen(props: React.ComponentProps<"div">) {
 function ActivityRow({
   event,
   itemName,
-  names,
-  isNaming,
+  timeZone,
 }: {
   event: ActivityEvent;
-  /** For an entry that came without the name of what changed. */
+  /** Today's name of what changed, while it still exists. */
   itemName: string | undefined;
-  names: MemberNames | undefined;
-  isNaming: boolean;
+  timeZone: string;
 }) {
-  const { t, i18n } = useTranslation("organization");
+  const { t, i18n } = useTranslation(["organization", "common"]);
   const locale = i18n.language;
-  const words = `activity.actions.${event.action}`;
-  // A field's entries say its key, which people never see elsewhere.
-  const own = useDetail(event);
-  const detail =
-    event.resourceType === "contact_field"
-      ? (itemName ?? own)
-      : (own ?? itemName);
-  const actor = actorOf(event, names);
+  const words = actionKeys(event.action).find((key) =>
+    isKey(key, i18n, "organization"),
+  );
+  const details = [
+    event.member ?? itemName,
+    event.role && t(`common:${event.role}`),
+  ].filter(Boolean);
+  const actor = actorOf(event);
 
   return (
     <RecordRow className="wrap-anywhere">
       <div className="min-w-0 max-md:col-span-2">
-        <span className="font-medium">
-          {isKey(words, i18n, "organization") ? (
-            t(words)
-          ) : (
-            // A code without words yet is still true, so it shows as it is.
-            <LtrValue className="font-mono text-[0.8125rem]">
-              {event.action}
-            </LtrValue>
-          )}
-        </span>
-        {detail ? (
+        <span className="font-medium">{t(words ?? "st.auditArea.other")}</span>
+        {details.length > 0 ? (
           <span className="text-muted-foreground ms-2">
-            <bdi>{detail}</bdi>
+            {details.map((detail, index) => (
+              <Fragment key={detail}>
+                {index > 0 ? " · " : null}
+                <bdi>{detail}</bdi>
+              </Fragment>
+            ))}
           </span>
         ) : null}
       </div>
       <WhoAndWhen>
         <div className="min-w-0 max-md:inline">
           <span className="sr-only">{t("activity.who")}: </span>
-          {isNaming && actor.kind === "unknown" ? (
-            <Bone className="inline-block h-3 w-24 rounded-full align-middle" />
-          ) : actor.kind === "person" ? (
+          {actor.kind === "person" ? (
             <bdi>{actor.name}</bdi>
           ) : (
-            t(ACTOR_WORDS[actor.kind])
+            t(actor.key, { name: actor.name })
           )}
         </div>
         <span aria-hidden className="mx-1.5 md:hidden">
@@ -334,50 +327,15 @@ function ActivityRow({
         >
           <time
             dateTime={event.createdAt}
-            title={formatDateTime(event.createdAt, locale)}
+            title={formatFull(event.createdAt, locale, timeZone)}
             className="whitespace-nowrap"
           >
-            {t("activity.at", {
-              day: dayOf(event.createdAt, locale),
-              time: formatClock(event.createdAt, locale),
-            })}
+            {t("activity.at", formatWhen(event.createdAt, locale, timeZone))}
           </time>
         </RecordCell>
       </WhoAndWhen>
     </RecordRow>
   );
-}
-
-const ACTOR_WORDS = {
-  automatic: "activity.automatic",
-  baynun: "activity.baynun",
-  former: "activity.formerTeammate",
-  unknown: "activity.teammate",
-} as const;
-
-/** What tells two equal entries apart: a name, or the new value of a setting. */
-function useDetail(event: ActivityEvent): string | undefined {
-  const { t, i18n } = useTranslation("organization");
-  const to: unknown = event.diff?.to;
-  if (event.action === "workspace.time_zone_updated") {
-    return typeof to === "string" ? timeZoneCity(to, i18n.language) : undefined;
-  }
-  if (event.action === "workspace.retention_updated") {
-    const days = RETENTION_OPTIONS.find((option) => option === to);
-    return days === undefined
-      ? undefined
-      : t(`privacy.retention.options.${days ?? "off"}`);
-  }
-  return subjectOf(event);
-}
-
-/** "Today", "Yesterday", "Dec 12"; the year only when it is not this one. */
-function dayOf(value: string, locale: string, now = new Date()): string {
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  return [now, yesterday].some((day) => dayKey(day) === dayKey(value))
-    ? formatDayLabel(value, locale, now.getTime())
-    : formatDay(value, locale, now);
 }
 
 /** The page while it loads: the two filters, then the log. */

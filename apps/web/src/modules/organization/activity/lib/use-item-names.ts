@@ -4,29 +4,20 @@ import { agents } from "~/modules/agents/lib/api";
 import { contacts } from "~/modules/contacts/lib/api";
 import { automation } from "~/modules/inbox/lib/automation-api";
 
-import { subjectOf } from "./event";
-
 import type { ActivityEvent } from "./api";
-
-const FIELD = "contact_field";
 
 type NameOf = (id: string) => string | undefined;
 
 /**
- * Today's name of things whose entries came without one: older entries of
- * segments and rules, every entry of an agent, and fields, whose entries say
- * only their key. Each list is read only when an entry needs it. What is gone
- * by now has the name another entry of it gave, if there is one.
+ * Today's name of the things in the log: its entries never carry one (#1076).
+ * Each list is read only when an entry needs it; what is gone stays unnamed.
  */
 export function useItemNames(
   organizationId: string,
   events: readonly ActivityEvent[],
 ): NameOf {
   const isNeeded = (type: string) =>
-    events.some(
-      (event) =>
-        event.resourceType === type && (type === FIELD || !subjectOf(event)),
-    );
+    events.some((event) => event.resourceType === type);
   const lists = useQueries({
     queries: [
       {
@@ -35,7 +26,7 @@ export function useItemNames(
       },
       {
         ...contacts.queries.fields(organizationId),
-        enabled: isNeeded(FIELD),
+        enabled: isNeeded("contact_field"),
       },
       { ...agents.queries.list(organizationId), enabled: isNeeded("agent") },
       {
@@ -58,12 +49,5 @@ export function useItemNames(
       ...(macros.data?.macros ?? []),
     ].map(({ id, name }) => [id, name]),
   );
-  // Newest first, so the last name it had is the one that stays.
-  for (const event of events) {
-    const name = subjectOf(event);
-    if (name && event.resourceId && !names.has(event.resourceId)) {
-      names.set(event.resourceId, name);
-    }
-  }
   return (id) => names.get(id);
 }

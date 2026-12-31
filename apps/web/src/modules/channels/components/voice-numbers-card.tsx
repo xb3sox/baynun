@@ -36,6 +36,7 @@ import {
   validateVoiceNumberDraft,
   voiceNumberState,
 } from "../lib/voice";
+import { AgentNotLive } from "./agent-not-live";
 import {
   AddSheet,
   ChannelPage,
@@ -52,12 +53,8 @@ import {
 
 import type { VoiceNumber } from "../lib/api";
 import type { VoiceNumberDraft, VoiceNumberErrors } from "../lib/voice";
+import type { AgentOption } from "./agent-not-live";
 import type { VoiceVerifyTarget } from "./voice-number-verify";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
 
 const EMPTY: VoiceNumberDraft = { agentId: "", phoneNumber: "" };
 
@@ -187,6 +184,7 @@ export function VoiceNumbersCard({
                 organizationId={organizationId}
                 number={number}
                 agentName={nameOf(number.agentId)}
+                agents={agents}
                 now={now}
                 onVerify={(target) =>
                   // Reopening the open number keeps its resend wait.
@@ -441,12 +439,14 @@ function NumberRow({
   organizationId,
   number,
   agentName,
+  agents,
   now,
   onVerify,
 }: {
   organizationId: string;
   number: VoiceNumber;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
   now: number;
   onVerify: (target: VoiceVerifyTarget) => void;
 }) {
@@ -559,6 +559,7 @@ function NumberRow({
           }
         />
       </RecordActions>
+      <AgentNotLive agents={agents} agentId={number.agentId} kind="calls" />
     </RecordRow>
   );
 }

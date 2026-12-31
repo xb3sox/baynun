@@ -559,7 +559,9 @@ const EMAIL_FAILURE_REASONS = {
   channel_disconnected: "connection",
   no_recipient: "noRecipient",
   stale_pending: "stale",
+  mailbox_unreachable: "mailboxUnreachable",
   bounced_address: "bouncedAddress",
+  bounced_sender: "bouncedSender",
   bounced_blocked: "bouncedBlocked",
   bounced: "bounced",
 } as const;

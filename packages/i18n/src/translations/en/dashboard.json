@@ -218,7 +218,18 @@
       "cta": "See usage"
     },
     "setupByOthers": "Setup by the owner or an admin",
-    "noAgentYet": "No agent yet"
+    "noAgentYet": "No agent yet",
+    "paused": {
+      "all": {
+        "title": "Automatic replies are paused",
+        "body": "You used all of this month's AI credits. Your agent replies again on {{date}}."
+      },
+      "new": {
+        "title": "Automatic replies are paused in new conversations",
+        "body": "You reached this month's conversation limit. Your agent still replies in conversations it already answered this month. It replies in new ones again on {{date}}."
+      },
+      "action": "Open Billing"
+    }
   },
   "loadError": {
     "fix": "Your data is safe. Check your connection, then try again."
@@ -884,7 +895,13 @@
       "saved": "Saved",
       "on": "On",
       "off": "Off",
-      "none": "None"
+      "none": "None",
+      "applies": {
+        "now": "Apply when you save",
+        "later": "Wait for publish",
+        "liveOnSave": "Live on save",
+        "needsPublish": "Needs publish"
+      }
     },
     "flows": {
       "title": "Flows",
@@ -2599,7 +2616,9 @@
           "refused": "Not sent: the mail server refused this email. Try again shortly.",
           "unconfirmed": "The mail server did not confirm this email. Check before sending again.",
           "connection": "Not sent: this email inbox is disabled or disconnected.",
+          "mailboxUnreachable": "Not sent: the connected mailbox could not be reached. Try again shortly.",
           "bouncedAddress": "Not delivered: the customer's address does not take email. Check it for a typo.",
+          "bouncedSender": "Not delivered: the customer's mail server did not accept this inbox's address.",
           "bouncedBlocked": "Not delivered: the customer's mail server blocked this email.",
           "bounced": "Not delivered: the customer's mail server sent this email back.",
           "noRecipient": "Not sent: this conversation has no customer email to reply to.",
@@ -2920,12 +2939,14 @@
         "sendFailed": "A WhatsApp message could not be sent",
         "slaAtRisk": "A conversation is close to its deadline",
         "slaBreached": "A conversation is past its deadline",
-        "system": "System notice"
+        "system": "System notice",
+        "assigned": "A conversation was assigned to you",
+        "customerReplied": "A customer is waiting for your reply"
       },
       "markOne": "Mark as read",
       "alerts": {
         "label": "Sound and desktop alerts",
-        "description": "When a conversation needs a person. Only in this browser.",
+        "description": "When a conversation needs you. Only in this browser.",
         "body": "Open the inbox to take over the conversation."
       }
     },
@@ -3165,6 +3186,13 @@
       "service": "Service",
       "time": "Time",
       "status": "Status"
+    },
+    "handBack": {
+      "title": "Give back without replying?",
+      "description": "The customer's last message has no reply yet. The agent won't answer it: it replies only when they write again.",
+      "reply": "Reply first",
+      "confirm": "Give back anyway",
+      "stillOpen": "The customer's last message still has no reply. The agent replies only when they write again."
     }
   },
   "records": {
@@ -4876,7 +4904,12 @@
       "address": "Address",
       "page": "Page"
     },
-    "checkFailed": "Could not check your channels"
+    "checkFailed": "Could not check your channels",
+    "agentNotLive": {
+      "messages": "This agent is not live. New messages wait for your team.",
+      "website": "This agent is not live, so its website chat is off.",
+      "calls": "This agent is not live, so calls are declined."
+    }
   },
   "integrations": {
     "title": "Integrations",
@@ -5579,5 +5612,10 @@
       "sendSubject": "Chat code for {{host}}",
       "sendBody": "Hello,\n\nPlease add this code to {{host}}, just before the closing body tag of each page that should show our chat:\n\n{{code}}\n"
     }
+  },
+  "connectReturn": {
+    "cancelled": "You cancelled, so nothing was connected or changed.",
+    "failed": "We could not finish connecting.",
+    "retry": "Try again"
   }
 }

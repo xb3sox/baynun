@@ -30,6 +30,7 @@ import { connectionState } from "../lib/channel-status";
 import { isPublicHttpsUrl } from "../lib/state";
 import { telegramBotLink, validateTelegramBotDraft } from "../lib/telegram";
 import { useChannelsErrorText } from "../lib/use-channels-error";
+import { AgentNotLive } from "./agent-not-live";
 import {
   AddSheet,
   ChannelPage,
@@ -42,11 +43,7 @@ import { SecretInput } from "./secret-input";
 
 import type { TelegramBot } from "../lib/api";
 import type { TelegramBotDraft, TelegramBotErrors } from "../lib/telegram";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 const EMPTY: TelegramBotDraft = { agentId: "", botToken: "" };
 
@@ -156,6 +153,7 @@ export function TelegramBotsCard({
               organizationId={organizationId}
               bot={bot}
               agentName={nameOf(bot.agentId)}
+              agents={agents}
               isReceiving={!unreachable}
             />
           ))}
@@ -358,11 +356,13 @@ function BotRow({
   organizationId,
   bot,
   agentName,
+  agents,
   isReceiving,
 }: {
   organizationId: string;
   bot: TelegramBot;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
   isReceiving: boolean;
 }) {
   const { t } = useTranslation("dashboard");
@@ -430,6 +430,7 @@ function BotRow({
           }
         />
       </RecordActions>
+      <AgentNotLive agents={agents} agentId={bot.agentId} kind="messages" />
     </RecordRow>
   );
 }

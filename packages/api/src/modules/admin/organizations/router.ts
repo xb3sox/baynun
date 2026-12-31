@@ -10,7 +10,11 @@ import {
   getOrganizationSubscriptionsInputSchema,
   getOrganizationsInputSchema,
 } from "../../../schema";
-import { extractRequestAuditMeta } from "../../audit/service";
+import { listAuditQuerySchema } from "../../audit/router";
+import {
+  extractRequestAuditMeta,
+  listWorkspaceAuditEvents,
+} from "../../audit/service";
 import {
   getFoundingSeat,
   grantFoundingSeat,
@@ -100,6 +104,16 @@ export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
       }),
     ),
   )
+  // The full entries, for Baynun's staff only: a workspace gets fewer fields
+  // of its own log (audit/log.ts).
+  .get("/:id/audit", validate("query", listAuditQuerySchema), async (c) =>
+    c.json(
+      await listWorkspaceAuditEvents({
+        workspaceId: c.req.param("id"),
+        ...c.req.valid("query"),
+      }),
+    ),
+  )
   .get("/:id/members", validate("query", getMembersInputSchema), async (c) =>
     c.json(
       await getMembers({
@@ -117,6 +131,7 @@ export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
           id: c.req.param("memberId"),
           organizationId: c.req.param("id"),
           data: c.req.valid("json"),
+          actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
         }),
       ),
   )
@@ -125,6 +140,7 @@ export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
       await deleteOrganizationMember({
         id: c.req.param("memberId"),
         organizationId: c.req.param("id"),
+        actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
       }),
     ),
   )
@@ -144,6 +160,7 @@ export const organizationsRouter = new Hono<{ Variables: { user: User } }>()
       await deleteOrganizationInvitation({
         id: c.req.param("invitationId"),
         organizationId: c.req.param("id"),
+        actor: { userId: c.var.user.id, ...extractRequestAuditMeta(c) },
       }),
     ),
   );

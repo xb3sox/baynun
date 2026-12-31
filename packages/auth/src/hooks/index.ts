@@ -7,6 +7,11 @@ export const hooks = {
 } as const;
 
 export {
+  registerTeamChangeRecorder,
+  type TeamChange,
+  type TeamChangeRecorder,
+} from "./organization/audit";
+export {
   registerWorkspaceEraser,
   type WorkspaceEraseRequest,
   type WorkspaceEraser,

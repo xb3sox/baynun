@@ -29,6 +29,7 @@
     "./billing-provider": "./src/modules/billing/provider.ts",
     "./abandoned-carts": "./src/modules/whatsapp/abandoned-carts.ts",
     "./billing-win-back": "./src/modules/billing/win-back.ts",
+    "./billing-trial-ending": "./src/modules/billing/trial-ending.ts",
     "./conversation-analysis": "./src/modules/analysis/service.ts",
     "./privacy-retention": "./src/modules/privacy/retention.ts",
     "./weekly-report": "./src/modules/assistant/weekly-report.ts",

@@ -147,10 +147,14 @@ function headerText(value: string): string {
     .join(FOLD);
 }
 
+/** Whether an address can be written into a reply's headers. */
+export function isReplyAddress(value: string): boolean {
+  return PLAIN_ADDRESS.test(value.trim());
+}
+
 function address(value: string): string {
-  const trimmed = value.trim();
-  if (!PLAIN_ADDRESS.test(trimmed)) throw new Error("Invalid reply address");
-  return trimmed;
+  if (!isReplyAddress(value)) throw new Error("Invalid reply address");
+  return value.trim();
 }
 
 function messageIds(values: Array<string | null | undefined>): string[] {
@@ -246,6 +250,8 @@ const gmailHeaderSchema = z.object({ name: z.string(), value: z.string() });
 
 interface GmailPart {
   mimeType?: string;
+  /** Set on attachments only. */
+  filename?: string;
   headers?: Array<{ name: string; value: string }>;
   body?: { data?: string };
   parts?: GmailPart[];
@@ -254,6 +260,7 @@ interface GmailPart {
 const gmailPartSchema: z.ZodType<GmailPart> = z.lazy(() =>
   z.object({
     mimeType: z.string().optional(),
+    filename: z.string().optional(),
     headers: z.array(gmailHeaderSchema).optional(),
     body: z.object({ data: z.string().optional() }).optional(),
     parts: z.array(gmailPartSchema).max(100).optional(),
@@ -338,6 +345,10 @@ function gmailBody(payload: GmailPart): string {
   return html ? htmlToText(partText(html)) : "";
 }
 
+function hasFile(part: GmailPart): boolean {
+  return Boolean(part.filename) || (part.parts ?? []).some(hasFile);
+}
+
 function autoSubmittedOf(get: (name: string) => string | undefined) {
   const precedence = get("precedence")?.toLowerCase();
   return (
@@ -372,6 +383,7 @@ const graphDeltaSchema = z.object({
 
 const graphMessageSchema = z.object({
   isDraft: z.boolean().optional(),
+  hasAttachments: z.boolean().optional(),
   subject: z.string().nullish(),
   from: z
     .object({
@@ -598,6 +610,7 @@ export function createMailboxMailClient(
             inReplyTo: header("in-reply-to"),
             references: header("references"),
             autoSubmitted: autoSubmittedOf(header),
+            hasAttachments: hasFile(message.payload),
           },
           "json",
         );
@@ -738,7 +751,7 @@ export function createMailboxMailClient(
     async getMessage(accessToken, id) {
       assertMessageId(id);
       const select =
-        "isDraft,subject,from,body,internetMessageId,internetMessageHeaders";
+        "isDraft,hasAttachments,subject,from,body,internetMessageId,internetMessageHeaders";
       const message = await json(
         await call(
           `${GRAPH_API}/me/messages/${encodeURIComponent(id)}?$select=${select}`,
@@ -764,6 +777,7 @@ export function createMailboxMailClient(
           inReplyTo: header("in-reply-to"),
           references: header("references"),
           autoSubmitted: autoSubmittedOf(header),
+          hasAttachments: message.hasAttachments,
         },
         "json",
       );

@@ -29,7 +29,12 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { checkAndConsumeRateLimits } from "../../abuse/rate-limiter";
 import { executeGroundedChatTurn } from "../../chat/service";
-import { recordVisitorMessage } from "../../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../../escalation/handoff";
+import { handOffMediaOnly } from "../../escalation/notice";
 import { assertNoReplyCollision } from "../../inbox/collision";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import {
@@ -40,6 +45,7 @@ import {
   settleFailedDraft,
   transmitEmailReply,
 } from "./outbound";
+import { hasWords } from "./parse";
 
 import type { RateLimitBucketSpec } from "../../abuse/rate-limiter";
 import type { ReplyCollisionCheck } from "../../inbox/collision";
@@ -285,7 +291,7 @@ export async function storeInboundEmail(
     const recorded = await recordVisitorMessage({
       workspaceId: channel.workspaceId,
       conversationId,
-      content: email.text,
+      content: email.text || email.subject || "[file]",
       providerMessageId,
       metadata: {
         email: {
@@ -360,20 +366,39 @@ export async function runEmailAiTurn(
       ),
     )
     .limit(1);
-  if (!foundAgent) return;
+  if (!foundAgent) {
+    await handOffUnanswered({
+      workspaceId: channel.workspaceId,
+      conversationId: stored.conversationId,
+      channel: "email",
+      recorded: stored.recorded,
+      reason: AGENT_NOT_LIVE_REASON,
+    });
+    return;
+  }
 
-  const res = await executeGroundedChatTurn({
-    foundAgent,
-    workspaceId: channel.workspaceId,
-    visitorId: "",
-    channel: "email",
-    conversationId: stored.conversationId,
-    recordedVisitorMessage: stored.recorded,
-    messages: [{ role: "user", content: stored.email.text }],
-    waitUntil: deps.waitUntil,
-  });
-  // The reply is persisted when the stream completes.
-  await res.text();
+  if (hasWords(stored.email.text)) {
+    const res = await executeGroundedChatTurn({
+      foundAgent,
+      workspaceId: channel.workspaceId,
+      visitorId: "",
+      channel: "email",
+      conversationId: stored.conversationId,
+      recordedVisitorMessage: stored.recorded,
+      messages: [{ role: "user", content: stored.email.text }],
+      waitUntil: deps.waitUntil,
+    });
+    // The reply is persisted when the stream completes.
+    await res.text();
+  } else {
+    await handOffMediaOnly({
+      workspaceId: channel.workspaceId,
+      conversationId: stored.conversationId,
+      channel: "email",
+      recorded: stored.recorded,
+      agentLanguage: foundAgent.branding?.language,
+    });
+  }
 
   const drafted = await draftPendingReplies(channel, stored);
   if (channel.replyMode !== "auto") return;

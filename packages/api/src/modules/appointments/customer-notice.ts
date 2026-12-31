@@ -246,6 +246,7 @@ export async function appointmentNoticeTemplate(
       templateId: template.id,
       name: template.name,
       languageCode: template.languageCode,
+      category: template.category,
       parameters,
     },
   };

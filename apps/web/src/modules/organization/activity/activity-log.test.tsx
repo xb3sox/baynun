@@ -6,13 +6,15 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ActivityLog } from "./activity-log";
+import { dayRangeIn, formatWhen } from "./lib/time";
 
 import type { Root } from "react-dom/client";
 
 // The API client reads the app env at import; in jsdom it uses the page origin.
 vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("@workspace/i18n", () => ({
-  isKey: (key: string) => key !== "activity.actions.brand.new_code",
+  isKey: (key: string) => !/brand|actions\.team|new_code/.test(key),
+  gregorianLocale: (locale: string) => locale,
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: { language: "en" },
@@ -25,8 +27,9 @@ const event = (sequenceNumber: number, over: Record<string, unknown> = {}) => ({
   id: `event-${sequenceNumber}`,
   workspaceId: "org-1",
   sequenceNumber,
-  actorType: "user",
-  actorId: "user-1",
+  actor: { kind: "person", name: "Sara", onBehalfOf: null },
+  member: null,
+  role: null,
   action: "label.create",
   resourceType: "label",
   resourceId: "label-1",
@@ -44,6 +47,10 @@ const person = (id: string, name: string) => ({
   createdAt: "2026-01-01T00:00:00.000Z",
   userId: id,
   user: { id, name, email: `${id}@example.com` },
+});
+
+const by = (name: string | null) => ({
+  actor: { kind: "person", name, onBehalfOf: null },
 });
 
 type Answer = (query: URLSearchParams) => Response | Promise<Response>;
@@ -68,7 +75,7 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
 
-/** Settings → Data & privacy → Activity. */
+/** Settings → Audit log. */
 describe("ActivityLog", () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -124,7 +131,10 @@ describe("ActivityLog", () => {
           }
         >
           <NuqsTestingAdapter searchParams={search} hasMemory>
-            <ActivityLog organizationId="org-1" />
+            <ActivityLog
+              organizationId="org-1"
+              timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+            />
           </NuqsTestingAdapter>
         </QueryClientProvider>,
       ),
@@ -161,20 +171,19 @@ describe("ActivityLog", () => {
   };
 
   it("says what changed, who did it and when, 50 newest first", async () => {
-    await render(() => log([event(2), event(1, { diff: null })]));
+    await render(() => log([event(2), event(1)]));
     expect(asked.audit).toHaveLength(1);
     expect(asked.audit[0]?.get("limit")).toBe("50");
     expect(asked.audit[0]?.has("order")).toBe(false);
     expect(rows()).toHaveLength(2);
     expect(rows()[0]).toContain("activity.actions.label.create");
-    expect(rows()[0]).toContain("Label 2");
     expect(rows()[0]).toContain("Sara");
     expect(host.querySelector("time")?.dateTime).toBe(
       "2026-12-01T09:00:00.000Z",
     );
   });
 
-  it("names what an older entry left out, while it still exists", async () => {
+  it("names what changed, while it still exists", async () => {
     items = {
       "contacts/segments": { segments: [{ id: "segment-1", name: "VIP" }] },
       "contacts/fields": {
@@ -185,37 +194,51 @@ describe("ActivityLog", () => {
       action: "contact_segment.update",
       resourceType: "contact_segment",
       resourceId: "segment-1",
-      diff: { fields: ["filter"] },
     };
     await render(() =>
       log([
-        event(4, segment),
-        event(3, { ...segment, resourceId: "gone" }),
-        event(2, { ...segment, diff: { name: "Old name" } }),
+        event(3, segment),
+        event(2, { ...segment, resourceId: "gone" }),
         event(1, {
           action: "contact_field.update",
           resourceType: "contact_field",
           resourceId: "field-1",
-          diff: { fields: ["label"] },
         }),
       ]),
     );
     expect(rows()[0]).toContain("contact_segment.updateVIP");
     expect(rows()[1]).toContain("contact_segment.updateactivity.who");
-    expect(rows()[2]).toContain("Old name");
-    expect(rows()[3]).toContain("Home city");
+    expect(rows()[2]).toContain("Home city");
     expect(askedItems.toSorted()).toEqual([
       "contacts/fields",
       "contacts/segments",
     ]);
   });
 
-  it("shows a code without words as it is, left to right", async () => {
-    await render(() => log([event(1, { action: "brand.new_code" })]));
-    const code = [...host.querySelectorAll('[dir="ltr"]')].map(
-      (node) => node.textContent,
+  it("says who a team change is about, and the role they got", async () => {
+    await render(() =>
+      log([
+        event(1, {
+          action: "team.role_change",
+          resourceType: "member",
+          member: "Zaid",
+          role: "admin",
+        }),
+      ]),
     );
-    expect(code).toContain("brand.new_code");
+    expect(rows()[0]).toContain("st.audit.team.role_changeZaid · common:admin");
+  });
+
+  it("says which part of the workspace a code without words is about", async () => {
+    await render(() =>
+      log([
+        event(2, { action: "label.new_code" }),
+        event(1, { action: "brand.new_code" }),
+      ]),
+    );
+    expect(rows()[0]).toContain("st.auditArea.label");
+    expect(rows()[1]).toContain("st.auditArea.other");
+    expect(host.textContent).not.toContain("new_code");
   });
 
   it("never shows an address, a device or the rest of an entry", async () => {
@@ -242,34 +265,24 @@ describe("ActivityLog", () => {
     expect(host.textContent).not.toContain("dashboard:records.loadMore");
   });
 
-  it("says a field's name, and its key only once it is gone", async () => {
-    items = {
-      "contacts/fields": {
-        fields: [{ id: "field-1", key: "loyalty_tier", label: "Loyalty tier" }],
-      },
-    };
-    const field = {
-      action: "contact_field.update",
-      resourceType: "contact_field",
-      resourceId: "field-1",
-      diff: { key: "loyalty_tier", fields: ["label"] },
-    };
-    await render(() =>
-      log([
-        event(2, field),
-        event(1, { ...field, resourceId: "gone", diff: { key: "old_key" } }),
-      ]),
-    );
-    expect(rows()[0]).toContain("Loyalty tier");
-    expect(rows()[0]).not.toContain("loyalty_tier");
-    expect(rows()[1]).toContain("old_key");
-  });
-
-  it("takes the name of a deleted thing from its other entries", async () => {
-    await render(() =>
-      log([event(2, { diff: null }), event(1, { diff: { name: "VIP" } })]),
-    );
-    expect(rows()[0]).toContain("VIP");
+  it("shows the time on the workspace's clock", async () => {
+    expect(dayRangeIn("Asia/Riyadh", "2026-12-01", "2026-12-01")).toEqual({
+      from: "2026-11-30T21:00:00.000Z",
+      to: "2026-12-01T21:00:00.000Z",
+    });
+    const at = "2026-12-01T22:30:00.000Z";
+    const now = new Date("2026-12-20T09:00:00.000Z");
+    expect(formatWhen(at, "en", "Asia/Riyadh", now)).toEqual({
+      day: "Dec 2",
+      time: expect.stringMatching(/^1:30\sAM$/) as string,
+    });
+    expect(
+      formatWhen(at, "en", "UTC", new Date("2026-12-02T09:00:00.000Z")).day,
+    ).toBe("Yesterday");
+    expect(
+      formatWhen(at, "en", "Asia/Riyadh", new Date("2026-12-02T09:00:00.000Z"))
+        .day,
+    ).toBe("Today");
   });
 
   it("asks for one person's changes on the days in the address", async () => {
@@ -324,35 +337,37 @@ describe("ActivityLog", () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("reads every page of members before it calls someone former", async () => {
+  it("offers every page of members in the filter, and names a leaver from the log", async () => {
     const crowd = Array.from({ length: 100 }, (_, i) => person(`m${i}`, "X"));
     await render(
-      () => log([event(2, { actorId: "last" }), event(1, { actorId: "gone" })]),
+      () => log([event(2, by("Zaid")), event(1, by(null))]),
       (query) =>
         Response.json({
           data: query.get("page") === "2" ? [person("last", "Zaid")] : crowd,
           total: 101,
         }),
+      "?by=last",
     );
     expect(asked.members.map((query) => query.get("page"))).toEqual(["1", "2"]);
+    expect(host.querySelector('[role="combobox"]')?.textContent).toContain(
+      "Zaid",
+    );
     expect(rows()[0]).toContain("Zaid");
     expect(rows()[1]).toContain("activity.formerTeammate");
   });
 
-  it("shows the log without names when they fail, and calls nobody former", async () => {
+  it("shows the log when the filter's names fail, and loads them again", async () => {
     let isDown = true;
     await render(
       () => log([event(1)]),
       (query) => (isDown ? failed() : oneName(query)),
     );
-    expect(rows()[0]).toContain("activity.teammate");
-    expect(host.textContent).not.toContain("activity.formerTeammate");
+    expect(rows()[0]).toContain("Sara");
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "activity.namesError",
     );
     isDown = false;
     await press("dashboard:records.retry");
-    expect(rows()[0]).toContain("Sara");
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 

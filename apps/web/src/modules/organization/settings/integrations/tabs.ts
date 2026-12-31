@@ -22,15 +22,17 @@ export function integrationTabOf(
 }
 
 const STORES = ["salla", "zid"] as const;
+const OUTCOMES = new Set(["connected", "cancelled", "failed"]);
 
 /**
  * The tab in the address. The way back from a store's own page
- * (`?salla=connected`) names none, and belongs to the stores.
+ * (`?salla=connected`, or `cancelled` and `failed`) names none, and belongs to
+ * the stores.
  */
 export function namedTab(search: URLSearchParams): string | null {
   return (
     search.get("tab") ??
-    (STORES.some((store) => search.get(store) === "connected")
+    (STORES.some((store) => OUTCOMES.has(search.get(store) ?? ""))
       ? "stores"
       : null)
   );

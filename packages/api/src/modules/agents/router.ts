@@ -68,7 +68,11 @@ import {
   resolveChatModel,
 } from "../ai/provider";
 import { analysisSettingsSchema, ruleLabelIds } from "../analysis/settings";
-import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import {
+  extractRequestAuditMeta,
+  recordAuditEvent,
+  shareEraseGate,
+} from "../audit/service";
 import {
   assertWorkspaceAgentQuota,
   assertWorkspaceCanHidePoweredBy,
@@ -1566,6 +1570,9 @@ export const agentsRouter = new Hono()
       });
 
       const { deleted, latePaths } = await db.transaction(async (tx) => {
+        // Before any row lock: its chats go with it, as in a contact erase
+        // (#1265).
+        await shareEraseGate(tx, workspaceId);
         // Holds back new attachments (their foreign key needs this row), so
         // the ones saved during the purge are all known here.
         await tx

@@ -40,15 +40,12 @@ import {
   withoutMetaOutcome,
 } from "../lib/meta-pages";
 import { useChannelsErrorText } from "../lib/use-channels-error";
+import { AgentNotLive } from "./agent-not-live";
 import { AddSheet, ChannelPage, formClass, RowsSkeleton } from "./channel-page";
 import { AgentAndState, DisconnectMenu } from "./row-parts";
 
 import type { MetaConnectOutcome, MetaPage, MetaSelection } from "../lib/api";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 type Platform = "messenger" | "instagram";
 
@@ -165,6 +162,7 @@ export function MetaPagesCard({
                 organizationId={organizationId}
                 page={page}
                 agentName={nameOf(page.agentId)}
+                agents={agents}
                 canSignIn={canSignIn}
                 isNextStep={page === firstBroken}
                 navigate={navigate}
@@ -664,6 +662,7 @@ function PageRow({
   organizationId,
   page,
   agentName,
+  agents,
   canSignIn,
   isNextStep,
   navigate,
@@ -671,6 +670,7 @@ function PageRow({
   organizationId: string;
   page: MetaPage;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
   canSignIn: boolean;
   /** Its Reconnect is what to press now. */
   isNextStep: boolean;
@@ -807,6 +807,7 @@ function PageRow({
           />
         </div>
       ) : null}
+      <AgentNotLive agents={agents} agentId={page.agentId} kind="messages" />
     </RecordRow>
   );
 }

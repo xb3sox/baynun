@@ -40,6 +40,7 @@ import {
 } from "../lib/email";
 import { isMailboxProviderReady } from "../lib/mailboxes";
 import { useChannelsErrorText } from "../lib/use-channels-error";
+import { AgentNotLive } from "./agent-not-live";
 import {
   AddSheet,
   ChannelPage,
@@ -57,11 +58,7 @@ import type {
   EmailInboxErrors,
   EmailReplyMode,
 } from "../lib/email";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 const EMPTY: EmailInboxDraft = { agentId: "", address: "" };
 
@@ -663,6 +660,7 @@ function InboxRow({
           if (nextAgent) save({ agentId: nextAgent });
         }}
       />
+      <AgentNotLive agents={agents} agentId={inbox.agentId} kind="messages" />
     </RecordRow>
   );
 }

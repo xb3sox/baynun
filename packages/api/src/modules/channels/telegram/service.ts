@@ -16,6 +16,7 @@
  * Outbound replies are pushed by `outbound.ts`.
  */
 import { timingSafeEqual } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { and, desc, eq, gt, ne, or, sql } from "@workspace/db";
 import {
@@ -36,7 +37,12 @@ import {
   assertAgentInWorkspace,
   executeGroundedChatTurn,
 } from "../../chat/service";
-import { recordVisitorMessage } from "../../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../../escalation/handoff";
+import { handOffMediaOnly } from "../../escalation/notice";
 import { recordMissionReply } from "../../missions/service";
 import { encryptWorkspaceSecret } from "../../tools/secrets-vault";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
@@ -495,6 +501,8 @@ export async function storeTelegramUpdate(
           : {}),
         telegram: {
           ...update.details,
+          // Words the AI answers, not our placeholder for a photo.
+          hasText: update.aiText !== null,
           channelId: channel.id,
           chatId: update.chatId,
           userId: update.userId,
@@ -517,6 +525,36 @@ export async function storeTelegramUpdate(
     if (isUniqueViolation(error)) return null;
     throw error;
   }
+}
+
+const ALBUM_CAPTION_WAIT_MS = 3_000;
+
+/**
+ * Whether another photo of this message's album came with a caption. The
+ * photos arrive as separate updates, in any order, so a caption not stored
+ * yet gets a moment to arrive.
+ */
+async function hasAlbumCaption(stored: StoredTelegramUpdate): Promise<boolean> {
+  const { albumId } = stored.update.details;
+  if (typeof albumId !== "string") return false;
+  const isCaptionStored = async () => {
+    const [captioned] = await db
+      .select({ id: message.id })
+      .from(message)
+      .where(
+        and(
+          eq(message.conversationId, stored.conversationId),
+          eq(message.senderType, "visitor"),
+          sql`${message.metadata}->'telegram'->>'albumId' = ${albumId}`,
+          sql`${message.metadata}->'telegram'->>'hasText' = 'true'`,
+        ),
+      )
+      .limit(1);
+    return captioned !== undefined;
+  };
+  if (await isCaptionStored()) return true;
+  await sleep(ALBUM_CAPTION_WAIT_MS);
+  return isCaptionStored();
 }
 
 /**
@@ -560,7 +598,17 @@ export async function runTelegramTurn(
         ),
       )
       .limit(1);
-    if (!foundAgent) return;
+    if (!foundAgent) {
+      if (update.type === "start") return;
+      await handOffUnanswered({
+        workspaceId: channel.workspaceId,
+        conversationId: stored.conversationId,
+        channel: "telegram",
+        recorded: stored.recorded,
+        reason: AGENT_NOT_LIVE_REASON,
+      });
+      return;
+    }
 
     if (update.type === "start") {
       if (stored.recorded.aiAnswers) {
@@ -575,7 +623,18 @@ export async function runTelegramTurn(
       }
       return;
     }
-    if (!update.aiText) return;
+    if (!update.aiText) {
+      // The album's caption is the question the AI answers.
+      if (await hasAlbumCaption(stored)) return;
+      await handOffMediaOnly({
+        workspaceId: channel.workspaceId,
+        conversationId: stored.conversationId,
+        channel: "telegram",
+        recorded: stored.recorded,
+        agentLanguage: foundAgent.branding?.language,
+      });
+      return;
+    }
 
     const res = await executeGroundedChatTurn({
       foundAgent,

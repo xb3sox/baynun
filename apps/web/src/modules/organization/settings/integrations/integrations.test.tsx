@@ -414,6 +414,8 @@ describe("namedTab", () => {
     ["", null],
     ["tab=webhooks", "webhooks"],
     ["zid=connected", "stores"],
+    ["salla=cancelled", "stores"],
+    ["zid=failed", "stores"],
     ["salla=no", null],
     ["tab=keys&salla=connected", "keys"],
   ])("reads the tab of ?%s as %s", (search, tab) => {

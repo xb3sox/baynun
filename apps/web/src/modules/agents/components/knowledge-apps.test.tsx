@@ -486,6 +486,22 @@ describe("the apps an agent learns from", () => {
       ),
     );
   });
+
+  it("says in its row that a connect was cancelled, and offers it again", async () => {
+    state.search = "notion=cancelled";
+    await render({
+      [`GET ${NOTION}`]: () => Response.json({ isConnected: false }),
+    });
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("connectReturn.cancelled"),
+    );
+    expect(document.body.textContent).toContain("connectReturn.retry");
+    expect(state.toast).not.toHaveBeenCalled();
+    expect(state.replace).toHaveBeenCalledExactlyOnceWith(
+      "/ar/dashboard/acme/agents/agent-1/knowledge?notion=cancelled&add=apps",
+      { scroll: false },
+    );
+  });
 });
 
 describe("connector helpers", () => {

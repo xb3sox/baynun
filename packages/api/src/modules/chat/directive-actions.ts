@@ -13,15 +13,10 @@
  * Appointment fields are grounded the same way (`appointmentFromVisitor`).
  */
 import { and, eq } from "@workspace/db";
-import {
-  contact,
-  conversation,
-  message,
-  notification,
-} from "@workspace/db/schema";
+import { contact, conversation, message } from "@workspace/db/schema";
 
 import { createAppointmentFromDirective } from "../appointments/service";
-import { transitionConversation } from "../escalation/handoff";
+import { handOffToStaff } from "../escalation/handoff";
 import { upsertConversationLead } from "../leads/service";
 import {
   extractEmailCandidates,
@@ -391,24 +386,11 @@ export async function applyChatDirectives(
 
   if (parsed.escalate && conv.status === "active") {
     const reason = `model:${parsed.escalate.reason.toLowerCase()}`;
-    await transitionConversation(
-      {
-        workspaceId: input.workspaceId,
-        conversationId: input.conversationId,
-        // Chatwoot conversations are handed to the Chatwoot agents (#525):
-        // the bridge opens the conversation there after the turn.
-        event: conv.channel === "chatwoot" ? "external_escalate" : "escalate",
-        actor: { type: "system" },
-        reason,
-      },
-      tx,
-    );
-    await tx.insert(notification).values({
+    await handOffToStaff(tx, {
       workspaceId: input.workspaceId,
-      type: "escalation",
-      title: "A conversation needs a person",
-      body: `Reason: ${reason}`,
-      resourceRef: input.conversationId,
+      conversationId: input.conversationId,
+      channel: conv.channel,
+      reason,
     });
     outcome.escalated = true;
     outcome.escalationReason = reason;

@@ -36,10 +36,13 @@ import {
 } from "../../tools/secrets-vault";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
   HandoffTransitionError,
   recordVisitorMessage,
   transitionConversation,
 } from "../handoff";
+import { handOffMediaOnly } from "../notice";
 import { handOffChatwootConversation, sendChatwootBotMessage } from "./client";
 
 import type { HandoffEvent } from "../handoff";
@@ -344,7 +347,7 @@ async function handleIncoming(
     }
     return { stored: true, conversationId: conv.id };
   }
-  if (!recorded.aiAnswers || !event.aiText) {
+  if (!recorded.aiAnswers) {
     return { stored: true, conversationId: conv.id };
   }
 
@@ -451,7 +454,8 @@ interface ChatwootTurnInput {
   conversationId: string;
   chatwootConversationId: string;
   recorded: RecordedVisitorMessage;
-  aiText: string;
+  /** Null for a photo, voice note or other file without text. */
+  aiText: string | null;
 }
 
 /**
@@ -476,20 +480,45 @@ export async function runChatwootAiTurn(
       ),
     )
     .limit(1);
-  if (!foundAgent) return;
+  if (!foundAgent) {
+    await handOffUnanswered({
+      workspaceId: conn.workspaceId,
+      conversationId: input.conversationId,
+      channel: "chatwoot",
+      recorded: input.recorded,
+      reason: AGENT_NOT_LIVE_REASON,
+    });
+    await syncModelHandoff(
+      conn,
+      input.conversationId,
+      input.chatwootConversationId,
+      deps,
+    );
+    return;
+  }
 
-  const res = await executeGroundedChatTurn({
-    foundAgent,
-    workspaceId: conn.workspaceId,
-    visitorId: "",
-    channel: "chatwoot",
-    conversationId: input.conversationId,
-    recordedVisitorMessage: input.recorded,
-    messages: [{ role: "user", content: input.aiText }],
-    waitUntil,
-  });
-  // The reply is persisted when the stream completes.
-  await res.text();
+  if (input.aiText) {
+    const res = await executeGroundedChatTurn({
+      foundAgent,
+      workspaceId: conn.workspaceId,
+      visitorId: "",
+      channel: "chatwoot",
+      conversationId: input.conversationId,
+      recordedVisitorMessage: input.recorded,
+      messages: [{ role: "user", content: input.aiText }],
+      waitUntil,
+    });
+    // The reply is persisted when the stream completes.
+    await res.text();
+  } else {
+    await handOffMediaOnly({
+      workspaceId: conn.workspaceId,
+      conversationId: input.conversationId,
+      channel: "chatwoot",
+      recorded: input.recorded,
+      agentLanguage: foundAgent.branding?.language,
+    });
+  }
 
   await deliverPendingReplies(
     conn,

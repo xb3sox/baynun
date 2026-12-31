@@ -1,5 +1,6 @@
 "use client";
 
+import { reachedThreshold } from "@workspace/billing";
 import { formatDate, useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Icons } from "@workspace/ui-web/icons";
@@ -52,6 +53,8 @@ interface Meter {
   readonly used: number;
   readonly limit: number | null;
   readonly format: (value: number) => string;
+  /** Shown from 90% of the limit: what will stop. */
+  readonly near?: string;
   /** Shown once the limit is reached: what stops, and until when. */
   readonly reached?: string;
 }
@@ -85,6 +88,7 @@ export const UsageMeters = ({
       used: usage.monthlyMessagesUsed,
       limit: limits.maxMonthlyMessages + usage.activeCredits,
       format: (value) => formatCount(value, locale),
+      near: t("settings.usage.messagesNear"),
       reached: t("settings.usage.messagesReached", { date: resetsOn }),
     },
     {
@@ -93,6 +97,7 @@ export const UsageMeters = ({
       used: usage.monthlyConversationsUsed,
       limit: usage.conversationLimit,
       format: (value) => formatCount(value, locale),
+      near: t("settings.usage.conversationsNear"),
       reached: t("settings.usage.conversationsReached", { date: resetsOn }),
     },
     {
@@ -180,7 +185,7 @@ const storageFormat = (limit: number, locale: string) => {
 
 const UsageMeter = ({ meter }: { meter: Meter }) => {
   const { t } = useTranslation("billing");
-  const { id, label, used, limit, format, reached } = meter;
+  const { id, label, used, limit, format, near, reached } = meter;
   const testId = `billing-usage-${id}`;
 
   if (limit === null) {
@@ -205,6 +210,11 @@ const UsageMeter = ({ meter }: { meter: Meter }) => {
   });
   // The replies stop here, so the bar says it too, next to its words.
   const isStopped = reached !== undefined && used >= limit;
+  const note = isStopped
+    ? reached
+    : reachedThreshold(used, limit)
+      ? near
+      : undefined;
   return (
     <div className="grid gap-2" data-testid={testId}>
       <Progress
@@ -226,13 +236,16 @@ const UsageMeter = ({ meter }: { meter: Meter }) => {
           {text}
         </span>
       </Progress>
-      {isStopped && (
+      {note && (
         <p className="flex items-start gap-1.5 text-sm text-pretty">
           <Icons.TriangleAlert
             aria-hidden
-            className="text-destructive mt-0.5 size-4 shrink-0"
+            className={cn(
+              "mt-0.5 size-4 shrink-0",
+              isStopped ? "text-destructive" : "text-warning",
+            )}
           />
-          {reached}
+          {note}
         </p>
       )}
     </div>

@@ -57,6 +57,13 @@ import {
 } from "../whatsapp/outbox";
 import { findTemplate, renderTemplateBody } from "../whatsapp/templates";
 import { getWhatsAppThreadState } from "../whatsapp/window";
+import {
+  alertAssignment,
+  clearAnsweredAlerts,
+  readConversationAlerts,
+  unreadConversationAlertId,
+  visibleAlerts,
+} from "./alerts";
 import { autoAssignInTeam, openConversationCount } from "./assignment";
 import { assertNoReplyCollision } from "./collision";
 import { toExportCsv, toExportJson } from "./export-format";
@@ -76,6 +83,7 @@ import {
   storeReplyOriginal,
   translateStaffReply,
 } from "./translation";
+import { isLastMessageUnanswered } from "./unanswered";
 
 import type { AuditTx } from "../audit/service";
 import type { TelegramReplyExtras } from "../channels/telegram/outbound";
@@ -730,10 +738,10 @@ export async function exportConversation(
  * One conversation for the thread view. WhatsApp threads also carry the 24h
  * window and opt-out state, so the composer can offer a template instead of
  * a free-form reply Meta would refuse; Messenger and Instagram threads carry
- * their 24h window (issue #107).
+ * their 24h window (issue #107). `unreadAlertId` is the reader's own (#1061).
  */
 export async function getConversation(
-  workspaceId: string,
+  { workspaceId, userId }: Pick<InboxActor, "workspaceId" | "userId">,
   conversationId: string,
 ) {
   const rows = await summaryQuery(workspaceId)
@@ -749,22 +757,29 @@ export async function getConversation(
     await attachLabels(workspaceId, rows),
   );
   if (!summary) throw notFound();
-  const [state, metaState, records, procedure, links] = await Promise.all([
-    summary.channel === "whatsapp"
-      ? getWhatsAppThreadState(db, workspaceId, conversationId)
-      : null,
-    isMetaChannel(summary.channel)
-      ? getMetaThreadState(db, workspaceId, conversationId)
-      : null,
-    conversationRecords(workspaceId, conversationId),
-    conversationProcedure(workspaceId, conversationId),
-    ticketLinks(workspaceId, conversationId),
-  ]);
+  const [state, metaState, records, procedure, links, unreadAlertId] =
+    await Promise.all([
+      summary.channel === "whatsapp"
+        ? getWhatsAppThreadState(db, workspaceId, conversationId)
+        : null,
+      isMetaChannel(summary.channel)
+        ? getMetaThreadState(db, workspaceId, conversationId)
+        : null,
+      conversationRecords(workspaceId, conversationId),
+      conversationProcedure(workspaceId, conversationId),
+      ticketLinks(workspaceId, conversationId),
+      unreadConversationAlertId(db, { workspaceId, conversationId, userId }),
+    ]);
   return {
     ...summary,
+    unreadAlertId,
     ...records,
     ...links,
     procedure,
+    lastMessageUnanswered: await isLastMessageUnanswered(
+      workspaceId,
+      conversationId,
+    ),
     whatsapp: state
       ? {
           connectionId: state.connectionId,
@@ -992,11 +1007,12 @@ export async function listConversationMessages(input: {
  * becomes the number of visitor messages created after it. Exact, so a
  * visitor message that arrived after the snapshot stays unread, and
  * idempotent (the count never goes up, repeating the call is a no-op).
+ * Null when the thread had no message: every visitor message came after.
  */
 export async function markConversationRead(
   actor: InboxActor,
   conversationId: string,
-  throughMessageId: string,
+  throughMessageId: string | null,
 ) {
   await db.transaction(async (tx) => {
     const row = await assertConversation(
@@ -1011,28 +1027,45 @@ export async function markConversationRead(
       actor.workspaceId,
       conversationId,
     );
-    const [through] = await tx
-      .select({ createdAt: sql<string>`${message.createdAt}::text` })
-      .from(message)
-      .where(
-        and(
-          eq(message.id, throughMessageId),
-          inArray(message.conversationId, threadIds),
-        ),
-      )
-      .limit(1);
-    if (!through) throw notFound("Message");
+    let isUnseen: SQL | undefined;
+    if (throughMessageId !== null) {
+      const [through] = await tx
+        .select({ createdAt: sql<string>`${message.createdAt}::text` })
+        .from(message)
+        .where(
+          and(
+            eq(message.id, throughMessageId),
+            inArray(message.conversationId, threadIds),
+          ),
+        )
+        .limit(1);
+      if (!through) throw notFound("Message");
+      isUnseen = sql`(${message.createdAt}, ${message.id}) > (${through.createdAt}::timestamp, ${throughMessageId})`;
+    }
 
     const [after] = await tx
-      .select({ count: sql<number>`count(*)::int` })
+      .select({
+        count: sql<number>`(count(*) filter (where ${message.senderType} = 'visitor'))::int`,
+        // A handoff is a system message.
+        events: sql<number>`(count(*) filter (where ${message.senderType} = 'system'))::int`,
+      })
       .from(message)
       .where(
         and(
           inArray(message.conversationId, threadIds),
-          eq(message.senderType, "visitor"),
-          sql`(${message.createdAt}, ${message.id}) > (${through.createdAt}::timestamp, ${throughMessageId})`,
+          inArray(message.senderType, ["visitor", "system"]),
+          isUnseen,
         ),
       );
+    // A newer customer message or handoff was not seen: an unread alert stands
+    // for it too (a burst alerts once), so the alerts stay until it is.
+    if (!after?.count && !after?.events) {
+      await readConversationAlerts(tx, {
+        workspaceId: actor.workspaceId,
+        conversationId,
+        userId: actor.userId,
+      });
+    }
     const unread = Math.min(row.unreadCount, after?.count ?? 0);
     if (unread === row.unreadCount) return;
     await tx
@@ -1081,7 +1114,7 @@ export async function applyHandoffAction(
   event: InboxHandoffEvent,
 ) {
   await saveHandoffAction(actor, conversationId, event);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `applyHandoffAction`, without the read back (bulk). */
@@ -1114,7 +1147,7 @@ export async function assignConversation(
   assigneeId: string | null,
 ) {
   await saveAssignment(actor, conversationId, assigneeId);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `assignConversation`, without the read back (bulk). */
@@ -1150,6 +1183,14 @@ export async function saveAssignment(
       { from: row.assignedUserId, to: assigneeId },
       tx,
     );
+    if (assigneeId) {
+      await alertAssignment(tx, {
+        workspaceId: actor.workspaceId,
+        conversationId,
+        assigneeId,
+        actorId: actor.userId,
+      });
+    }
   });
 }
 
@@ -1169,7 +1210,7 @@ export async function setConversationTeam(
   teamId: string | null,
 ) {
   await saveConversationTeam(actor, conversationId, teamId);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `setConversationTeam`, without the read back (bulk). */
@@ -1205,12 +1246,20 @@ export async function saveConversationTeam(
       );
     }
     if (teamId && !row.assignedUserId && ROUTABLE_STATUSES.has(row.status)) {
-      await autoAssignInTeam(tx, {
+      const assigneeId = await autoAssignInTeam(tx, {
         workspaceId: actor.workspaceId,
         conversationId,
         teamId,
         actor: { type: "user", id: actor.userId },
       });
+      if (assigneeId) {
+        await alertAssignment(tx, {
+          workspaceId: actor.workspaceId,
+          conversationId,
+          assigneeId,
+          actorId: actor.userId,
+        });
+      }
     }
   });
 }
@@ -1450,7 +1499,7 @@ export async function updateConversationFlags(
       );
     await audit(actor, "conversation.update", conversationId, diff, tx);
   });
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 export async function addConversationLabel(
@@ -1459,7 +1508,7 @@ export async function addConversationLabel(
   labelId: string,
 ) {
   await saveLabelLink(actor, conversationId, labelId);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `addConversationLabel`, without the read back (bulk). */
@@ -1496,7 +1545,7 @@ export async function removeConversationLabel(
   labelId: string,
 ) {
   await dropLabelLink(actor, conversationId, labelId);
-  return getConversation(actor.workspaceId, conversationId);
+  return getConversation(actor, conversationId);
 }
 
 /** The write behind `removeConversationLabel`, without the read back (bulk). */
@@ -1726,6 +1775,11 @@ export async function sendStaffReply(
       // The window closed since the check above: refuse, store nothing.
       if (!queued.queued) throw policyConflict(queued.code);
     }
+    await clearAnsweredAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
 
     await tx
       .update(conversation)
@@ -1883,6 +1937,11 @@ export async function retryMessageSend(
       isEmailReply && !msg.hasEmail
         ? await staffReplyEnvelope(tx, actor.workspaceId, conversationId)
         : null;
+    // Kept on the email: a later try that sends nothing does not undo it.
+    const kept =
+      isEmailReply && msg.hasEmail && msg.errorCode === "delivery_unconfirmed"
+        ? sql`jsonb_set(${message.metadata}, '{email,mayHaveArrived}', 'true'::jsonb)`
+        : sql`${message.metadata}`;
     const [updated] = await tx
       .update(message)
       .set({
@@ -1898,8 +1957,8 @@ export async function retryMessageSend(
                 ? sql`(${message.metadata} - 'deliveryError') || ${JSON.stringify({ email })}::jsonb`
                 : isEmailReply && msg.senderType === "agent"
                   ? // Whose reply it is now: the outbox sends it.
-                    sql`jsonb_set(${message.metadata} - 'deliveryError', '{email,approvedBy}', ${JSON.stringify(actor.userId)}::jsonb)`
-                  : sql`${message.metadata} - 'deliveryError'`,
+                    sql`jsonb_set(${kept} - 'deliveryError', '{email,approvedBy}', ${JSON.stringify(actor.userId)}::jsonb)`
+                  : sql`${kept} - 'deliveryError'`,
       })
       .where(eq(message.id, messageId))
       .returning();
@@ -1912,6 +1971,12 @@ export async function retryMessageSend(
       // Rolls back: the message keeps its earlier failure.
       if (!queued.queued) throw policyConflict(queued.code);
     }
+    // Sent again by this person: their reply.
+    await clearAnsweredAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
     await audit(
       actor,
       "conversation.retry_send",
@@ -1997,6 +2062,7 @@ export async function sendTemplateMessage(
             templateId: template.id,
             name: template.name,
             languageCode: template.languageCode,
+            category: template.category,
             parameters: input.parameters,
           },
         },
@@ -2009,6 +2075,11 @@ export async function sendTemplateMessage(
       messageId: saved.id,
     });
     if (!queued.queued) throw policyConflict(queued.code);
+    await clearAnsweredAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
 
     await tx
       .update(conversation)
@@ -2329,6 +2400,7 @@ export function listNotifications(input: {
     .where(
       and(
         eq(notification.workspaceId, input.workspaceId),
+        visibleAlerts(input.userId),
         input.unreadOnly
           ? and(
               isNull(notification.readAt),
@@ -2358,6 +2430,7 @@ export function markNotificationsRead(
           and(
             eq(notification.workspaceId, actor.workspaceId),
             eq(notification.id, notificationId),
+            visibleAlerts(actor.userId),
           ),
         )
         .limit(1);
@@ -2369,6 +2442,7 @@ export function markNotificationsRead(
       from ${notification}
       where ${notification.workspaceId} = ${actor.workspaceId}
         and ${notification.readAt} is null
+        and ${visibleAlerts(actor.userId)}
         ${notificationId ? sql`and ${notification.id} = ${notificationId}` : sql``}
       on conflict do nothing
       returning "notification_id" as id`);
