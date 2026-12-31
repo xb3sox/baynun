@@ -17,6 +17,7 @@ export { addInterval } from "./payment";
 export {
   isFoundingPeriod,
   planOfVariant,
+  FOUNDING_END_MARGIN_MS,
   RESERVATION_TTL_MS,
 } from "./founding";
 export {

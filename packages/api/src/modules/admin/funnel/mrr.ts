@@ -4,6 +4,7 @@ import {
   foundingPrice,
 } from "@workspace/billing";
 import {
+  FOUNDING_END_MARGIN_MS,
   RESERVATION_TTL_MS,
   isFoundingPeriod,
   planOfVariant,
@@ -77,22 +78,28 @@ const canBeDiscounted = (
 
 /**
  * The time, `[from, to)`, in which a subscription of `variantId` pays the
- * Founding-50 price: from its paid seat's start to the window's end, on the
- * seat's plan. Null: never (#1081).
+ * Founding-50 price: from its paid seat's start to the window's end plus the
+ * allowance for a last period ending a few days late, on the seat's plan.
+ * Null: never (#1081).
+ *
+ * Which period was the last discounted one is not stored, and a Stripe
+ * renewal overwrites the current one, so the allowance always counts in full:
+ * a renewal never changes a past report or counts discounted days at list. It
+ * can understate each store once, by up to 7 days of the discount.
  */
 const foundingSpan = (variantId: string, period: FoundingPeriod) => {
   const { seat, periodEndsAt, store } = period;
   const planId = planOfVariant(variantId);
   if (!seat?.startsAt || !seat.endsAt || seat.planId !== planId) return null;
   if (!canBeDiscounted(seat.startsAt, period)) return null;
-  const fits = isFoundingPeriod(seat, planId, periodEndsAt);
   // Moyasar charges list for a whole period reaching past the window; Stripe
   // bills back only the time after it.
-  if (store === "moyasar" && !fits) return null;
-  // A month-end period billing still calls founding runs to its own end.
+  if (store === "moyasar" && !isFoundingPeriod(seat, planId, periodEndsAt)) {
+    return null;
+  }
   return {
     from: seat.startsAt,
-    to: fits && periodEndsAt > seat.endsAt ? periodEndsAt : seat.endsAt,
+    to: new Date(seat.endsAt.getTime() + FOUNDING_END_MARGIN_MS),
   };
 };
 

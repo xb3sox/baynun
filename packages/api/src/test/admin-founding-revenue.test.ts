@@ -1,12 +1,13 @@
 /**
  * Issue #1081: the admin revenue and margin numbers count a Founding-50 store
  * at the price it pays: list before its seat starts, founding inside the
- * window, list again after it, and list for a plan bought again on Stripe.
+ * window and its 7-day allowance, list again after it, and list for a plan
+ * bought again on Stripe.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { foundingPrice } from "@workspace/billing";
-import { inArray } from "@workspace/db";
+import { eq, inArray } from "@workspace/db";
 import {
   customer,
   foundingSeat,
@@ -49,6 +50,8 @@ const foundingCost = (variantId: string) => foundingPrice(listCost(variantId));
 
 const START = at(3);
 const END = at(3, 1, YEAR + 2);
+/** The window plus the 7 days a last period may end late. */
+const LIST_AGAIN = at(3, 8, YEAR + 2);
 const seat = {
   planId: "starter",
   startsAt: START,
@@ -71,17 +74,31 @@ describe.each(VARIANTS)("paidVariant %s (#1081)", (variantId) => {
       moment,
     )?.cost;
 
-  it("is founding from the start moment up to the end moment", () => {
+  it("is founding from the start moment to the end of the allowance", () => {
     expect(costAt(before(START))).toBe(listCost(variantId));
     expect(costAt(START)).toBe(foundingCost(variantId));
-    expect(costAt(before(END))).toBe(foundingCost(variantId));
-    expect(costAt(END)).toBe(listCost(variantId));
+    expect(costAt(before(LIST_AGAIN))).toBe(foundingCost(variantId));
+    expect(costAt(LIST_AGAIN)).toBe(listCost(variantId));
   });
 
   it("keeps a month-end period the billing rule still calls founding", () => {
     const periodEndsAt = at(3, 4, YEAR + 2);
     expect(costAt(END, { periodEndsAt })).toBe(foundingCost(variantId));
-    expect(costAt(periodEndsAt, { periodEndsAt })).toBe(listCost(variantId));
+    expect(costAt(before(periodEndsAt), { periodEndsAt })).toBe(
+      foundingCost(variantId),
+    );
+    expect(costAt(LIST_AGAIN, { periodEndsAt })).toBe(listCost(variantId));
+  });
+
+  it("does not change a past day when the subscription renews", () => {
+    const moment = at(3, 3, YEAR + 2);
+    for (const periodEndsAt of [
+      at(3, 4, YEAR + 2),
+      at(4, 4, YEAR + 2),
+      at(3, 4, YEAR + 3),
+    ]) {
+      expect(costAt(moment, { periodEndsAt })).toBe(foundingCost(variantId));
+    }
   });
 
   it("splits a period past the window on Stripe, not on Moyasar", () => {
@@ -230,8 +247,11 @@ describe("admin numbers for founding stores (#1081)", () => {
       // April: 15 days before the seat, 15 inside it.
       expect(await revenue(store.id, 4)).toBeCloseTo((list + founding) / 2, 1);
       expect(await revenue(store.id, 5)).toBeCloseTo(founding, 1);
-      // June: the window has ended.
-      expect(await revenue(store.id, 6)).toBeCloseTo(list, 1);
+      // June: the window has ended; its 7-day allowance, then 23 days at list.
+      expect(await revenue(store.id, 6)).toBeCloseTo(
+        (7 * founding + 23 * list) / 30,
+        1,
+      );
     },
   );
 
@@ -262,6 +282,37 @@ describe("admin numbers for founding stores (#1081)", () => {
         monthUsd(variantId, listCost(variantId)),
         1,
       );
+    },
+  );
+
+  it.each(VARIANTS)(
+    "margin report: %s keeps a past month's figure after renewals",
+    async (variantId) => {
+      const store = await createStore(`margin-renewed-${variantId}`);
+      await subscribe(store.customerId, {
+        variantId,
+        status: "active",
+        from: at(1),
+        to: at(6, 2),
+      });
+      // The window ends five days before the period does.
+      await giveSeat(store.id, at(1), at(5, 28));
+
+      const founding = monthUsd(variantId, foundingCost(variantId));
+      const may = await revenue(store.id, 5);
+      expect(may).toBeCloseTo(founding, 1);
+      // A renewal overwrites the period on the same row.
+      for (const [from, to] of [
+        [at(6, 2), at(7, 2)],
+        [at(7, 2), at(8, 2)],
+        [at(8, 2), at(8, 2, YEAR + 1)],
+      ] as const) {
+        await db
+          .update(subscription)
+          .set({ periodStartsAt: from, periodEndsAt: to })
+          .where(eq(subscription.customerId, store.customerId));
+        expect(await revenue(store.id, 5)).toBe(may);
+      }
     },
   );
 
