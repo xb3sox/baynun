@@ -2056,6 +2056,13 @@
       "reopen": "Conversation reopened",
       "assignMe": "Conversation assigned to you"
     },
+    "handBack": {
+      "title": "Give back without replying?",
+      "description": "The customer's last message has no reply yet. The agent won't answer it: it replies only when they write again.",
+      "reply": "Reply first",
+      "confirm": "Give back anyway",
+      "stillOpen": "The customer's last message still has no reply. The agent replies only when they write again."
+    },
     "externalHint": "This conversation is handled in the external support inbox, so it cannot be changed here.",
     "chatwootHint": "This conversation comes from Chatwoot. To reply or take it over, open it in Chatwoot.",
     "thread": {

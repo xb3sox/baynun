@@ -8,6 +8,9 @@ import { WhatsAppHint } from "./whatsapp-hint";
 import type { Root } from "react-dom/client";
 
 const flag = vi.hoisted(() => ({ isOn: false }));
+const claims = vi.hoisted(() => ({ whatsappLive: false }));
+
+vi.mock("~/config/claims", () => ({ claims }));
 
 vi.mock("@workspace/flags", () => ({
   Flag: { WHATSAPP_CONNECT: "whatsapp-connect" },
@@ -22,7 +25,10 @@ vi.mock("~/modules/common/turbo-link", () => ({
   ),
 }));
 
-/** Issue #1132: going live offers WhatsApp only when it can be connected. */
+/**
+ * Issues #1132 and #1252: going live offers WhatsApp only when it can be
+ * connected and the Deploy page does not call it "coming soon".
+ */
 describe("WhatsAppHint", () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -40,12 +46,21 @@ describe("WhatsAppHint", () => {
 
   it("links to channels while WhatsApp can be connected", () => {
     flag.isOn = true;
+    claims.whatsappLive = true;
     render();
     expect(host.querySelector("a")?.getAttribute("href")).toBe("/channels");
   });
 
   it("shows nothing while it cannot", () => {
     flag.isOn = false;
+    claims.whatsappLive = true;
+    render();
+    expect(host.textContent).toBe("");
+  });
+
+  it("shows nothing while Deploy says coming soon", () => {
+    flag.isOn = true;
+    claims.whatsappLive = false;
     render();
     expect(host.textContent).toBe("");
   });
