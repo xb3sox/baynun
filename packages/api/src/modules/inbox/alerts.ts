@@ -1,7 +1,7 @@
 /**
  * Bell alerts about a conversation that is on a person (issue #1061): it needs
- * one (every handoff), it was assigned to someone, or the customer wrote after
- * a takeover.
+ * one (every handoff), it was assigned to someone, or the customer wrote while
+ * it waits for one or after a takeover.
  *
  * Who an alert is for is not stored: it follows the conversation's assignee,
  * as the "customer is waiting" email does, and shows to the whole workspace
@@ -9,7 +9,7 @@
  * conversation row, so one trigger writes one alert, and older alerts about
  * the conversation are marked read for the assignee: they see one at a time.
  */
-import { and, eq, isNull, sql } from "@workspace/db";
+import { and, eq, sql } from "@workspace/db";
 import {
   conversation,
   member,
@@ -162,9 +162,9 @@ export async function alertAssignment(
 }
 
 /**
- * The customer wrote in a conversation a person handles. No second alert
- * while the assignee still has an unread one about it (with no assignee:
- * while nobody read it), so a burst of messages alerts once.
+ * The customer wrote in a conversation that is on a person. It alerts the
+ * assignee (with none: every member) unless they still have an unread alert
+ * about it, so a burst of messages alerts once and nobody has two.
  */
 export async function alertCustomerReply(
   tx: AuditTx,
@@ -172,29 +172,48 @@ export async function alertCustomerReply(
 ): Promise<void> {
   const { workspaceId } = ref;
   const { conversationId, assigneeId } = await threadOf(tx, ref);
-  const [unread] = await tx
-    .select({ id: notification.id })
-    .from(notification)
+  const readers = await tx
+    .select({
+      userId: member.userId,
+      hasUnread: sql<boolean>`exists (select 1 from ${notification}
+        where ${notification.workspaceId} = ${workspaceId}
+          and ${notification.resourceRef} = ${conversationId}
+          and ${notification.readAt} is null
+          and ${isConversationAlert}
+          ${assigneeId ? sql`` : sql`and ${notification.title} <> ${CONVERSATION_ALERT_TITLES.assigned}`}
+          and not exists (select 1 from ${notificationRead}
+            where ${notificationRead.notificationId} = ${notification.id}
+              and ${notificationRead.userId} = ${member.userId}))`,
+    })
+    .from(member)
+    // The join also keeps `member.userId` qualified inside the subquery.
+    .innerJoin(user, eq(user.id, member.userId))
     .where(
       and(
-        eq(notification.workspaceId, workspaceId),
-        eq(notification.resourceRef, conversationId),
-        isNull(notification.readAt),
-        isConversationAlert,
-        assigneeId
-          ? undefined
-          : sql`${notification.title} <> ${CONVERSATION_ALERT_TITLES.assigned}`,
-        sql`not exists (select 1 from ${notificationRead}
-          where ${notificationRead.notificationId} = ${notification.id}
-            ${assigneeId ? sql`and ${notificationRead.userId} = ${assigneeId}` : sql``})`,
+        eq(member.organizationId, workspaceId),
+        sql`not coalesce(${user.banned}, false)`,
+        assigneeId ? eq(member.userId, assigneeId) : undefined,
       ),
-    )
-    .limit(1);
-  if (unread) return;
-  await tx.insert(notification).values({
-    workspaceId,
-    type: "system",
-    title: CONVERSATION_ALERT_TITLES.customerReplied,
-    resourceRef: conversationId,
-  });
+    );
+  if (readers.every((reader) => reader.hasUnread)) return;
+  const [alert] = await tx
+    .insert(notification)
+    .values({
+      workspaceId,
+      type: "system",
+      title: CONVERSATION_ALERT_TITLES.customerReplied,
+      resourceRef: conversationId,
+    })
+    .returning({ id: notification.id });
+  if (!alert) throw new Error("Failed to store the alert");
+  // Whoever has not looked yet keeps the alert they have.
+  const alerted = readers.filter((reader) => reader.hasUnread);
+  if (alerted.length === 0) return;
+  await tx.insert(notificationRead).values(
+    alerted.map(({ userId }) => ({
+      notificationId: alert.id,
+      userId,
+      workspaceId,
+    })),
+  );
 }
