@@ -501,6 +501,8 @@ export async function storeTelegramUpdate(
           : {}),
         telegram: {
           ...update.details,
+          // Words the AI answers, not our placeholder for a photo.
+          hasText: update.aiText !== null,
           channelId: channel.id,
           chatId: update.chatId,
           userId: update.userId,
@@ -544,7 +546,7 @@ async function hasAlbumCaption(stored: StoredTelegramUpdate): Promise<boolean> {
           eq(message.conversationId, stored.conversationId),
           eq(message.senderType, "visitor"),
           sql`${message.metadata}->'telegram'->>'albumId' = ${albumId}`,
-          sql`${message.content} !~ '^\\['`,
+          sql`${message.metadata}->'telegram'->>'hasText' = 'true'`,
         ),
       )
       .limit(1);

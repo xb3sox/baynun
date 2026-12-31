@@ -955,27 +955,31 @@ describe("Issue #522: Telegram channel", () => {
       },
     );
 
-    it("an album with a caption is answered like one captioned photo", async () => {
-      const chatId = nextChatId();
-      const [question, second] = ["question", "second"].map((part) => {
-        const update = recordedUpdate("update-photo", { chatId });
-        const msg = update.message as Json;
-        msg.media_group_id = `album-${chatId}`;
-        if (part === "second") delete msg.caption;
-        return update;
-      });
-      await postUpdate(botA.id, question!, botA.secret);
-      await postUpdate(botA.id, second!, botA.secret);
-      const thread = await telegramThread(orgA, chatId);
-      const id = thread!.conversation.id;
-      expect(spy.modelCalls).toHaveLength(1);
-      expect(await mediaNoticesOf(id)).toEqual([]);
-      expect(await staffStateOf(id)).toEqual({
-        status: "active",
-        reason: null,
-        alerts: [],
-      });
-    });
+    it.each(["[VIP] When do you open?", "When do you open?"])(
+      "an album captioned %s is answered like one photo",
+      async (caption) => {
+        const chatId = nextChatId();
+        const [question, second] = ["question", "second"].map((part) => {
+          const update = recordedUpdate("update-photo", { chatId });
+          const msg = update.message as Json;
+          msg.media_group_id = `album-${chatId}`;
+          if (part === "second") delete msg.caption;
+          else msg.caption = caption;
+          return update;
+        });
+        await postUpdate(botA.id, question!, botA.secret);
+        await postUpdate(botA.id, second!, botA.secret);
+        const thread = await telegramThread(orgA, chatId);
+        const id = thread!.conversation.id;
+        expect(spy.modelCalls).toHaveLength(1);
+        expect(await mediaNoticesOf(id)).toEqual([]);
+        expect(await staffStateOf(id)).toEqual({
+          status: "active",
+          reason: null,
+          alerts: [],
+        });
+      },
+    );
 
     it("an album whose caption is stored after another photo is still answered", async () => {
       const chatId = nextChatId();
