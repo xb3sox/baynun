@@ -45,3 +45,28 @@ describe("inbound email copy (#459)", () => {
     },
   );
 });
+
+const reasons = (locale: string): Record<string, string> =>
+  (
+    JSON.parse(
+      readFileSync(join(__dirname, locale, "dashboard.json"), "utf8"),
+    ) as {
+      inbox: { failure: { email: { reasons: Record<string, string> } } };
+    }
+  ).inbox.failure.email.reasons;
+
+describe("why a mailbox reply was not sent (#1235)", () => {
+  it.each([
+    ["en", /customer's address/, /^Not sent: /, /this inbox's address/],
+    ["ar", /عنوان العميل/, /^لم تُرسل: /, /عنوان صندوق البريد هذا/],
+  ])(
+    "%s: blames the right address, and says when nothing was sent",
+    (locale, customerAddress, notSent, ownAddress) => {
+      const copy = reasons(locale);
+      expect(copy.bouncedAddress).toMatch(customerAddress);
+      expect(copy.bouncedSender).toMatch(ownAddress);
+      expect(copy.bouncedSender).not.toMatch(customerAddress);
+      expect(copy.mailboxUnreachable).toMatch(notSent);
+    },
+  );
+});

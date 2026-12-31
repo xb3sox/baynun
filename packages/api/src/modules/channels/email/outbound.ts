@@ -58,6 +58,8 @@ export interface EmailReplyMetadata {
   /** The claim, on the database clock. */
   sendingAt?: string;
   lastError?: string;
+  /** Staff re-sent it after a send nobody confirmed. */
+  mayHaveArrived?: boolean;
   /** Message-ID of the bounce notice that failed it last. */
   bounceId?: string;
 }
@@ -300,6 +302,7 @@ export async function recordEmailReplySent(
     ...(approvedBy ? { approvedBy } : {}),
   };
   delete sent.lastError;
+  delete sent.mayHaveArrived;
   await db
     .update(message)
     .set({
@@ -322,7 +325,9 @@ type EmailFailureCode =
   | "channel_disconnected"
   | "no_recipient"
   | "stale_pending"
+  | "mailbox_unreachable"
   | "bounced_address"
+  | "bounced_sender"
   | "bounced_blocked"
   | "bounced";
 
@@ -332,7 +337,10 @@ const FAILURE_MESSAGES: Record<EmailFailureCode, string> = {
   channel_disconnected: "The email inbox of this conversation is not connected",
   no_recipient: "This conversation has no email to answer",
   stale_pending: "This reply was stored but never emailed",
+  mailbox_unreachable: "The connected mailbox could not be reached",
   bounced_address: "The customer's address does not take email",
+  bounced_sender:
+    "The customer's mail server did not accept the sender's address",
   bounced_blocked: "The customer's mail server blocked the email",
   bounced: "The customer's mail server returned the email",
 };
@@ -352,12 +360,23 @@ function isRevoked(error: unknown): boolean {
   return isMailboxProviderError(error) && error.code === "invalid_grant";
 }
 
+/** A mailbox that failed before the email was handed over to it. */
+function isMailboxUnreachable(error: unknown): boolean {
+  return isMailboxProviderError(error) && error.code === "not_sent";
+}
+
+/** A customer address the mailbox cannot write into an email's headers. */
+function isBadRecipient(error: unknown): boolean {
+  return isMailboxProviderError(error) && error.code === "bad_recipient";
+}
+
 /**
  * Whether the email certainly did not go out: the server answered with an
  * error, or was never reached. Anything else (a timeout once connected, a
  * dropped connection) may have been delivered.
  */
 export function isRefused(error: unknown): boolean {
+  if (isMailboxUnreachable(error) || isBadRecipient(error)) return true;
   if (isMailboxProviderError(error)) {
     return error.status !== null && error.status >= 400 && error.status < 500;
   }
@@ -398,7 +417,9 @@ const staleClaim = sql`(${claimStamp})::timestamptz < clock_timestamp() - make_i
 const isSending = sql`${message.metadata} -> 'email' ->> 'state' = 'sending'`;
 
 function bounceCode(status: string | null): EmailFailureCode {
-  // RFC 3463: 1.x bad address, 2.1 mailbox disabled, 7.x security or policy.
+  // RFC 3463: 1.7 and 1.8 bad sender's address, other 1.x the recipient's,
+  // 2.1 mailbox disabled, 7.x security or policy.
+  if (status === "5.1.7" || status === "5.1.8") return "bounced_sender";
   if (status?.startsWith("5.1.") || status === "5.2.1") {
     return "bounced_address";
   }
@@ -488,8 +509,17 @@ const pendingReply = and(
   sql`(${message.metadata} -> 'appointmentNotice') is null`,
 );
 
-function failureCodeOf(error: unknown): EmailFailureCode {
+function failureCodeOf(
+  error: unknown,
+  { mayHaveArrived }: EmailReplyMetadata,
+): EmailFailureCode {
   if (isRevoked(error)) return "channel_disconnected";
+  const isUnreachable = isMailboxUnreachable(error);
+  if (isUnreachable || isBadRecipient(error)) {
+    // This try sent nothing; an earlier one may have.
+    if (mayHaveArrived) return "delivery_unconfirmed";
+    return isUnreachable ? "mailbox_unreachable" : "stale_pending";
+  }
   return isRefused(error) ? "refused" : "delivery_unconfirmed";
 }
 
@@ -505,7 +535,7 @@ async function failClaimedReply(
   claimed: ClaimedEmailReply,
   error: unknown,
 ): Promise<void> {
-  const code = failureCodeOf(error);
+  const code = failureCodeOf(error, claimed.meta);
   logger.warn(
     { messageId: claimed.id, code, errorName: (error as Error)?.name },
     "Email reply was not sent",
@@ -523,7 +553,7 @@ export async function settleFailedDraft(
   claimed: ClaimedEmailReply,
   error: unknown,
 ): Promise<boolean> {
-  if (failureCodeOf(error) === "delivery_unconfirmed") {
+  if (failureCodeOf(error, claimed.meta) === "delivery_unconfirmed") {
     await failClaimedReply(claimed, error);
     return true;
   }
