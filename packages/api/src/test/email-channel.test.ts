@@ -1047,6 +1047,52 @@ describe("Issue #108: email channel", () => {
     },
   );
 
+  it.each([
+    {
+      from: "Gmail",
+      picture: "[image: IMG_2041.jpg]",
+      quote:
+        "On Thu, Dec 31, 2026 at 12:00 PM Shop Support <help@shop.example.com>\r\nwrote:\r\n\r\n> We open at 9.",
+    },
+    {
+      from: "Outlook",
+      picture: "[cid:image001.png@01DC7A00.1B2C3D40]",
+      quote:
+        "________________________________\r\nFrom: Shop Support <help@shop.example.com>\r\nSent: Thursday\r\n\r\nWe open at 9.",
+    },
+  ])(
+    "hands a reply with only an inline picture to staff: $from (issue #1062)",
+    async ({ from, picture, quote }) => {
+      const id = `inline-reply-${from.toLowerCase()}-${RUN_ID}`;
+      const post = (n: number, parts: Record<string, unknown>) =>
+        json<{ conversationId: string }>(
+          postInbound(token, {
+            ...parts,
+            from: `${id}@example.com`,
+            messageId: `<${n}-${id}@mail.example.com>`,
+          }),
+          200,
+        );
+      const { conversationId } = await post(1, { text: "When do you open?" });
+      expect(spy.modelCalls).toHaveLength(1);
+      const reply = await post(2, {
+        text: `${picture}\r\n\r\n${quote}`,
+        inReplyTo: `<1-${id}@mail.example.com>`,
+        hasAttachments: true,
+      });
+      expect(reply.conversationId).toBe(conversationId);
+      expect(spy.modelCalls).toHaveLength(1);
+      expect(
+        (await messagesOf(conversationId))
+          .filter((m) => m.senderType === "visitor")
+          .map((m) => m.content),
+      ).toEqual(["When do you open?", picture]);
+      expect(await staffStateOf(conversationId)).toEqual(
+        handedOff("media_only"),
+      );
+    },
+  );
+
   it("answers the words beside an inline picture (issue #1062)", async () => {
     const id = `words-${RUN_ID}`;
     const text = "When do you open?\n\n[image: IMG_2041.jpg]";

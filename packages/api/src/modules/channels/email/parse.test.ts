@@ -42,6 +42,43 @@ describe("email channel parsing (#108)", () => {
     expect(stripQuotedReply("> only quoted")).toBe("> only quoted");
   });
 
+  const GMAIL_INTRO = "On Thu, Dec 31, 2026 at 12:00 PM Shop Support";
+  const OUTLOOK_RULE = "________________________________";
+  const OUTLOOK_HEADER = "From: Shop Support <help@shop.example.com>";
+
+  it.each([
+    `${GMAIL_INTRO} <help@shop.example.com>\r\nwrote:\r\n\r\n> We open at 9.`,
+    `${GMAIL_INTRO} <\r\nhelp@shop.example.com> wrote:\r\n\r\n> We open at 9.`,
+    `${GMAIL_INTRO}\r\nand Returns <\r\nhelp@shop.example.com> wrote:\r\n> Hi`,
+    "في الخميس، 31 ديسمبر 2026 كتب المتجر <\r\nhelp@shop.example.com>:\r\n> أهلا",
+    `${OUTLOOK_RULE}\r\n${OUTLOOK_HEADER}\r\nSent: Thursday`,
+    `${OUTLOOK_RULE}\r\n\r\n${OUTLOOK_HEADER}\r\nSent: Thursday`,
+  ])("strips a quote header of several lines: %j (issue #1062)", (quote) => {
+    for (const above of [
+      "[image: IMG_2041.jpg]",
+      "On Friday, please\nThanks",
+    ]) {
+      expect(stripQuotedReply(`${above}\r\n\r\n${quote}`)).toBe(above);
+      expect(stripQuotedReply(`${above}\r\n${quote}`)).toBe(above);
+    }
+  });
+
+  it.each([
+    "Name:\n__________\nPlease fill this in",
+    "On Monday I called.\nYour colleague wrote:\nwe are closed",
+    "On Monday a@shop.sa answered\n\nHe wrote:\nwe are closed",
+  ])("keeps the customer's own lines: %j (issue #1062)", (text) => {
+    expect(stripQuotedReply(text)).toBe(text);
+  });
+
+  it("strips a hostile text in linear time", () => {
+    const started = Date.now();
+    for (const part of ["On a\n", "On <a@", "_", "_\n", "_____\n", "\n"]) {
+      stripQuotedReply(`${part.repeat(200_000 / part.length)}\nFrom: a`);
+    }
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
   it("prefixes reply subjects once", () => {
     expect(replySubject("Opening hours")).toBe("Re: Opening hours");
     expect(replySubject("RE: Opening hours")).toBe("RE: Opening hours");

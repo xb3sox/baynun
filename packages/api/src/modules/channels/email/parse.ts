@@ -178,6 +178,37 @@ const QUOTE_INTRO = [
   /^From: .+$/,
 ];
 
+/** The first words of an "On ... wrote:" line, which mail apps may wrap. */
+const ATTRIBUTION_START = /^(?:On|في) /;
+const BRACKETED_ADDRESS = /<\s?[^<>\s]+@[^<>\s]+>/;
+/** The line Outlook draws above the quoted header block. */
+const QUOTE_RULE = /^_{5,}$/;
+
+const isQuoteIntro = (line: string) =>
+  QUOTE_INTRO.some((pattern) => pattern.test(line));
+
+/**
+ * Whether an "On ... wrote:" line starts at `index` and goes on for one or two
+ * more lines. It must name an address, so the customer's own lines stay.
+ */
+function isWrappedAttribution(lines: string[], index: number): boolean {
+  let joined = (lines[index] ?? "").trim();
+  if (!ATTRIBUTION_START.test(joined)) return false;
+  for (const next of lines.slice(index + 1, index + 3)) {
+    const line = next.trim();
+    if (!line || ATTRIBUTION_START.test(line)) return false;
+    joined += ` ${line}`;
+    if (isQuoteIntro(joined) && BRACKETED_ADDRESS.test(joined)) return true;
+  }
+  return false;
+}
+
+/** Drops blank lines and Outlook's rule from the end of `lines`. */
+function dropQuoteRule(lines: string[]): void {
+  while (lines.at(-1)?.trim() === "") lines.pop();
+  if (QUOTE_RULE.test(lines.at(-1)?.trim() ?? "")) lines.pop();
+}
+
 /**
  * The new part of a reply: text above the quoted history ("On ... wrote:",
  * "> " lines, a forwarded header block). Falls back to the whole text when
@@ -186,8 +217,11 @@ const QUOTE_INTRO = [
 export function stripQuotedReply(text: string): string {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const kept: string[] = [];
-  for (const line of lines) {
-    if (QUOTE_INTRO.some((pattern) => pattern.test(line.trim()))) break;
+  for (const [index, line] of lines.entries()) {
+    if (isQuoteIntro(line.trim()) || isWrappedAttribution(lines, index)) {
+      dropQuoteRule(kept);
+      break;
+    }
     if (line.trimStart().startsWith(">")) continue;
     kept.push(line);
   }
