@@ -129,7 +129,7 @@ test("owner connects a sandbox WhatsApp number, sees the one-time token, and dis
     await expect(
       sheet.getByText("/api/whatsapp/webhook", { exact: false }).first(),
     ).toBeVisible();
-    await expect(sheet.getByText("You will not see this again")).toBeVisible();
+    await expect(sheet.getByText("Shown only once")).toBeVisible();
     const token =
       (await sheet.getByLabel("Verify token", { exact: true }).textContent()) ??
       "";
@@ -319,9 +319,13 @@ test("WhatsApp shows as coming soon and cannot be connected while its flag is of
       {
         locale: "en",
         soon: "Coming soon",
-        body: "WhatsApp is coming soon.",
+        body: "Until then, your agent answers on your other channels.",
       },
-      { locale: "ar", soon: "قريبًا", body: "واتساب قريبًا." },
+      {
+        locale: "ar",
+        soon: "قريبًا",
+        body: "حتى ذلك الوقت، يرد وكيلك على قنواتك الأخرى.",
+      },
     ]) {
       await page.goto(localized(routes.channels, locale));
       await expect(page.getByText(soon, { exact: true })).toBeVisible();

@@ -61,7 +61,7 @@ describe("RepliesPaused (#1129)", () => {
 
   it("says only new conversations wait at the conversation limit", () => {
     const html = render("new");
-    expect(html).toContain("Automatic replies are paused in new conversations");
+    expect(html).toContain("New conversations get no automatic replies");
     expect(html).toContain("conversation limit");
     expect(html).toContain('href="/dashboard/shop/settings/billing"');
   });

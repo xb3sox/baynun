@@ -7,8 +7,8 @@ import { Trans } from "..";
 
 import type { i18n } from "i18next";
 
-const AR = "البريد الإلكتروني الذي تستخدمه";
-const EN = "The email you are trying to use";
+const AR = "هذه الدعوة لبريد آخر.";
+const EN = "This invitation is for another email.";
 
 const render = (instance?: i18n, email = "a@b.co") =>
   renderToString(

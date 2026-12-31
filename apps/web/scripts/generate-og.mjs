@@ -12,6 +12,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
+/** @type {(path: string, encoding: BufferEncoding) => Promise<string>} */
 const read = (path, encoding) => readFile(new URL(path, root), encoding);
 // Inlined: a page without a URL cannot load file: fonts.
 const font = async (file) =>

@@ -12,14 +12,8 @@
     "cta": "Talk to sales",
     "description": "Reach us for assistance or feedback. We reply during Saudi business hours.",
     "form": {
-      "name": {
-        "placeholder": "Your name"
-      },
       "email": {
         "placeholder": "your@email.com"
-      },
-      "message": {
-        "placeholder": "How can we help you?"
       },
       "submit": "Send message",
       "success": {
@@ -38,7 +32,6 @@
       "subject": "New message from the contact form",
       "body": "New message from the contact form"
     },
-    "emailUs": "Or email us at",
     "demo": "Try it on your shop",
     "guides": "Read the guides",
     "line": "We reply during Saudi business hours.",
@@ -92,7 +85,6 @@
     "hero": {
       "title": "<line>Customers ask.<wide></wide></line> <line>Your agent answers.</line>",
       "lede": "Your AI agent answers customers on your website, from your shop’s own information, and hands over to you when they need a person.",
-      "ledeShort": "It can save a mobile number, take appointment requests and answer from what you add.",
       "primaryCta": "Try it on your shop",
       "secondaryCta": "Request an invite",
       "examples": "These shops and chats are examples.",
@@ -128,99 +120,12 @@
         }
       }
     },
-    "picture": {
-      "shop": "Al Reef Store",
-      "title": "Needs your attention",
-      "rows": {
-        "waiting": {
-          "name": "Sara",
-          "message": "Can I <turn/><kept>talk to a person?</kept>",
-          "relation": "She asked for a person, so she shows in the dashboard:",
-          "kind": "Waiting for a teammate",
-          "record": "Sara",
-          "open": "Open the inbox"
-        },
-        "question": {
-          "name": "Visitor",
-          "message": "<kept>Do you gift-wrap?</kept>",
-          "relation": "The agent found no answer, so the question shows in the dashboard:",
-          "kind": "Unanswered questions",
-          "record": "<kept>Do you gift-wrap?</kept>"
-        },
-        "appointment": {
-          "name": "Reem",
-          "message": "I'd like a <lead>fitting</lead> <turn/><kept>today at 2</kept>",
-          "relation": "Her request shows in the dashboard:",
-          "kind": "New appointment requests",
-          "record": "<kept>Jan 12, 2:00 pm</kept> · Reem · <kept>fitting</kept>"
-        },
-        "lead": {
-          "name": "Khalid",
-          "message": "I'm <lead>Khalid</lead>, on <turn/><kept><phone>05• ••• 5678</phone></kept>",
-          "relation": "His name and number show in the dashboard:",
-          "kind": "New leads to contact",
-          "record": "<kept>Khalid</kept> · <kept><phone>05• ••• 5678</phone></kept>",
-          "open": "Open leads"
-        }
-      }
-    },
-    "inbox": {
-      "title": "The whole conversation is in your inbox",
-      "label": "Example: the inbox, Sara's conversation, waiting for a teammate",
-      "waiting": "Waiting for a teammate",
-      "since": "6 minutes ago",
-      "returnTag": "Return",
-      "agent": "Agent",
-      "customer": "Sara",
-      "time": "{{time}} pm",
-      "note": "Checking we have the right size before the exchange.",
-      "noteBy": "Internal note, a team member",
-      "rows": {
-        "lama": {
-          "name": "Lama Alotaibi",
-          "when": "14 min ago",
-          "text": "I want to exchange the abaya. Can I talk to someone?"
-        },
-        "sara": {
-          "name": "Sara",
-          "when": "6 min ago",
-          "text": "Can I talk to a person?"
-        },
-        "reem": {
-          "name": "Reem",
-          "when": "22 min ago",
-          "text": "We have your appointment request. The team will confirm the time."
-        },
-        "khalid": {
-          "name": "Khalid",
-          "when": "40 min ago",
-          "text": "Thanks, we have your details and the team will contact you."
-        },
-        "visitor": {
-          "name": "Visitor",
-          "when": "1 hour ago",
-          "text": "Sorry, I couldn't find that in the available sources."
-        },
-        "nouf": {
-          "name": "Nouf Alqahtani",
-          "when": "Yesterday",
-          "text": "Delivery in Riyadh takes one to two days."
-        },
-        "amal": {
-          "name": "Amal Aldosari",
-          "when": "Yesterday",
-          "text": "Thanks, the new size fits."
-        }
-      }
-    },
     "answers": {
       "title": "It answers from what you give it",
       "body": "Add your pages and files, or write the answers yourself.",
       "source": "Shipping policy",
-      "quote": "Delivery inside Riyadh takes one to two days and costs SAR 20. Delivery is free on orders over SAR 300.",
       "question": "How long does delivery to Riyadh take, and is there a fee?",
       "answer": "Delivery in Riyadh takes one to two days. It costs SAR 20 and is free on orders over SAR 300.",
-      "record": "<kept>The whole conversation is in your inbox</kept>",
       "agent": "AI agent",
       "hello": "Hi, how can I help?",
       "tabs": {
@@ -243,24 +148,6 @@
     "booking": {
       "title": "It takes appointment requests",
       "body": "Your team confirms the time, or changes it.",
-      "example": "Example: a salon",
-      "relation": "From the customer's words, the agent recorded:",
-      "message": {
-        "ask": "I'd like a",
-        "service": "haircut",
-        "time": "on Thursday at 4:30 pm.",
-        "name": "It's",
-        "phone": "on"
-      },
-      "customer": "Noura",
-      "request": {
-        "kind": "New appointment request",
-        "time": "Thursday 4:30 pm",
-        "check": "Time read by the agent. Check it against the message.",
-        "confirm": "Confirm"
-      },
-      "lead": "New lead",
-      "reply": "Thanks, we have your details and the team will contact you. Your appointment request is received. The team will confirm the time with you.",
       "alt": "A washed bowl and a brush on folded towels",
       "team": "Salon team",
       "confirmed": "See you Thursday at 4:30 pm."
@@ -268,16 +155,6 @@
     "steps": {
       "title": "<line>If they want a person,</line> <line>you take over</line>",
       "body": "It stops, and you and your team see the whole chat.",
-      "chat": {
-        "reason": "I got the wrong size and want to return it.",
-        "ask": "What is your name and order number? Is the item in its original condition?",
-        "details": "<kept>Sara</kept>, order <kept>1042</kept>, and I haven't used it.",
-        "saved": "Thank you. The details are saved in this conversation, and the store's team decides on the return. You can ask for a person.",
-        "person": "Can I <kept>talk to a person?</kept>",
-        "paused": "Waiting for the team. Automatic replies are paused."
-      },
-      "record": "<kept>The whole conversation, from the first message</kept>",
-      "reply": "Hi Sara, this is Fahad from the store. I read the conversation, and we will exchange the size for you.",
       "alt": "An abaya, folded and ready",
       "talk": {
         "ask": "The abaya is too big. Can I swap it?",
@@ -290,13 +167,9 @@
     "gaps": {
       "title": "<line>If it doesn’t know,</line> <line>teach it once</line>",
       "body": "It says so, and saves the question for you.",
-      "reply": "Sorry, I couldn't find that in the available sources.",
-      "relation": "The question is logged in the dashboard:",
       "kind": "Unanswered questions",
-      "times": "Asked 4 times",
       "answerLabel": "Your answer",
       "answer": "Yes, we do wedding flowers. Order two weeks ahead.",
-      "add": "Add to knowledge",
       "question": "Do you do wedding flowers?",
       "next": "The next customer",
       "alt": "A tied bouquet of white flowers in a bucket"
@@ -363,10 +236,6 @@
     "faq": {
       "title": "Before you start",
       "items": {
-        "handoff": {
-          "q": "Can a customer talk to a person?",
-          "a": "Yes, they can ask at any time in the conversation. Automatic replies stop, and your team continues with the whole conversation in front of them."
-        },
         "booking": {
           "q": "Does it confirm appointments by itself?",
           "a": "No. It takes the request. Your team confirms it or changes the time."
@@ -404,7 +273,6 @@
     "footer": {
       "tagline": "An AI agent for your customers. Your team can take over.",
       "product": "Product",
-      "account": "Account",
       "company": {
         "label": "Company details",
         "cr": "CR No.",
@@ -456,7 +324,6 @@
     },
     "subProcessors": {
       "title": "Companies that process data for us",
-      "description": "Third parties that process data on our behalf.",
       "empty": "The beta agreement names the companies that process customer data.",
       "link": "Sub-processors page",
       "name": "Name",
@@ -499,13 +366,11 @@
     "noResults": "No results. Try another word.",
     "allArticles": "All articles",
     "kind": {
-      "article": "Article",
       "qa": "Questions and answers"
     },
     "updated": "Updated {{date}}",
     "back": "Back to the help center",
     "clear": "Clear search",
-    "chat": "Chat with {{name}} support",
     "chatShort": "Chat with us",
     "more": "Still need help?",
     "notFound": {
@@ -569,7 +434,6 @@
     "label": "Dialect challenge",
     "title": "Try to break our agent in your dialect",
     "description": "The launch-week challenge, counted live: every reply our challenge agent gave in Najdi, Hijazi, Arabizi and other dialects. Wrong answers stay on the board.",
-    "notStarted": "The counts appear here once it starts.",
     "totalsTitle": "Totals",
     "outcomes": {
       "answered": "Answered",
@@ -613,7 +477,6 @@
     "description": "Paste your store link. In about a minute you get an Arabic agent that answers from your FAQ, shipping and returns pages, with sources. No signup.",
     "cta": "Try it on your store",
     "form": {
-      "storeUrl": "Store link",
       "storeUrlPlaceholder": "mystore.com",
       "submit": "Build my demo agent",
       "note": "The demo link works for 14 days.\nWe only read public pages of your store.",

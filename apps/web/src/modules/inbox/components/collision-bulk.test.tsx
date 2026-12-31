@@ -119,7 +119,9 @@ describe.each(["en", "ar"] as const)(
       );
       const alert = host.querySelector('[role="alert"]');
       expect(alert?.textContent).toMatch(
-        locale === "en" ? /Someone else replied/ : /ردّ شخص آخر/,
+        locale === "en"
+          ? /A teammate already replied/
+          : /ردّ أحد أعضاء الفريق قبلك/,
       );
       const buttons = [...host.querySelectorAll("button")].map(
         (b) => b.textContent,
@@ -150,7 +152,9 @@ describe.each(["en", "ar"] as const)(
         );
       const held = (await draft(true)).querySelector('[role="alert"]');
       expect(held?.textContent).toMatch(
-        locale === "en" ? /Someone else replied/ : /ردّ شخص آخر/,
+        locale === "en"
+          ? /A teammate already replied/
+          : /ردّ أحد أعضاء الفريق قبلك/,
       );
       expect((await draft(false)).querySelector('[role="alert"]')).toBeNull();
     });

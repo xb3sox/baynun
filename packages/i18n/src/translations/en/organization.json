@@ -3,7 +3,6 @@
     "title": "New workspace",
     "description": "For another business, with its own agents and team.",
     "cta": "Create workspace",
-    "info": "Use your business name. You can change it later.",
     "name": "Business name"
   },
   "agreement": {
@@ -54,7 +53,7 @@
     },
     "emailMismatch": {
       "title": "You’re signed in with another account",
-      "description": "The email you are trying to use is not the invited one. Sign in as <bold>{{email}}</bold> to see the invitation.",
+      "description": "This invitation is for another email. Sign in as <bold>{{email}}</bold> to see it.",
       "cta": "Switch account",
       "skip": "Not now",
       "invited": "This invitation is for <bold>{{email}}</bold>."
@@ -79,12 +78,10 @@
       "banner": {
         "title_one": "You have an invitation",
         "title_other": "You have {{count}} invitations",
-        "description": "Join the workspaces you were invited to.",
         "cta": "Review"
       },
       "list": {
-        "title": "Invitations",
-        "description": "Accept an invitation to join its workspace."
+        "title": "Invitations"
       }
     },
     "start": {
@@ -98,7 +95,6 @@
     "expiresOn": "{{role}} · expires {{date}}",
     "expiredOn": "{{role}} · expired {{date}}",
     "empty": "No pending invitations",
-    "showPast": "Show past invitations",
     "noMatch": "No invitations match",
     "loadError": "Unable to load invitations",
     "search": "Search by email",
@@ -108,8 +104,7 @@
       "canceled": "Cancelled",
       "rejected": "Declined"
     },
-    "showAll": "Show all invitations",
-    "emptyHint": "People you invite show here until they join."
+    "showAll": "Show all invitations"
   },
   "members": {
     "title": "Members",
@@ -120,9 +115,6 @@
     },
     "invite": {
       "title": "Invite members",
-      "description": "Each person gets an email with a link to join.",
-      "info": "You can invite multiple members at once.",
-      "missingPermission": "You need additional permissions to invite members to this workspace.",
       "success_one": "Invitation sent",
       "success_other": "{{count}} invitations sent",
       "email": {
@@ -144,7 +136,6 @@
       "role": {
         "title": "Change {{name}}'s role",
         "description": "The new role applies right away.",
-        "info": "The role determines the permissions of the member.",
         "success": "Role changed",
         "cta": "Change role"
       }
@@ -152,7 +143,7 @@
     "remove": {
       "success": "Member removed",
       "title": "Remove {{name}}",
-      "description": "They lose access right away. To come back, they need a new invitation.",
+      "description": "They lose access now. To come back, they need a new invitation.",
       "cta": "Remove from workspace"
     },
     "inviteCta": "Invite members",
@@ -169,7 +160,7 @@
     "edit": {
       "description": "The name your team and your customers see.",
       "success": "Workspace name updated.",
-      "info": "Your team and your customers see this name. Up to 32 characters.",
+      "info": "Your team and customers see it. Up to 32 characters.",
       "missingPermission": "Only owners and admins can change the name and logo.",
       "length": "Use 2 to 32 characters."
     }
@@ -231,8 +222,8 @@
       "subscriptions": {
         "title_one": "Active subscription",
         "title_other": "Active subscriptions",
-        "description_one": "This workspace has 1 active subscription. Cancel it before you delete the workspace.",
-        "description_other": "This workspace has {{count}} active subscriptions. Cancel them before you delete the workspace."
+        "description_one": "This workspace has 1 active subscription. Cancel it first.",
+        "description_other": "This workspace has {{count}} active subscriptions. Cancel them first."
       }
     }
   },
@@ -241,7 +232,6 @@
       "title": "Data & privacy",
       "description": "Export workspace data and choose how long to keep conversations."
     },
-    "retry": "Try again",
     "export": {
       "title": "Export workspace data",
       "description": "Download a copy of your workspace data and store it securely.",
@@ -333,8 +323,8 @@
       "invalidId": "The team ID is invalid.",
       "maximumNumberOfTeams": "You have reached the maximum number of teams.",
       "unableToRemoveLastTeam": "You cannot remove the last team.",
-      "cannotCreate": "You cannot create a team in this workspace.",
-      "cannotDelete": "You cannot delete a team in this workspace.",
+      "cannotCreate": "You can't create a team here.",
+      "cannotDelete": "You can't delete a team here.",
       "cannotUpdate": "You cannot update a team in this workspace.",
       "cannotAccessMembers": "You cannot access the members of this team.",
       "memberLimitReached": "You have reached the member limit for this team.",
@@ -349,14 +339,14 @@
       "userAlreadyInvited": "This user is already invited to this workspace.",
       "notFound": "We couldn't find the invitation.",
       "notRecipient": "You are not the recipient of this invitation.",
-      "cannotCancel": "You cannot cancel this invitation.",
+      "cannotCancel": "You can't cancel this invitation.",
       "inviterNoLongerMember": "The inviter is no longer a member of the workspace.",
       "cannotInviteUserWithRole": "You cannot invite a user with this role.",
       "emailVerificationRequired": "Email verification is required before accepting or rejecting an invitation.",
       "emailVerificationRequiredForInvitation": "Email verification is required to accept this invitation.",
       "failedToRetrieve": "We couldn't retrieve the invitation.",
-      "limitReached": "Members and open invitations fill your plan's member limit. Cancel an invitation, remove a member or upgrade your plan.",
-      "emailLimitReached": "Too many invitation emails were sent today. Try again tomorrow, or ask the person to look for the last one."
+      "limitReached": "Your plan's member limit is full. Cancel an invitation, remove a member or upgrade.",
+      "emailLimitReached": "Too many invitations today. Try tomorrow, or ask them to find the last email."
     },
     "ac": {
       "roleAssignedToMembers": "The role is assigned to members.",
@@ -764,7 +754,6 @@
       "placeholder": "For example: Sales",
       "submit": "Create team",
       "success": "Team created",
-      "hint": "You add its members next.",
       "required": "Enter a team name."
     },
     "empty": "No teams yet",
@@ -777,31 +766,23 @@
     "added": "Member added to the team",
     "removeMember": "Remove {{name}} from {{team}}",
     "removed": "Member removed from the team",
-    "rename": "Rename",
-    "renameLabel": "New name for {{team}}",
     "save": "Save",
     "cancel": "Cancel",
     "renamed": "Team renamed",
-    "delete": "Delete",
-    "deleteLabel": "Delete {{team}}",
-    "deleteConfirm": "Delete “{{team}}”? Its conversations stay in the inbox without a team.",
     "deleteSubmit": "Delete team",
     "deleted": "Team deleted",
     "loadError": "Unable to load teams",
     "staff": {
       "title": "Availability and capacity",
-      "description": "Requests for a person go to available team members, up to their capacity. Everyone sets their own status in the inbox.",
+      "description": "Requests go to available members, up to their capacity. Each sets their own status in Inbox.",
       "member": "Member",
       "status": "Status",
       "online": "Available",
       "offline": "Away",
       "open": "Open conversations",
       "capacity": "Capacity",
-      "capacityLabel": "Capacity for {{name}}",
       "noLimit": "No limit",
-      "saved": "Capacity saved",
       "loadError": "Unable to load availability",
-      "readOnly": "Members set availability in the inbox. Capacity limits how many open conversations are assigned automatically to each person.",
       "noTeams": "This starts once there is a team.",
       "invalid": "Enter a whole number from 0 to {{max}}, or leave it blank.",
       "done": "Saved",
@@ -810,7 +791,6 @@
     },
     "routing": {
       "title": "Who receives requests for a person",
-      "description": "Conversations where a person is requested go to members of the agent’s team.",
       "agent": "AI agent",
       "team": "Team",
       "teamLabel": "Team for {{agent}}",
@@ -818,7 +798,6 @@
       "saved": "Team saved",
       "noAgents": "No AI agents yet."
     },
-    "retry": "Retry",
     "manage": "Manage team",
     "manageLabel": "Manage {{team}}",
     "deleteTitle": "Delete “{{team}}”?",
@@ -841,15 +820,15 @@
     }
   },
   "roleSummary": {
-    "member": "Answers customer chats, manages contacts and leads, and can view agents and knowledge sources.",
-    "admin": "Does everything a member can, manages knowledge and members, and edits agents. Only owners can publish.",
-    "owner": "Does everything an admin can, publishes and deletes agents, and manages billing and API keys."
+    "member": "Answers chats and manages contacts and leads. Views agents and knowledge.",
+    "admin": "Everything a member can, plus agents, knowledge and members. Can't publish.",
+    "owner": "Everything an admin can, plus publishing, deleting agents, billing and API keys."
   },
   "list": {
     "label": "Your workspaces",
     "failed": "We couldn't load your workspaces.",
     "empty": "No workspaces yet",
-    "emptyHint": "A workspace holds one business: its agents, conversations and team."
+    "emptyHint": "One workspace for each business."
   },
   "activity": {
     "title": "Audit log",
@@ -1147,12 +1126,10 @@
     "teammate": "Teammate",
     "formerTeammate": "Former teammate",
     "empty": "No activity yet",
-    "emptyDescription": "Changes will show up here.",
     "loading": "Loading activity",
     "loadError": "Unable to load activity",
     "namesError": "Unable to load names",
     "noAccess": "For owners and admins only",
-    "noAccessDescription": "Ask one of them if you need to know who changed something.",
     "anyone": "Everyone",
     "noMatch": "No matching changes"
   }

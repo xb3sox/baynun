@@ -239,7 +239,7 @@ describe("one problem, with advice that fits the kind of source", () => {
     ],
     [
       "text",
-      "Too short to answer from. Replace it with a longer text.",
+      "Too short to answer from. Use a longer text.",
       "Add a longer text",
       "text",
     ],

@@ -33,9 +33,6 @@ const CLAIMS = [
   /مستضاف/,
 ];
 
-/** No longer asked; its texts wait to be deleted from the translations. */
-const RETIRED = ["handoff"];
-
 describe("landing FAQ", () => {
   it.each([
     "We comply with PDPL",
@@ -73,9 +70,7 @@ describe("landing FAQ", () => {
     const items = read(locale).landing.faq.items;
 
     it("has a question and answer for every item, and nothing else", () => {
-      expect(Object.keys(items).sort()).toEqual(
-        [...FAQ_ITEMS, ...RETIRED].sort(),
-      );
+      expect(Object.keys(items).sort()).toEqual([...FAQ_ITEMS].sort());
       for (const item of FAQ_ITEMS) {
         expect(items[item]?.q.trim()).toBeTruthy();
         expect(items[item]?.a.trim()).toBeTruthy();

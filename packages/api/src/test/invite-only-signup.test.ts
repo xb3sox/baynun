@@ -858,7 +858,7 @@ describe("limits while sign-up is invite-only", () => {
       ),
     );
     expect(messages[0]).toBe(
-      "Too many invitation emails were sent today. Try again tomorrow, or ask the person to look for the last one.",
+      "Too many invitations today. Try tomorrow, or ask them to find the last email.",
     );
     await vi.waitFor(() => expect(mail.sent).toHaveLength(5));
     expect(await openInvitations(workspace.id)).toHaveLength(1);

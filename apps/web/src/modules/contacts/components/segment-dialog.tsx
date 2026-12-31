@@ -12,7 +12,6 @@ import {
   ModalBody,
   ModalClose,
   ModalContent,
-  ModalDescription,
   ModalFooter,
   ModalHeader,
   ModalTitle,
@@ -69,11 +68,6 @@ export function SegmentDialog({
               ? t("contacts.segments.renameTitle")
               : t("contacts.segments.saveTitle")}
           </ModalTitle>
-          {props.segment ? null : (
-            <ModalDescription>
-              {t("contacts.segments.saveDescription")}
-            </ModalDescription>
-          )}
         </ModalHeader>
         {/* Inside the popup, so every opening starts with a fresh name. */}
         <SegmentForm {...props} onClose={() => onOpenChange(false)} />

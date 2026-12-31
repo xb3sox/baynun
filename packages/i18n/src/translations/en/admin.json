@@ -19,7 +19,7 @@
     },
     "funnel": {
       "title": "Launch funnel (last 30 days)",
-      "description": "Workspaces created in the last 30 days, step by step. Paying and MRR cover all workspaces.",
+      "description": "Paying and MRR cover all workspaces.",
       "workspaces": "Workspaces created",
       "withAgent": "Created an agent",
       "withReadySource": "Added a source",
@@ -31,14 +31,14 @@
       "demoCreated": "Agents built",
       "demoChatted": "Agents chatted with",
       "demoClaimed": "Agents claimed",
-      "newTitle": "New workspaces, last 30 days",
+      "newTitle": "New workspaces (30 days)",
       "demoTitle": "Demo agents, last 30 days",
       "openDemo": "Open demo agents",
       "within24h": "Within 24 hours: {{total}}"
     },
     "sources": {
       "title": "Signup sources, last 30 days",
-      "description": "Stores connected, activation and paying stores of new workspaces, by source.",
+      "description": "New workspaces by source.",
       "bySource": "How they heard",
       "byUtmSource": "UTM",
       "byPartner": "Partner",
@@ -52,18 +52,12 @@
       "splitLabel": "Group sources by"
     },
     "cancellations": {
-      "title": "Why stores cancel, last 30 days",
-      "description": "Exit survey answers from the cancel flow. Downgrades are stores that took the cheaper plan instead.",
-      "total": "Cancel flow answers",
-      "downgraded": "Took the downgrade",
-      "reason": "Reason",
-      "count": "Stores",
+      "title": "Why stores cancel (30 days)",
       "viewAll": "See every answer",
       "summary": "Answers: {{total}}. Took the downgrade: {{downgraded}}.",
       "none": "No cancellations in the last 30 days.",
       "noAnswers": "No answers for: {{reasons}}"
     },
-    "atRisk": "Stores at risk of leaving",
     "strip": {
       "mrr": "MRR (SAR)",
       "workspaces": "Workspaces"
@@ -88,11 +82,6 @@
     },
     "user": {
       "details": {
-        "role": {
-          "update": {
-            "success": "Changes saved"
-          }
-        },
         "name": {
           "update": {
             "success": "Changes saved"
@@ -101,16 +90,8 @@
         "title": "Details"
       },
       "ban": {
-        "description": "They are signed out and cannot sign in until the ban ends.",
+        "description": "Signed out now, and blocked until the ban ends.",
         "success": "User banned",
-        "form": {
-          "reason": {
-            "info": "Enter the reason for banning the user."
-          },
-          "expiresIn": {
-            "info": "Enter the expiration date for the ban or leave it blank for no expiration."
-          }
-        },
         "title": "Ban {{name}}?",
         "action": "Ban user",
         "card": "Banned",
@@ -127,7 +108,7 @@
           "past": "Pick a time in the future."
         },
         "reason": "Reason (optional)",
-        "descriptionForever": "They are signed out and cannot sign in until you lift the ban."
+        "descriptionForever": "Signed out now, and blocked until you lift the ban."
       },
       "unban": {
         "success": "Ban lifted",
@@ -145,14 +126,13 @@
         "delete": {
           "success": "Sign-in method deleted",
           "title": "Delete this sign-in method?",
-          "description": "{{name}} can no longer sign in with {{provider}}. If it is their only method, they lose access."
+          "description": "{{name}} can no longer sign in with {{provider}}. If it is their only way, they lose access."
         },
         "password": {
           "update": {
             "title": "Set a password for {{name}}",
             "description": "It replaces their current password right away.",
             "success": "Password updated",
-            "info": "Enter the new password for the account.",
             "action": "Set password"
           }
         },
@@ -175,8 +155,7 @@
           "description": "{{name}} is signed out on every device."
         },
         "lastActive": "Last active {{date}}",
-        "thisDevice": "This device",
-        "error": "Sessions did not load"
+        "thisDevice": "This device"
       },
       "notFound": "This user no longer exists.",
       "backToList": "Back to users",
@@ -195,7 +174,7 @@
       },
       "impersonate": {
         "title": "Sign in as {{name}}?",
-        "description": "Their dashboard opens in a new tab. What you do there is done as them.",
+        "description": "Opens in a new tab. What you do there is done as them.",
         "action": "Sign in as them"
       },
       "subscriptions": {
@@ -236,11 +215,6 @@
           "update": {
             "success": "Changes saved"
           }
-        },
-        "slug": {
-          "update": {
-            "success": "Changes saved"
-          }
         }
       },
       "founding": {
@@ -266,7 +240,7 @@
           "success": "Founding seat granted."
         },
         "withdraw": {
-          "action": "Take back the seat",
+          "action": "Take back seat",
           "title": "Take back the founding seat?",
           "description": "The store goes back to the list price. If it has a checkout open at the founding price, that checkout is closed.",
           "success": "Founding seat taken back."
@@ -299,7 +273,7 @@
       },
       "updatePlan": {
         "title": "Update {{name}}'s plan",
-        "description": "Pick a plan and a status for the customer. This action will immediately update the customer's plan and status.`",
+        "description": "The customer's plan and status change now.",
         "plan": {
           "info": "The plan determines the features and pricing for the customer."
         },
@@ -402,8 +376,7 @@
     "belowThreshold": "Below target",
     "empty": "No AI cost or revenue this month.",
     "unattributed": "{{amount}} billed outside any workspace is not counted here.",
-    "approximateHistory": "This month counts up to now. Past Stripe, Lemon Squeezy and Polar revenue is approximate.",
-    "noSample": "No records for this month. Margin cannot be estimated.",
+    "approximateHistory": "This month is so far. Past Stripe, Lemon Squeezy and Polar revenue is approximate.",
     "about": "About these numbers",
     "emptyTitle": "Nothing recorded in {{month}}",
     "emptyDescription": "Margin cannot be estimated.",
@@ -424,7 +397,6 @@
     "filter": "Level",
     "all": "All",
     "weights": "Most points per signal",
-    "tableCaption": "Stores, riskiest first",
     "columns": {
       "workspace": "Store",
       "score": "Score",
@@ -439,7 +411,6 @@
       "payments": "Failed payments"
     },
     "points": "{{points}}",
-    "details": "How the score adds up",
     "contribution": "{{points}} of {{weight}}",
     "noReasons": "No risk signals",
     "empty": "No stores at this level",
@@ -450,7 +421,6 @@
     "showMore": "Show more",
     "noWorkspaces": "No stores yet",
     "showAll": "Show all stores",
-    "noContribution": "0 of {{weight}}",
     "score": "{{score}} of {{total}} · {{level}}",
     "ownerToday": "An owner signed in today",
     "ownerYesterday": "An owner signed in yesterday"
@@ -464,7 +434,7 @@
     "launch": {
       "inviteOnly": "Sign-up is invite-only. Open it first (AUTH_INVITE_ONLY=false).",
       "cta": "Send launch email",
-      "confirm": "Send to confirmed recipients who have not received a launch email? Up to {{batch}} in this batch.",
+      "confirm": "Send to confirmed people who have not had a launch email? Up to {{batch}} now.",
       "done": "Sent {{sent}}, failed {{failed}}, {{remaining}} left.",
       "title": "Send the launch email?",
       "description": "{{total}} confirmed people get it. No undo.",
@@ -499,7 +469,7 @@
       "description": "Review replies before they count on the public scoreboard."
     },
     "notConfigured": "No challenge agent. Set DIALECT_CHALLENGE_AGENT_ID.",
-    "description": "Tag each reply's dialect, mark wrong answers and record whether the asker agreed to publish. The public page updates within a minute.",
+    "description": "Tag the dialect, mark wrong answers and record consent. The public page updates within a minute.",
     "tableCaption": "The challenge agent's newest replies",
     "empty": "No challenge replies yet",
     "columns": {
@@ -533,7 +503,6 @@
       "description": "Try-out agents built from a store's website."
     },
     "form": {
-      "urls": "Store URLs, one per line, optionally followed by the owner's email (up to {{max}})",
       "submit": "Build agents",
       "done": "{{created}} built, {{failed}} failed.",
       "label": "Store links",
@@ -568,10 +537,8 @@
       "expired": "Expired"
     },
     "copy": "Copy link",
-    "copied": "Link copied",
     "empty": "No demo agents yet",
     "expiry": "Expires {{date}}",
-    "copiedFor": "Copied the demo link for {{domain}}",
     "new": "New demo agents",
     "copiedShort": "Copied"
   },
@@ -580,7 +547,6 @@
       "title": "Cancellations",
       "description": "What stores answered when they cancelled."
     },
-    "description": "Exit survey answers from the cancel flow, newest first. The text is what the store typed for Something else.",
     "tableCaption": "Cancel flow answers",
     "empty": "No cancellations yet",
     "columns": {
@@ -602,32 +568,22 @@
       "unsubscribed": "Skipped: unsubscribed"
     },
     "personal": "Personal workspace",
-    "sample": "Responses shown ({{total}})",
     "all": "All",
     "answers": "Answers: {{total}}",
-    "share": "{{percent}} of answers",
-    "noneForReason": "No answers with this reason.",
-    "showAll": "Show all answers"
+    "share": "{{percent}} of answers"
   },
   "directory": {
-    "customers": "Billing accounts · {{start}}–{{end}} of {{total}}",
-    "users": "User accounts · {{start}}–{{end}} of {{total}}",
-    "organizations": "Workspaces · {{start}}–{{end}} of {{total}}",
-    "empty": "No matches. Check your search and filters.",
-    "endOne": "End only this session?\n{{device}}\n{{ip}}",
-    "endAll": "End all sessions for this user ({{total}})?"
+    "empty": "No matches. Check your search and filters."
   },
   "list": {
     "range": "{{start}} to {{end}} of {{total}}",
     "searchName": "Search by name",
-    "searchNameEmail": "Search by name or email",
+    "searchNameEmail": "Search name or email",
     "noMatches": "No results for these filters.",
     "clearFilters": "Clear filters",
     "pageEmpty": "This page is empty.",
     "firstPage": "Go to the first page",
     "sort": "Sort",
-    "sortAsc": "{{column}}, A to Z",
-    "sortDesc": "{{column}}, Z to A",
     "loadError": "This list did not load",
     "copyId": "ID",
     "loadErrorNamed": "{{name}} did not load"

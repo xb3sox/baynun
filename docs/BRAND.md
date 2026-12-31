@@ -1,9 +1,9 @@
 # Baynun: brand guide
 
-Purpose: the one page for writing or drawing anything for Baynun. Last reviewed: 2026-12-24.
+Purpose: the one page for writing or drawing anything for Baynun. Last reviewed: 2026-12-31.
 
-**Status:** message and visual direction A, "Evidence", approved by the owner on 2026-12-24 (#1055).
-The shared parts are in the code (#1056), except some cases of the evidence line, listed in [DESIGN.md](./DESIGN.md#evidence-line). The landing page (#1057), inbox (#1058), emails (#1059) and wording (#1060) follow it.
+**Status:** the look ([4](#4-look)) was approved by the owner on 2026-12-30 and the home page with its words on 2026-12-31. Both replace direction A, "Evidence", of 2026-12-24 (#1055).
+The app, the website, the hosted chat, the widget and the emails follow it.
 [DESIGN.md](./DESIGN.md) covers how the system is built in code. If anything disagrees with this page, this page wins.
 
 | Looking for                                     | Section                      |
@@ -139,8 +139,8 @@ Calm, direct and exact. Say what happens, and say who decides.
 - **Clear over clever.** Short sentences and everyday words. Arabic is written in Arabic, not translated.
 - **Show control.** The business writes the steps and confirms. The agent follows and records.
 - **Admit limits.** "It can save a mobile number", not "it captures every lead".
-- **Formal Arabic in the product:** screens, emails, help, legal text, landing copy and the agent's fixed replies.
-- **Dialect in two places only:** a customer's words in a sample chat, and [social posts](#81-saudi-dialect-or-msa).
+- **Formal Arabic in the product:** screens, emails, help, prices, legal and consent text, and the agent's fixed replies.
+- **Simple Saudi Arabic in three places only:** the website's pages, a customer's words in a sample chat, and [social posts](#81-saudi-dialect-or-msa).
 - **No emoji** in the product or on the site.
 
 | Say                                                   | Do not say                              |
@@ -179,7 +179,7 @@ Ratios are WCAG contrast, light / dark, computed from the tokens in `colors/bayn
 | Amber tint `warning-tint`           | `#FBF2E3` | `#2C2316` | Waiting row, internal note                          | with amber 5.27 / 8.58; with ink 16.08 / 13.83          |
 | Panel edge `panel-edge`             | `#D7D7DC` | `#303036` | Edge of a button, tag or chip that also has a label | decorative                                              |
 | Logo indigo `--brand`               | `#2B2788` | `#A3A2FF` | The logo only                                       |                                                         |
-| Indigo band `--stage-indigo`        | `#26217F` | `#1D1A5A` | Closing band on the site                            | with white 13.07 / 15.58                                |
+| Indigo band `--stage-indigo`        | `#26217F` | `#1D1A5A` | The bar shown while an admin acts as a user         | with white 13.07 / 15.58                                |
 
 - **One indigo, two jobs:** the main action, and what is selected. Never decoration.
 - **Fields keep a clear edge.** `input` meets 3:1 on every surface in both themes. A button or tag may use the lighter panel edge because its label already shows where it is.
@@ -192,19 +192,19 @@ Ratios are WCAG contrast, light / dark, computed from the tokens in `colors/bayn
 | ------------------------------------- | -------------------- | ------------------------------ |
 | Arabic                                | IBM Plex Sans Arabic | 400, 500, 600, 700             |
 | Latin text, headings, and all numbers | Geist                | 400, 500, 600, tabular numbers |
+| Headlines on the home page            | Alan Sans            | 500, both scripts              |
 | Codes and IDs for support             | Source Code Pro      | 500                            |
 
-| Text                                    | Latin                                  | Arabic    | Weight                          |
-| --------------------------------------- | -------------------------------------- | --------- | ------------------------------- |
-| App: page title                         | 1.5rem                                 | 1.5rem    | 600                             |
-| App: card or section title              | 1rem                                   | 1.0625rem | 600                             |
-| App: text, controls, tables             | 0.875rem                               | 0.9375rem | 400, 500 for controls and names |
-| App: labels, times, tags, table headers | 0.8125rem                              | 0.8125rem | 400 or 500                      |
-| App: message                            | 0.9375rem, 1rem on a phone             | 1.0625rem | 400                             |
-| Site: headline (h1)                     | up to 4.75rem, 2 to 2.75rem on a phone | same      | 600, Arabic 700                 |
-| Site: section heading (h2)              | 3.25rem, 2.125rem on a phone           | same      | 600, Arabic 700                 |
-| Site: section text                      | 1.1875rem                              | 1.1875rem | 400                             |
-| Site: page text                         | 1.0625rem                              | 1.0625rem | 400                             |
+| Text                                    | Latin                                                           | Arabic                                                          | Weight                          |
+| --------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------- |
+| App: page title                         | 1.5rem                                                          | 1.5rem                                                          | 600                             |
+| App: card or section title              | 1rem                                                            | 1.0625rem                                                       | 600                             |
+| App: text, controls, tables             | 0.875rem                                                        | 0.9375rem                                                       | 400, 500 for controls and names |
+| App: labels, times, tags, table headers | 0.8125rem                                                       | 0.8125rem                                                       | 400 or 500                      |
+| App: message                            | 0.9375rem, 1rem on a phone                                      | 1.0625rem                                                       | 400                             |
+| Home page: headline (h1)                | up to 60 px (66 px on very wide screens), from 36 px on a phone | up to 68 px (76 px on very wide screens), from 36 px on a phone | 500                             |
+| Home page: section heading (h2)         | 44 px                                                           | 46 px                                                           | 500                             |
+| Home page: text                         | 16 px                                                           | 17 px                                                           | 400                             |
 
 - **Nothing smaller than 0.8125rem** (13 px). A field on a phone is at least 16 px, so the screen does not zoom.
 - **Line height:** 1.5 in the app, 1.65 in Arabic, 1.7 on the site. Arabic headlines 1.22 to 1.42, Latin 1.1.
@@ -219,7 +219,7 @@ Ratios are WCAG contrast, light / dark, computed from the tokens in `colors/bayn
 
 ### 4.4 The evidence line
 
-It joins the customer's own words to the same words in what the team receives.
+It joins the customer's own words to the same words in what the team receives. No screen draws it today: the home page approved on 2026-12-31 shows whole chats instead. The rules below apply if it is used again.
 
 **Parts**
 
@@ -307,14 +307,15 @@ One exception: on the closing band, the last phrase of the closing line runs int
 
 "Unknown" means the repo has no record of it. Check it before using the file anywhere new.
 
-**Fonts.** Licence of the first three: SIL OFL 1.1, read from the Google Fonts catalogue on 2026-12-24.
+**Fonts.** All are SIL OFL 1.1 and live in `apps/web/src/assets/fonts/`, with the licence text beside them. Nothing is fetched from Google at build time.
 
-| Font                      | Where                                                                      | Source                         | Size               | Licence                                                |
-| ------------------------- | -------------------------------------------------------------------------- | ------------------------------ | ------------------ | ------------------------------------------------------ |
-| IBM Plex Sans Arabic      | `apps/web/src/modules/common/layout/base.tsx`                              | Google Fonts, fetched at build | 400, 500, 600, 700 | OFL 1.1                                                |
-| Geist                     | same file                                                                  | Google Fonts, fetched at build | variable           | OFL 1.1                                                |
-| Source Code Pro           | same file                                                                  | Google Fonts, fetched at build | 500                | OFL 1.1                                                |
-| IBM Plex Sans Arabic Bold | `apps/web/src/assets/fonts/IBMPlexSansArabic-Bold.ttf` (share images only) | IBM                            | 247 KB             | OFL 1.1, text in `IBMPlexSansArabic-OFL.txt` beside it |
+| Font                      | Files                                           | Loaded in                                                         | Weights       |
+| ------------------------- | ----------------------------------------------- | ----------------------------------------------------------------- | ------------- |
+| IBM Plex Sans Arabic      | `IBMPlexSansArabic-{Regular,Medium,Bold}.woff2` | `apps/web/src/modules/common/layout/base.tsx`                     | 400, 500, 700 |
+| Geist                     | `Geist-Latin.woff2`, `Geist-LatinExt.woff2`     | `base.tsx`, `apps/web/src/assets/styles/globals.css`              | variable      |
+| Source Code Pro           | `SourceCodePro-Medium.woff2`                    | `base.tsx`                                                        | 500           |
+| Alan Sans                 | `AlanSans-Latin.woff2`, `AlanSans-Arabic.woff2` | `apps/web/src/modules/marketing/home/fonts.ts`, `home.module.css` | 500           |
+| IBM Plex Sans Arabic Bold | `IBMPlexSansArabic-Bold.ttf`                    | share images only                                                 | 700           |
 
 Emails use Segoe UI, then Arial, from the reader's device. The widget uses the device's own fonts for code.
 
@@ -344,14 +345,16 @@ Emails use Segoe UI, then Arial, from the reader's device. The widget uses the d
 
 **Images and video.** Made by the team from the product or from code in this repo. No separate licence is recorded.
 
-| File                                            | Size                                  | Source                                                               |
-| ----------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
-| `apps/web/src/assets/og/og-ar.png`              | 1200 × 630                            | `apps/web/scripts/generate-og-ar.mjs`                                |
-| English share image                             | 1200 × 630                            | drawn on request by `apps/web/src/lib/og-image.tsx`                  |
-| `docs/design/product-video-{15,30}.mp4`         | 1080 × 1920, 15 and 30 s              | recorded from the app: [product-video.md](./design/product-video.md) |
-| `docs/design/mirsal-landing/*.webp` (10)        | 390 × 844 to 1440 × 900; two 720 wide | screenshots of the older landing page; do not reuse                  |
-| `docs/archive/design/audit-2026-12/*.webp` (28) | 390 or 1440 px screens                | screenshots from an old design review; do not reuse                  |
-| `apps/web/e2e/__screenshots__/**/*.png` (96)    | 390 and 1440 px screens               | written by the screenshot tests; not brand images                    |
+| File                                                               | Size                                  | Source                                                                                 |
+| ------------------------------------------------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `apps/web/src/assets/og/og-ar.png`                                 | 1200 × 630                            | `apps/web/scripts/generate-og-ar.mjs`                                                  |
+| English share image                                                | 1200 × 630                            | drawn on request by `apps/web/src/lib/og-image.tsx`                                    |
+| `apps/web/src/assets/home/{abaya,coffee,flowers,salon}.{mp4,webm}` | 960 × 720, about 7 s                  | films on the home page, approved 2026-12-31; tool and licence unknown                  |
+| `apps/web/src/assets/home/*.webp`                                  | stills                                | first and last pictures of the films, and the scene pictures; tool and licence unknown |
+| `docs/design/product-video-{15,30}.mp4`                            | 1080 × 1920, 15 and 30 s              | recorded from the app: [product-video.md](./design/product-video.md)                   |
+| `docs/design/mirsal-landing/*.webp` (10)                           | 390 × 844 to 1440 × 900; two 720 wide | screenshots of the older landing page; do not reuse                                    |
+| `docs/archive/design/audit-2026-12/*.webp` (28)                    | 390 or 1440 px screens                | screenshots from an old design review; do not reuse                                    |
+| `apps/web/e2e/__screenshots__/**/*.png` (96)                       | 390 and 1440 px screens               | written by the screenshot tests; not brand images                                      |
 
 The 12 images under `.agents/skills/` belong to a third-party agent skill and are not brand assets.
 

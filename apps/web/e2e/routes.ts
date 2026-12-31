@@ -216,6 +216,14 @@ export const dashboardRoutes = ({
   },
   ...withoutTokens([
     { name: "analytics-team", path: routes.analyticsTeam },
+    {
+      name: "agent-deploy-appearance",
+      path: `${routes.agents.deploy(agentId)}?tab=appearance`,
+    },
+    {
+      name: "agent-deploy-access",
+      path: `${routes.agents.deploy(agentId)}?tab=access`,
+    },
     { name: "agent-flows", path: routes.agents.flows(agentId) },
     { name: "agent-actions", path: routes.agents.actions(agentId) },
     { name: "agent-evals", path: routes.agents.evals(agentId) },

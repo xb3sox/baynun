@@ -6,7 +6,7 @@
   "docs": {
     "label": "Help center",
     "title": "How can we help?",
-    "description": "Short guides to setting up Baynun, adding your content and putting your agent on your website.",
+    "description": "Short guides to set up Baynun.",
     "searchLabel": "Search the help center",
     "searchPlaceholder": "For example: embed code",
     "search": "Search",
@@ -285,7 +285,7 @@
   "language": {
     "label": "Language",
     "description": "Pick a language for your app.",
-    "info": "This will change the language of the app. It will not change the language of the browser.",
+    "info": "Changes the app, not your browser.",
     "change": "Change language"
   },
   "theme": {
@@ -341,7 +341,7 @@
     "apologies": "Try again. If the problem continues, contact support.",
     "reference": "Reference:",
     "invalid": "Check your entries and try again.",
-    "tooManyRequests": "You’ve sent several messages in a row. Wait a moment and try again.",
+    "tooManyRequests": "Too many messages in a row. Wait a moment and try again.",
     "rateLimited": {
       "title": "Too many requests",
       "retryIn_one": "Try again in {{count}} second.",
@@ -352,7 +352,7 @@
     "resourceDoesNotExist": "Check the link. The page may have moved or been removed.",
     "unauthorized": "Sign in to continue.",
     "forbidden": "You don’t have permission to do this.",
-    "twoFactorRequired": "This workspace requires two-factor authentication for owners and admins. Enable it at /dashboard/settings/security, then try again.",
+    "twoFactorRequired": "Owners and admins here need two-factor authentication. Turn it on at /dashboard/settings/security, then try again.",
     "assistantNotConfigured": "The agent isn’t connected to an AI model yet.",
     "countryBlocked": "Chat is not available in your region.",
     "file": {
@@ -421,7 +421,7 @@
   "dataPrivacy": "Data & privacy",
   "typedConfirm": {
     "label": "To confirm, type",
-    "hint": "Enter the exact text to continue. This action can’t be undone.",
+    "hint": "Type the exact text. This can't be undone.",
     "fallback": "confirm"
   },
   "settingsNavHint": "Choosing a section opens it.",
@@ -874,7 +874,7 @@
       "dropped": "Conversations fell from {{previous}} to {{count}} this week"
     },
     "handover": {
-      "tooFew": "Too few conversations to rate how many were passed on to the team",
+      "tooFew": "Too few conversations to measure requests for a person",
       "ok": "{{percent}}% of conversations were passed on to the team",
       "elevated": "{{percent}}% of conversations were passed on to the team",
       "high": "{{percent}}% of conversations were passed on to the team"
@@ -898,7 +898,6 @@
   },
   "dangerZone": "Danger zone",
   "helpGuides": "Help center",
-  "personalBilling": "Each workspace is billed separately. Personal invoices for",
   "uxClearSearch": "Clear search",
   "ui": {
     "unsaved": "Unsaved changes",

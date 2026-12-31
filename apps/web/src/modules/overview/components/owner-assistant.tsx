@@ -300,14 +300,7 @@ function AssistantReply({
 
       {answer.proposals.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div>
-            <p className="text-sm font-medium">
-              {t("home.assistant.proposals")}
-            </p>
-            <p className="text-muted-foreground text-[0.8125rem]">
-              {t("home.assistant.proposalsHint")}
-            </p>
-          </div>
+          <p className="text-sm font-medium">{t("home.assistant.proposals")}</p>
           <ul className="divide-border flex flex-col divide-y border-y">
             {answer.proposals.map((proposal) => (
               <ProposalItem

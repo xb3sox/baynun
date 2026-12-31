@@ -312,7 +312,7 @@ describe("what the agent saved from the chat", () => {
   });
 
   it("asks to check the agent's time only while the request is new", async () => {
-    const note = "The agent read this time from the chat.";
+    const note = "Read by the agent from the chat.";
     const read = {
       ...appointment,
       requestedAt: "2027-01-05T14:00:00.000Z",

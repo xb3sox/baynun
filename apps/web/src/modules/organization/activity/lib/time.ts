@@ -58,10 +58,9 @@ export function formatWhen(
 }
 
 function daysAgo(days: number, locale: string): string {
-  const word = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
-    -days,
-    "day",
-  );
+  const word = new Intl.RelativeTimeFormat(gregorianLocale(locale), {
+    numeric: "auto",
+  }).format(-days, "day");
   return word.charAt(0).toLocaleUpperCase(locale) + word.slice(1);
 }
 

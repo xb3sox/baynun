@@ -34,6 +34,6 @@ describe("server i18n loading (issue #562)", () => {
         ns: "organization",
         email: "a@b.co",
       }),
-    ).toContain("The email you are trying to use");
+    ).toContain("This invitation is for another email.");
   });
 });

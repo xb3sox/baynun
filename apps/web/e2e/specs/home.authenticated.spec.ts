@@ -96,7 +96,7 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     );
     // Three numbers Analytics does not repeat, and no trend chart.
     await expect(page.getByTestId("home-needs-you")).toContainText(
-      "Nothing needs your attention right now.",
+      "Nothing needs you right now.",
     );
     const metrics = page.getByTestId("home-metrics");
     await expect(metrics.locator("dt")).toHaveText([

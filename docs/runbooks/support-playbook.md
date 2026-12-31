@@ -238,7 +238,7 @@ Follow section 3 before replying.
 
 - **EN:** On the sign-in page, choose **Forgot password?** and enter your
   email; we send you a reset link. If you lost the device for two-factor
-  authentication, choose **Use a recovery code** and enter one of the
+  authentication, choose **Use recovery code** and enter one of the
   recovery codes you saved. Never send us your password.
 - **AR:** في صفحة الدخول اختر **نسيت كلمة المرور؟** وأدخل بريدك، وسنرسل لك
   رابطًا لإعادة تعيينها. وإذا فقدت جهاز التحقق بخطوتين، اختر **استخدام رمز
