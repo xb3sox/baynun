@@ -771,6 +771,39 @@ describe("Issue #108: email channel", () => {
     expect((await staffStateOf(stored!.conversationId)).alerts).toEqual([]);
   });
 
+  it.each([
+    { title: "with only a subject", subject: "Invoice", content: "Invoice" },
+    { title: "with only a file", hasAttachments: true, content: "[file]" },
+  ])(
+    "hands an email $title to an agent that is not live to staff, once (issue #1061)",
+    async ({ title: _title, content, ...parts }) => {
+      const id = `file-paused-${content.length}-${RUN_ID}`;
+      const mail = {
+        ...parts,
+        from: `${id}@example.com`,
+        text: "",
+        messageId: `<${id}@mail.example.com>`,
+      };
+      let conversationId = "";
+      await withAgentStatus(agentA, "paused", async () => {
+        const stored = await json<{ conversationId: string }>(
+          postInbound(token, mail),
+          200,
+        );
+        conversationId = stored.conversationId;
+        await json(postInbound(token, mail), 200);
+      });
+      expect((await messagesOf(conversationId))[0]).toMatchObject({
+        senderType: "visitor",
+        content,
+      });
+      expect(await staffStateOf(conversationId)).toEqual(
+        handedOff("agent_not_live"),
+      );
+      expect(spy.modelCalls).toHaveLength(0);
+    },
+  );
+
   it.each([false, true])(
     "approving a draft clears the approver's alert, so the next message alerts again (issue #1061, merged: %s)",
     async (isMerged) => {
@@ -843,21 +876,18 @@ describe("Issue #108: email channel", () => {
   ])(
     "hands an email $title to staff once (issue #1062)",
     async ({ title: _title, content, ...parts }) => {
-      const mail = (id: string) => ({
+      const id = `file-live-${content.length}-${RUN_ID}`;
+      const mail = {
         ...parts,
-        from: `file-${id}-${content.length}-${RUN_ID}@example.com`,
+        from: `${id}@example.com`,
         text: "",
-        messageId: `<file-${id}-${content.length}-${RUN_ID}@mail.example.com>`,
-      });
-      const receive = async (id: string) => {
-        const stored = await json<{ conversationId: string }>(
-          postInbound(token, mail(id)),
-          200,
-        );
-        await json(postInbound(token, mail(id)), 200);
-        return stored.conversationId;
+        messageId: `<${id}@mail.example.com>`,
       };
-      const live = await receive("live");
+      const { conversationId: live } = await json<{ conversationId: string }>(
+        postInbound(token, mail),
+        200,
+      );
+      await json(postInbound(token, mail), 200);
       expect((await messagesOf(live))[0]).toMatchObject({
         senderType: "visitor",
         content,
@@ -870,12 +900,6 @@ describe("Issue #108: email channel", () => {
       );
       expect(notice!.metadata?.email).toMatchObject({ state: "draft" });
       expect(Object.values(MEDIA_NOTICE)).toContain(notice!.content);
-
-      let paused = "";
-      await withAgentStatus(agentA, "paused", async () => {
-        paused = await receive("paused");
-      });
-      expect(await staffStateOf(paused)).toEqual(handedOff("agent_not_live"));
       expect(spy.modelCalls).toHaveLength(0);
       expect(spy.sent).toHaveLength(0);
     },
