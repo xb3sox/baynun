@@ -187,7 +187,9 @@ Kept on purpose:
   open, then any other skip. One follow-up goes on per number, bot or Page,
   and a reply not judged yet in any of the person's chats there is judged
   before the next message, also when it came after its mission ended (#1120).
-  Campaign and call-campaign rows of the merged contact are deleted.
+  WhatsApp campaign places move too (#1123): a campaign that had both keeps one
+  row, a sent one first, then one still to send, so nobody gets it twice.
+  Call-campaign rows of the merged contact are deleted.
 - Inbound webhook bodies are never stored, so there is nothing to erase.
 - Work in flight: a message, tool call, question or reply event of an erased
   conversation waits for the erase, then stores nothing. An inbound message
