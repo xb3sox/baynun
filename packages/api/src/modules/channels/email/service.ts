@@ -34,6 +34,7 @@ import {
   handOffUnanswered,
   recordVisitorMessage,
 } from "../../escalation/handoff";
+import { handOffMediaOnly } from "../../escalation/notice";
 import { assertNoReplyCollision } from "../../inbox/collision";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import {
@@ -44,6 +45,7 @@ import {
   settleFailedDraft,
   transmitEmailReply,
 } from "./outbound";
+import { hasWords } from "./parse";
 
 import type { RateLimitBucketSpec } from "../../abuse/rate-limiter";
 import type { ReplyCollisionCheck } from "../../inbox/collision";
@@ -375,7 +377,7 @@ export async function runEmailAiTurn(
     return;
   }
 
-  if (stored.email.text) {
+  if (hasWords(stored.email.text)) {
     const res = await executeGroundedChatTurn({
       foundAgent,
       workspaceId: channel.workspaceId,
@@ -388,6 +390,14 @@ export async function runEmailAiTurn(
     });
     // The reply is persisted when the stream completes.
     await res.text();
+  } else {
+    await handOffMediaOnly({
+      workspaceId: channel.workspaceId,
+      conversationId: stored.conversationId,
+      channel: "email",
+      recorded: stored.recorded,
+      agentLanguage: foundAgent.branding?.language,
+    });
   }
 
   const drafted = await draftPendingReplies(channel, stored);

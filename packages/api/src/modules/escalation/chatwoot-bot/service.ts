@@ -42,6 +42,7 @@ import {
   recordVisitorMessage,
   transitionConversation,
 } from "../handoff";
+import { handOffMediaOnly } from "../notice";
 import { handOffChatwootConversation, sendChatwootBotMessage } from "./client";
 
 import type { HandoffEvent } from "../handoff";
@@ -509,6 +510,14 @@ export async function runChatwootAiTurn(
     });
     // The reply is persisted when the stream completes.
     await res.text();
+  } else {
+    await handOffMediaOnly({
+      workspaceId: conn.workspaceId,
+      conversationId: input.conversationId,
+      channel: "chatwoot",
+      recorded: input.recorded,
+      agentLanguage: foundAgent.branding?.language,
+    });
   }
 
   await deliverPendingReplies(

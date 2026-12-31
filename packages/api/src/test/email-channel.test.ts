@@ -55,7 +55,13 @@ import {
 import { createEscalationRouter } from "../modules/escalation/webhook";
 import { retryMessageSend } from "../modules/inbox/service";
 import { onError } from "../utils/on-error";
-import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
+import {
+  handedOff,
+  MEDIA_NOTICE,
+  mediaNoticesOf,
+  staffStateOf,
+  withAgentStatus,
+} from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -885,6 +891,41 @@ describe("Issue #108: email channel", () => {
     },
   );
 
+  it.each([
+    { title: "with only a subject", subject: "Invoice", content: "Invoice" },
+    { title: "with only a file", hasAttachments: true, content: "[file]" },
+  ])(
+    "hands an email $title to staff once (issue #1062)",
+    async ({ title: _title, content, ...parts }) => {
+      const id = `file-live-${content.length}-${RUN_ID}`;
+      const mail = {
+        ...parts,
+        from: `${id}@example.com`,
+        text: "",
+        messageId: `<${id}@mail.example.com>`,
+      };
+      const { conversationId: live } = await json<{ conversationId: string }>(
+        postInbound(token, mail),
+        200,
+      );
+      await json(postInbound(token, mail), 200);
+      expect((await messagesOf(live))[0]).toMatchObject({
+        senderType: "visitor",
+        content,
+      });
+      expect(await staffStateOf(live)).toEqual(handedOff("media_only"));
+      expect(await mediaNoticesOf(live)).toHaveLength(1);
+      // Like any AI reply here, the notice is a draft until staff approve it.
+      const notice = (await messagesOf(live)).find(
+        (m) => m.senderType === "agent",
+      );
+      expect(notice!.metadata?.email).toMatchObject({ state: "draft" });
+      expect(Object.values(MEDIA_NOTICE)).toContain(notice!.content);
+      expect(spy.modelCalls).toHaveLength(0);
+      expect(spy.sent).toHaveLength(0);
+    },
+  );
+
   it.each(["approving", "re-sending"])(
     "%s a draft in a waiting chat: the customer's next message alerts again (issue #1061)",
     async (act) => {
@@ -957,6 +998,121 @@ describe("Issue #108: email channel", () => {
       expect(chat).toEqual({ status: "waiting", assignedUserId: null });
     },
   );
+
+  it.each([
+    { from: "Gmail", text: "[image: IMG_2041.jpg]" },
+    {
+      from: "Outlook",
+      text: "[cid:image001.png@01DC7A00.1B2C3D40]",
+      subject: "Invoice",
+    },
+  ])(
+    "hands an email with only an inline picture to staff once: $from (issue #1062)",
+    async ({ from, ...parts }) => {
+      const id = `inline-${from.toLowerCase()}-${RUN_ID}`;
+      const post = (n: number, text: string) =>
+        json<{ conversationId: string }>(
+          postInbound(token, {
+            ...parts,
+            text,
+            from: `${id}@example.com`,
+            messageId: `<${n}-${id}@mail.example.com>`,
+          }),
+          200,
+        );
+      await db
+        .update(agent)
+        .set({ branding: { language: "ar" } })
+        .where(eq(agent.id, agentA));
+      try {
+        const { conversationId } = await post(1, `${parts.text}\r\n`);
+        await post(1, `${parts.text}\r\n`);
+        // Staff see which picture it was.
+        expect((await messagesOf(conversationId))[0]).toMatchObject({
+          senderType: "visitor",
+          content: parts.text,
+        });
+        expect(await staffStateOf(conversationId)).toEqual(
+          handedOff("media_only"),
+        );
+        // A file name says nothing about the customer's language.
+        expect(await mediaNoticesOf(conversationId)).toEqual([MEDIA_NOTICE.ar]);
+        expect(spy.modelCalls).toHaveLength(0);
+      } finally {
+        await db
+          .update(agent)
+          .set({ branding: null })
+          .where(eq(agent.id, agentA));
+      }
+    },
+  );
+
+  it.each([
+    {
+      from: "Gmail",
+      picture: "[image: IMG_2041.jpg]",
+      quote:
+        "On Thu, Dec 31, 2026 at 12:00 PM Shop Support <help@shop.example.com>\r\nwrote:\r\n\r\n> We open at 9.",
+    },
+    {
+      from: "Outlook",
+      picture: "[cid:image001.png@01DC7A00.1B2C3D40]",
+      quote:
+        "________________________________\r\nFrom: Shop Support <help@shop.example.com>\r\nSent: Thursday\r\n\r\nWe open at 9.",
+    },
+  ])(
+    "hands a reply with only an inline picture to staff: $from (issue #1062)",
+    async ({ from, picture, quote }) => {
+      const id = `inline-reply-${from.toLowerCase()}-${RUN_ID}`;
+      const post = (n: number, parts: Record<string, unknown>) =>
+        json<{ conversationId: string }>(
+          postInbound(token, {
+            ...parts,
+            from: `${id}@example.com`,
+            messageId: `<${n}-${id}@mail.example.com>`,
+          }),
+          200,
+        );
+      const { conversationId } = await post(1, { text: "When do you open?" });
+      expect(spy.modelCalls).toHaveLength(1);
+      const reply = await post(2, {
+        text: `${picture}\r\n\r\n${quote}`,
+        inReplyTo: `<1-${id}@mail.example.com>`,
+        hasAttachments: true,
+      });
+      expect(reply.conversationId).toBe(conversationId);
+      expect(spy.modelCalls).toHaveLength(1);
+      expect(
+        (await messagesOf(conversationId))
+          .filter((m) => m.senderType === "visitor")
+          .map((m) => m.content),
+      ).toEqual(["When do you open?", picture]);
+      expect(await staffStateOf(conversationId)).toEqual(
+        handedOff("media_only"),
+      );
+    },
+  );
+
+  it("answers the words beside an inline picture (issue #1062)", async () => {
+    const id = `words-${RUN_ID}`;
+    const text = "When do you open?\n\n[image: IMG_2041.jpg]";
+    const { conversationId } = await json<{ conversationId: string }>(
+      postInbound(token, {
+        from: `${id}@example.com`,
+        text,
+        messageId: `<${id}@mail.example.com>`,
+      }),
+      200,
+    );
+    expect((await messagesOf(conversationId))[0]).toMatchObject({
+      content: text,
+    });
+    expect(await staffStateOf(conversationId)).toMatchObject({
+      status: "active",
+      alerts: [],
+    });
+    expect(spy.modelCalls).toHaveLength(1);
+  });
 
   it("auto mode sends the reply right away; auto-replies are never answered", async () => {
     await json(

@@ -72,7 +72,13 @@ import { decryptWorkspaceSecret } from "../modules/tools/secrets-vault";
 import { computeMetaSignature } from "../modules/whatsapp/service";
 import { onError } from "../utils/on-error";
 import { holdAuditChains } from "./audit-chain-hold";
-import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
+import {
+  handedOff,
+  MEDIA_NOTICE,
+  mediaNoticesOf,
+  staffStateOf,
+  withAgentStatus,
+} from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -1773,7 +1779,8 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
         body: { recipient: { id: senderId }, message: { text: AI_TEXT } },
       });
 
-      // An image without a caption is kept as a placeholder, not answered.
+      // An image without a caption is kept as a placeholder the AI does not
+      // answer; the customer gets the fixed notice (issue #1062).
       spy.modelCalls.length = 0;
       await postSigned(
         recordedDm("webhook-instagram-image", {
@@ -1782,7 +1789,13 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
         }),
       );
       const after = await metaThread(orgA, "instagram", senderId);
-      expect(after!.messages.at(-1)).toMatchObject({
+      expect(await mediaNoticesOf(after!.conversation.id)).toEqual([
+        MEDIA_NOTICE.ar,
+      ]);
+      const afterVisitor = after!.messages.filter(
+        (m) => m.senderType === "visitor",
+      );
+      expect(afterVisitor.at(-1)).toMatchObject({
         senderType: "visitor",
         content: "[image]",
         metadata: { channel: "instagram", type: "image" },
@@ -1950,6 +1963,23 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
       expect(spy.modelCalls).toHaveLength(0);
     });
 
+    it("answers a photo without text once and hands it to staff (issue #1062)", async () => {
+      const senderId = metaId("12");
+      const dm = recordedDm("webhook-instagram-image", {
+        accountId: pageA.igId,
+        senderId,
+      });
+      const sendsBefore = requestsOf("send").length;
+      await postSigned(dm);
+      await postSigned(dm);
+      const thread = await metaThread(orgA, "instagram", senderId);
+      const id = thread!.conversation.id;
+      expect(await mediaNoticesOf(id)).toEqual([MEDIA_NOTICE.ar]);
+      expect(await staffStateOf(id)).toEqual(handedOff("media_only"));
+      expect(requestsOf("send").slice(sendsBefore)).toHaveLength(1);
+      expect(spy.modelCalls).toHaveLength(0);
+    });
+
     it("keeps a shared Instagram post as a shared post", async () => {
       const senderId = metaId("12");
       await postSigned(
@@ -1959,7 +1989,10 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
         }),
       );
       const thread = await metaThread(orgA, "instagram", senderId);
-      expect(thread!.messages.at(-1)).toMatchObject({
+      const threadVisitor = thread!.messages.filter(
+        (m) => m.senderType === "visitor",
+      );
+      expect(threadVisitor.at(-1)).toMatchObject({
         senderType: "visitor",
         content: "[shared post]",
         metadata: { channel: "instagram", type: "ig_post" },
