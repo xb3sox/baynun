@@ -82,6 +82,7 @@ import {
 } from "../integrations/salla/order-reply";
 import { publishedSlugOf } from "../knowledge/help-center";
 import { upsertConversationLead } from "../leads/service";
+import { lockChatAfterContact } from "../privacy/contact-links";
 import {
   DEFAULT_CALIBRATED_THRESHOLD,
   DEFAULT_RETRIEVAL_LIMIT,
@@ -112,6 +113,12 @@ import {
   weakTurnOverride,
 } from "./clarify";
 import { deterministicClarify } from "./clarify-options";
+import {
+  customerLanguage,
+  isThankYouMessage,
+  thankYouLanguage,
+  refusalPhraseFor,
+} from "./customer-language";
 import { degradedMetadata } from "./degraded";
 import { applyChatDirectives, createReplyResolver } from "./directive-actions";
 import {
@@ -187,6 +194,7 @@ import { createTurnTaint } from "./tool-call-policy";
 import { shapeAttachmentSummary } from "./untrusted-data";
 import { buildWebToolSet, citedWebSources, webReplyFooter } from "./web-tools";
 
+import type { AgentLanguage } from "../agents/defaults";
 import type { AuditTx } from "../audit/service";
 import type { PromptMemory } from "../contacts/memory";
 import type { VectorSearchResult } from "../core/contracts";
@@ -248,6 +256,8 @@ export const chatStreamRequestSchema = z.object({
   messages: z.array(incomingMessageSchema).min(1).max(50),
   attachmentIds: z.array(z.string().min(1).max(128)).max(3).optional(),
   minScoreThreshold: z.number().min(0).max(1).optional(),
+  /** Test chat only: answer with the newest version, published or not. */
+  draft: z.boolean().optional(),
   /** The page's UI language (the locale cookie may be another tab's). */
   locale: z.enum(["ar", "en"]).optional().catch(undefined),
 });
@@ -369,6 +379,12 @@ async function turnErrorTexts(
     timeoutMessage: t("chatTurn.timedOut"),
     errorMessage: t("error.general"),
   };
+}
+
+/** The reply to a bare thank-you, in the customer's language. */
+async function youreWelcomeText(language: AgentLanguage): Promise<string> {
+  const { t } = await getTranslation({ locale: language, ns: "common" });
+  return t("chatTurn.youreWelcome");
 }
 
 /**
@@ -1129,6 +1145,8 @@ interface GroundedChatTurnInput {
    */
   outboundGoal?: string;
   foundAgent: AgentRow;
+  /** Test chat only: the newest version answers, published or not. */
+  draft?: boolean;
   workspaceId: string;
   visitorId: string;
   visitorToken?: string;
@@ -1244,7 +1262,12 @@ async function runGroundedChatTurn(
   lease: AiTurnLease,
 ): Promise<Response> {
   const start = Date.now();
-  const activeVersion = await resolveActiveVersion(input.foundAgent);
+  // Without a release the newest version answers: that is the draft.
+  const activeVersion = await resolveActiveVersion(
+    input.draft
+      ? { ...input.foundAgent, currentReleaseId: null }
+      : input.foundAgent,
+  );
   const uniqueAttachmentIds = input.attachmentIds
     ? [...new Set(input.attachmentIds)]
     : [];
@@ -1343,7 +1366,9 @@ async function runGroundedChatTurn(
     if (
       !existingConv ||
       existingConv.workspaceId !== input.workspaceId ||
-      existingConv.agentId !== input.foundAgent.id
+      existingConv.agentId !== input.foundAgent.id ||
+      // The test chat only continues test chats.
+      (input.channel === "playground" && existingConv.channel !== "playground")
     ) {
       throw new HttpException(HttpStatusCode.NOT_FOUND, {
         code: "error.not_found",
@@ -1436,6 +1461,19 @@ async function runGroundedChatTurn(
   }
 
   const refusalPhrase = activeVersion?.refusalPhrase ?? DEFAULT_REFUSAL_PHRASE;
+  // What the code itself says is in the customer's language (issue #1250);
+  // the model translates the configured phrase on its own.
+  const replyLanguage = customerLanguage({
+    messages: [
+      latestUserMessage.content,
+      ...priorHistory
+        .filter((m) => m.role === "user")
+        .map((m) => m.content)
+        .reverse(),
+    ],
+    locale: input.locale,
+  });
+  const sentRefusal = await refusalPhraseFor(replyLanguage, refusalPhrase);
   const [orgRow] = await db
     .select({ name: organization.name, timeZone: organization.timeZone })
     .from(organization)
@@ -2410,7 +2448,7 @@ async function runGroundedChatTurn(
   const refusal = refusalGuard.evaluate({
     query: latestUserMessage.content,
     chunks: promptChunks,
-    refusalPhrase,
+    refusalPhrase: sentRefusal,
     minDenseScore: calibratedThreshold,
   });
   // Contact details, booking and handoff requests have no knowledge answer,
@@ -2479,8 +2517,20 @@ async function runGroundedChatTurn(
           return null;
         })
       : null;
-  if (fixedClarify) {
-    const question = fixedClarify.question;
+  // A bare thank-you has no knowledge answer, so it could be refused: it gets
+  // a fixed reply (issue #1256). A procedure step or a file
+  // sent with it still goes to the agent.
+  const thankYouReply =
+    isThankYouMessage(
+      latestUserMessage.content,
+      [...priorHistory].reverse().find((m) => m.role === "assistant")?.content,
+    ) &&
+    matchedAttachments.length === 0 &&
+    procedureTracker.view().active === null
+      ? await youreWelcomeText(thankYouLanguage(latestUserMessage.content))
+      : null;
+  const fixedReply = thankYouReply ?? fixedClarify?.question;
+  if (fixedReply) {
     const totalDurationMs = Date.now() - start;
     const stored = await withAiTurnGuard(aiTurn, async (tx) => {
       const [saved] = await tx
@@ -2491,10 +2541,10 @@ async function runGroundedChatTurn(
           metadata: {
             ...replyMetadata,
             ...degradedMetadata(retrieval),
-            [CLARIFY_METADATA_KEY]: true,
+            ...(thankYouReply ? {} : { [CLARIFY_METADATA_KEY]: true }),
           },
           deliveryStatus: agentReplyDelivery,
-          content: question,
+          content: fixedReply,
           isRefusal: false,
           latencyMs: totalDurationMs,
         })
@@ -2509,12 +2559,14 @@ async function runGroundedChatTurn(
       spanName: "chat.request",
       agentId: input.foundAgent.id,
       input: { conversationId: convId, query: latestUserMessage.content },
-      output: { clarified: true, options: fixedClarify.options.length },
+      output: thankYouReply
+        ? { thanked: true }
+        : { clarified: true, options: fixedClarify?.options.length ?? 0 },
       durationMs: totalDurationMs,
     });
-    // The question is the whole reply, sent once it is stored.
+    // The fixed text is the whole reply, sent once it is stored.
     emitReplyBudget(Date.now() - start);
-    const res = createStaticStreamResponse(question);
+    const res = createStaticStreamResponse(fixedReply);
     res.headers.set("X-Conversation-Id", convId);
     res.headers.set("X-Visitor-Token", visitorToken);
     return res;
@@ -2547,8 +2599,13 @@ async function runGroundedChatTurn(
     });
     if (stored === null) return lostTurn();
     // Without embeddings a refusal is no knowledge gap, and recording it
-    // would reopen one the owner has resolved (#982).
-    if (refusal.reason === "no_grounded_chunks" && !retrieval.partDegraded) {
+    // would reopen one the owner has resolved (#982). A draft's refusal says
+    // nothing about the live agent.
+    if (
+      refusal.reason === "no_grounded_chunks" &&
+      !retrieval.partDegraded &&
+      !input.draft
+    ) {
       await recordUnresolvedInquiry({
         workspaceId: input.workspaceId,
         agentId: input.foundAgent.id,
@@ -2627,13 +2684,15 @@ async function runGroundedChatTurn(
     ? (rawModelText: string, streamed: boolean) =>
         weakTurnOverride({
           rawModelText,
-          refusalPhrase,
+          refusalPhrase: sentRefusal,
           handoffReply: acknowledgements.escalate,
         }) ?? directiveResolver(rawModelText, streamed)
     : clarifySpentTurn
       ? (rawModelText: string, streamed: boolean) =>
-          spentTurnOverride({ rawModelText, refusalPhrase }) ??
-          directiveResolver(rawModelText, streamed)
+          spentTurnOverride({
+            rawModelText,
+            refusalPhrase: sentRefusal,
+          }) ?? directiveResolver(rawModelText, streamed)
       : directiveResolver;
 
   // A stored model outside the catalog or the plan (downgrade) gives way to
@@ -2766,7 +2825,7 @@ async function runGroundedChatTurn(
       },
       turnText: () => declaredFieldTexts,
     }),
-    replacement: refusalPhrase,
+    replacement: sentRefusal,
   });
   const screenAndLog: typeof screenReply = (sentence, sentBefore) => {
     const screenStarted = performance.now();
@@ -3019,7 +3078,7 @@ async function runGroundedChatTurn(
           const normalizedText = visibleText;
           // The phrase, or its translation for the customer (issue #916).
           const isModelRefusal = isRefusalReply(normalizedText, refusalPhrase);
-          if (isModelRefusal && !retrieval.partDegraded) {
+          if (isModelRefusal && !retrieval.partDegraded && !input.draft) {
             await recordUnresolvedInquiry({
               workspaceId: input.workspaceId,
               agentId: input.foundAgent.id,
@@ -3705,6 +3764,7 @@ export async function executeConversationEscalation(input: {
   if (isBuiltin) {
     const statusText = await teammateWillReplyText(input.locale);
     await db.transaction(async (tx) => {
+      await lockChatAfterContact(tx, input);
       await transitionConversation(
         {
           workspaceId: input.workspaceId,
@@ -3741,6 +3801,7 @@ export async function executeConversationEscalation(input: {
   const accountId = env.CHATWOOT_ACCOUNT_ID ?? "acct_default";
 
   await db.transaction(async (tx) => {
+    await lockChatAfterContact(tx, input);
     // A helpdesk provider has already mapped its ticket (helpdesk_ticket).
     if (adapter.kind !== "helpdesk") {
       await tx

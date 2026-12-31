@@ -1,7 +1,10 @@
 import { Suspense } from "react";
 
 import { getDemoBotStatus, listClaimTargets } from "@workspace/api/demo";
-import { hasAcceptedAgreement } from "@workspace/auth/server";
+import {
+  hasAcceptedAgreement,
+  isInviteOnlySignup,
+} from "@workspace/auth/server";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
@@ -13,6 +16,7 @@ import { HostedChatView } from "~/modules/agents/components/hosted-chat-view";
 import { AgreementCheckbox } from "~/modules/agreement/agreement-checkbox";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { claimDemoAction } from "~/modules/marketing/demo/actions";
+import { claimDescriptionKey } from "~/modules/marketing/demo/claim-copy";
 import { CopyLinkButton } from "~/modules/marketing/demo/copy-link-button";
 import { demoClaimPath, demoPath } from "~/modules/marketing/demo/links";
 import { RefreshWhileReading } from "~/modules/marketing/demo/refresh-while-reading";
@@ -193,7 +197,7 @@ async function ClaimPanel({
         {t("demo.claim.title")}
       </h2>
       <p className="text-muted-foreground text-sm">
-        {t("demo.claim.description")}
+        {t(claimDescriptionKey(isInviteOnlySignup()))}
       </p>
       {isClaimMessage(claim) && claim !== "verify" && (
         <p role="alert" className="text-destructive text-sm">

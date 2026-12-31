@@ -4,7 +4,7 @@ Purpose: backups and restore drills. Last reviewed: 2026-12-24.
 
 **Version:** 2.0.0  
 **Date:** 2026-12-24  
-**Status:** for Supabase (`eu-west-1`). **No drill has been run on a live project yet.** Drills are go-live gates G5–G7 in [`runbooks/go-live.md`](runbooks/go-live.md) (#1041). Google Cloud steps: [Later: Saudi host](runbooks/go-live.md#later-saudi-host).
+**Status:** for Supabase (`eu-west-1`). **No drill has been run on the live project yet**; a small rehearsal from the test project is in [section 4](#4-restoration). Drills are go-live gates G5–G7 in [`runbooks/go-live.md`](runbooks/go-live.md) (#1041). Google Cloud steps: [Later: Saudi host](runbooks/go-live.md#later-saudi-host).
 
 ---
 
@@ -99,7 +99,7 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
 
 - Do not run migrations on the target first, and never use `--data-only` into an existing schema: invoice triggers reject it.
 - The `vector` extension must be in the same schema as on the source.
-- Path B passed `restore:check` on a local Postgres 18 copy (2026-12-24). It has **not** been run on Supabase.
+- Path B passed `restore:check` on a local Postgres 18 copy (2026-12-24). On 2026-12-29 a dump of the Supabase test project was restored into a local Postgres 17 and passed with the same counts. It has **not** been restored **into** Supabase.
 
 **Then, for both:**
 

@@ -529,6 +529,7 @@
     "claim": {
       "title": "Keep this agent",
       "description": "Create a free account and the agent moves into your workspace with everything it learned. Chats from this demo are not kept.",
+      "descriptionInviteOnly": "Sign-up is by invitation for now. With your invitation, create an account and the agent moves into your workspace with everything it learned. Chats from this demo are not kept.",
       "cta": "Claim this agent",
       "signIn": "I have an account",
       "into": "Move into {{name}}",

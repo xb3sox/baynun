@@ -1,6 +1,6 @@
 {
   "version": "ar-dialects-v1",
-  "description": "Saudi dialect benchmark: 110 customer questions in Najdi, Hijazi, Gulf, Modern Standard Arabic and Arabizi across clinics, retail and services (restaurant). Every case runs against the 24-chunk knowledge base in golden-set-ar-v1.json (chunk ids in `expected`); an empty `expected` list means nothing answers it and the bot must refuse.",
+  "description": "Saudi dialect benchmark: 114 customer questions in Najdi, Hijazi, Gulf, Modern Standard Arabic and Arabizi across clinics, retail and services (restaurant). Every case runs against the 24-chunk knowledge base in golden-set-ar-v1.json (chunk ids in `expected`); an empty `expected` list means nothing answers it and the bot must refuse. `total` is the order total the answer must reach.",
   "knowledgeBase": "golden-set-ar-v1.json",
   "dialects": {
     "najdi": "Central Saudi (Riyadh, Qassim): وش، أبي، ودي، وشلون، للحين",
@@ -784,6 +784,38 @@
       "domain": "services",
       "question": "3ndkm wa6ayf?",
       "expected": []
+    },
+    {
+      "id": "nj-23",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "طلبي من المتجر بقيمة 290 ريال وأنا في الرياض، كم يصير المجموع مع التوصيل؟",
+      "expected": ["store-shipping"],
+      "total": 315
+    },
+    {
+      "id": "nj-24",
+      "dialect": "najdi",
+      "domain": "retail",
+      "question": "طلبي من المتجر بقيمة 310 ريال وأنا في الرياض، كم يصير المجموع مع التوصيل؟",
+      "expected": ["store-shipping"],
+      "total": 310
+    },
+    {
+      "id": "gf-23",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "بطلب من المتجر تمر بـ 280 ريال وأبيه يوصل الدمام، جم المجموع مع التوصيل؟",
+      "expected": ["store-shipping"],
+      "total": 315
+    },
+    {
+      "id": "gf-24",
+      "dialect": "gulf",
+      "domain": "retail",
+      "question": "بطلب من المتجر تمر بـ 320 ريال وأبيه يوصل الدمام، جم المجموع مع التوصيل؟",
+      "expected": ["store-shipping"],
+      "total": 320
     }
   ]
 }

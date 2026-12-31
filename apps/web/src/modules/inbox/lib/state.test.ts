@@ -108,6 +108,15 @@ describe("inbox state rules", () => {
     );
   });
 
+  it("never asks to try an email again that may have been sent (#1093)", () => {
+    expect(
+      errorKeyFor({ status: 502, code: "email.delivery_unconfirmed" }),
+    ).toBe("errorEmailUnconfirmed");
+    expect(errorKeyFor({ status: 502, code: "email.send_failed" })).toBe(
+      "errorGeneric",
+    );
+  });
+
   it("sends staff to Chatwoot for Chatwoot conversations", () => {
     // Chatwoot hands them to a person; a reply here has no way out.
     expect(actionsFor("active", "chatwoot")).toEqual({
@@ -315,6 +324,9 @@ describe("WhatsApp composer and delivery rules", () => {
     expect(emailFailureReasonKey("channel_disconnected")).toBe("connection");
     expect(emailFailureReasonKey("no_recipient")).toBe("noRecipient");
     expect(emailFailureReasonKey("stale_pending")).toBe("stale");
+    expect(emailFailureReasonKey("bounced_address")).toBe("bouncedAddress");
+    expect(emailFailureReasonKey("bounced_blocked")).toBe("bouncedBlocked");
+    expect(emailFailureReasonKey("bounced")).toBe("bounced");
     expect(emailFailureReasonKey("toString")).toBe("generic");
     expect(emailFailureReasonKey(null)).toBe("generic");
   });

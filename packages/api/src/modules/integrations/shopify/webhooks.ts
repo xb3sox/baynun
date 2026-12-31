@@ -262,23 +262,35 @@ export const dbShopifyCredentialStore = createDbShopifyCredentialStore();
 
 const webhookShopSchema = z
   .object({
-    shop_domain: z.string().optional(),
-    myshopify_domain: z.string().optional(),
+    shop_domain: z.string().nullish(),
+    myshopify_domain: z.string().nullish(),
   })
   .loose();
 
-/** The shop a webhook is about: its header, else the payload's domain. */
-function shopFromRequest(headerShop: string | undefined, rawBody: Buffer) {
-  if (headerShop) return headerShop;
+/**
+ * The shop a webhook is about; null when the request is no Shopify webhook.
+ * Only the body is signed, not the headers: it must be a JSON object, which
+ * nothing else signed with the client secret is, and a shop it names must be
+ * the header's. Orders name none, and an uninstall may send null.
+ */
+function shopFromRequest(
+  headerShop: string | undefined,
+  rawBody: Buffer,
+): string | null {
+  let body: unknown;
   try {
-    const parsed = webhookShopSchema.safeParse(
-      JSON.parse(rawBody.toString("utf8")),
-    );
-    if (!parsed.success) return "";
-    return parsed.data.shop_domain ?? parsed.data.myshopify_domain ?? "";
+    body = JSON.parse(rawBody.toString("utf8"));
   } catch {
-    return "";
+    return null;
   }
+  const parsed = webhookShopSchema.safeParse(body);
+  if (!parsed.success) return null;
+  const signedShop = parsed.data.shop_domain ?? parsed.data.myshopify_domain;
+  if (!signedShop) return headerShop ?? "";
+  if (headerShop && headerShop.toLowerCase() !== signedShop.toLowerCase()) {
+    return null;
+  }
+  return signedShop;
 }
 
 /**
@@ -310,11 +322,16 @@ export function createShopifyWebhookRouter(
     }
 
     const topic = c.req.header("x-shopify-topic") ?? "";
+    const shop = shopFromRequest(
+      c.req.header("x-shopify-shop-domain"),
+      rawBody,
+    );
+    if (shop === null) {
+      logger.warn({ topic }, "Shopify webhook refused: not about its shop");
+      return c.json({ error: "invalid_payload" }, 401);
+    }
+
     if (DISCONNECT_TOPICS.has(topic)) {
-      const shop = shopFromRequest(
-        c.req.header("x-shopify-shop-domain"),
-        rawBody,
-      );
       const disconnect = await disconnectShopifyShop(
         shop,
         topic,
@@ -332,7 +349,7 @@ export function createShopifyWebhookRouter(
       );
     } else if (CUSTOMER_TOPICS.has(topic)) {
       const workspaces = await handleShopifyCustomerRequest(
-        shopFromRequest(c.req.header("x-shopify-shop-domain"), rawBody),
+        shop,
         topic,
         rawBody,
         orderData,
@@ -340,7 +357,7 @@ export function createShopifyWebhookRouter(
       logger.info({ topic, workspaces }, "Shopify customer webhook handled");
     } else if (isShopifyOrderTopic(topic)) {
       const workspaces = await handleShopifyOrderEvent(
-        shopFromRequest(c.req.header("x-shopify-shop-domain"), rawBody),
+        shop,
         topic,
         rawBody,
         deps.store,
@@ -348,7 +365,7 @@ export function createShopifyWebhookRouter(
       logger.info({ topic, workspaces }, "Shopify order webhook handled");
     } else if (isShopifyCartTopic(topic)) {
       const workspaces = await handleShopifyCheckoutEvent(
-        shopFromRequest(c.req.header("x-shopify-shop-domain"), rawBody),
+        shop,
         rawBody,
         deps.store,
       );

@@ -501,11 +501,11 @@ function Metrics({
 }) {
   const { totals, previousTotals, aiReplyQuota } = overview;
   const delta = (key: "leads" | "appointments") =>
-    metricDelta(t, totals[key], previousTotals[key], period, locale);
+    metricDelta(t, totals[key], previousTotals?.[key], period, locale);
   // "No data yet" only when there were no conversations in either period: a
   // busy workspace with zero leads shows 0, which is a real result.
   const noData =
-    totals.conversations === 0 && previousTotals.conversations === 0
+    totals.conversations === 0 && !previousTotals?.conversations
       ? t("home.metrics.noData")
       : null;
   const quotaPercent =
