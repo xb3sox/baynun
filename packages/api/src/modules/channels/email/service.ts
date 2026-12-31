@@ -45,6 +45,7 @@ import {
   settleFailedDraft,
   transmitEmailReply,
 } from "./outbound";
+import { hasWords } from "./parse";
 
 import type { RateLimitBucketSpec } from "../../abuse/rate-limiter";
 import type { ReplyCollisionCheck } from "../../inbox/collision";
@@ -376,7 +377,7 @@ export async function runEmailAiTurn(
     return;
   }
 
-  if (stored.email.text) {
+  if (hasWords(stored.email.text)) {
     const res = await executeGroundedChatTurn({
       foundAgent,
       workspaceId: channel.workspaceId,

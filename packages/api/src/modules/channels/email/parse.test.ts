@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  hasWords,
   htmlToText,
   parseHeaderBlock,
   parseInboundEmail,
@@ -132,6 +133,54 @@ describe("email channel parsing (#108)", () => {
       parseInboundEmail({ ...form, attachments: "1" }, "form"),
     ).toMatchObject({ subject: "", text: "" });
     expect(parseInboundEmail({ ...form, attachments: "0" }, "form")).toBeNull();
+  });
+
+  it.each([
+    "[image: IMG_2041.jpg]",
+    "[cid:image001.png@01DC7A00.1B2C3D40]",
+    "\r\n[image: a.jpg]\r\n\r\n [image: b.jpg] [image: c.jpg]\r\n",
+    // Gmail wraps a long name.
+    "[image: Screenshot 2026-12-31 at\n10.11.12.png]",
+    "",
+  ])("reads no words in a picture's stand-in: %j (issue #1062)", (text) => {
+    expect(hasWords(text)).toBe(false);
+  });
+
+  it.each([
+    "Is this the part?\n\n[image: IMG_2041.jpg]",
+    "[cid:image001.png@01DC7A00.1B2C3D40]\nIs this the part?",
+    "[image: a.jpg] is this the part?",
+    "see [image: a.jpg]",
+    "[urgent] Are you open?",
+    "[urgent]",
+    "[image: never closed",
+  ])("reads the customer's words in %j (issue #1062)", (text) => {
+    expect(hasWords(text)).toBe(true);
+  });
+
+  it("keeps an email that is only a picture, with its name", () => {
+    expect(
+      parseInboundEmail(
+        {
+          from: "sara@example.com",
+          text: "[cid:image001.png@01DC7A00.1B2C3D40]\r\n",
+          messageId: "<pic@mail.example.com>",
+          hasAttachments: false,
+        },
+        "json",
+      ),
+    ).toMatchObject({
+      subject: "",
+      text: "[cid:image001.png@01DC7A00.1B2C3D40]",
+    });
+  });
+
+  it("checks a hostile text for words in linear time", () => {
+    const started = Date.now();
+    for (const part of ["[image: a] ", "[image: ", "[cid:", "\n ", "["]) {
+      hasWords(part.repeat(20_000 / part.length) + "x");
+    }
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   it("converts HTML to text without choking on unclosed blocks", () => {

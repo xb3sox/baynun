@@ -23,7 +23,10 @@ export interface InboundEmail {
   from: string;
   fromName: string | null;
   subject: string;
-  /** The new text of the email: quoted history removed. May be empty. */
+  /**
+   * The new text of the email: quoted history removed. May be empty, or only
+   * the stand-in for an inline picture (see `hasWords`).
+   */
   text: string;
   /** Message-ID with angle brackets. */
   messageId: string;
@@ -192,6 +195,18 @@ export function stripQuotedReply(text: string): string {
   return stripped || text.trim();
 }
 
+/**
+ * A line that only stands in for an inline picture: `[image: IMG_2041.jpg]`
+ * (Gmail, which wraps a long name) or `[cid:image001.png@01DC7A00.1B2C3D40]`
+ * (Outlook).
+ */
+const PICTURE_LINE = /^[ \t]*(?:\[(?:image: |cid:)[^[\]]*\][ \t]*)+$/gm;
+
+/** Whether the customer wrote something, not only sent pictures. */
+export function hasWords(text: string): boolean {
+  return text.replace(PICTURE_LINE, "").trim() !== "";
+}
+
 /** `Re: <subject>` without stacking prefixes. */
 export function replySubject(subject: string): string {
   const base = subject.trim();
@@ -220,7 +235,8 @@ function finish(input: {
   if (!mailbox || !messageId) return null;
   const text = stripQuotedReply(input.text).slice(0, MAX_EMAIL_TEXT_CHARS);
   const subject = (input.subject ?? "").trim().slice(0, MAX_SUBJECT_CHARS);
-  // Without text, a subject or a file is still something staff must see.
+  // Without text, a subject or a file is still something staff must see. An
+  // inline picture's stand-in is text here: it may be all that tells of one.
   if (!text && !subject && !input.hasAttachments) return null;
   const [inReplyTo] = parseMessageIds(input.inReplyTo);
   return {

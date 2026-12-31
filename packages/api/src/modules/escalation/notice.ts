@@ -80,11 +80,12 @@ const MEDIA_NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Stored content that is not the customer's words: a placeholder the channels
- * write (`[image]`, or `[document] price.pdf` with a detail), or a bot command
- * such as `/start`. A text such as "[urgent] Are you open?" is their words.
+ * write (`[image]`, or `[document] price.pdf` with a detail), an email's inline
+ * pictures (`[image: a.jpg]`, `[cid:a.png@1]`, as in `hasWords`), or a bot
+ * command such as `/start`. A text such as "[urgent] Are you open?" is their words.
  */
 const NOT_THEIR_WORDS =
-  "^(\\[[a-z0-9_ ]+\\]$|\\[(document|sticker|location|reaction)\\] |/[a-zA-Z])";
+  "^(\\[[a-z0-9_ ]+\\]$|\\[(document|sticker|location|reaction)\\] |(\\[(image: |cid:)[^][]*\\]\\s*)+$|/[a-zA-Z])";
 
 /**
  * A photo, voice note or other message without text (issue #1062): the AI
