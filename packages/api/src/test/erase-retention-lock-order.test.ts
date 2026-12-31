@@ -3,9 +3,11 @@
  * them writes their usage (migration 0116), which needs the organization row.
  * `eraseWorkspace` deletes that row, then its chats: the other order, so
  * Postgres cancelled one of the two (40P01), mostly the erase.
+ * Issue #1265: erasing one contact and deleting an agent delete chats too.
  */
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { auth } from "@workspace/auth/server";
 import { eq, inArray, sql } from "@workspace/db";
 import {
   agent,
@@ -13,15 +15,20 @@ import {
   contact,
   conversation,
   lead,
+  member,
   message,
   messageAttachment,
   organization,
+  user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
+import { appRouter } from "../index";
 import { acquireWorkspaceEraseGate } from "../modules/audit/service";
 import { sweepExpiredConversations } from "../modules/privacy/retention";
-import { eraseWorkspace } from "../modules/privacy/service";
+import { eraseContact, eraseWorkspace } from "../modules/privacy/service";
+
+import type { AuditTx } from "../modules/audit/service";
 
 vi.mock("@workspace/storage/server", async (original) => ({
   ...(await original<object>()),
@@ -36,9 +43,36 @@ const THEN = new Date("1990-01-10T08:00:00.000Z");
 const NOW = new Date("1991-01-10T08:00:00.000Z");
 const orgIds: string[] = [];
 const chatIds: string[] = [];
+const ORIGIN = "http://localhost:3000";
+let ownerId = "";
+let cookie = "";
+
+beforeAll(async () => {
+  const email = `i1265-${crypto.randomUUID()}@example.com`;
+  const password = "TestPassword123!";
+  const signUp = await auth.api.signUpEmail({
+    body: { email, password, name: "Owner" },
+  });
+  ownerId = signUp.user.id;
+  await db
+    .update(user)
+    .set({ emailVerified: true })
+    .where(eq(user.id, ownerId));
+  const res = await appRouter.request(`${ORIGIN}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { origin: ORIGIN, "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  cookie = res.headers
+    .getSetCookie()
+    .map((entry) => entry.split(";")[0])
+    .filter((entry) => !entry?.includes("session_data"))
+    .join("; ");
+}, 60_000);
 
 afterAll(async () => {
   await db.delete(organization).where(inArray(organization.id, orgIds));
+  await db.delete(user).where(eq(user.id, ownerId));
 });
 
 const sweep = (workspaceId?: string) =>
@@ -60,21 +94,14 @@ describe("workspace erase and the retention sweep (#1237)", () => {
     const ws = await createWorkspace();
     let both: Promise<unknown[]> | undefined;
     await db.transaction(async (tx) => {
-      const [self] = await tx.execute<{ pid: number }>(
-        sql`select pg_backend_pid() as pid`,
-      );
       // The sweep has its chats and waits to write the contact on this lead.
-      await tx
-        .select({ id: lead.id })
-        .from(lead)
-        .where(eq(lead.workspaceId, ws))
-        .for("update");
+      const pid = await holdLeads(tx, ws);
       const swept = sweep(ws);
       swept.catch(() => undefined);
-      await untilBlocked(self!.pid, 1);
+      await untilBlocked(pid, 1);
       both = Promise.all([swept, erase(ws)]);
       both.catch(() => undefined);
-      await untilBlocked(self!.pid, 2);
+      await untilBlocked(pid, 2);
     });
     expect(await both).toMatchObject([
       { deleted: CHATS },
@@ -120,6 +147,144 @@ describe("workspace erase and the retention sweep (#1237)", () => {
     expect(await leftovers()).toEqual([]);
   }, 120_000);
 });
+
+interface Subject {
+  workspaceId: string;
+  agentId: string;
+  contactId: string;
+}
+
+interface ChatDelete {
+  name: string;
+  run: (subject: Subject) => Promise<unknown>;
+  /** What it may answer once the workspace is gone or going. */
+  refusals: string[];
+}
+
+const CHAT_DELETES: ChatDelete[] = [
+  {
+    name: "contact erase",
+    run: ({ workspaceId, contactId }) =>
+      eraseContact({ workspaceId, contactId, actor: { userId: ownerId } }),
+    refusals: ["audit.workspace_erasing", "privacy.contact_not_found"],
+  },
+  {
+    name: "agent delete",
+    run: async ({ workspaceId, agentId }) => {
+      const res = await appRouter.request(
+        `${ORIGIN}/api/organizations/${workspaceId}/agents/${agentId}`,
+        { method: "DELETE", headers: { cookie, origin: ORIGIN } },
+      );
+      const body = (await res.json()) as { code?: string };
+      if (res.status !== 200) {
+        throw Object.assign(new Error(`${res.status}`), { code: body.code });
+      }
+      return body;
+    },
+    refusals: [
+      "audit.workspace_erasing",
+      "error.not_found",
+      // Its membership went with the workspace.
+      "error.forbidden",
+    ],
+  },
+];
+
+describe.each(CHAT_DELETES)(
+  "workspace erase and a $name (#1265)",
+  ({ name, run, refusals }) => {
+    it("an erase waits for one that already locked the chats", async () => {
+      const subject = await createSubject();
+      let both: Promise<unknown[]> | undefined;
+      await db.transaction(async (tx) => {
+        const pid = await holdLeads(tx, subject.workspaceId);
+        const deleted = run(subject);
+        deleted.catch(() => undefined);
+        await untilBlocked(pid, 1);
+        both = Promise.all([deleted, erase(subject.workspaceId)]);
+        both.catch(() => undefined);
+        await untilBlocked(pid, 2);
+      });
+      const [, erased] = (await both) ?? [];
+      expect(erased).toMatchObject({ alreadyErased: false });
+      expect(await leftovers()).toEqual([]);
+    });
+
+    it("answers 409 without waiting while the workspace is erased", async () => {
+      const subject = await createSubject();
+      await db.transaction(async (tx) => {
+        await acquireWorkspaceEraseGate(tx, subject.workspaceId);
+        await holdLeads(tx, subject.workspaceId);
+        await expect(run(subject)).rejects.toMatchObject({
+          code: "audit.workspace_erasing",
+        });
+      });
+      await erase(subject.workspaceId);
+      expect(await leftovers()).toEqual([]);
+    });
+
+    it(`both at once, ${ROUNDS} rounds, never deadlock and leave nothing`, async () => {
+      const failures: string[] = [];
+      for (let round = 0; round < ROUNDS; round++) {
+        const subject = await createSubject();
+        // Moves the start of the erase across the other, round by round.
+        const [deleted, erased] = await Promise.allSettled([
+          run(subject),
+          sleep(round % 20).then(() => erase(subject.workspaceId)),
+        ]);
+        if (
+          deleted.status === "rejected" &&
+          !refusals.includes(code(deleted.reason))
+        ) {
+          failures.push(`${name}: ${code(deleted.reason)}`);
+        }
+        if (erased.status === "rejected") {
+          failures.push(`erase: ${code(erased.reason)}`);
+        }
+      }
+      expect(failures).toEqual([]);
+      expect(await leftovers()).toEqual([]);
+    }, 120_000);
+  },
+);
+
+/** A workspace of the signed-in owner, whose one contact has all chats. */
+async function createSubject(): Promise<Subject> {
+  const workspaceId = await createWorkspace();
+  await db.insert(member).values({
+    id: crypto.randomUUID(),
+    organizationId: workspaceId,
+    userId: ownerId,
+    role: "owner",
+    createdAt: THEN,
+  });
+  const [chat] = await db
+    .select({
+      agentId: conversation.agentId,
+      contactId: conversation.contactId,
+    })
+    .from(conversation)
+    .where(eq(conversation.workspaceId, workspaceId))
+    .limit(1);
+  return {
+    workspaceId,
+    agentId: chat!.agentId,
+    contactId: chat!.contactId!,
+  };
+}
+
+/** Holds the workspace's leads, which a chat delete locks after the chats. */
+async function holdLeads(tx: AuditTx, workspaceId: string): Promise<number> {
+  const [self] = await tx.execute<{ pid: number }>(
+    sql`select pg_backend_pid() as pid`,
+  );
+  await tx
+    .select({ id: lead.id })
+    .from(lead)
+    .where(eq(lead.workspaceId, workspaceId))
+    .for("update");
+  return self!.pid;
+}
 
 async function createWorkspace(): Promise<string> {
   const id = `i1237-${crypto.randomUUID()}`;

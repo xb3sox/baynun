@@ -224,14 +224,7 @@ export async function acquireWorkspaceAuditLock(
   workspaceId: string,
   options: AuditLockOptions = {},
 ): Promise<void> {
-  const isOpen =
-    options.holdsEraseGate || (await tryShareEraseGate(executor, workspaceId));
-  if (!isOpen) {
-    throw new HttpException(HttpStatusCode.CONFLICT, {
-      code: WORKSPACE_ERASING_CODE,
-      message: "The workspace is being erased",
-    });
-  }
+  if (!options.holdsEraseGate) await shareEraseGate(executor, workspaceId);
   const lockKey = `audit_chain:${workspaceId}`;
   await executor.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
@@ -278,6 +271,21 @@ export async function tryShareEraseGate(
     sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${eraseGateKey(workspaceId)}, 0)) AS "isOpen"`,
   );
   return gate?.isOpen ?? false;
+}
+
+/**
+ * `tryShareEraseGate` for a write to one workspace: refuses with the 409 of
+ * an audited write while the workspace is being erased (#1265).
+ */
+export async function shareEraseGate(
+  executor: AuditTx,
+  workspaceId: string,
+): Promise<void> {
+  if (await tryShareEraseGate(executor, workspaceId)) return;
+  throw new HttpException(HttpStatusCode.CONFLICT, {
+    code: WORKSPACE_ERASING_CODE,
+    message: "The workspace is being erased",
+  });
 }
 
 function eraseGateKey(workspaceId: string): string {
