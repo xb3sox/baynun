@@ -51,6 +51,7 @@ const conversation = (lastMessageUnanswered: boolean): ConversationDetail => ({
   csatRating: null,
   ownerRating: null,
   unreadCount: 0,
+  unreadAlertId: null,
   title: null,
   escalationReason: null,
   lastMessageAt: "2026-12-30T09:00:00.000Z",

@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import { useTranslation } from "@workspace/i18n";
@@ -97,19 +98,25 @@ export function Thread({
   const lastAcknowledged = useRef<Acknowledgement | null>(null);
   const { mutate: sendRead } = markRead;
   const acknowledge = useCallback(
-    (throughMessageId: string | null, next: Acknowledgement) => {
+    (next: Acknowledgement) => {
       const last = lastAcknowledged.current;
+      // An alert is sent again with a newer message: the server keeps it until
+      // what it is about, such as a handoff, is on screen.
+      const isAlertSent =
+        !next.alertId ||
+        (next.alertId === last?.alertId && next.newestId === last.newestId);
       if (
         last?.customerMessageId === next.customerMessageId &&
-        (next.unread === 0 || next.unread === last.unread)
+        (next.unread === 0 || next.unread === last.unread) &&
+        isAlertSent
       ) {
         return;
       }
       lastAcknowledged.current = next;
       sendRead(
-        { organizationId, conversationId, throughMessageId },
+        { organizationId, conversationId, throughMessageId: next.newestId },
         {
-          // Let a later remount retry after a transient failure.
+          // Let the next poll or a remount retry after a transient failure.
           onError: () => {
             if (lastAcknowledged.current === next)
               lastAcknowledged.current = null;
@@ -120,6 +127,7 @@ export function Thread({
     [sendRead, organizationId, conversationId],
   );
   const stickToBottom = useRef(true);
+  const [isAtEnd, setIsAtEnd] = useState(true);
   const restoreFrom = useRef<{ height: number; top: number } | null>(null);
 
   // Pages come newest first; each page is oldest-to-newest. Polling can make
@@ -447,6 +455,7 @@ export function Thread({
               stickToBottom.current =
                 el.scrollHeight - el.scrollTop - el.clientHeight <
                 STICK_TO_BOTTOM_PX;
+              setIsAtEnd(stickToBottom.current);
             }}
             className="focus-visible:outline-ring relative flex min-h-[min(12rem,30dvh)] flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-2.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid md:gap-4 lg:px-5 lg:py-4"
           >
@@ -484,6 +493,9 @@ export function Thread({
                   <Notice title={t("inbox.noMessages")} />
                 ) : null}
                 <AcknowledgeRead
+                  isAtEnd={isAtEnd}
+                  checkedAt={conversationQuery.dataUpdatedAt}
+                  alertId={conversation.unreadAlertId}
                   unread={conversation.unreadCount}
                   newestId={messages.at(-1)?.id ?? null}
                   customerMessageId={
@@ -631,30 +643,61 @@ function MessagesSkeleton() {
 
 /**
  * Marks the conversation read through the newest message. It lives inside the
- * rendered message list, so it only exists while that message is on screen:
- * nothing can be acknowledged from cache behind an error state. The server
- * counts only visitor messages after the id, and the call is idempotent.
+ * rendered message list, so nothing can be acknowledged from cache behind an
+ * error state, and it waits until the end of the list is on screen in a
+ * visible tab. The server counts only visitor messages after the id, and the
+ * call is idempotent.
  * Opening the thread and each new customer message count even with nothing
  * unread: the unread count is shared by the team, but the bell alerts about
  * the conversation are this user's own (issue #1061). For the same reason a
- * thread without messages, such as a new child ticket, is acknowledged too.
+ * thread without messages, such as a new child ticket, is acknowledged too,
+ * and so is an alert that comes while the thread is open.
  */
 function AcknowledgeRead({
+  isAtEnd,
+  checkedAt,
+  alertId,
   unread,
   newestId,
   customerMessageId,
   acknowledge,
 }: Acknowledgement & {
-  newestId: string | null;
-  acknowledge: (throughMessageId: string | null, next: Acknowledgement) => void;
+  isAtEnd: boolean;
+  /** When the last poll answered, if any: a failed request is retried then. */
+  checkedAt: number;
+  acknowledge: (next: Acknowledgement) => void;
 }) {
+  const isTabVisible = useSyncExternalStore(
+    onVisibilityChange,
+    () => document.visibilityState === "visible",
+    () => false,
+  );
+  const isSeen = isAtEnd && isTabVisible;
   useEffect(() => {
-    acknowledge(newestId, { customerMessageId, unread });
-  }, [unread, newestId, customerMessageId, acknowledge]);
+    if (!isSeen || !checkedAt) return;
+    acknowledge({ alertId, customerMessageId, newestId, unread });
+  }, [
+    isSeen,
+    checkedAt,
+    alertId,
+    unread,
+    newestId,
+    customerMessageId,
+    acknowledge,
+  ]);
   return null;
 }
 
+function onVisibilityChange(onChange: () => void) {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+
 interface Acknowledgement {
+  /** This user's newest unread alert about the conversation, if any. */
+  alertId: string | null;
+  /** The newest message on screen, if any. */
+  newestId: string | null;
   /** The newest customer message on screen, if any. */
   customerMessageId: string | null;
   unread: number;
