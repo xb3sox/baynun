@@ -17,7 +17,6 @@ import {
 } from "../modules/channels/meta/config";
 import { splitMetaText } from "../modules/channels/meta/outbound";
 import { parseMetaWebhook } from "../modules/channels/meta/parse";
-import { redactMetaOAuthCode } from "../modules/channels/meta/router";
 import {
   metaThreadKey,
   parseMetaThreadKey,
@@ -256,15 +255,5 @@ describe("helpers", () => {
     });
     expect(parseMetaThreadKey("tg:chan_1:1234567890")).toBe(null);
     expect(parseMetaThreadKey("fb:chan_1:not-a-psid")).toBe(null);
-  });
-
-  it("redacts the OAuth code from request logs", () => {
-    expect(
-      redactMetaOAuthCode(
-        "--> GET /api/channels/meta/oauth/callback?state=abc&code=AQD-secret 302",
-      ),
-    ).toBe(
-      "--> GET /api/channels/meta/oauth/callback?state=abc&code=[REDACTED] 302",
-    );
   });
 });

@@ -463,7 +463,7 @@ describe("Issue #57: chat directives", () => {
     expect(JSON.stringify(audit!.diff)).not.toContain("Ahmed");
 
     // Model history fed back on the next turn holds no directive line.
-    await turn(conv.id, "thanks", ["You're welcome."]);
+    await turn(conv.id, "When will you call?", ["Today."]);
     expect(conversationPrompt()).toContain("Thanks Ahmed!");
     expect(conversationPrompt()).not.toContain("[[LEAD");
   });

@@ -462,6 +462,29 @@ describe("Issue #1061: messages after a takeover", () => {
     expect(await bell(sara, id)).toEqual([REPLIED]);
   });
 
+  it("reading through an older message keeps the alert for the newer one", async () => {
+    const id = await seed();
+    await takeOver(sara, id);
+    const seen = await write(id, "one");
+    const unseen = await write(id, "two");
+    await readThrough(sara, id, seen.messageId);
+    expect(await bell(sara, id)).toEqual([REPLIED]);
+    await readThrough(sara, id, unseen.messageId);
+    expect(await bell(sara, id)).toEqual([]);
+  });
+
+  it("opening a conversation with nothing unread clears its assignment alert", async () => {
+    const id = await seed({ status: "human_handling" });
+    const seen = await write(id);
+    await readThrough(owner, id, seen.messageId);
+    await call(owner, "POST", `${one(id)}/assign`, { userId: sara.id });
+    expect(await bell(sara, id)).toEqual([ASSIGNED]);
+    await readThrough(sara, id, seen.messageId);
+    expect(await bell(sara, id)).toEqual([]);
+    await write(id, "Are you there?");
+    expect(await bell(sara, id)).toEqual([REPLIED]);
+  });
+
   it("a staff reply clears the alert, so the next message alerts again", async () => {
     const id = await seed();
     await takeOver(sara, id);

@@ -6,8 +6,8 @@
  * Each pass:
  * 1. starts new missions: resolves the segment into one row per contact with
  *    a phone (opted-out contacts are recorded `opted_out`, never messaged);
- * 2. claims due contacts (`next_action_at <= now`) with SKIP LOCKED and a
- *    short lease, and for each one, in order:
+ * 2. claims due contacts (`next_action_at <= now`), the workspaces in turns,
+ *    with SKIP LOCKED and a short lease, and for each one, in order:
  *    - opted out on the number -> `opted_out` (the outbox checks again);
  *    - a reply that came after an earlier mission here ended (#1120) -> the
  *      model reads it before the first message, for a no or a stop only;
@@ -118,7 +118,7 @@ import type { AuditTx } from "../audit/service";
 import type { SendLimits } from "../whatsapp/send-allowance";
 import type { MissionAiUsage, MissionJudgment } from "./ai";
 import type { MissionChannel } from "./service";
-import type { SQL } from "@workspace/db";
+import type { AnyColumn, SQL } from "@workspace/db";
 import type { LanguageModel } from "ai";
 
 type MissionRow = typeof mission.$inferSelect;
@@ -137,6 +137,8 @@ const SPEND_CAP_RETRY_MS = HOUR_MS;
 const MISSIONS_PER_PASS = 10;
 /** Small: each contact may take three model calls inside the lease. */
 export const MISSION_BATCH_SIZE = 10;
+/** Batches a claim picks from: another worker may be claiming the first. */
+const CLAIM_CHOICE = 3;
 const TRANSCRIPT_MESSAGES = 30;
 /**
  * Replies one judgment reads, and their characters: the rest of the
@@ -163,9 +165,14 @@ const WINDOW_MARGIN_MS = 30 * 60_000;
 
 export { isMissionsEnabled };
 
+type WorkspaceScope = string | string[];
+
+const inScope = (column: AnyColumn, scope: WorkspaceScope | undefined) =>
+  scope === undefined ? undefined : inArray(column, [scope].flat());
+
 export interface MissionPassOptions {
-  /** Only this workspace (tests, scoped workers). */
-  workspaceId?: string;
+  /** Only this workspace, or these (tests, scoped workers). */
+  workspaceId?: WorkspaceScope;
   /** The pass's clock; default: now. */
   now?: Date;
   /** The model to call; default: the platform utility model. */
@@ -434,7 +441,7 @@ const optedOutSql = (row: MissionRow, contactId: SQL | string) =>
 
 /** Resolves one new mission's segment into contact rows, due now. */
 async function startNextMission(
-  workspaceId: string | undefined,
+  scope: WorkspaceScope | undefined,
   now: Date,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -445,7 +452,7 @@ async function startNextMission(
         and(
           eq(mission.status, "running"),
           isNull(mission.startedAt),
-          workspaceId ? eq(mission.workspaceId, workspaceId) : undefined,
+          inScope(mission.workspaceId, scope),
         ),
       )
       .orderBy(asc(mission.createdAt), asc(mission.id))
@@ -544,29 +551,54 @@ async function startNextMission(
   });
 }
 
-/** Leases a batch of due contacts of started, running missions. */
+/**
+ * Leases a batch of due contacts of started, running missions. Workspaces take
+ * turns (#1124): each one's longest-due contact, then each one's second, and
+ * when they do not all fit, first the workspaces served longest ago.
+ */
 async function claimDueContacts(
-  workspaceId: string | undefined,
+  scope: WorkspaceScope | undefined,
   now: Date,
   limit: number,
 ): Promise<ContactRow[]> {
   return db.transaction(async (tx) => {
-    const due = await tx
-      .select({ row: missionContact })
+    const isDue = and(
+      eq(missionContact.status, "active"),
+      lte(missionContact.nextActionAt, now),
+    );
+    const isRunning = and(
+      eq(mission.status, "running"),
+      isNotNull(mission.startedAt),
+    );
+    const { workspaceId, nextActionAt, id } = missionContact;
+    const next = await tx
+      .select({ id })
       .from(missionContact)
       .innerJoin(mission, eq(mission.id, missionContact.missionId))
-      .where(
-        and(
-          eq(missionContact.status, "active"),
-          lte(missionContact.nextActionAt, now),
-          eq(mission.status, "running"),
-          isNotNull(mission.startedAt),
-          workspaceId ? eq(missionContact.workspaceId, workspaceId) : undefined,
-        ),
+      .where(and(isDue, isRunning, inScope(workspaceId, scope)))
+      .orderBy(
+        sql`row_number() over (partition by ${workspaceId} order by ${nextActionAt}, ${id})`,
+        // A claim marks the workspace's missions, below.
+        sql`min(${mission.updatedAt}) over (partition by ${workspaceId})`,
+        asc(nextActionAt),
+        asc(id),
       )
-      .orderBy(asc(missionContact.nextActionAt), asc(missionContact.id))
+      .limit(limit * CLAIM_CHOICE);
+    if (next.length === 0) return [];
+    const ids = next.map((row) => row.id);
+    const due = await tx
+      .select()
+      .from(missionContact)
+      // Due again: another worker may have claimed it before the lock.
+      .where(and(inArray(id, ids), isDue))
+      .orderBy(
+        sql`array_position(array[${sql.join(
+          ids.map((one) => sql`${one}`),
+          sql`, `,
+        )}]::text[], ${id})`,
+      )
       .limit(limit)
-      .for("update", { of: missionContact, skipLocked: true });
+      .for("update", { skipLocked: true });
     if (due.length === 0) return [];
     const lease = new Date(now.getTime() + LEASE_MS);
     await tx
@@ -574,16 +606,33 @@ async function claimDueContacts(
       .set({ nextActionAt: lease })
       .where(
         inArray(
-          missionContact.id,
-          due.map(({ row }) => row.id),
+          id,
+          due.map((row) => row.id),
         ),
       );
-    return due.map(({ row }) => ({ ...row, nextActionAt: lease }));
+    // Never waits: a cancel and a merge lock a mission before its contacts.
+    const served = tx
+      .select({ id: mission.id })
+      .from(mission)
+      .where(
+        and(
+          isRunning,
+          inArray(mission.workspaceId, [
+            ...new Set(due.map((row) => row.workspaceId)),
+          ]),
+        ),
+      )
+      .for("no key update", { skipLocked: true });
+    await tx
+      .update(mission)
+      .set({ updatedAt: new Date() })
+      .where(inArray(mission.id, served));
+    return due.map((row) => ({ ...row, nextActionAt: lease }));
   });
 }
 
 async function completeFinishedMissions(
-  workspaceId: string | undefined,
+  scope: WorkspaceScope | undefined,
   now: Date,
 ): Promise<number> {
   const done = await db
@@ -593,7 +642,7 @@ async function completeFinishedMissions(
       and(
         eq(mission.status, "running"),
         isNotNull(mission.startedAt),
-        workspaceId ? eq(mission.workspaceId, workspaceId) : undefined,
+        inScope(mission.workspaceId, scope),
         sql`not exists (select 1 from ${missionContact} where ${missionContact.missionId} = ${mission.id} and ${missionContact.status} in ('active', 'awaiting_approval'))`,
       ),
     )

@@ -298,7 +298,7 @@ function Metrics({
 }) {
   const { totals, previousTotals, csat } = overview;
   const delta = (key: keyof typeof totals) =>
-    metricDelta(t, totals[key], previousTotals[key], period, locale);
+    metricDelta(t, totals[key], previousTotals?.[key], period, locale);
   const handedOffShare = formatShare(
     totals.handedOff,
     totals.conversations,
@@ -312,8 +312,8 @@ function Metrics({
   const ratings = csat.up + csat.down;
   const noData = t("home.metrics.noData");
   const noConversations =
-    totals.conversations === 0 && previousTotals.conversations === 0;
-  const noReplies = totals.aiReplies === 0 && previousTotals.aiReplies === 0;
+    totals.conversations === 0 && !previousTotals?.conversations;
+  const noReplies = totals.aiReplies === 0 && !previousTotals?.aiReplies;
   return (
     <section aria-labelledby="analytics-metrics">
       <h2 id="analytics-metrics" className="sr-only">

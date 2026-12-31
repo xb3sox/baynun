@@ -1,7 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
@@ -11,15 +12,28 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui-web/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui-web/dialog";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+import { Spinner } from "@workspace/ui-web/spinner";
+import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { usePermission } from "~/modules/organization/hooks/use-permission";
 
-import { fetchVersions, versionsKey } from "../flows/flows-api";
+import { FlowSaveError } from "../flows/flow-save-error";
+import { fetchVersions, restoreVersion, versionsKey } from "../flows/flows-api";
 import { agents } from "../lib/api";
 import { AgentStatus } from "./agent-status";
+
+import type { AgentVersionSummary } from "../flows/flows-api";
 
 /** What is live now; "Publish release" in the header ships a new one. */
 export function AgentReleasesView({ agentId }: { agentId: string }) {
@@ -37,6 +51,23 @@ export function AgentReleasesView({ agentId }: { agentId: string }) {
     queryKey: versionsKey(orgId, agentId),
     queryFn: () => fetchVersions(orgId, agentId),
     enabled: !!orgId && !!agentId,
+  });
+  const canEdit = usePermission({ agent: ["update"] }).allowed;
+  const queryClient = useQueryClient();
+  const [restoring, setRestoring] = useState<AgentVersionSummary | null>(null);
+  const restore = useMutation({
+    mutationFn: (versionId: string) =>
+      restoreVersion(orgId, agentId, versionId, "all"),
+    onSuccess: async () => {
+      setRestoring(null);
+      toast.add({ title: t("agents.review.restored"), type: "success" });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["agent", orgId, agentId] }),
+        queryClient.invalidateQueries({
+          queryKey: ["agent-behaviour", orgId, agentId],
+        }),
+      ]);
+    },
   });
   const date = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: "medium",
@@ -93,7 +124,7 @@ export function AgentReleasesView({ agentId }: { agentId: string }) {
           </p>
         )}
         <ol className="divide-y">
-          {history.data.versions.map((version) => (
+          {history.data.versions.map((version, index) => (
             <li
               key={version.id}
               className="flex flex-wrap items-center gap-2 py-3 text-sm"
@@ -108,28 +139,72 @@ export function AgentReleasesView({ agentId }: { agentId: string }) {
                   {t("agents.review.draft")}
                 </span>
               ) : null}
-              <time
-                dateTime={version.createdAt}
-                className="text-muted-foreground ms-auto"
-              >
-                {date.format(new Date(version.createdAt))}
-              </time>
+              <span className="ms-auto flex items-center gap-2">
+                <time
+                  dateTime={version.createdAt}
+                  className="text-muted-foreground"
+                >
+                  {date.format(new Date(version.createdAt))}
+                </time>
+                {canEdit && index > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={t("agents.review.restoreLabel", {
+                      number: version.versionNumber,
+                    })}
+                    onClick={() => {
+                      restore.reset();
+                      setRestoring(version);
+                    }}
+                  >
+                    {t("agents.review.restore")}
+                  </Button>
+                )}
+              </span>
             </li>
           ))}
         </ol>
         {history.data.versions.length > 1 && (
           <p className="text-muted-foreground mt-3 text-sm">
-            <Link
-              href={routes.flows(agentId)}
-              className="text-primary underline underline-offset-4"
-            >
-              {t("agents.tabs.flows")}
-            </Link>
-            {" · "}
             {t("agents.review.scope")}
           </p>
         )}
       </section>
+      <Dialog
+        open={restoring !== null}
+        onOpenChange={(isOpen) => !isOpen && setRestoring(null)}
+      >
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>
+              {t("agents.review.restoreTitle", {
+                number: restoring?.versionNumber,
+              })}
+            </DialogTitle>
+            <DialogDescription>
+              {t("agents.review.restoreDescription")}
+            </DialogDescription>
+          </DialogHeader>
+          {restore.error ? <FlowSaveError error={restore.error} /> : null}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={restore.isPending}
+              onClick={() => setRestoring(null)}
+            >
+              {t("agents.review.cancel")}
+            </Button>
+            <Button
+              disabled={restore.isPending}
+              onClick={() => restoring && restore.mutate(restoring.id)}
+            >
+              {restore.isPending && <Spinner aria-hidden />}
+              {t("agents.review.restore")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

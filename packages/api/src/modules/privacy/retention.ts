@@ -23,6 +23,7 @@ import {
 } from "@workspace/db";
 import {
   appointmentRequest,
+  auditEvent,
   conversation,
   message,
   messageAttachment,
@@ -54,6 +55,8 @@ export const RETENTION_SWEEP_BATCH_SIZE = 100;
 /** Stored files deleted at once during a pass. */
 const OBJECT_DELETE_CONCURRENCY = 8;
 const OBJECT_DELETE_TIMEOUT_MS = 10_000;
+const DAY_MS = 24 * 60 * 60_000;
+const RETENTION_UPDATED = "workspace.retention_updated";
 
 export async function getConversationRetentionDays(
   workspaceId: string,
@@ -64,6 +67,40 @@ export async function getConversationRetentionDays(
     .where(eq(organization.id, workspaceId))
     .limit(1);
   return toRetentionDays(row?.days ?? null);
+}
+
+/**
+ * The time from which the workspace still has all its chats, or null when it
+ * never deleted by age. A setting that was raised brings no chat back (#1221),
+ * so the ones before count too, each up to the day it was changed.
+ */
+export async function getChatsKeptFrom(
+  workspaceId: string,
+  now: Date,
+): Promise<Date | null> {
+  const [current, changes] = await Promise.all([
+    getConversationRetentionDays(workspaceId),
+    db
+      .select({ diff: auditEvent.diff, changedAt: auditEvent.createdAt })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, workspaceId),
+          eq(auditEvent.action, RETENTION_UPDATED),
+        ),
+      ),
+  ]);
+  const windows = [
+    { days: current, until: now },
+    ...changes.map(({ diff, changedAt }) => ({
+      days: typeof diff?.from === "number" ? diff.from : null,
+      until: changedAt,
+    })),
+  ];
+  const cutoffs = windows.flatMap(({ days, until }) =>
+    days === null ? [] : [until.getTime() - days * DAY_MS],
+  );
+  return cutoffs.length > 0 ? new Date(Math.max(...cutoffs)) : null;
 }
 
 export async function updateConversationRetentionDays(input: {
@@ -93,7 +130,7 @@ export async function updateConversationRetentionDays(input: {
         workspaceId: input.workspaceId,
         actorType: "user",
         actorId: input.actorId,
-        action: "workspace.retention_updated",
+        action: RETENTION_UPDATED,
         resourceType: "organization",
         resourceId: input.workspaceId,
         ipAddress: input.ipAddress,

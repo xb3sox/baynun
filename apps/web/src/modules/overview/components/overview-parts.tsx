@@ -24,14 +24,18 @@ export type Overview = InferResponseType<
 
 export type T = Awaited<ReturnType<typeof getTranslation<"dashboard">>>["t"];
 
-/** A tile's delta against the previous equal period, or null when both are empty. */
+/**
+ * A tile's delta against the previous equal period, or null when both are empty
+ * or that period's chats are no longer kept (`previous` missing).
+ */
 export function metricDelta(
   t: T,
   current: number,
-  previous: number,
+  previous: number | undefined,
   period: OverviewPeriod,
   locale: string,
 ) {
+  if (previous === undefined) return null;
   const delta = computeDelta(current, previous, locale);
   if (!delta) return null;
   const label =

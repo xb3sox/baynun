@@ -122,12 +122,35 @@ async function insertAgent(workspaceId: string): Promise<string> {
   return id;
 }
 
+/** A widget contact whose lead holds the number the customer typed. */
+async function typedContact(
+  workspaceId: string,
+  leadAgentId: string,
+  phone: string,
+): Promise<string> {
+  const [row] = await db
+    .insert(contact)
+    .values({ workspaceId, name: `Typed ${phone}`, channel: "widget" })
+    .returning({ id: contact.id });
+  if (!row) throw new Error("contact not stored");
+  await db.insert(lead).values({
+    workspaceId,
+    agentId: leadAgentId,
+    contactId: row.id,
+    visitorId: `typed-${generateId()}`,
+    name: "Typed",
+    phone,
+  });
+  return row.id;
+}
+
 interface ContactDetail {
   id: string;
   name: string | null;
   email: string | null;
   emailTrusted: boolean;
   phone: string | null;
+  typedPhone: string | null;
   customFields: Record<string, string>;
   whatsappStatus: string;
   conversations: Array<{ id: string; channel: string }>;
@@ -345,6 +368,76 @@ describe("contacts (issue #480)", () => {
       409,
     );
     expect(refused.code).toBe("contact.merge_conflict");
+  });
+
+  it("shows a typed number as not confirmed and suggests the same person, 05 or +966 (#1131)", async () => {
+    const waContact = await contactOf(await whatsappFrom("966500000331"));
+    const local = await typedContact(ws, agentId, "0500000331");
+    const spaced = await typedContact(ws, agentId, "+966 50 000 0331");
+    const arabic = await typedContact(ws, agentId, "٠٥٠٠٠٠٠٣٣١");
+    const invalid = await typedContact(ws, agentId, "0331");
+    const sameInvalid = await typedContact(ws, agentId, "0331");
+    // Same last digits, another country: another person.
+    const foreignNumber = await typedContact(ws, agentId, "+971500000331");
+    const otherAgent = await insertAgent(otherWs);
+    const otherTenant = await typedContact(otherWs, otherAgent, "0500000331");
+
+    const detail = async (id: string) =>
+      (
+        await json<{ contact: ContactDetail }>(
+          call(staff, "GET", `${base()}/${id}`),
+          200,
+        )
+      ).contact;
+    const suggested = async (id: string | null) =>
+      (
+        await json<{ contacts: Array<{ id: string }> }>(
+          call(staff, "GET", `${base()}/${id}/duplicates`),
+          200,
+        )
+      ).contacts
+        .map((row) => row.id)
+        .sort();
+
+    // Shown as typed, never written to the phone WhatsApp identifies by.
+    expect(await detail(local)).toMatchObject({
+      phone: null,
+      typedPhone: "0500000331",
+    });
+    expect(await detail(invalid)).toMatchObject({
+      phone: null,
+      typedPhone: "0331",
+    });
+    expect(await detail(waContact ?? "")).toMatchObject({
+      phone: "+966500000331",
+      typedPhone: null,
+    });
+    const listed = await json<{
+      contacts: Array<{
+        id: string;
+        typedPhone: string | null;
+      }>;
+    }>(call(staff, "GET", `${base()}?limit=100`), 200);
+    expect(listed.contacts.find((row) => row.id === local)?.typedPhone).toBe(
+      "0500000331",
+    );
+
+    // From either side, and only the same whole number in this workspace.
+    const people = [waContact ?? "", local, spaced, arabic].sort();
+    for (const id of people) {
+      expect(await suggested(id)).toEqual(people.filter((row) => row !== id));
+    }
+    expect(await suggested(invalid)).toEqual([]);
+    expect(await suggested(sameInvalid)).toEqual([]);
+    expect(await suggested(foreignNumber)).toEqual([]);
+
+    // Only suggested: nothing is merged by itself.
+    const kept = await db
+      .select({ id: contact.id, phone: contact.phone })
+      .from(contact)
+      .where(inArray(contact.id, [...people, otherTenant]));
+    expect(kept).toHaveLength(5);
+    expect(kept.filter((row) => row.phone !== null)).toHaveLength(1);
   });
 
   it("rekeys a merged WhatsApp thread so the next message continues it", async () => {
