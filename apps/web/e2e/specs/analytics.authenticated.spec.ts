@@ -123,7 +123,7 @@ for (const locale of ["en", "ar"] as const) {
         .getByRole("main")
         .getByTestId("team-performance-apply");
       // Nothing to apply until other days are picked.
-      const range = page.locator("#team-performance-range");
+      const range = page.getByRole("main").locator("#team-performance-range");
       await expect(range).toBeVisible();
       await expect(apply).toHaveCount(0);
       await range.click();

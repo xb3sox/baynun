@@ -68,9 +68,10 @@ export const TryDemo = () => {
                 {isPending ? t("demo.form.pending") : t("demo.home.free")}
               </span>
             </div>
-            <div className={styles.one}>
+            <div data-slot="input-group" className={styles.one}>
               <input
                 ref={inputRef}
+                data-slot="input-group-control"
                 id={ID}
                 name="storeUrl"
                 value={url}

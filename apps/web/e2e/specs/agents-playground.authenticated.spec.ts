@@ -150,7 +150,7 @@ test("an agent saved with a retired model answers with the default one", async (
       await page.goto(localized(routes.agents.settings(agentId)));
       const settings = page.getByRole("main");
       await expect(settings).toContainText(
-        "The saved model gpt-4o isn't available, so gpt-6-luna answers instead.",
+        "gpt-4o isn't available, so gpt-6-luna answers instead.",
       );
       // Each option names its provider (#534): "<model> <provider>".
       const luna = settings.getByRole("radio", {

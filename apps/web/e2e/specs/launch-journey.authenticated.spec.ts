@@ -556,10 +556,9 @@ for (const locale of ["ar", "en"] as const) {
       // ── 6. The lead is in Leads ──
       await page.goto(localized(routes.leads, locale));
       await expectLocale(page, locale);
-      // The table at this width (the phone list is hidden).
       const leadRow = page
-        .getByRole("table", { name: t("leads.tableLabel") })
-        .getByRole("row")
+        .getByRole("list", { name: t("leads.listLabel") })
+        .getByRole("listitem")
         .filter({ has: page.getByRole("link", { name: lead.name }) });
       await expect(leadRow).toBeVisible();
       await expect(leadRow).toContainText(lead.email);
@@ -660,8 +659,8 @@ test("a handoff with an email appears in Leads", async ({ page }) => {
     const t = translator("en");
     await expect(
       page
-        .getByRole("table", { name: t("leads.tableLabel") })
-        .getByRole("row")
+        .getByRole("list", { name: t("leads.listLabel") })
+        .getByRole("listitem")
         .filter({ has: page.getByRole("link", { name: "Huda" }) }),
     ).toContainText("handoff-lead@example.com");
   } finally {

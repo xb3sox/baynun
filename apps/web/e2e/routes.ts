@@ -173,6 +173,8 @@ export const dashboardRoutes = ({
   {
     name: "user-security",
     path: pathsConfig.dashboard.user.settings.security,
+    // The device this session runs on.
+    latinNames: ["Chrome", "Firefox", "Safari", "Windows", "Linux", "macOS"],
   },
   { name: "user-billing", path: pathsConfig.dashboard.user.settings.billing },
   { name: "workspace-home", path: routes.index },
@@ -195,7 +197,12 @@ export const dashboardRoutes = ({
   { name: "agent-behaviour", path: routes.agents.behaviour(agentId) },
   { name: "agent-deploy", path: routes.agents.deploy(agentId) },
   { name: "agent-releases", path: routes.agents.releases(agentId) },
-  { name: "agent-settings", path: routes.agents.settings(agentId) },
+  {
+    name: "agent-settings",
+    path: routes.agents.settings(agentId),
+    // Who makes the chosen model.
+    latinNames: ["OpenAI"],
+  },
   { name: "contacts", path: routes.contacts.index },
   { name: "leads", path: routes.leads },
   { name: "appointments", path: routes.appointments },

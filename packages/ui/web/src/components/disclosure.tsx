@@ -33,7 +33,7 @@ function Disclosure({
       {...props}
     >
       <Collapsible.Trigger className="group/disclosure focus-visible:outline-ring flex min-h-11 w-full cursor-pointer touch-manipulation items-center gap-3 rounded-md text-start text-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid">
-        <span className="shrink-0 font-medium">{label}</span>
+        <span className="min-w-0 font-medium">{label}</span>
         <span className="text-muted-foreground w-0 min-w-0 flex-1 truncate text-end">
           {summary}
         </span>

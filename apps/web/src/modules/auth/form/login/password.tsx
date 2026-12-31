@@ -6,7 +6,7 @@ import { memo } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { passwordLoginSchema } from "@workspace/auth";
-import { useTranslation } from "@workspace/i18n";
+import { localizeHref, useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
@@ -34,7 +34,7 @@ interface PasswordLoginFormProps {
 
 export const PasswordLoginForm = memo<PasswordLoginFormProps>(
   ({ redirectTo = AFTER_SIGN_IN, email, onEmail, onTwoFactorRedirect }) => {
-    const { t } = useTranslation(["common", "auth"]);
+    const { t, i18n } = useTranslation(["common", "auth"]);
 
     const form = useForm({
       resolver: standardSchemaResolver(passwordLoginSchema),
@@ -76,7 +76,11 @@ export const PasswordLoginForm = memo<PasswordLoginFormProps>(
         onSubmit={onPromise(
           form.handleSubmit((data) => {
             if (!isSubmitting) {
-              signIn.mutate({ ...data, callbackURL: redirectTo });
+              signIn.mutate({
+                ...data,
+                // The server sends them on: keep the page's language.
+                callbackURL: localizeHref(redirectTo, i18n.language),
+              });
             }
           }),
         )}

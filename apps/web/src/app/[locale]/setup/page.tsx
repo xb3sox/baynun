@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 
 import { hasAcceptedAgreement } from "@workspace/auth/server";
+import { localizeHref } from "@workspace/i18n";
 
 import { getSession } from "~/lib/auth/server";
+import { getLocale } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { GuestNotice, VerifyNotice } from "~/modules/setup/account-needed";
 import { FirstRun } from "~/modules/setup/first-run";
@@ -19,7 +21,9 @@ export const generateMetadata = getMetadata({
 export default async function SetupPage() {
   const [session, facts] = await Promise.all([getSession(), getLandingFacts()]);
   const target = landing(facts);
-  if ("redirectTo" in target) return redirect(target.redirectTo);
+  if ("redirectTo" in target) {
+    return redirect(localizeHref(target.redirectTo, await getLocale()));
+  }
   if (!session) return null;
 
   const { id, name, email } = session.user;

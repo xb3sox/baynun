@@ -42,7 +42,7 @@ export const CONTROL_ROW = "items-center py-0.5 max-md:py-0";
  * its line is as tall as the label's.
  */
 export const QUIET_TRIGGER =
-  "leading-6 hover:bg-secondary data-popup-open:bg-secondary -mx-2 w-[calc(100%+1rem)] border-transparent bg-transparent px-[0.4375rem] dark:bg-transparent";
+  "leading-6 hover:bg-secondary data-popup-open:bg-secondary -mx-2 w-[calc(100%+1rem)] bg-transparent px-[0.4375rem] dark:bg-transparent";
 
 /**
  * As wide as its words need, and never narrower than its trigger. A name too

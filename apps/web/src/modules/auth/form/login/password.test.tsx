@@ -9,7 +9,11 @@ import { PasswordLoginForm } from "./password";
 const signIn = vi.hoisted(() => vi.fn<(input: unknown) => Promise<unknown>>());
 
 vi.mock("@workspace/i18n", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "ar" },
+  }),
+  localizeHref: (href: string, locale: string) => `/${locale}${href}`,
 }));
 vi.mock("@workspace/shared/logger", () => ({
   logger: { error: vi.fn<() => void>() },
@@ -68,6 +72,15 @@ describe("PasswordLoginForm", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+  });
+
+  it("goes on in the language of the page", async () => {
+    signIn.mockResolvedValue({});
+    await submit();
+
+    expect(signIn.mock.calls[0]?.[0]).toMatchObject({
+      callbackURL: "/ar/setup",
+    });
   });
 
   it("says a wrong password once, under it, and marks both fields", async () => {

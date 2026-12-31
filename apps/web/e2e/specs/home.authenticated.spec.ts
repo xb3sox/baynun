@@ -106,6 +106,10 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     ]);
     // The steps lead until customers can reach the agent: all is zero so far.
     const readOrder = async () => {
+      // Streamed in: in the page, not yet the hidden copy that waits for it.
+      await expect(metrics).toBeVisible();
+      await expect(page.getByTestId("home-needs-you")).toBeVisible();
+      await expect(setup).toBeVisible();
       const strip = await metrics.boundingBox();
       const queue = await page.getByTestId("home-needs-you").boundingBox();
       const steps = await setup.boundingBox();

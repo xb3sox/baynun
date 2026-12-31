@@ -11,8 +11,10 @@ const TRACK =
   // `relative`: the hidden inputs of the segments scroll with it.
   "bg-muted relative inline-flex w-fit max-w-full items-stretch gap-0.5 overflow-x-auto rounded-lg p-0.5";
 const SEGMENT =
-  "text-muted-foreground hover:text-foreground inline-flex min-h-8 flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors select-none max-md:min-h-10 [&_svg]:size-4 [&_svg]:shrink-0 focus-visible:outline-ring outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid";
-const SELECTED = "bg-background text-foreground dark:bg-secondary shadow-sm";
+  "text-muted-foreground hover:text-foreground inline-flex min-h-8 flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-md border border-transparent px-3 text-sm font-medium whitespace-nowrap transition-colors select-none max-md:min-h-10 [&_svg]:size-4 [&_svg]:shrink-0 focus-visible:outline-ring outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid";
+// Its edge shows the choice at 3:1; the fill alone is too close to the track.
+const SELECTED =
+  "border-input bg-background text-foreground dark:bg-secondary shadow-sm";
 
 interface SegmentedOption<T extends string> {
   readonly value: T;
@@ -61,7 +63,7 @@ function Segmented<T extends string>({
           data-slot="segmented-option"
           className={cn(
             SEGMENT,
-            "data-checked:bg-background data-checked:text-foreground dark:data-checked:bg-secondary data-checked:shadow-sm data-disabled:pointer-events-none data-disabled:opacity-50",
+            "data-checked:border-input data-checked:bg-background data-checked:text-foreground dark:data-checked:bg-secondary data-checked:shadow-sm data-disabled:pointer-events-none data-disabled:opacity-50",
           )}
         >
           {option.label}

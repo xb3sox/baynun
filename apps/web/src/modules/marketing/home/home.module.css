@@ -620,9 +620,9 @@
   display: flex;
   gap: 8px;
   padding: 6px;
+  border: 1.5px solid var(--field);
   border-radius: 99px;
   background: var(--paper);
-  box-shadow: 0 0 0 1.5px var(--field);
 }
 .one input {
   flex: 1;
@@ -646,7 +646,7 @@
   outline: 0;
 }
 .one:has([aria-invalid="true"]) {
-  box-shadow: 0 0 0 1.5px var(--destructive);
+  border-color: var(--destructive);
 }
 .yours {
   position: relative;

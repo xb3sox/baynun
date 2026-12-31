@@ -344,7 +344,7 @@ test("export of a conversation over the limit shows the translated 413", async (
     const dialog = page.getByRole("dialog", { name: "Export conversation" });
     await dialog.getByRole("button", { name: "Download" }).click();
     await expect(dialog.getByRole("alert")).toContainText(
-      "too large to export",
+      "Too large to export",
     );
     // Cancel clears the message for the next time.
     await dialog.getByRole("button", { name: "Cancel" }).click();

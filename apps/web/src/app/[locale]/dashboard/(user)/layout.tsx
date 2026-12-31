@@ -110,7 +110,9 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
         {
           items: [
             {
-              title: t("shell.backTo", { name: lastWorkspace.name }),
+              title: t("shell.backTo", {
+                name: `\u2068${lastWorkspace.name}\u2069`,
+              }),
               href: pathsConfig.dashboard.organization(lastWorkspace.slug)
                 .index,
               icon: <Icons.ArrowLeft className="rtl:-scale-x-100" />,

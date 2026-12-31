@@ -146,7 +146,7 @@ for (const locale of ["ar", "en"] as const) {
       await page.goto(localized(routes.agents.releases(agentId), locale));
       await page
         .getByRole("button", {
-          name: t("agents.review.restoreLabel", { number: 2 }),
+          name: t("agents.review.restoreLiveLabel", { number: 2 }),
         })
         .click();
       const dialog = page.getByRole("dialog", {
