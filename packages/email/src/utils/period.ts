@@ -28,12 +28,15 @@ export const monthName = (month: string, locale: string) => {
   return write(Date.UTC(Number(year), Number(number) - 1), locale);
 };
 
-/** "Riyadh time"; a zone's Arabic name says the country: "توقيت مصر". */
+/**
+ * "Riyadh time"; a zone's Arabic name says the country: "توقيت مصر". An Etc id
+ * names no place and its sign is reversed (Etc/GMT-3 is GMT+3), so Intl names it.
+ */
 const zoneName = (at: Date, timeZone: string, locale: string) =>
-  locale === "ar"
+  locale === "ar" || /^etc\//i.test(timeZone)
     ? new Intl.DateTimeFormat(gregorianLocale(locale), {
         timeZone,
-        timeZoneName: "shortGeneric",
+        timeZoneName: locale === "ar" ? "shortGeneric" : "long",
       })
         .formatToParts(at)
         .find(({ type }) => type === "timeZoneName")?.value
