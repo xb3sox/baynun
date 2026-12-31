@@ -2,10 +2,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ArabicFontPreload } from "./arabic-font-preload";
+import { preloadBodyFont } from "./base";
 
 const route = vi.hoisted(() => ({ part: null as string | null }));
 const preload = vi.hoisted(() => vi.fn<(href: string) => void>());
 
+vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 vi.mock("next/navigation", () => ({
   useSelectedLayoutSegment: () => route.part,
 }));
@@ -45,4 +47,14 @@ describe("Arabic font files", () => {
       expect(loaded("en", part)).toEqual([]);
     },
   );
+
+  it("send the body text's weight ahead on Arabic pages only", () => {
+    preloadBodyFont("en");
+    expect(preload).not.toHaveBeenCalled();
+    preloadBodyFont("ar");
+    expect(preload).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("IBMPlexSansArabic-Regular"),
+      { as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+    );
+  });
 });

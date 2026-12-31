@@ -79,12 +79,12 @@ Ratios for the pairs that BRAND.md does not list, computed the same way:
 
 Typefaces, weights and sizes: [BRAND.md](./BRAND.md#42-type). In code:
 
-| Family               | Variable                           | Loading                                        |
-| -------------------- | ---------------------------------- | ---------------------------------------------- |
-| Geist                | `--font-latin`                     | `display: optional`, preloaded                 |
-| IBM Plex Sans Arabic | named in the stack                 | `display: optional`, preloaded on Arabic pages |
-| Source Code Pro      | `--font-mono`                      | `display: swap`, no preload                    |
-| Alan Sans            | `--font-alan`, home page headlines | `display: optional`, preloaded                 |
+| Family               | Variable                             | Loading                                        |
+| -------------------- | ------------------------------------ | ---------------------------------------------- |
+| Geist                | `--font-latin`                       | `display: optional`, preloaded                 |
+| IBM Plex Sans Arabic | named in the stack                   | `display: optional`, preloaded on Arabic pages |
+| Source Code Pro      | `--font-mono`                        | `display: swap`, no preload                    |
+| Alan Sans            | named in `--head`, website headlines | `display: optional`, preloaded                 |
 
 - All font files are in the project, so a build that cannot reach Google Fonts looks the same.
 - `optional` avoids a late font swap that re-wraps the large headline (CLS 0.18 on a

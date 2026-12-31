@@ -1,4 +1,5 @@
 import localFont from "next/font/local";
+import { preload } from "react-dom";
 
 import { getLanguageDirection } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
@@ -52,6 +53,20 @@ const mono = localFont({
   variable: "--font-mono",
   preload: false,
 });
+
+/**
+ * The body text of every Arabic page. Call it on the server before anything is
+ * awaited: it then goes out with the page's first bytes, ahead of the other
+ * weights, and is there for the first paint.
+ */
+export const preloadBodyFont = (locale: string) => {
+  if (locale !== "ar") return;
+  preload(ARABIC_FONTS.regular, {
+    as: "font",
+    type: "font/woff2",
+    crossOrigin: "anonymous",
+  });
+};
 
 interface BaseLayoutProps {
   readonly locale: string;

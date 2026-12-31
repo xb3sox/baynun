@@ -20,9 +20,7 @@ vi.hoisted(() => {
 
 vi.mock("next/root-params", () => ({ locale: () => Promise.resolve("en") }));
 
-// Only a Next build knows its font loader.
 vi.mock("~/modules/marketing/home/fonts", () => ({
-  alanSans: { variable: "" },
   preloadHeadlineFont: () => undefined,
 }));
 

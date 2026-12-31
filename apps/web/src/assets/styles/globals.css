@@ -187,6 +187,16 @@ html:has(:is([data-home], [data-page]))
     padding: 18px 20px 0;
   }
 
+  /* On a phone the page's own opening text stays the biggest text on screen:
+     the card's comes only once scripts have run. */
+  @media (width < 40rem) {
+    [data-testid="consent-banner-description"] {
+      font-size: 13px;
+      line-height: 18px;
+      text-wrap: balance;
+    }
+  }
+
   > [data-testid="consent-banner-footer"] {
     flex-flow: row wrap;
     justify-content: flex-start;

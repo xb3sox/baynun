@@ -314,7 +314,7 @@ One exception: on the closing band, the last phrase of the closing line runs int
 | IBM Plex Sans Arabic      | `IBMPlexSansArabic-{Regular,Medium,Bold}.woff2` | `apps/web/src/modules/common/layout/base.tsx`                     | 400, 500, 700 |
 | Geist                     | `Geist-Latin.woff2`, `Geist-LatinExt.woff2`     | `base.tsx`, `apps/web/src/assets/styles/globals.css`              | variable      |
 | Source Code Pro           | `SourceCodePro-Medium.woff2`                    | `base.tsx`                                                        | 500           |
-| Alan Sans                 | `AlanSans-Latin.woff2`, `AlanSans-Arabic.woff2` | `apps/web/src/modules/marketing/home/fonts.ts`, `home.module.css` | 500           |
+| Alan Sans                 | `AlanSans-Latin.woff2`, `AlanSans-Arabic.woff2` | `apps/web/src/modules/marketing/home/fonts.ts`, `site.module.css` | 500           |
 | IBM Plex Sans Arabic Bold | `IBMPlexSansArabic-Bold.ttf`                    | share images only                                                 | 700           |
 
 Emails use Segoe UI, then Arial, from the reader's device. The widget uses the device's own fonts for code.

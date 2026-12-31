@@ -68,9 +68,7 @@ vi.mock("~/modules/marketing/demo/actions", () => ({
 vi.mock("~/modules/marketing/demo/verify-email", () => ({
   VerifyEmail: ({ email }: { email: string }) => <p>{email}</p>,
 }));
-// Only a Next build knows its font loader.
 vi.mock("~/modules/marketing/home/fonts", () => ({
-  alanSans: { variable: "" },
   preloadHeadlineFont: () => undefined,
 }));
 vi.mock("~/modules/marketing/focused/legal-line", () => ({

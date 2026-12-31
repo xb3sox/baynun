@@ -1,3 +1,5 @@
+import { preload } from "react-dom";
+
 import { config } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 
@@ -10,7 +12,7 @@ import { getMetadata, seoOptions } from "~/lib/metadata";
 import { toAbsoluteUrl } from "~/lib/seo";
 import { Faq } from "~/modules/marketing/home/faq";
 import { FAQ_ITEMS, faqAnswerKey } from "~/modules/marketing/home/faq-items";
-import { alanSans, preloadHeadlineFont } from "~/modules/marketing/home/fonts";
+import { FILMS } from "~/modules/marketing/home/films";
 import { HashScroll } from "~/modules/marketing/home/hash-scroll";
 import { Hero } from "~/modules/marketing/home/hero";
 import { HomeShell } from "~/modules/marketing/home/home-shell";
@@ -72,6 +74,8 @@ const JsonLd = async () => {
   );
 };
 
+const FIRST_POSTER = FILMS[0]?.poster.src ?? "";
+
 /** Placeholder heights in px (phone, tablet, desktop), close to the real ones. */
 const room = (phone: number, tablet: number, desktop: number) =>
   ({
@@ -89,11 +93,13 @@ const room = (phone: number, tablet: number, desktop: number) =>
  * Every section after the opening is `Deferred`: hash links scroll by the
  * placeholder heights before the sections render.
  */
-export default async function HomePage() {
-  preloadHeadlineFont(await getLocale());
+export default function HomePage() {
+  // The biggest thing on a phone. Asked for here, it goes out with the first
+  // fonts and styles; from the row itself it waits behind the other weights.
+  preload(FIRST_POSTER, { as: "image", fetchPriority: "high" });
 
   return (
-    <HomeShell className={cn(site.site, styles.home, alanSans.variable)}>
+    <HomeShell className={cn(site.site, styles.home)}>
       <JsonLd />
       <Hero />
       <HashScroll />

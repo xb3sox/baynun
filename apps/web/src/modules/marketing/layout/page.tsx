@@ -1,7 +1,7 @@
 import { cn } from "@workspace/ui";
 
 import { getLocale } from "~/lib/i18n";
-import { alanSans, preloadHeadlineFont } from "~/modules/marketing/home/fonts";
+import { preloadHeadlineFont } from "~/modules/marketing/home/fonts";
 
 import styles from "./page.module.css";
 import site from "./site.module.css";
@@ -24,7 +24,7 @@ export const SitePage = async ({
     <div
       {...props}
       data-page
-      className={cn(site.site, styles.page, alanSans.variable, className)}
+      className={cn(site.site, styles.page, className)}
     />
   );
 };
