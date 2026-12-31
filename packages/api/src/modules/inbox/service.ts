@@ -1963,6 +1963,12 @@ export async function retryMessageSend(
       // Rolls back: the message keeps its earlier failure.
       if (!queued.queued) throw policyConflict(queued.code);
     }
+    // Sent again by this person: their reply.
+    await clearAnsweredAlerts(tx, {
+      workspaceId: actor.workspaceId,
+      conversationId,
+      userId: actor.userId,
+    });
     await audit(
       actor,
       "conversation.retry_send",
