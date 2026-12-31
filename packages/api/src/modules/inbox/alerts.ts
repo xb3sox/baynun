@@ -180,7 +180,8 @@ export async function alertCustomerReply(
           and ${notification.resourceRef} = ${conversationId}
           and ${notification.readAt} is null
           and ${isConversationAlert}
-          ${assigneeId ? sql`` : sql`and ${notification.title} <> ${CONVERSATION_ALERT_TITLES.assigned}`}
+          and (${member.userId} = ${assigneeId}
+            or ${notification.title} <> ${CONVERSATION_ALERT_TITLES.assigned})
           and not exists (select 1 from ${notificationRead}
             where ${notificationRead.notificationId} = ${notification.id}
               and ${notificationRead.userId} = ${member.userId}))`,
@@ -192,10 +193,12 @@ export async function alertCustomerReply(
       and(
         eq(member.organizationId, workspaceId),
         sql`not coalesce(${user.banned}, false)`,
-        assigneeId ? eq(member.userId, assigneeId) : undefined,
       ),
     );
-  if (readers.every((reader) => reader.hasUnread)) return;
+  const audience = assigneeId
+    ? readers.filter((reader) => reader.userId === assigneeId)
+    : readers;
+  if (audience.every((reader) => reader.hasUnread)) return;
   const [alert] = await tx
     .insert(notification)
     .values({
@@ -206,7 +209,8 @@ export async function alertCustomerReply(
     })
     .returning({ id: notification.id });
   if (!alert) throw new Error("Failed to store the alert");
-  // Whoever has not looked yet keeps the alert they have.
+  // Whoever has not looked yet keeps the alert they have. That includes those
+  // who see the alerts only once the conversation loses its assignee.
   const alerted = readers.filter((reader) => reader.hasUnread);
   if (alerted.length === 0) return;
   await tx.insert(notificationRead).values(
