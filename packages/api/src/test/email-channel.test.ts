@@ -51,7 +51,13 @@ import {
 import { recordVisitorMessage } from "../modules/escalation/handoff";
 import { createEscalationRouter } from "../modules/escalation/webhook";
 import { onError } from "../utils/on-error";
-import { handedOff, staffStateOf, withAgentStatus } from "./staff-alerts";
+import {
+  handedOff,
+  MEDIA_NOTICE,
+  mediaNoticesOf,
+  staffStateOf,
+  withAgentStatus,
+} from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -828,6 +834,50 @@ describe("Issue #108: email channel", () => {
       expect(await alerts()).toEqual([]);
       await write();
       expect(await alerts()).toEqual([replied]);
+    },
+  );
+
+  it.each([
+    { title: "with only a subject", subject: "Invoice", content: "Invoice" },
+    { title: "with only a file", hasAttachments: true, content: "[file]" },
+  ])(
+    "hands an email $title to staff once (issue #1062)",
+    async ({ title: _title, content, ...parts }) => {
+      const mail = (id: string) => ({
+        ...parts,
+        from: `file-${id}-${content.length}-${RUN_ID}@example.com`,
+        text: "",
+        messageId: `<file-${id}-${content.length}-${RUN_ID}@mail.example.com>`,
+      });
+      const receive = async (id: string) => {
+        const stored = await json<{ conversationId: string }>(
+          postInbound(token, mail(id)),
+          200,
+        );
+        await json(postInbound(token, mail(id)), 200);
+        return stored.conversationId;
+      };
+      const live = await receive("live");
+      expect((await messagesOf(live))[0]).toMatchObject({
+        senderType: "visitor",
+        content,
+      });
+      expect(await staffStateOf(live)).toEqual(handedOff("media_only"));
+      expect(await mediaNoticesOf(live)).toHaveLength(1);
+      // Like any AI reply here, the notice is a draft until staff approve it.
+      const notice = (await messagesOf(live)).find(
+        (m) => m.senderType === "agent",
+      );
+      expect(notice!.metadata?.email).toMatchObject({ state: "draft" });
+      expect(Object.values(MEDIA_NOTICE)).toContain(notice!.content);
+
+      let paused = "";
+      await withAgentStatus(agentA, "paused", async () => {
+        paused = await receive("paused");
+      });
+      expect(await staffStateOf(paused)).toEqual(handedOff("agent_not_live"));
+      expect(spy.modelCalls).toHaveLength(0);
+      expect(spy.sent).toHaveLength(0);
     },
   );
 

@@ -3,9 +3,10 @@
  * into one normalized email. Two shapes are accepted:
  *
  * - JSON: `{ from, to?, subject?, text, messageId, inReplyTo?, references?,
- *   autoSubmitted? }` (any provider, mapped by a relay);
+ *   autoSubmitted?, hasAttachments? }` (any provider, mapped by a relay);
  * - form fields as SendGrid Inbound Parse posts them: `from`, `to`,
- *   `subject`, `text` (or `html` for HTML-only emails) and the raw
+ *   `subject`, `text` (or `html` for HTML-only emails), `attachments` (how
+ *   many) and the raw
  *   `headers` block (Message-ID, In-Reply-To, References, Auto-Submitted
  *   are read from it).
  */
@@ -22,7 +23,7 @@ export interface InboundEmail {
   from: string;
   fromName: string | null;
   subject: string;
-  /** The new text of the email: quoted history removed. */
+  /** The new text of the email: quoted history removed. May be empty. */
   text: string;
   /** Message-ID with angle brackets. */
   messageId: string;
@@ -46,6 +47,7 @@ const jsonEmailSchema = z.object({
     .union([z.string().max(20_000), z.array(z.string().max(998)).max(200)])
     .optional(),
   autoSubmitted: z.string().max(100).optional(),
+  hasAttachments: z.boolean().optional(),
 });
 
 const formEmailSchema = z.object({
@@ -54,6 +56,7 @@ const formEmailSchema = z.object({
   text: z.string().max(1_000_000).default(""),
   html: z.string().max(1_000_000).default(""),
   headers: z.string().max(200_000),
+  attachments: z.coerce.number().catch(0),
 });
 
 const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -208,6 +211,7 @@ function finish(input: {
   inReplyTo?: string;
   references?: string | string[];
   autoSubmitted?: string;
+  hasAttachments?: boolean;
 }): InboundEmail | null {
   const mailbox = parseMailbox(input.from);
   const messageId = input.messageId
@@ -215,12 +219,14 @@ function finish(input: {
     : null;
   if (!mailbox || !messageId) return null;
   const text = stripQuotedReply(input.text).slice(0, MAX_EMAIL_TEXT_CHARS);
-  if (!text) return null;
+  const subject = (input.subject ?? "").trim().slice(0, MAX_SUBJECT_CHARS);
+  // Without text, a subject or a file is still something staff must see.
+  if (!text && !subject && !input.hasAttachments) return null;
   const [inReplyTo] = parseMessageIds(input.inReplyTo);
   return {
     from: mailbox.address,
     fromName: mailbox.name,
-    subject: (input.subject ?? "").trim().slice(0, MAX_SUBJECT_CHARS),
+    subject,
     text,
     messageId,
     inReplyTo: inReplyTo ?? null,
@@ -257,5 +263,6 @@ export function parseInboundEmail(
       (precedence === "bulk" || precedence === "auto_reply"
         ? precedence
         : undefined),
+    hasAttachments: parsed.data.attachments > 0,
   });
 }

@@ -34,6 +34,7 @@ import {
   handOffUnanswered,
   recordVisitorMessage,
 } from "../../escalation/handoff";
+import { handOffMediaOnly } from "../../escalation/notice";
 import { assertNoReplyCollision } from "../../inbox/collision";
 import { enqueueConversationCreated } from "../../webhooks/outbox";
 import {
@@ -289,7 +290,7 @@ export async function storeInboundEmail(
     const recorded = await recordVisitorMessage({
       workspaceId: channel.workspaceId,
       conversationId,
-      content: email.text,
+      content: email.text || email.subject || "[file]",
       providerMessageId,
       metadata: {
         email: {
@@ -375,18 +376,28 @@ export async function runEmailAiTurn(
     return;
   }
 
-  const res = await executeGroundedChatTurn({
-    foundAgent,
-    workspaceId: channel.workspaceId,
-    visitorId: "",
-    channel: "email",
-    conversationId: stored.conversationId,
-    recordedVisitorMessage: stored.recorded,
-    messages: [{ role: "user", content: stored.email.text }],
-    waitUntil: deps.waitUntil,
-  });
-  // The reply is persisted when the stream completes.
-  await res.text();
+  if (stored.email.text) {
+    const res = await executeGroundedChatTurn({
+      foundAgent,
+      workspaceId: channel.workspaceId,
+      visitorId: "",
+      channel: "email",
+      conversationId: stored.conversationId,
+      recordedVisitorMessage: stored.recorded,
+      messages: [{ role: "user", content: stored.email.text }],
+      waitUntil: deps.waitUntil,
+    });
+    // The reply is persisted when the stream completes.
+    await res.text();
+  } else {
+    await handOffMediaOnly({
+      workspaceId: channel.workspaceId,
+      conversationId: stored.conversationId,
+      channel: "email",
+      recorded: stored.recorded,
+      agentLanguage: foundAgent.branding?.language,
+    });
+  }
 
   const drafted = await draftPendingReplies(channel, stored);
   if (channel.replyMode !== "auto") return;
