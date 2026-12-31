@@ -447,6 +447,7 @@ describe("Phase 3 Slice 1: Tamper-Evident Audit Log, Rate/Spend Controls & Ragas
       await recordAuditEvent({
         ...base,
         workspaceId: orgBId,
+        resourceId: "other-workspace",
         actorType: "user",
       });
 
@@ -465,8 +466,8 @@ describe("Phase 3 Slice 1: Tamper-Evident Audit Log, Rate/Spend Controls & Ragas
           .object({
             events: z.array(
               z.object({
-                workspaceId: z.string(),
-                actorType: z.string(),
+                resourceId: z.string(),
+                actor: z.object({ kind: z.string() }),
                 createdAt: z.string(),
               }),
             ),
@@ -478,8 +479,8 @@ describe("Phase 3 Slice 1: Tamper-Evident Audit Log, Rate/Spend Controls & Ragas
       const byOwner = await eventsOf({ actorId: ownerAUserId });
       expect(byOwner).toHaveLength(1);
       expect(byOwner[0]).toMatchObject({
-        workspaceId: orgAId,
-        actorType: "user",
+        resourceId: agentAId,
+        actor: { kind: "person" },
       });
       expect(await eventsOf({ actorId: "someone-else" })).toEqual([]);
 

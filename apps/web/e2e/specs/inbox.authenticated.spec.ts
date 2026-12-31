@@ -390,7 +390,8 @@ test("giving back an open question warns, and Reply first goes to the reply box"
     });
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(localized(routes.inbox.conversation(conversationId)));
-    await page.getByRole("button", { name: "Give back to agent" }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Give back to agent" }).click();
     const dialog = page.getByRole("dialog", {
       name: "Give back without replying?",
     });
