@@ -25,9 +25,15 @@ test("ar: a field error is shown inline, in Arabic, and tied to its input", asyn
   });
   await page.goto(localized(pathsConfig.auth.login, "ar"));
 
+  // The password first: once it has hydrated, the form keeps the email too.
+  await fillPasswordWhenHydrated(
+    page,
+    page.locator("#password-login-password"),
+    "placeholder-only",
+    "إظهار كلمة المرور",
+  );
   const email = page.locator("#password-login-email");
   await email.fill("not-an-email");
-  await page.locator("#password-login-password").fill("placeholder-only");
   await page.locator("#password-login-form button[type='submit']").click();
 
   // The inline (localized) error, not the browser's own validation bubble.

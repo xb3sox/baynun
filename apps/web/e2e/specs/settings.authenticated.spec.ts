@@ -113,7 +113,12 @@ test("a section of Integrations and Automation has its own address", async ({
       await expect(page).toHaveURL(
         new RegExp(`/en${escape(route)}\\?tab=${address}$`),
       );
-      await page.reload();
+      // Not page.reload(): in Firefox that adds a step to the history, on a
+      // blank page too, and Back then only undoes the reload.
+      await Promise.all([
+        page.waitForEvent("load"),
+        page.evaluate(() => location.reload()),
+      ]);
       await expect(tab).toHaveAttribute("aria-selected", "true");
       await page.goBack();
       await expect(
