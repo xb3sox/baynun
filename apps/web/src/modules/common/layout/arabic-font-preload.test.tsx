@@ -5,7 +5,9 @@ import { ArabicFontPreload } from "./arabic-font-preload";
 import { preloadBodyFont } from "./base";
 
 const route = vi.hoisted(() => ({ part: null as string | null }));
-const preload = vi.hoisted(() => vi.fn<(href: string) => void>());
+const preload = vi.hoisted(() =>
+  vi.fn<(href: string, options?: { fetchPriority?: string }) => void>(),
+);
 
 vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
@@ -22,6 +24,10 @@ const loaded = (locale: string, part: string | null) => {
   route.part = part;
   renderToStaticMarkup(<ArabicFontPreload locale={locale} fonts={FONTS} />);
   return preload.mock.calls.map(([href]) => href);
+};
+const priorities = (locale: string, part: string | null) => {
+  loaded(locale, part);
+  return preload.mock.calls.map(([, options]) => options?.fetchPriority);
 };
 
 describe("Arabic font files", () => {
@@ -48,6 +54,22 @@ describe("Arabic font files", () => {
       expect(loaded("en", part)).toEqual([]);
     },
   );
+
+  it("let the medium weight of a public Arabic page wait for the first paint", () => {
+    expect(priorities("ar", "(marketing)")).toEqual([
+      undefined,
+      "low",
+      undefined,
+    ]);
+  });
+
+  it.each([
+    ["ar", "auth"],
+    ["ar", "dashboard"],
+    ["en", "dashboard"],
+  ])("hold no weight back on %s %s", (locale, part) => {
+    expect(priorities(locale, part)).toEqual([undefined, undefined, undefined]);
+  });
 
   it("send the body text's weight ahead on Arabic pages only", () => {
     preloadBodyFont("en");
