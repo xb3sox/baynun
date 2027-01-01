@@ -336,8 +336,9 @@ test("WhatsApp shows as coming soon and cannot be connected while its flag is of
           .getByText(soon, { exact: true }),
       ).toBeVisible();
       await link.click();
-      await expect(page.getByText(soon, { exact: true })).toBeVisible();
+      // Its own page first: the list behind it says "soon" several times.
       await expect(page.getByText(body, { exact: false })).toBeVisible();
+      await expect(page.getByText(soon, { exact: true })).toBeVisible();
     }
     await expect(
       page.getByRole("link", { name: /Connect WhatsApp|اربط واتساب/ }),

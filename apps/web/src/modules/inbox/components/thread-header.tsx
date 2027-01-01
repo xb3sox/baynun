@@ -261,7 +261,7 @@ export function ThreadHeader({
             }
             focusableWhenDisabled
             // On a phone the waiting state needs the room.
-            className={cn(disabledStyle, "max-sm:px-2 max-[23rem]:px-1.5")}
+            className={cn(disabledStyle, "max-sm:px-2 max-[25rem]:px-1.5")}
             disabled={busy}
             onClick={actionItems[layout.primary].run}
           >
@@ -472,7 +472,7 @@ export function ThreadBar({
   return (
     <header
       className={cn(
-        "flex min-h-16 shrink-0 flex-wrap items-center gap-1 border-b px-1 lg:gap-2 lg:px-5",
+        "flex min-h-16 shrink-0 flex-wrap items-center gap-1 border-b px-1 max-sm:gap-0.5 lg:gap-2 lg:px-5",
         className,
       )}
     >

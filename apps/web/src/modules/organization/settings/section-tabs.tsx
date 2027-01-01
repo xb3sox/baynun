@@ -12,7 +12,7 @@ export interface SectionTab<T extends string> {
 
 /** On a phone its line runs from edge to edge, like the lists below it. */
 const TAB_ROW =
-  "w-full gap-6 max-sm:gap-4 max-md:-mx-4 max-md:w-auto max-md:px-4 sm:max-md:-mx-6 sm:max-md:px-6";
+  "w-full gap-6 max-sm:gap-4 max-[22rem]:gap-2 max-md:-mx-4 max-md:w-auto max-md:px-4 sm:max-md:-mx-6 sm:max-md:px-6";
 
 /**
  * The sections of one settings page, as on Settings → Team. Its children are
@@ -50,7 +50,7 @@ export function SectionTabs<T extends string>({
           <TabsTrigger
             key={tab.id}
             value={tab.id}
-            className="group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:px-0 group-data-[variant=line]/tabs-list:hover:bg-transparent max-sm:before:absolute max-sm:before:-inset-x-2 max-sm:before:inset-y-0"
+            className="group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:px-0 group-data-[variant=line]/tabs-list:hover:bg-transparent max-sm:before:absolute max-sm:before:-inset-x-2 max-sm:before:inset-y-0 max-[22rem]:before:-inset-x-1"
           >
             {tab.label}
           </TabsTrigger>
