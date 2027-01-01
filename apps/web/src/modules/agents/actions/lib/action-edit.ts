@@ -14,6 +14,8 @@ import type { AgentAction } from "./actions-api";
 
 const AUTH = "authorization";
 const BEARER = /^Bearer \{\{secret:([^{}]+)\}\}$/;
+/** In a header a detail is `{{arg:seats}}`; in the address and body `{{seats}}`. */
+const ARG = "arg:";
 
 /** What an edit changed. The machine name and the on/off switch never do. */
 export type ActionPatch = Partial<Omit<ActionPayload, "name" | "enabled">>;
@@ -85,10 +87,10 @@ function configFrom(
   const nextHeaders = headersFrom(draft, headers, names);
   const placed = new Set([
     ...placeholders(url),
-    ...placeholders(JSON.stringify([body, nextHeaders])),
+    ...sentKeys([body, nextHeaders]),
   ]);
   // A detail the saved action never sent stays unsent.
-  const before = new Set(placeholders(JSON.stringify(config)));
+  const before = new Set(sentKeys(config));
   const missing = draft.params
     .filter(({ saved }) => !saved || before.has(saved.key))
     .map(({ key }) => key.trim())
@@ -113,7 +115,17 @@ function configFrom(
   };
 }
 
-/** The saved headers, with another key (or none) in place of ours. */
+/** The details a saved part sends, whichever way it names them. */
+function sentKeys(part: unknown): string[] {
+  return placeholders(JSON.stringify(part)).map((key) =>
+    key.startsWith(ARG) ? key.slice(ARG.length) : key,
+  );
+}
+
+/**
+ * The saved headers with the new names, without those that used a removed
+ * detail, and with another key (or none) in place of ours.
+ */
 function headersFrom(
   draft: ActionDraft,
   saved: Record<string, string> | undefined,
@@ -121,7 +133,10 @@ function headersFrom(
 ): Record<string, string> | undefined {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(saved ?? {})) {
-    headers[name] = renameText(value, names);
+    const isGone = placeholders(value).some(
+      (key) => key.startsWith(ARG) && names.get(key.slice(ARG.length)) === null,
+    );
+    if (!isGone) headers[name] = renameText(value, names, ARG);
   }
   if (draft.secretName !== secretNameOf({ config: { headers: saved } })) {
     const name =
@@ -146,10 +161,15 @@ function renamedKeys(
   );
 }
 
-function renameText(text: string, names: Map<string, string | null>): string {
+function renameText(
+  text: string,
+  names: Map<string, string | null>,
+  prefix = "",
+): string {
   return text.replace(PLACEHOLDER, (whole, key: string) => {
-    const name = names.get(key);
-    return name ? `{{${name}}}` : whole;
+    if (!key.startsWith(prefix)) return whole;
+    const name = names.get(key.slice(prefix.length));
+    return name ? `{{${prefix}${name}}}` : whole;
   });
 }
 

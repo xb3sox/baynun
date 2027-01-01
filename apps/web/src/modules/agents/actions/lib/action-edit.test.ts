@@ -31,7 +31,7 @@ const RICH: AgentAction = {
     allowedHosts: ["*.example.com"],
     headers: {
       authorization: "Bearer {{secret:CRM_API_KEY}}",
-      "X-Seats": "{{seats}}",
+      "X-Seats": "{{arg:seats}}",
     },
     bodyTemplate: {
       booking: { contact: "{{phone}}", tags: ["web", "{{phone}}"] },
@@ -143,7 +143,7 @@ describe("buildActionPatch", () => {
     const seats = edit(RICH, {
       params: rows(RICH, "seats", { key: "people" }),
     });
-    expect(seats.config?.headers?.["X-Seats"]).toBe("{{people}}");
+    expect(seats.config?.headers?.["X-Seats"]).toBe("{{arg:people}}");
     expect(seats.config?.bodyTemplate).toEqual(RICH.config.bodyTemplate);
   });
 
@@ -155,6 +155,24 @@ describe("buildActionPatch", () => {
       booking: { tags: ["web"] },
       source: "baynun",
     });
+  });
+
+  it("takes a removed detail's header out, and keeps the others", () => {
+    const params = draftFromAction(RICH).params.filter(
+      ({ key }) => key !== "seats",
+    );
+    expect(edit(RICH, { params }).config?.headers).toEqual({
+      authorization: "Bearer {{secret:CRM_API_KEY}}",
+    });
+  });
+
+  it("does not add a detail that a header already sends", () => {
+    const action = {
+      ...RICH,
+      config: { ...RICH.config, bodyTemplate: { seats: "{{seats}}" } },
+    };
+    const patch = edit(action, { method: "GET", isWrite: false });
+    expect(patch.config?.urlTemplate).toBe(RICH.config.urlTemplate);
   });
 
   it("drops the old limits only when the type changes", () => {
@@ -191,7 +209,7 @@ describe("buildActionPatch", () => {
     const patch = edit(RICH, { secretName: "NEW_KEY" });
     expect(patch.config?.headers).toEqual({
       authorization: "Bearer {{secret:NEW_KEY}}",
-      "X-Seats": "{{seats}}",
+      "X-Seats": "{{arg:seats}}",
     });
     expect(patch.config).not.toHaveProperty("secretId");
   });
