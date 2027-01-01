@@ -11,6 +11,7 @@ import { FooterNavigation } from "~/modules/marketing/layout/footer/navigation";
 
 import type { ReactNode } from "react";
 
+vi.mock("../../env.client", () => ({ default: {} }));
 vi.mock("@workspace/i18n", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useTranslation: () => ({

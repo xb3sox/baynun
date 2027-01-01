@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   mayPublish: true,
 }));
 
+vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("@workspace/i18n", async (original) => ({
   ...(await original<object>()),
   useTranslation: () => ({

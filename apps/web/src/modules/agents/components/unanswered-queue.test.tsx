@@ -28,6 +28,7 @@ const toast = vi.hoisted(() => vi.fn<(toast: Toast) => void>());
 // Opening sheets and menus in jsdom runs past the defaults on a busy runner.
 vi.setConfig({ testTimeout: 20_000 });
 
+vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en/dashboard/acme/agents/agent-1/knowledge/unanswered",
   useParams: () => ({ locale: "en" }),

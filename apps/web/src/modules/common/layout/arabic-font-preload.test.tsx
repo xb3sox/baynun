@@ -7,6 +7,7 @@ import { preloadBodyFont } from "./base";
 const route = vi.hoisted(() => ({ part: null as string | null }));
 const preload = vi.hoisted(() => vi.fn<(href: string) => void>());
 
+vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 vi.mock("next/navigation", () => ({
   useSelectedLayoutSegment: () => route.part,

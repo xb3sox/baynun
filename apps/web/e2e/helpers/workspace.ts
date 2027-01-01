@@ -16,19 +16,22 @@ export interface E2eWorkspace {
 /**
  * A fresh workspace and one agent through the API, removed afterwards (in
  * `finally`, so a failing test leaves nothing behind). Same flow the shell
- * spec uses.
+ * spec uses. The letter tiles take their colour from the name: `hasFixedNames`
+ * keeps the random id out of it, for specs that compare colours.
  */
 export const withWorkspace = async (
   page: Page,
   label: string,
   run: (workspace: E2eWorkspace) => Promise<void>,
+  { hasFixedNames = false }: { hasFixedNames?: boolean } = {},
 ) => {
   await page.goto(localized("/"));
   const runId = Date.now().toString(36) + Math.floor(Math.random() * 1e3);
   const slug = `e2e-${label}-${runId}`;
+  const nameId = hasFixedNames ? "visual" : runId;
   const origin = new URL(page.url()).origin;
   const created = await page.request.post("/api/auth/organization/create", {
-    data: { name: `E2E ${label} ${runId}`, slug },
+    data: { name: `E2E ${label} ${nameId}`, slug },
     headers: { origin },
   });
   expect(
@@ -39,7 +42,7 @@ export const withWorkspace = async (
   try {
     const agentSlug = `${label}-${runId}`;
     const agent = await page.request.post(`/api/organizations/${id}/agents`, {
-      data: { name: `Bot ${runId}`, slug: agentSlug },
+      data: { name: `Bot ${nameId}`, slug: agentSlug },
       headers: { origin },
     });
     expect(agent.status()).toBe(201);

@@ -15,6 +15,7 @@ const { allowed, addAgentDomain } = vi.hoisted(() => ({
   addAgentDomain: vi.fn<(org: string, agent: string, host: string) => void>(),
 }));
 
+vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) =>

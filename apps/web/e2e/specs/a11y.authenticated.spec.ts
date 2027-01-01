@@ -58,16 +58,22 @@ const SUITES: readonly RouteSuite[] = [
     checkLatin: true,
     baseline: "dashboard",
     withRoutes: (page, label, run) =>
-      withWorkspace(page, label, async (workspace) =>
-        run(await seedRoutes(page, workspace)),
+      withWorkspace(
+        page,
+        label,
+        async (workspace) => run(await seedRoutes(page, workspace)),
+        { hasFixedNames: true },
       ),
   },
   {
     subject: "visitor routes",
     checkLatin: true,
     withRoutes: (page, label, run) =>
-      withWorkspace(page, label, (workspace) =>
-        withVisitorRoutes(page, workspace, run),
+      withWorkspace(
+        page,
+        label,
+        (workspace) => withVisitorRoutes(page, workspace, run),
+        { hasFixedNames: true },
       ),
   },
   {
