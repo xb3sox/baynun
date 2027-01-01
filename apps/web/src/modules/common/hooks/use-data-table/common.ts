@@ -21,14 +21,19 @@ interface CommonProps {
   debounceMs?: number;
 }
 
+/**
+ * The filters by column. As an update (`isUpdate`), a column without a filter
+ * is `null`: updates are debounced, so the last one has to clear every filter
+ * removed since the first.
+ */
 const getFiltersFromColumnFilters = <TData extends RowData>({
   columnFilters,
-  previousColumnFilters,
   filterableColumns,
+  isUpdate = false,
 }: {
   columnFilters: ColumnFiltersState;
-  previousColumnFilters?: ColumnFiltersState;
   filterableColumns: ColumnDef<DataTableFeatures, TData>[];
+  isUpdate?: boolean;
 }) => {
   const filterUpdates = columnFilters.reduce<
     Record<string, string | string[] | null>
@@ -39,10 +44,8 @@ const getFiltersFromColumnFilters = <TData extends RowData>({
     return acc;
   }, {});
 
-  for (const prevFilter of previousColumnFilters ?? []) {
-    if (!columnFilters.some((filter) => filter.id === prevFilter.id)) {
-      filterUpdates[prevFilter.id] = null;
-    }
+  for (const { id } of isUpdate ? filterableColumns : []) {
+    if (id && !(id in filterUpdates)) filterUpdates[id] = null;
   }
 
   return filterUpdates;

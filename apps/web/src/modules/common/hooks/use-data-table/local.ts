@@ -126,8 +126,8 @@ export function useLocalDataTable<
         debouncedSetFilters(
           getFiltersFromColumnFilters({
             columnFilters: next,
-            previousColumnFilters: prev,
             filterableColumns,
+            isUpdate: true,
           }),
         );
         return next;
