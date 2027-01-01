@@ -114,6 +114,8 @@ const readBodySchema = z.object({ throughMessageId: id.nullable() });
 const messageBodySchema = z
   .object({
     content: z.string().trim().min(1).max(4000),
+    // Optional while clients from before #1283 are still open.
+    draftId: z.uuid().toLowerCase().optional(),
     // Telegram extras (refused on other channels): a photo Telegram fetches
     // itself, captioned with the content, and inline keyboard buttons.
     imageUrl: z
@@ -372,14 +374,16 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
     async (c) => {
       const actor = actorOf(c);
       // Collision fields (issue #517) and `translate` (issue #516).
-      const { content, imageUrl, buttons, ...options } = c.req.valid("json");
-      const saved = await sendStaffReply(
+      const { content, draftId, imageUrl, buttons, ...options } =
+        c.req.valid("json");
+      const { saved, replayed } = await sendStaffReply(
         actor,
         c.req.param("conversationId"),
-        { content, imageUrl, buttons },
+        { content, draftId, imageUrl, buttons },
         options,
       );
-      return c.json({ message: await pushChannelReply(actor, saved) }, 201);
+      const message = replayed ? saved : await pushChannelReply(actor, saved);
+      return c.json({ message }, 201);
     },
   )
   .post(
@@ -440,6 +444,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
             actorOf(c),
             c.req.param("conversationId"),
             c.req.valid("json").content,
+            c.req.valid("json").draftId,
           ),
         },
         201,

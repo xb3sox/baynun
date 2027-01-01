@@ -745,6 +745,58 @@ describe("Issue #55: inbox module", () => {
     );
   }, 30_000);
 
+  it.each(["messages", "notes"] as const)(
+    "stores one %s draft across retries, even when requests overlap (#1283)",
+    async (route) => {
+      const conv = await seedConversation(orgA, { status: "human_handling" });
+      const path = `/conversations/${conv.id}/${route}`;
+      const draft = { content: "مرحبا", draftId: crypto.randomUUID() };
+      const send = (body = draft, actor = staffA) =>
+        json<{ message: { id: string; senderRef: string } }>(
+          call(actor, "POST", inbox(orgA) + path, body),
+          201,
+        );
+
+      const [first, concurrent] = await Promise.all([send(), send()]);
+      expect(concurrent.message.id).toBe(first.message.id);
+      // The response was lost. Another try returns the stored message.
+      expect((await send()).message).toEqual(first.message);
+      const rows = await db
+        .select()
+        .from(message)
+        .where(eq(message.conversationId, conv.id));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        id: first.message.id,
+        senderType: route === "messages" ? "human" : "note",
+      });
+      expect(await auditActions(orgA, conv.id)).toEqual([
+        route === "messages" ? "conversation.reply" : "conversation.note",
+      ]);
+
+      const again = await send({ ...draft, draftId: crypto.randomUUID() });
+      expect(again.message.id).not.toBe(first.message.id);
+      const other = await send(draft, ownerA);
+      expect(other.message.senderRef).toBe(ownerA.id);
+      expect(other.message.id).not.toBe(first.message.id);
+      await json(call(ownerB, "POST", inbox(orgB) + path, draft), 404);
+      await json(call(ownerB, "POST", inbox(orgA) + path, draft), 403);
+    },
+    30_000,
+  );
+
+  it("refuses a changed payload under a used draft id (#1283)", async () => {
+    const conv = await seedConversation(orgA, { status: "human_handling" });
+    const base = `${inbox(orgA)}/conversations/${conv.id}`;
+    const draftId = crypto.randomUUID();
+    for (const route of ["messages", "notes"]) {
+      const send = (content: string) =>
+        call(staffA, "POST", `${base}/${route}`, { content, draftId });
+      await json(send("Hello"), 201);
+      expect((await send("Changed")).status).toBe(409);
+    }
+  }, 30_000);
+
   it("keeps notes out of the visitor read and model history; pages staff messages", async () => {
     const conv = await seedConversation(orgA, { status: "human_handling" });
     for (let i = 0; i < 5; i++) {

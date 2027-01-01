@@ -439,6 +439,7 @@ const mutations = {
       organizationId,
       conversationId,
       content,
+      draftId,
       internal,
       translate = false,
       extras,
@@ -447,6 +448,7 @@ const mutations = {
       organizationId: string;
       conversationId: string;
       content: string;
+      draftId: string;
       internal: boolean;
       /** Send the reply in the customer's language (issue #516). */
       translate?: boolean;
@@ -457,12 +459,13 @@ const mutations = {
         api.organizations[":id"].inbox.conversations[":conversationId"];
       const param = conversationParam(organizationId, conversationId);
       return internal
-        ? unwrap(route.notes.$post({ param, json: { content } }))
+        ? unwrap(route.notes.$post({ param, json: { content, draftId } }))
         : unwrap(
             route.messages.$post({
               param,
               json: {
                 content,
+                draftId,
                 ...extras,
                 ...collision,
                 ...(translate ? { translate } : {}),

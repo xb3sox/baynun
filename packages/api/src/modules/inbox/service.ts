@@ -3,6 +3,8 @@
  * the route; handling changes (takeover, resume AI, resolve, reopen) go only
  * through the handoff state machine in `../escalation/handoff`.
  */
+import { createHash } from "node:crypto";
+
 import {
   and,
   asc,
@@ -1650,6 +1652,66 @@ function assertTelegramExtrasAllowed(
 
 export interface StaffReplyInput extends TelegramReplyExtras {
   content: string;
+  draftId?: string;
+}
+
+const hashDraftParts = (parts: readonly unknown[]) =>
+  createHash("sha256").update(JSON.stringify(parts)).digest("base64url");
+
+/**
+ * The message primary key makes a draft unique without another table (#1283).
+ * Scope it on the server so the caller cannot choose an existing message id.
+ * The fingerprint covers what was typed before translation, salted with the
+ * draft UUID. A retry can have a newer collision baseline.
+ */
+function staffDraft(
+  actor: InboxActor,
+  conversationId: string,
+  kind: "human" | "note",
+  input: StaffReplyInput,
+  translate = false,
+) {
+  if (!input.draftId) return null;
+  const id = hashDraftParts([
+    actor.workspaceId,
+    conversationId,
+    actor.userId,
+    kind,
+    input.draftId,
+  ]);
+  const draftHash = hashDraftParts([
+    input.draftId,
+    input.content,
+    input.imageUrl,
+    input.buttons,
+    translate,
+  ]);
+
+  return {
+    id,
+    metadata: { draftHash },
+    // Check after assertConversation. Recheck under lock before inserting.
+    async findSaved(executor: AuditTx | typeof db) {
+      const [saved] = await executor
+        .select()
+        .from(message)
+        .where(
+          and(
+            eq(message.id, id),
+            eq(message.conversationId, conversationId),
+            eq(message.senderRef, actor.userId),
+            eq(message.senderType, kind),
+          ),
+        );
+      if (saved && saved.metadata?.draftHash !== draftHash) {
+        throw new HttpException(HttpStatusCode.CONFLICT, {
+          code: "message.draft_conflict",
+          message: "This draft was already sent with different content",
+        });
+      }
+      return saved;
+    },
+  };
 }
 
 /** A staff reply's collision check (issue #517) and translation (issue #516). */
@@ -1677,6 +1739,7 @@ export async function sendStaffReply(
 ) {
   const { content, imageUrl, buttons } = input;
   const { translate, ...collision } = options;
+  const draft = staffDraft(actor, conversationId, "human", input, translate);
   const extras: TelegramReplyExtras = {
     ...(imageUrl ? { imageUrl } : {}),
     ...(buttons && buttons.length > 0 ? { buttons } : {}),
@@ -1692,6 +1755,8 @@ export async function sendStaffReply(
       actor.workspaceId,
       conversationId,
     );
+    const saved = await draft?.findSaved(db);
+    if (saved) return { saved, replayed: true };
     assertTelegramExtrasAllowed(current.channel, hasExtras);
     await assertNoReplyCollision(
       db,
@@ -1715,6 +1780,9 @@ export async function sendStaffReply(
       conversationId,
       { lock: "no key update" },
     );
+    // A concurrent request may have committed while we translated.
+    const previous = await draft?.findSaved(tx);
+    if (previous) return { saved: previous, replayed: true };
     assertTelegramExtrasAllowed(row.channel, hasExtras);
     await assertNoReplyCollision(
       tx,
@@ -1741,12 +1809,14 @@ export async function sendStaffReply(
         ? await staffReplyEnvelope(tx, actor.workspaceId, conversationId)
         : null;
     const metadata = {
+      ...draft?.metadata,
       ...(hasExtras ? { telegram: extras } : {}),
       ...(email ? { email } : {}),
     };
     const [saved] = await tx
       .insert(message)
       .values({
+        id: draft?.id,
         conversationId,
         senderType: "human",
         senderRef: actor.userId,
@@ -1754,7 +1824,7 @@ export async function sendStaffReply(
         deliveryStatus: STORED_READ_CHANNELS.has(row.channel)
           ? "sent"
           : "pending",
-        ...(hasExtras || email ? { metadata } : {}),
+        ...(draft || hasExtras || email ? { metadata } : {}),
         createdAt: sql`clock_timestamp()`,
       })
       .returning();
@@ -1803,7 +1873,7 @@ export async function sendStaffReply(
       },
       tx,
     );
-    return saved;
+    return { saved, replayed: false };
   });
 }
 
@@ -2111,14 +2181,20 @@ export async function addInternalNote(
   actor: InboxActor,
   conversationId: string,
   content: string,
+  draftId?: string,
 ) {
+  const draft = staffDraft(actor, conversationId, "note", { content, draftId });
   return db.transaction(async (tx) => {
     await assertConversation(tx, actor.workspaceId, conversationId, {
-      lock: "key share",
+      lock: draft ? "no key update" : "key share",
     });
+    const previous = await draft?.findSaved(tx);
+    if (previous) return previous;
     const [saved] = await tx
       .insert(message)
       .values({
+        id: draft?.id,
+        metadata: draft?.metadata,
         conversationId,
         senderType: "note",
         senderRef: actor.userId,

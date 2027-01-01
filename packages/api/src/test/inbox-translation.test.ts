@@ -590,16 +590,17 @@ describe("Issue #516: two-way auto-translate", () => {
       });
       const path = `${inbox(orgA)}/conversations/${conv!.id}/messages`;
 
-      const { message: text } = await json<{
-        message: { content: string; deliveryStatus: string };
-      }>(
-        call(staff, "POST", path, {
-          content: "Yes, cash on delivery works.",
-          buttons: ["Track my order"],
-          translate: true,
-        }),
-        201,
-      );
+      const draft = {
+        draftId: crypto.randomUUID(),
+        content: "Yes, cash on delivery works.",
+        buttons: ["Track my order"],
+        translate: true,
+      };
+      const send = () =>
+        json<{
+          message: { id: string; content: string; deliveryStatus: string };
+        }>(call(staff, "POST", path, draft), 201);
+      const { message: text } = await send();
       expect(text).toMatchObject({
         content: "[ar] YES, CASH ON DELIVERY WORKS.",
         deliveryStatus: "sent",
@@ -616,6 +617,13 @@ describe("Issue #516: two-way auto-translate", () => {
           },
         },
       });
+
+      // Losing the HTTP response must not bill a second translation or
+      // deliver a second Telegram message (#1283).
+      const translations = fake.calls.length;
+      expect((await send()).message.id).toBe(text.id);
+      expect(fake.calls).toHaveLength(translations);
+      expect(botApi).toHaveLength(1);
 
       const imageUrl = "https://example.com/receipt.png";
       const { message: photo } = await json<{
