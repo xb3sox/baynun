@@ -20,7 +20,7 @@
     "fontSizes": []
   },
   "workspace-home": {
-    "colors": ["oklab(0.722794 0.0342419 -0.144883 / 0.2)"],
+    "colors": ["oklab(0.7228 0.0342 -0.1449 / 0.2)"],
     "radii": [],
     "fontSizes": []
   },
@@ -30,7 +30,7 @@
     "fontSizes": []
   },
   "inbox": {
-    "colors": ["oklab(0.576198 0.00421175 -0.019331 / 0.3)"],
+    "colors": ["oklab(0.5762 0.0042 -0.0193 / 0.3)"],
     "radii": [],
     "fontSizes": []
   },
@@ -50,39 +50,39 @@
     "fontSizes": []
   },
   "agent": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-knowledge": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-unanswered": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-behaviour": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-deploy": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-releases": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-settings": {
     "colors": [
-      "oklab(0.282797 0.0145659 -0.0668204 / 0.6)",
-      "oklab(0.302164 -0.0145787 -0.00202022)"
+      "oklab(0.2828 0.0146 -0.0668 / 0.6)",
+      "oklab(0.3022 -0.0146 -0.0020)"
     ],
     "radii": [],
     "fontSizes": []
@@ -108,7 +108,7 @@
     "fontSizes": []
   },
   "settings-billing": {
-    "colors": ["oklab(0.722794 0.0342419 -0.144883 / 0.2)"],
+    "colors": ["oklab(0.7228 0.0342 -0.1449 / 0.2)"],
     "radii": [],
     "fontSizes": []
   },
@@ -123,7 +123,7 @@
     "fontSizes": []
   },
   "settings-privacy": {
-    "colors": ["oklab(0.282797 0.0145659 -0.0668204 / 0.6)"],
+    "colors": ["oklab(0.2828 0.0146 -0.0668 / 0.6)"],
     "radii": [],
     "fontSizes": []
   },
@@ -138,7 +138,7 @@
     "fontSizes": []
   },
   "chat-workspace": {
-    "colors": ["oklab(0.576198 0.00421175 -0.019331 / 0.55)"],
+    "colors": ["oklab(0.5762 0.0042 -0.0193 / 0.55)"],
     "radii": [],
     "fontSizes": []
   }

@@ -20,7 +20,7 @@
     "fontSizes": []
   },
   "workspace-home": {
-    "colors": ["oklab(0.43509 0.0188909 -0.207725 / 0.2)"],
+    "colors": ["oklab(0.4351 0.0189 -0.2077 / 0.2)"],
     "radii": [],
     "fontSizes": []
   },
@@ -50,39 +50,39 @@
     "fontSizes": []
   },
   "agent": {
-    "colors": ["oklab(0.959454 -0.00788581 0.00314092)"],
+    "colors": ["oklab(0.9595 -0.0079 0.0031)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-knowledge": {
-    "colors": ["oklab(0.959454 -0.00788581 0.00314092)"],
+    "colors": ["oklab(0.9595 -0.0079 0.0031)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-unanswered": {
-    "colors": ["oklab(0.959454 -0.00788581 0.00314092)"],
+    "colors": ["oklab(0.9595 -0.0079 0.0031)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-behaviour": {
-    "colors": ["oklab(0.959454 -0.00788581 0.00314092)"],
+    "colors": ["oklab(0.9595 -0.0079 0.0031)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-deploy": {
-    "colors": ["oklab(0.959454 -0.00788581 0.00314092)"],
+    "colors": ["oklab(0.9595 -0.0079 0.0031)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-releases": {
-    "colors": ["oklab(0.959454 -0.00788581 0.00314092)"],
+    "colors": ["oklab(0.9595 -0.0079 0.0031)"],
     "radii": [],
     "fontSizes": []
   },
   "agent-settings": {
     "colors": [
-      "oklab(0.953498 0.00553012 -0.019298 / 0.6)",
-      "oklab(0.959454 -0.00788581 0.00314092)"
+      "oklab(0.9535 0.0055 -0.0193 / 0.6)",
+      "oklab(0.9595 -0.0079 0.0031)"
     ],
     "radii": [],
     "fontSizes": []
@@ -108,7 +108,7 @@
     "fontSizes": []
   },
   "settings-billing": {
-    "colors": ["oklab(0.43509 0.0188909 -0.207725 / 0.2)"],
+    "colors": ["oklab(0.4351 0.0189 -0.2077 / 0.2)"],
     "radii": [],
     "fontSizes": []
   },
@@ -123,7 +123,7 @@
     "fontSizes": []
   },
   "settings-privacy": {
-    "colors": ["oklab(0.953498 0.00553012 -0.019298 / 0.6)"],
+    "colors": ["oklab(0.9535 0.0055 -0.0193 / 0.6)"],
     "radii": [],
     "fontSizes": []
   },

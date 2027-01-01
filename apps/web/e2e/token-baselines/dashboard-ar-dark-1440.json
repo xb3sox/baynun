@@ -20,7 +20,7 @@
     "fontSizes": ["14px"]
   },
   "workspace-home": {
-    "colors": ["oklab(0.722794 0.0342419 -0.144883 / 0.2)"],
+    "colors": ["oklab(0.7228 0.0342 -0.1449 / 0.2)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
@@ -30,14 +30,14 @@
     "fontSizes": ["14px"]
   },
   "inbox": {
-    "colors": ["oklab(0.576198 0.00421175 -0.019331 / 0.3)"],
+    "colors": ["oklab(0.5762 0.0042 -0.0193 / 0.3)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
   "inbox-conversation": {
     "colors": [
-      "oklab(0.288299 0.00387156 -0.0139651 / 0.7)",
-      "oklab(0.576198 0.00421175 -0.019331 / 0.3)"
+      "oklab(0.2883 0.0039 -0.0140 / 0.7)",
+      "oklab(0.5762 0.0042 -0.0193 / 0.3)"
     ],
     "radii": ["3px"],
     "fontSizes": ["14px"]
@@ -53,39 +53,39 @@
     "fontSizes": ["14px"]
   },
   "agent": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
   "agent-knowledge": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
   "agent-unanswered": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
   "agent-behaviour": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
   "agent-deploy": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
   "agent-releases": {
-    "colors": ["oklab(0.302164 -0.0145787 -0.00202022)"],
+    "colors": ["oklab(0.3022 -0.0146 -0.0020)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
   "agent-settings": {
     "colors": [
-      "oklab(0.282797 0.0145659 -0.0668204 / 0.6)",
-      "oklab(0.302164 -0.0145787 -0.00202022)"
+      "oklab(0.2828 0.0146 -0.0668 / 0.6)",
+      "oklab(0.3022 -0.0146 -0.0020)"
     ],
     "radii": [],
     "fontSizes": ["14px"]
@@ -111,7 +111,7 @@
     "fontSizes": ["14px"]
   },
   "settings-billing": {
-    "colors": ["oklab(0.722794 0.0342419 -0.144883 / 0.2)"],
+    "colors": ["oklab(0.7228 0.0342 -0.1449 / 0.2)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
@@ -126,7 +126,7 @@
     "fontSizes": ["14px"]
   },
   "settings-privacy": {
-    "colors": ["oklab(0.282797 0.0145659 -0.0668204 / 0.6)"],
+    "colors": ["oklab(0.2828 0.0146 -0.0668 / 0.6)"],
     "radii": [],
     "fontSizes": ["14px"]
   },
@@ -141,7 +141,7 @@
     "fontSizes": ["14px"]
   },
   "chat-workspace": {
-    "colors": ["oklab(0.576198 0.00421175 -0.019331 / 0.55)"],
+    "colors": ["oklab(0.5762 0.0042 -0.0193 / 0.55)"],
     "radii": [],
     "fontSizes": ["14px"]
   }
