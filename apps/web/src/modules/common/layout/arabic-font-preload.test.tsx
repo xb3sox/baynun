@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ArabicFontPreload } from "./arabic-font-preload";
 import { preloadBodyFont } from "./base";
 
-const route = vi.hoisted(() => ({ part: null as string | null }));
+const route = vi.hoisted(() => ({ segments: [] as string[] }));
 const preload = vi.hoisted(() =>
   vi.fn<(href: string, options?: { fetchPriority?: string }) => void>(),
 );
@@ -12,7 +12,7 @@ const preload = vi.hoisted(() =>
 vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 vi.mock("next/navigation", () => ({
-  useSelectedLayoutSegment: () => route.part,
+  useSelectedLayoutSegments: () => route.segments,
 }));
 vi.mock("react-dom", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-dom")>()),
@@ -20,13 +20,13 @@ vi.mock("react-dom", async (importOriginal) => ({
 }));
 
 const FONTS = { regular: "/400", medium: "/500", bold: "/700" };
-const loaded = (locale: string, part: string | null) => {
-  route.part = part;
+const loaded = (locale: string, ...segments: string[]) => {
+  route.segments = segments;
   renderToStaticMarkup(<ArabicFontPreload locale={locale} fonts={FONTS} />);
   return preload.mock.calls.map(([href]) => href);
 };
-const priorities = (locale: string, part: string | null) => {
-  loaded(locale, part);
+const priorities = (locale: string, ...segments: string[]) => {
+  loaded(locale, ...segments);
   return preload.mock.calls.map(([, options]) => options?.fetchPriority);
 };
 
@@ -48,19 +48,23 @@ describe("Arabic font files", () => {
     expect(loaded("en", "auth")).toEqual(["/400", "/500"]);
   });
 
-  it.each(["(marketing)", null])(
+  it.each([[["(marketing)"]], [["(marketing)", "pricing"]], [[]]])(
     "stay away from an English public page (%s)",
-    (part) => {
-      expect(loaded("en", part)).toEqual([]);
+    (segments) => {
+      expect(loaded("en", ...segments)).toEqual([]);
     },
   );
 
   it("let the medium weight of a public Arabic page wait for the first paint", () => {
-    expect(priorities("ar", "(marketing)")).toEqual([
+    expect(priorities("ar", "(marketing)", "pricing")).toEqual([
       undefined,
       "low",
       undefined,
     ]);
+  });
+
+  it("let the bold weight of the Arabic home page wait too", () => {
+    expect(priorities("ar", "(marketing)")).toEqual([undefined, "low", "low"]);
   });
 
   it.each([
