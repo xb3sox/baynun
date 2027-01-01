@@ -61,7 +61,11 @@ export interface EmailReplyMetadata {
   lastError?: string;
   /** Staff re-sent it after a send nobody confirmed. */
   mayHaveArrived?: boolean;
-  /** Message-ID of the bounce notice that failed it last. */
+  /** The send this is about; its retries share the Message-ID. */
+  attemptId?: string;
+  /** Message-IDs of the bounce notices that failed it. */
+  bounceIds?: string[];
+  /** The last of them, on replies stored before `bounceIds`. */
   bounceId?: string;
 }
 
@@ -71,6 +75,8 @@ export interface EmailSender {
     subject: string;
     text: string;
     messageId: string;
+    /** Tells apart the sends of one Message-ID (mailboxes only). */
+    attemptId?: string;
     inReplyTo?: string;
     references?: string[];
     replyTo: string;
@@ -85,6 +91,7 @@ const STALE_CLAIM_MS = 5 * 60 * 1000;
 const SWEEP_UNCLAIMED_AFTER_MS = 30 * 1000;
 const SWEEP_BATCH = 50;
 const MAX_REPLIES_PER_PUSH = 20;
+const MAX_BOUNCE_IDS = 50;
 
 /** Provider id of an email in one inbox: Message-IDs are not unique globally. */
 export function emailProviderKey(channelId: string, messageId: string): string {
@@ -158,6 +165,7 @@ export interface ClaimedEmailReply {
   ok: true;
   id: string;
   content: string;
+  /** As claimed. */
   meta: EmailReplyMetadata;
   emailMessageId: string;
   replyTo: string;
@@ -226,6 +234,7 @@ export async function claimEmailReply(input: {
   const claim = sql`${JSON.stringify({
     state: "sending",
     messageId: emailMessageId,
+    attemptId: generateId(),
     ...(approvedBy ? { approvedBy } : {}),
   })}::jsonb || jsonb_build_object('sendingAt', clock_timestamp())`;
   return db.transaction(async (tx) => {
@@ -267,16 +276,18 @@ export async function claimEmailReply(input: {
         userId: approvedBy,
       });
     }
+    const claimedMeta = claimed.metadata?.email as
+      | EmailReplyMetadata
+      | undefined;
     return {
       ok: true,
       id: row.id,
       content,
-      meta,
+      meta: claimedMeta ?? meta,
       emailMessageId,
       replyTo: row.channelAddress,
       mailboxSender,
-      sendingAt: (claimed.metadata?.email as EmailReplyMetadata | undefined)
-        ?.sendingAt,
+      sendingAt: claimedMeta?.sendingAt,
     } as const;
   });
 }
@@ -292,13 +303,14 @@ export async function transmitEmailReply(
     subject: meta.subject,
     text: claimed.content,
     messageId: claimed.emailMessageId,
+    attemptId: meta.attemptId,
     inReplyTo: meta.inReplyTo ?? undefined,
     references: meta.references.length > 0 ? meta.references : undefined,
     replyTo: claimed.replyTo,
   });
 }
 
-/** Records a transmitted reply as `sent`. */
+/** Records a transmitted reply as `sent`, unless it came back meanwhile. */
 export async function recordEmailReplySent(
   { id, meta, emailMessageId }: ClaimedEmailReply,
   approvedBy?: string,
@@ -311,7 +323,7 @@ export async function recordEmailReplySent(
     ...(approvedBy ? { approvedBy } : {}),
   };
   delete sent.lastError;
-  delete sent.mayHaveArrived;
+  delete sent.sendingAt;
   await db
     .update(message)
     .set({
@@ -321,7 +333,14 @@ export async function recordEmailReplySent(
       // It went out, even if the sweep gave this send up meanwhile.
       metadata: sql`(coalesce(${message.metadata}, '{}'::jsonb) - 'deliveryError') || ${JSON.stringify({ email: sent })}::jsonb`,
     })
-    .where(eq(message.id, id));
+    .where(
+      and(
+        eq(message.id, id),
+        // A newer claim or a bounce received while sending takes precedence.
+        sql`${message.metadata} #>> '{email,attemptId}' = ${meta.attemptId}`,
+        sql`coalesce(${message.metadata} #> '{email,bounceIds}', '[]'::jsonb) = ${JSON.stringify(meta.bounceIds ?? [])}::jsonb`,
+      ),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -454,9 +473,7 @@ export async function recordEmailBounce(
     .select({
       id: message.id,
       isBeingSent: sql<boolean>`${isSending} and coalesce(not (${staleClaim}), false)`,
-      bounceId: sql<
-        string | null
-      >`${message.metadata} -> 'email' ->> 'bounceId'`,
+      metadata: message.metadata,
     })
     .from(message)
     .innerJoin(conversation, eq(conversation.id, message.conversationId))
@@ -473,22 +490,38 @@ export async function recordEmailBounce(
     )
     .limit(1);
   if (!reply) return null;
+  const meta = reply.metadata?.email as EmailReplyMetadata | undefined;
+  const { attemptId, bounceId, bounceIds = [] } = meta ?? {};
   // Read before, and maybe sent again since.
-  if (reply.bounceId === email.messageId) return "recorded";
+  if (bounceId === email.messageId || bounceIds.includes(email.messageId)) {
+    return "recorded";
+  }
+  // About an earlier send: this one may have arrived.
+  if (attemptId && bounce.attemptId && bounce.attemptId !== attemptId) {
+    return "recorded";
+  }
+  // After an unconfirmed send, a server that omits the attempt header
+  // leaves two possible sends. Keep that notice for staff to read (#1276).
+  if (meta?.mayHaveArrived && !bounce.attemptId) return null;
   // Minutes at most: the caller holds back the mailbox's later email.
   if (reply.isBeingSent) return "sending";
-  const failed = failWith(bounceCode(bounce.status));
+  // This attempt bounced, but a prior unconfirmed copy could still have arrived.
+  const failed = failWith(
+    meta?.mayHaveArrived ? "delivery_unconfirmed" : bounceCode(bounce.status),
+  );
   await db
     .update(message)
     .set({
       ...failed,
-      metadata: sql`jsonb_set(${failed.metadata}, '{email,bounceId}', ${JSON.stringify(email.messageId)}::jsonb)`,
+      metadata: sql`jsonb_set(${failed.metadata}, '{email,bounceIds}', ${JSON.stringify([...bounceIds, email.messageId].slice(-MAX_BOUNCE_IDS))}::jsonb)`,
     })
     .where(
       and(
         eq(message.id, reply.id),
         // Not one waiting to be sent again.
         or(inArray(message.deliveryStatus, ["sent", "failed"]), isSending),
+        // Nor one sent again since it was read above.
+        sql`${message.metadata} #>> '{email,attemptId}' is not distinct from ${attemptId ?? null}::text`,
       ),
     );
   return "recorded";
@@ -522,11 +555,11 @@ function failureCodeOf(
   error: unknown,
   { mayHaveArrived }: EmailReplyMetadata,
 ): EmailFailureCode {
+  // A later refusal or disconnect says nothing about the earlier send.
+  if (mayHaveArrived) return "delivery_unconfirmed";
   if (isRevoked(error)) return "channel_disconnected";
   const isUnreachable = isMailboxUnreachable(error);
   if (isUnreachable || isBadRecipient(error)) {
-    // This try sent nothing; an earlier one may have.
-    if (mayHaveArrived) return "delivery_unconfirmed";
     return isUnreachable ? "mailbox_unreachable" : "stale_pending";
   }
   return isRefused(error) ? "refused" : "delivery_unconfirmed";
@@ -586,10 +619,17 @@ async function sendPendingReply(
   const claimed = await claimEmailReply({ workspaceId, messageId, senderType });
   if (!claimed.ok) {
     if (claimed.reason === "not_pending") return false;
-    // Disabled, or the inbox is gone.
+    // Disabled, or the inbox is gone. No claim to inspect, so check the
+    // previous send on the row we are failing.
+    const disconnected = failWith("channel_disconnected");
     const failed = await db
       .update(message)
-      .set(failWith("channel_disconnected"))
+      .set({
+        ...disconnected,
+        metadata: sql`case when ${message.metadata} #>> '{email,mayHaveArrived}' = 'true'
+          then ${failWith("delivery_unconfirmed").metadata}
+          else ${disconnected.metadata} end`,
+      })
       .where(and(eq(message.id, messageId), pendingReply, unclaimed))
       .returning({ id: message.id });
     return failed.length > 0;

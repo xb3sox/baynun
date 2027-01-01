@@ -453,6 +453,10 @@ describe("Outlook mail client", () => {
       "",
       "Message-ID:",
       " <ours@contoso.example>",
+      "X-Reply-Attempt: try-2",
+      "",
+      // This is in the body of the returned email.
+      "X-Reply-Attempt: try-1",
       "",
       "--b--",
     ].join("\r\n");
@@ -476,10 +480,12 @@ describe("Outlook mail client", () => {
     );
     expect(await client.getMessage("tok", "AAMk")).toMatchObject({
       messageId: "<notice@contoso.example>",
+      isAutoSubmitted: true,
       bounce: {
         recipients: ["omar@customer.example"],
         status: "5.1.10",
         messageId: "<ours@contoso.example>",
+        attemptId: "try-2",
       },
     });
   });
@@ -591,6 +597,18 @@ describe("reply MIME", () => {
     expect(
       Buffer.from(body.replace(/\r\n/g, ""), "base64").toString("utf8"),
     ).toBe("We open at 9.\nSee you!");
+  });
+
+  it("writes a single safe attempt header for bounce matching (#1276)", () => {
+    expect(headersOf(buildReplyMime(reply)).has("x-reply-attempt")).toBe(false);
+    expect(
+      headersOf(buildReplyMime({ ...reply, attemptId: "try-2" })).get(
+        "x-reply-attempt",
+      ),
+    ).toBe("try-2");
+    expect(() =>
+      buildReplyMime({ ...reply, attemptId: "try-2\r\nBcc: bad@example.com" }),
+    ).toThrow("Invalid reply attempt");
   });
 
   it("encodes a non-ASCII subject and never lets a header break a line", () => {

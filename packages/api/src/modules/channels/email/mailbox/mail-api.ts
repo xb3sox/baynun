@@ -7,7 +7,7 @@
  */
 import * as z from "zod";
 
-import { isDeliveryReport, parseBounce } from "../bounce";
+import { ATTEMPT_HEADER, isDeliveryReport, parseBounce } from "../bounce";
 import { htmlToText, parseInboundEmail } from "../parse";
 import { isMailboxProviderError, mailboxProviderError } from "./providers";
 import { generateGraphClientState } from "./push-auth";
@@ -85,6 +85,8 @@ export interface MailboxReply {
   text: string;
   /** Our Message-ID, angle brackets included. */
   messageId: string;
+  /** Identifies this send if the mail server returns the original headers. */
+  attemptId?: string;
   inReplyTo?: string | null;
   references?: string[];
 }
@@ -172,6 +174,12 @@ export function buildReplyMime(
 ): string {
   const [messageId] = messageIds([reply.messageId]);
   if (!messageId) throw new Error("Invalid reply Message-ID");
+  if (
+    reply.attemptId !== undefined &&
+    !/^[\w-]{1,100}$/.test(reply.attemptId)
+  ) {
+    throw new Error("Invalid reply attempt");
+  }
   const [inReplyTo] = messageIds([reply.inReplyTo]);
   const references = messageIds(reply.references ?? []).slice(-50);
   const body = Buffer.from(reply.text, "utf8")
@@ -183,6 +191,7 @@ export function buildReplyMime(
     `Subject: ${headerText(reply.subject)}`,
     `Date: ${date.toUTCString()}`,
     `Message-ID: ${messageId}`,
+    ...(reply.attemptId ? [`${ATTEMPT_HEADER}: ${reply.attemptId}`] : []),
     // One id per folded line: a long id or thread never makes an over-long line.
     ...(inReplyTo ? [`In-Reply-To:${FOLD}${inReplyTo}`] : []),
     ...(references.length > 0
@@ -447,7 +456,8 @@ async function withBounce(
   try {
     const raw = (await readRaw()).subarray(0, MAX_BODY_BYTES);
     const bounce = parseBounce(raw.toString("utf8"));
-    return bounce ? { ...email, bounce } : email;
+    // A notice kept for staff must never prompt an automated reply.
+    return bounce ? { ...email, isAutoSubmitted: true, bounce } : email;
   } catch (error) {
     if (isTransient(error)) throw error;
     return email;
