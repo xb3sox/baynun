@@ -12,6 +12,8 @@ const inquirySchema = z.object({
   sampleQuestion: z.string(),
   occurrenceCount: z.number(),
   lastSeenAt: z.string(),
+  /** Where it was asked last; gone once that conversation is erased. */
+  lastConversationId: z.string().nullish(),
 });
 
 const inquiriesResponseSchema = z.object({

@@ -153,6 +153,7 @@ describe("values from people", () => {
     [EmailTemplate.ORGANIZATION_INVITATION]: {
       ...fixtures[EmailTemplate.ORGANIZATION_INVITATION],
       inviter: EVIL,
+      inviterEmail: EVIL,
       organization: EVIL,
     },
     [EmailTemplate.CHANGE_EMAIL]: {

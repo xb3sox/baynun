@@ -289,6 +289,49 @@ describe("outbound webhooks (issue #75)", () => {
     await call(owner, "DELETE", `${base(orgA)}/${created.endpoint.id}`);
   });
 
+  it("refuses a second settings endpoint with the same address and events", async () => {
+    const url = `https://hooks.example.com/${RUN_ID}/twice`;
+    const add = (
+      events: string[],
+      { actor = owner, org = orgA }: { actor?: Actor; org?: string } = {},
+    ) => call(actor, "POST", base(org), { url, events });
+    const first = await json<{ endpoint: { id: string } }>(
+      add(["lead.created", "conversation.created"]),
+      201,
+    );
+    // The order of the events makes no difference, nor does asking at once.
+    const again = await Promise.all([
+      json<{ code: string }>(
+        add(["conversation.created", "lead.created"]),
+        409,
+      ),
+      json<{ code: string }>(
+        add(["lead.created", "conversation.created"]),
+        409,
+      ),
+    ]);
+    expect(again.map(({ code }) => code)).toEqual([
+      "webhooks.duplicate",
+      "webhooks.duplicate",
+    ]);
+    // Other events are another endpoint, and so is another workspace.
+    const other = await json<{ endpoint: { id: string } }>(
+      add(["lead.created"]),
+      201,
+    );
+    const elsewhere = await json<{ endpoint: { id: string } }>(
+      add(["lead.created"], { actor: stranger, org: orgB }),
+      201,
+    );
+    expect(await statusOf(add(["lead.created"], { actor: stranger }))).toBe(
+      403,
+    );
+    for (const { endpoint } of [first, other]) {
+      await call(owner, "DELETE", `${base(orgA)}/${endpoint.id}`);
+    }
+    await call(stranger, "DELETE", `${base(orgB)}/${elsewhere.endpoint.id}`);
+  });
+
   it("scopes endpoints to the workspace", async () => {
     const { endpoint } = await createEndpoint();
     expect(await statusOf(call(stranger, "GET", base(orgA)))).toBe(403);
@@ -661,7 +704,10 @@ describe("outbound webhooks (issue #75)", () => {
   it("only enqueues for enabled endpoints subscribed to the event", async () => {
     const subscribed = await createEndpoint(["message.created"]);
     const other = await createEndpoint(["webhook.test"]);
-    const disabled = await createEndpoint(["message.created"]);
+    const disabled = await createEndpoint(
+      ["message.created"],
+      `https://hooks.example.com/${RUN_ID}/disabled`,
+    );
     expect(
       await statusOf(
         call(owner, "PATCH", `${base(orgA)}/${disabled.endpoint.id}`, {

@@ -346,6 +346,17 @@ describe("API keys and public v1 messages (issue #75)", () => {
     expect(
       await statusOf(call(owner, "DELETE", `${keysPath(orgA)}/${key.id}`)),
     ).toBe(404);
+    const [entry] = await db
+      .select({ diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, orgA),
+          eq(auditEvent.resourceId, key.id),
+          eq(auditEvent.action, "api_key.revoked"),
+        ),
+      );
+    expect(entry?.diff).toEqual({ name: "Server" });
   });
 
   it("refuses a key without the messages:send scope with 403", async () => {

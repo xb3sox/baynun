@@ -1,8 +1,8 @@
 {
   "home": {
     "header": {
-      "title": "Super Admin",
-      "description": "See your SaaS at glance and manage all your resources in one place."
+      "title": "Platform overview",
+      "description": "Accounts, signups and what needs you."
     },
     "summary": {
       "users": "The number of personal accounts that have been created.",
@@ -19,122 +19,201 @@
     },
     "funnel": {
       "title": "Launch funnel (last 30 days)",
-      "description": "Workspaces created in the last 30 days, step by step. Paying and MRR cover all workspaces.",
+      "description": "Paying and MRR cover all workspaces.",
       "workspaces": "Workspaces created",
       "withAgent": "Created an agent",
-      "withReadySource": "Indexed a source",
+      "withReadySource": "Added a source",
       "firstCitedAnswer": "First cited answer",
-      "activatedWithin24h": "Cited answer within 24h",
+      "activatedWithin24h": "First cited answer within 24 hours",
       "live": "Live with customers",
       "payingWorkspaces": "Paying workspaces",
       "mrr": "MRR (SAR)",
-      "demoCreated": "Demo agents built",
-      "demoChatted": "Demos chatted with",
-      "demoClaimed": "Demos claimed"
+      "demoCreated": "Agents built",
+      "demoChatted": "Agents chatted with",
+      "demoClaimed": "Agents claimed",
+      "newTitle": "New workspaces (30 days)",
+      "demoTitle": "Demo agents, last 30 days",
+      "openDemo": "Open demo agents",
+      "within24h": "Within 24 hours: {{total}}"
     },
     "sources": {
-      "title": "Signup sources (last 30 days)",
-      "description": "Stores connected, activation and paying stores of new workspaces, by source.",
-      "bySource": "How they heard about us",
-      "byUtmSource": "UTM source",
-      "byPartner": "Partner code",
+      "title": "Signup sources, last 30 days",
+      "description": "New workspaces by source.",
+      "bySource": "How they heard",
+      "byUtmSource": "UTM",
+      "byPartner": "Partner",
       "key": "Source",
       "none": "Unknown",
       "empty": "No new workspaces yet.",
       "workspaces": "New workspaces",
       "live": "Stores connected",
       "activatedWithin24h": "Activated within 24h",
-      "paying": "Paying stores"
+      "paying": "Paying stores",
+      "splitLabel": "Group sources by"
     },
     "cancellations": {
-      "title": "Why stores cancel (last 30 days)",
-      "description": "Exit survey answers from the cancel flow. Downgrades are stores that took the cheaper plan instead.",
-      "total": "Cancel flow answers",
-      "downgraded": "Took the downgrade",
-      "reason": "Reason",
-      "count": "Stores",
-      "viewAll": "See every answer"
+      "title": "Why stores cancel (30 days)",
+      "viewAll": "See every answer",
+      "summary": "Answers: {{total}}. Took the downgrade: {{downgraded}}.",
+      "none": "No cancellations in the last 30 days.",
+      "noAnswers": "No answers for: {{reasons}}"
     },
-    "atRisk": "Stores at risk of leaving"
+    "strip": {
+      "mrr": "MRR (SAR)",
+      "workspaces": "Workspaces"
+    },
+    "attention": {
+      "title": "Needs attention",
+      "none": "Nothing needs you right now.",
+      "atRisk": "Stores at risk of leaving: {{total}}",
+      "waitlist": "Confirmed, still without the launch email: {{total}}",
+      "review": "Review",
+      "openWaitlist": "Open waitlist",
+      "openMargins": "Open AI margins",
+      "failedHealth": "Could not check customer health",
+      "failedMargins": "Could not check AI spend",
+      "failedWaitlist": "Could not check the waitlist"
+    }
   },
   "users": {
     "header": {
       "title": "Users",
-      "description": "Manage your users and their roles."
+      "description": "Everyone with a Baynun account."
     },
     "user": {
       "details": {
-        "role": {
-          "update": {
-            "success": "User's role updated successfully!"
-          }
-        },
         "name": {
           "update": {
-            "success": "User's name updated successfully!"
+            "success": "Changes saved"
           }
-        }
+        },
+        "title": "Details"
       },
       "ban": {
-        "description": "Ban this user from the platform. You can specify a reason and an optional expiration date for the ban.",
-        "success": "User banned successfully!",
-        "form": {
-          "reason": {
-            "info": "Enter the reason for banning the user."
-          },
-          "expiresIn": {
-            "info": "Enter the expiration date for the ban or leave it blank for no expiration."
-          }
-        }
+        "description": "Signed out now, and blocked until the ban ends.",
+        "success": "User banned",
+        "title": "Ban {{name}}?",
+        "action": "Ban user",
+        "card": "Banned",
+        "until": "Until",
+        "ends": {
+          "label": "Ends",
+          "never": "Never",
+          "day": "In 1 day",
+          "week": "In 7 days",
+          "month": "In 30 days",
+          "date": "On a date",
+          "pickDate": "Pick a date",
+          "time": "Time",
+          "past": "Pick a time in the future."
+        },
+        "reason": "Reason (optional)",
+        "descriptionForever": "Signed out now, and blocked until you lift the ban."
       },
       "unban": {
-        "success": "User unbanned successfully!"
+        "success": "Ban lifted",
+        "title": "Lift the ban on {{name}}?",
+        "description": "They can sign in again right away.",
+        "action": "Lift ban"
       },
       "delete": {
         "title": "Delete {{name}}",
-        "disclaimer": "You are about to delete this user. \n\nAfter deleting it, all user data (including sessions and permissions) will be permanently deleted and cannot be recovered. \n\nDo you want to continue?",
-        "success": "User deleted successfully!"
+        "disclaimer": "Their account, sessions and permissions are deleted for good.",
+        "success": "User deleted",
+        "action": "Delete user"
       },
       "accounts": {
         "delete": {
-          "success": "Account deleted successfully!"
+          "success": "Sign-in method deleted",
+          "title": "Delete this sign-in method?",
+          "description": "{{name}} can no longer sign in with {{provider}}. If it is their only way, they lose access."
         },
         "password": {
           "update": {
-            "title": "Update {{name}}'s password",
-            "description": "Make sure to choose a strong password that meets the security requirements. This action will immediately update the user's login credentials.",
-            "success": "Account password updated successfully!",
-            "info": "Enter the new password for the account."
+            "title": "Set a password for {{name}}",
+            "description": "It replaces their current password right away.",
+            "success": "Password updated",
+            "action": "Set password"
           }
-        }
+        },
+        "empty": "No sign-in methods."
       },
       "sessions": {
         "revokeAll": {
-          "success": "All sessions revoked successfully!"
-        }
+          "success": "All sessions ended"
+        },
+        "end": "End",
+        "endLabel": "End the session on {{device}}",
+        "endOne": {
+          "title": "End this session?",
+          "description": "{{name}} has to sign in again on {{device}}.",
+          "action": "End session"
+        },
+        "endAll": {
+          "cta": "End all sessions",
+          "title": "End all sessions?",
+          "description": "{{name}} is signed out on every device."
+        },
+        "lastActive": "Last active {{date}}",
+        "thisDevice": "This device"
+      },
+      "notFound": "This user no longer exists.",
+      "backToList": "Back to users",
+      "tabs": {
+        "label": "User sections",
+        "workspaces": "Workspaces",
+        "signIn": "Sign-in",
+        "billing": "Billing"
+      },
+      "edit": {
+        "title": "Edit user",
+        "description": "Name and platform role.",
+        "adminWarning": "A platform admin can see and change every workspace.",
+        "makeAdmin": "Make platform admin",
+        "ownRole": "You cannot change your own role."
+      },
+      "impersonate": {
+        "title": "Sign in as {{name}}?",
+        "description": "Opens in a new tab. What you do there is done as them.",
+        "action": "Sign in as them"
+      },
+      "subscriptions": {
+        "empty": "No subscriptions."
+      },
+      "orders": {
+        "empty": "No orders."
+      },
+      "memberships": {
+        "empty": "Not in any workspace.",
+        "title": "Workspaces"
+      },
+      "invitations": {
+        "empty": "No invitations."
       }
-    }
+    },
+    "empty": "No users yet.",
+    "twoFactor": "Two-factor",
+    "twoFactorOn": "On",
+    "twoFactorOff": "Off",
+    "banStatus": "Ban status",
+    "workspace": "Workspace"
   },
   "organizations": {
     "header": {
       "title": "Organizations",
-      "description": "Manage your organizations and their members."
+      "description": "Every store's organization and its members."
     },
     "organization": {
       "delete": {
         "title": "Delete {{name}}",
-        "disclaimer": "You are about to delete this organization. \n\nAfter deleting it, all organization data (including members and teams) will be permanently deleted and cannot be recovered. \n\nDo you want to continue?",
-        "success": "Organization deleted successfully!"
+        "disclaimer": "The organization, its members and its data are deleted for good.",
+        "success": "Organization deleted",
+        "action": "Delete organization"
       },
       "details": {
         "name": {
           "update": {
-            "success": "Organization name updated successfully!"
-          }
-        },
-        "slug": {
-          "update": {
-            "success": "Organization slug updated successfully!"
+            "success": "Changes saved"
           }
         }
       },
@@ -161,18 +240,32 @@
           "success": "Founding seat granted."
         },
         "withdraw": {
-          "action": "Take back the seat",
+          "action": "Take back seat",
           "title": "Take back the founding seat?",
           "description": "The store goes back to the list price. If it has a checkout open at the founding price, that checkout is closed.",
           "success": "Founding seat taken back."
         }
+      },
+      "notFound": "This organization no longer exists.",
+      "backToList": "Back to organizations",
+      "tabs": {
+        "label": "Organization sections"
+      },
+      "members": {
+        "empty": "No members."
+      },
+      "edit": {
+        "title": "Edit organization",
+        "description": "Name and address.",
+        "slugHelp": "Part of the organization's links. Old links stop working when you change it."
       }
-    }
+    },
+    "empty": "No organizations yet."
   },
   "customers": {
     "header": {
       "title": "Customers",
-      "description": "Manage your customers and their subscriptions."
+      "description": "Accounts at the payment providers, with their subscriptions and orders."
     },
     "customer": {
       "delete": {
@@ -180,7 +273,7 @@
       },
       "updatePlan": {
         "title": "Update {{name}}'s plan",
-        "description": "Pick a plan and a status for the customer. This action will immediately update the customer's plan and status.`",
+        "description": "The customer's plan and status change now.",
         "plan": {
           "info": "The plan determines the features and pricing for the customer."
         },
@@ -189,7 +282,8 @@
         },
         "success": "Customer plan updated successfully!"
       }
-    }
+    },
+    "empty": "No customers yet. They appear after the first payment."
   },
   "error": {
     "cannotCreateUsers": "You cannot create users.",
@@ -254,19 +348,19 @@
   "margins": {
     "header": {
       "title": "AI margins",
-      "description": "AI cost, WhatsApp fees and revenue per workspace, by month."
+      "description": "AI cost, WhatsApp fees and revenue per workspace."
     },
-    "description": "Per workspace for one UTC month, from recorded AI costs and payments. In USD; SAR converted at {{rate}} SAR per USD. WhatsApp fees are estimated from delivered template messages.",
+    "description": "One UTC month, in USD. SAR at {{rate}} per USD. WhatsApp fees are estimates.",
     "month": "Month",
     "previous": "Previous month",
     "next": "Next month",
     "overCap": {
-      "title": "Monthly AI spend cap passed",
+      "title": "AI spend cap passed",
       "description": "AI spend this month is {{total}}, past the {{cap}} cap."
     },
     "unconverted": "Revenue in {{currencies}} is not converted and is left out.",
-    "thresholds": "Alerts go to platform admins when a workspace's margin is below {{margin}}, or total AI spend passes {{cap}}.",
-    "thresholdsNoCap": "Alerts go to platform admins when a workspace's margin is below {{margin}}. No monthly AI spend cap is set.",
+    "thresholds": "Admins are alerted below {{margin}} margin or above {{cap}} AI spend.",
+    "thresholdsNoCap": "Admins are alerted below {{margin}} margin. No spend cap set.",
     "tableCaption": "Workspaces, lowest margin first",
     "columns": {
       "workspace": "Workspace",
@@ -274,23 +368,26 @@
       "aiCostUsd": "AI cost",
       "whatsappFeesUsd": "WhatsApp fees",
       "grossMarginUsd": "Gross margin",
-      "marginPercent": "Margin"
+      "marginPercent": "Margin %"
     },
     "messages_one": "{{formatted}} template",
     "messages_other": "{{formatted}} templates",
     "noRevenue": "No revenue",
     "belowThreshold": "Below target",
     "empty": "No AI cost or revenue this month.",
-    "unattributed": "{{amount}} of revenue this month was billed to an account that is not a workspace (personal billing or a deleted workspace). It is not in the table or the totals.",
-    "approximateHistory": "Revenue so far: in the current month, revenue is counted up to now, like costs. Stripe, Lemon Squeezy and Polar store only each subscription's current plan and status, so their revenue for past months is approximate.",
-    "noSample": "No records for this month. Margin cannot be estimated."
+    "unattributed": "{{amount}} billed outside any workspace is not counted here.",
+    "approximateHistory": "This month is so far. Past Stripe, Lemon Squeezy and Polar revenue is approximate.",
+    "about": "About these numbers",
+    "emptyTitle": "Nothing recorded in {{month}}",
+    "emptyDescription": "Margin cannot be estimated.",
+    "sortedBy": "Sorted by {{column}}"
   },
   "health": {
     "header": {
       "title": "Customer health",
-      "description": "Which stores need help before they churn."
+      "description": "Which stores need help before they leave."
     },
-    "description": "A score from 0 to 100 per store, from recorded data only. Every store starts at 100 and loses the points of each risk signal it shows; lower is riskier.",
+    "description": "Each signal earns points, up to 100 in total.",
     "levels": {
       "at_risk": "At risk",
       "watch": "Watch",
@@ -299,8 +396,7 @@
     "levelBelow": "At risk below {{atRisk}}, watch below {{watch}}.",
     "filter": "Level",
     "all": "All",
-    "weights": "Most points each signal takes off",
-    "tableCaption": "Stores, riskiest first",
+    "weights": "Most points per signal",
     "columns": {
       "workspace": "Store",
       "score": "Score",
@@ -314,32 +410,42 @@
       "ownerLogin": "Last owner login",
       "payments": "Failed payments"
     },
-    "points": "−{{points}}",
-    "details": "How the score adds up",
-    "contribution": "−{{points}} of {{weight}}",
+    "points": "{{points}}",
+    "contribution": "{{points}} of {{weight}}",
     "noReasons": "No risk signals",
-    "empty": "No stores at this level.",
+    "empty": "No stores at this level",
     "showing": "The {{shown}} riskiest of {{total}} shown.",
-    "digest": "Platform admins get the 10 riskiest stores by email once a week."
+    "digest": "Admins get the 10 riskiest stores by email weekly.",
+    "howTitle": "How scores work",
+    "openWorkspace": "Open workspace",
+    "showMore": "Show more",
+    "noWorkspaces": "No stores yet",
+    "showAll": "Show all stores",
+    "score": "{{score}} of {{total}} · {{level}}",
+    "ownerToday": "An owner signed in today",
+    "ownerYesterday": "An owner signed in yesterday"
   },
   "waitlist": {
     "header": {
       "title": "Waitlist",
-      "description": "Stores waiting for the beta: invite them in batches and send the launch email."
+      "description": "Stores waiting for the beta."
     },
-    "summary": "{{total}} on the list, {{confirmed}} confirmed, {{pending}} still to get the launch email.",
+    "summary": "{{total}} on the list, {{confirmed}} confirmed, {{pending}} to email.",
     "launch": {
-      "inviteOnly": "Sign-up is by invitation only, so people without an invitation could not sign up from this email. Open sign-up first (AUTH_INVITE_ONLY=false), then send it.",
+      "inviteOnly": "Sign-up is invite-only. Open it first (AUTH_INVITE_ONLY=false).",
       "cta": "Send launch email",
-      "confirm": "Send to confirmed recipients who have not received a launch email? Up to {{batch}} in this batch.",
-      "done": "Sent {{sent}}, failed {{failed}}, {{remaining}} left."
+      "confirm": "Send to confirmed people who have not had a launch email? Up to {{batch}} now.",
+      "done": "Sent {{sent}}, failed {{failed}}, {{remaining}} left.",
+      "title": "Send the launch email?",
+      "description": "{{total}} confirmed people get it. No undo.",
+      "send": "Send email"
     },
     "invite": "Invite",
     "reinvite": "Invite again",
     "invited": "Invite sent",
     "notConfirmed": "Not confirmed",
     "tableCaption": "Newest first",
-    "empty": "No one is on the waitlist yet.",
+    "empty": "No one is on the waitlist yet",
     "columns": {
       "email": "Email",
       "store": "Store",
@@ -353,17 +459,19 @@
       "confirmed": "Confirmed",
       "invited": "Invited"
     },
-    "confirmOne": "Send an individual invite to {{email}}?"
+    "confirmOne": "Send an individual invite to {{email}}?",
+    "inviteTitle": "Invite {{email}}?",
+    "inviteDescription": "They get the signup link by email."
   },
   "challenge": {
     "header": {
       "title": "Dialect challenge",
-      "description": "Review the challenge agent's replies for the public scoreboard."
+      "description": "Review replies before they count on the public scoreboard."
     },
-    "notConfigured": "No challenge agent is set. Set DIALECT_CHALLENGE_AGENT_ID to the agent's id.",
-    "description": "Tag each reply's dialect, mark wrong answers and record whether the asker agreed to publish. The public page updates within a minute.",
+    "notConfigured": "No challenge agent. Set DIALECT_CHALLENGE_AGENT_ID.",
+    "description": "Tag the dialect, mark wrong answers and record consent. The public page updates within a minute.",
     "tableCaption": "The challenge agent's newest replies",
-    "empty": "No challenge replies yet.",
+    "empty": "No challenge replies yet",
     "columns": {
       "time": "Time",
       "question": "Question",
@@ -381,23 +489,34 @@
     "showing": "The newest {{count}} replies.",
     "filter": "Replies shown",
     "newest": "Newest",
-    "published": "Published (with consent)"
+    "published": "Published (with consent)",
+    "publicPage": "Open public page",
+    "reviewTitle": "Review reply",
+    "saveNext": "Save and next",
+    "publishedTag": "Published",
+    "emptyPublished": "No published replies yet",
+    "untaggedShort": "Not tagged"
   },
   "demo": {
     "header": {
       "title": "Demo agents",
-      "description": "Sales mode: build demo agents for a list of store URLs and copy their links."
+      "description": "Try-out agents built from a store's website."
     },
     "form": {
-      "urls": "Store URLs, one per line, optionally followed by the owner's email (up to {{max}})",
-      "submit": "Build demo agents",
-      "done": "{{created}} built, {{failed}} failed."
+      "submit": "Build agents",
+      "done": "{{created}} built, {{failed}} failed.",
+      "label": "Store links",
+      "help": "One per line, owner's email optional. Up to {{max}}."
     },
     "claims": {
       "title": "Claim links",
-      "description": "Send each store owner their claim link. It is shown only now; the demo link in the table only chats.",
+      "description": "Send each owner their claim link. It shows only once.",
       "copy": "Copy claim link",
-      "boundTo": "Only {{email}} can claim it"
+      "boundTo": "Only {{email}} can claim it",
+      "closeTitle": "Close without copying?",
+      "closeDescription": "The claim links are shown only once.",
+      "close": "Close anyway",
+      "keep": "Back"
     },
     "tableCaption": "Demo agents, newest first",
     "columns": {
@@ -418,19 +537,18 @@
       "expired": "Expired"
     },
     "copy": "Copy link",
-    "copied": "Link copied",
-    "empty": "No demo agents yet.",
+    "empty": "No demo agents yet",
     "expiry": "Expires {{date}}",
-    "copiedFor": "Copied the demo link for {{domain}}"
+    "new": "New demo agents",
+    "copiedShort": "Copied"
   },
   "cancellations": {
     "header": {
       "title": "Cancellations",
-      "description": "Every exit survey answer from the cancel flow, newest first."
+      "description": "What stores answered when they cancelled."
     },
-    "description": "Exit survey answers from the cancel flow, newest first. The text is what the store typed for Something else.",
     "tableCaption": "Cancel flow answers",
-    "empty": "No cancellations yet.",
+    "empty": "No cancellations yet",
     "columns": {
       "workspace": "Workspace",
       "reason": "Reason",
@@ -450,14 +568,32 @@
       "unsubscribed": "Skipped: unsubscribed"
     },
     "personal": "Personal workspace",
-    "sample": "Responses shown ({{total}})"
+    "all": "All",
+    "answers": "Answers: {{total}}",
+    "share": "{{percent}} of answers"
   },
   "directory": {
-    "customers": "Billing accounts · {{start}}–{{end}} of {{total}}",
-    "users": "User accounts · {{start}}–{{end}} of {{total}}",
-    "organizations": "Workspaces · {{start}}–{{end}} of {{total}}",
-    "empty": "No matches. Check your search and filters.",
-    "endOne": "End only this session?\n{{device}}\n{{ip}}",
-    "endAll": "End all sessions for this user ({{total}})?"
+    "empty": "No matches. Check your search and filters."
+  },
+  "list": {
+    "range": "{{start}} to {{end}} of {{total}}",
+    "searchName": "Search by name",
+    "searchNameEmail": "Search name or email",
+    "noMatches": "No results for these filters.",
+    "clearFilters": "Clear filters",
+    "pageEmpty": "This page is empty.",
+    "firstPage": "Go to the first page",
+    "sort": "Sort",
+    "loadError": "This list did not load",
+    "copyId": "ID",
+    "loadErrorNamed": "{{name}} did not load"
+  },
+  "invitations": {
+    "cancel": {
+      "title": "Cancel the invitation to {{email}}?",
+      "description": "They can no longer join with that link.",
+      "action": "Cancel invitation",
+      "keep": "Keep invitation"
+    }
   }
 }

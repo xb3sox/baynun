@@ -8,11 +8,14 @@ import { isAPIError } from "@workspace/api/utils";
 import { Currency, FOUNDING_OFFER } from "@workspace/billing";
 import { isKey, useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription } from "@workspace/ui-web/alert";
+import { Badge } from "@workspace/ui-web/badge";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
+import { Icons } from "@workspace/ui-web/icons";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
+import { CheckItem, featureKeyOf } from "~/modules/billing/features-list";
 import { formatSar } from "~/modules/billing/invoices/format";
 import { billing } from "~/modules/billing/lib/api";
 import { BillingPeriod } from "~/modules/billing/pricing/billing-period-switch";
@@ -28,8 +31,10 @@ import {
   SettingsCardTitle,
 } from "~/modules/common/layout/dashboard/settings-card";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { formatCount } from "~/modules/overview/lib/format";
 
 import type { BillingPlan } from "@workspace/billing";
+import type { ReactNode } from "react";
 import type { PricingPlan } from "~/modules/billing/pricing/plans";
 
 const PRICE_CHANGED = "billing:error.priceChanged";
@@ -223,7 +228,7 @@ export const PlanPicker = ({
       </SettingsCardHeader>
 
       <SettingsCardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-sm:flex-col">
           <ToggleGroup
             label={t("settings.plans.periodLabel")}
             options={options}
@@ -266,7 +271,7 @@ export const PlanPicker = ({
           </Alert>
         )}
 
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-4 md:grid-cols-2">
           {shown.map((plan) => {
             const variantId = isYear
               ? (plan.variantIds.year ?? plan.variantIds.month)
@@ -292,6 +297,10 @@ export const PlanPicker = ({
             const name = isKey(plan.name, i18n, "billing")
               ? t(plan.name)
               : plan.name;
+            // One filled button: the plan we recommend. Moving up from a plan
+            // is never the page's main step.
+            const buttonVariant =
+              plan.badge !== null && !isUpgrade ? "default" : "outline";
             const isChoosing =
               checkout.isPending &&
               checkout.variables.json.variant.id === variantId;
@@ -299,64 +308,75 @@ export const PlanPicker = ({
               <li
                 key={plan.id}
                 data-testid="billing-plan"
-                className="flex flex-col gap-2 rounded-lg border p-4"
+                className="bg-card flex flex-col gap-4 rounded-xl border p-5 md:row-span-3 md:grid md:grid-rows-subgrid"
               >
-                <span className="text-sm font-medium">{name}</span>
-                <span className="text-lg font-semibold tabular-nums">
-                  {t(priceKey, {
-                    amount: formatSar(quote?.net ?? price.net),
-                  })}
-                </span>
-                {quote && (
-                  <span className="text-sm tabular-nums">
-                    {quote.vat === null
-                      ? t("settings.plans.payNowUsd", {
-                          total: formatSar(quote.total),
-                        })
-                      : t("settings.plans.payNow", {
-                          total: formatSar(quote.total),
-                          vat: formatSar(quote.vat),
-                        })}
-                  </span>
-                )}
-                {offer && quote?.isFounding && (
-                  <span className="text-sm font-medium tabular-nums">
-                    {t("settings.plans.founding.locked", {
-                      months: offer.months,
-                    })}
-                  </span>
-                )}
-                {quote?.isFounding && (
-                  <span className="text-muted-foreground text-sm tabular-nums">
-                    {t(
-                      price.withVat === null
-                        ? "settings.plans.founding.then"
-                        : "settings.plans.founding.thenVat",
-                      {
-                        price: t(priceKey, { amount: formatSar(price.net) }),
-                        total: formatSar(price.withVat ?? price.net),
-                      },
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="mb-1 flex min-h-6 flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{name}</h3>
+                    {plan.badge !== null && !isUpgrade && (
+                      <Badge variant="secondary">
+                        {isKey(plan.badge, i18n, "billing")
+                          ? t(plan.badge)
+                          : plan.badge}
+                      </Badge>
                     )}
-                  </span>
-                )}
-                {!quote && price.withVat !== null && (
-                  <span className="text-muted-foreground text-sm tabular-nums">
-                    {t("settings.plans.withVat", {
-                      amount: formatSar(price.withVat),
+                  </div>
+                  <span className="text-lg font-semibold tabular-nums">
+                    {t(priceKey, {
+                      amount: formatSar(quote?.net ?? price.net),
                     })}
                   </span>
-                )}
-                {price.founding !== null && (
-                  <span className="text-sm font-medium tabular-nums">
-                    {t(foundingKey, {
-                      amount: formatSar(price.founding),
-                    })}
-                  </span>
-                )}
-                <div className="mt-2">
+                  {quote && (
+                    <span className="text-sm tabular-nums">
+                      {quote.vat === null
+                        ? t("settings.plans.payNowUsd", {
+                            total: formatSar(quote.total),
+                          })
+                        : t("settings.plans.payNow", {
+                            total: formatSar(quote.total),
+                            vat: formatSar(quote.vat),
+                          })}
+                    </span>
+                  )}
+                  {offer && quote?.isFounding && (
+                    <span className="text-sm font-medium tabular-nums">
+                      {t("settings.plans.founding.locked", {
+                        months: offer.months,
+                      })}
+                    </span>
+                  )}
+                  {quote?.isFounding && (
+                    <span className="text-muted-foreground text-sm tabular-nums">
+                      {t(
+                        price.withVat === null
+                          ? "settings.plans.founding.then"
+                          : "settings.plans.founding.thenVat",
+                        {
+                          price: t(priceKey, { amount: formatSar(price.net) }),
+                          total: formatSar(price.withVat ?? price.net),
+                        },
+                      )}
+                    </span>
+                  )}
+                  {!quote && price.withVat !== null && (
+                    <span className="text-muted-foreground text-sm tabular-nums">
+                      {t("settings.plans.withVat", {
+                        amount: formatSar(price.withVat),
+                      })}
+                    </span>
+                  )}
+                  {price.founding !== null && (
+                    <span className="text-sm font-medium tabular-nums">
+                      {t(foundingKey, {
+                        amount: formatSar(price.founding),
+                      })}
+                    </span>
+                  )}
+                </div>
+                <div className="*:w-full">
                   {isCheckout && !isRefused(plan) ? (
                     <Button
-                      size="sm"
+                      variant={buttonVariant}
                       aria-label={t("settings.plans.chooseLabel", {
                         plan: name,
                       })}
@@ -368,30 +388,84 @@ export const PlanPicker = ({
                         )
                       }
                     >
-                      {isChoosing ? (
-                        <Spinner className="size-4" />
-                      ) : (
-                        t("settings.plans.choose")
-                      )}
+                      {isChoosing && <Spinner className="size-4" />}
+                      {t("settings.plans.choose")}
                     </Button>
                   ) : (
                     <TurboLink
                       href={pathsConfig.marketing.contact}
-                      className={buttonVariants({
-                        size: "sm",
-                        variant: "outline",
-                      })}
+                      className={buttonVariants({ variant: buttonVariant })}
                     >
                       {t("settings.plans.talkToUs")}
                     </TurboLink>
                   )}
                 </div>
+                <PlanIncludes
+                  isFolded={isUpgrade}
+                  label={t("settings.plans.includes.label", { plan: name })}
+                >
+                  <CheckItem>
+                    {t("settings.plans.includes.conversations", {
+                      value: formatCount(
+                        plan.monthlyConversations,
+                        i18n.language,
+                      ),
+                    })}
+                  </CheckItem>
+                  <CheckItem>
+                    {t("settings.plans.includes.members", {
+                      value: formatCount(plan.members, i18n.language),
+                    })}
+                  </CheckItem>
+                  {plan.features.map((feature) => {
+                    const key = featureKeyOf(feature);
+                    return (
+                      <CheckItem key={feature}>
+                        {isKey(key, i18n, "billing") ? t(key) : key}
+                      </CheckItem>
+                    );
+                  })}
+                </PlanIncludes>
               </li>
             );
           })}
         </ul>
       </SettingsCardContent>
     </SettingsCard>
+  );
+};
+
+/** What a plan includes. Next to a plan of your own, a phone folds it. */
+const PlanIncludes = ({
+  label,
+  isFolded,
+  children,
+}: {
+  readonly label: string;
+  readonly isFolded: boolean;
+  readonly children: ReactNode;
+}) => {
+  const { t } = useTranslation("billing");
+  const list = (
+    <ul aria-label={label} className="flex flex-col gap-2 text-sm">
+      {children}
+    </ul>
+  );
+  if (!isFolded) return list;
+  return (
+    <>
+      <details className="group/includes -my-2 text-sm md:hidden">
+        <summary className="focus-visible:outline-ring flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md font-medium outline-none focus-visible:outline-2 focus-visible:outline-solid [&::-webkit-details-marker]:hidden">
+          {t("settings.plans.includes.show")}
+          <Icons.ChevronDown
+            aria-hidden
+            className="text-muted-foreground size-4 transition-transform group-open/includes:rotate-180"
+          />
+        </summary>
+        <div className="py-2">{list}</div>
+      </details>
+      <div className="max-md:hidden">{list}</div>
+    </>
   );
 };
 
@@ -423,15 +497,20 @@ const OfferReason = ({ offer }: { readonly offer: PlanOffer }) => {
       t("settings.plans.founding.used", {
         plan: isKey(planKey, i18n, "billing") ? t(planKey) : (planId ?? ""),
         date: endsAt
-          ? new Date(endsAt).toLocaleDateString(i18n.language, {
+          ? new Intl.DateTimeFormat(i18n.language, {
+              numberingSystem: "latn",
               dateStyle: "long",
-            })
+              timeZone: "Asia/Riyadh",
+            }).format(new Date(endsAt))
           : "",
       }),
   };
   const isUnpaid = reason === "granted" || reason === "eligible";
   return (
-    <p data-testid="founding-reason" className="text-sm">
+    <p
+      data-testid="founding-reason"
+      className="max-w-prose text-sm text-pretty"
+    >
       {texts[isUnpaid ? "granted" : reason]()}
       {isUnpaid && isLostOnCancel && (
         <> {t("settings.plans.founding.lostOnCancel")}</>
@@ -458,7 +537,7 @@ interface ToggleGroupProps<Value extends string> {
   readonly onChange: (value: Value) => void;
 }
 
-/** A pill switch: one pressed button per option. */
+/** Looks like the app's `Segmented`; each option is a pressed button. */
 const ToggleGroup = <Value extends string>({
   label,
   options,
@@ -468,7 +547,7 @@ const ToggleGroup = <Value extends string>({
   <div
     role="group"
     aria-label={label}
-    className="bg-muted flex w-fit gap-1 rounded-full p-1"
+    className="bg-muted inline-flex w-fit max-w-full items-stretch gap-0.5 overflow-x-auto rounded-lg p-0.5 max-sm:w-full"
   >
     {options.map((option) => (
       <button
@@ -476,7 +555,7 @@ const ToggleGroup = <Value extends string>({
         type="button"
         aria-pressed={value === option.value}
         onClick={() => onChange(option.value)}
-        className="text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground focus-visible:ring-ring rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none aria-pressed:shadow-sm"
+        className="text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground dark:aria-pressed:bg-secondary focus-visible:outline-ring inline-flex min-h-8 flex-1 cursor-pointer touch-manipulation items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid aria-pressed:shadow-sm max-md:min-h-10"
       >
         {option.text}
       </button>

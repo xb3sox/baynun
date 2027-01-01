@@ -7,8 +7,8 @@ import { Trans } from "..";
 
 import type { i18n } from "i18next";
 
-const AR = "البريد الإلكتروني الذي تستخدمه";
-const EN = "The email you are trying to use";
+const AR = "هذه الدعوة لبريد آخر.";
+const EN = "This invitation is for another email.";
 
 const render = (instance?: i18n, email = "a@b.co") =>
   renderToString(
@@ -44,9 +44,9 @@ describe("server Trans", () => {
 
   it("shows a value as it was written, never as markup", async () => {
     const instance = await init("en");
-    const html = render(instance, "<p>One</p><strong>two</strong><br/>");
+    const html = render(instance, "<p>Pay here</p><strong>now</strong><br/>");
     expect(html).toContain(
-      "<strong>&lt;p&gt;One&lt;/p&gt;&lt;strong&gt;two&lt;/strong&gt;&lt;br/&gt;</strong>",
+      "<strong>&lt;p&gt;Pay here&lt;/p&gt;&lt;strong&gt;now&lt;/strong&gt;&lt;br/&gt;</strong>",
     );
     expect(html).not.toMatch(/<(p|br)\b/);
     expect(render(instance, "o'neil&co@b.co")).toContain(

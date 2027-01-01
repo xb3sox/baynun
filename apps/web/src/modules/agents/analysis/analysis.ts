@@ -236,6 +236,26 @@ export function buildAnalysisPatch(
   };
 }
 
+/**
+ * What is saved with the handoff on or off. The server refuses a deleted
+ * label, so those go, and a rule that did nothing else goes with them.
+ */
+export function withHandoff(
+  saved: SavedAnalysisSettings | null,
+  negativeSentimentHandoff: boolean,
+  knownLabelIds: ReadonlySet<string> | null,
+): AnalysisSettingsPatch {
+  return {
+    fields: saved?.fields ?? [],
+    rules: (saved?.rules ?? []).flatMap(({ labelIds = [], ...rule }) => {
+      const kept = existingLabelIds(labelIds, knownLabelIds);
+      if (!rule.priority && kept.length === 0) return [];
+      return [{ ...rule, ...(kept.length > 0 ? { labelIds: kept } : {}) }];
+    }),
+    negativeSentimentHandoff,
+  };
+}
+
 /** Fixed key order: stored JSON comes back with its keys reordered. */
 function canonical(settings: SavedAnalysisSettings) {
   return {

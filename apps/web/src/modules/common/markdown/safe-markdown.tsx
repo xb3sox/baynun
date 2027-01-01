@@ -124,7 +124,15 @@ export function SafeMarkdown({
   );
 
   return (
-    <div dir="auto" className={cn("typeset typeset-chat", className)}>
+    <div
+      dir="auto"
+      className={cn(
+        "typeset typeset-chat",
+        // Bullets inside the bubble, and long points line up under their text.
+        "[&_:is(ul,ol)]:list-outside [&_:is(ul,ol)]:ps-5 [&_li]:ps-0.5",
+        className,
+      )}
+    >
       <Streamdown
         dir="auto"
         parseIncompleteMarkdown={streaming}

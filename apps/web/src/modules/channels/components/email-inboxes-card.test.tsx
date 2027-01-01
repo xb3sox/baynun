@@ -19,6 +19,7 @@ vi.mock("~/lib/auth/client", () => ({
   },
 }));
 vi.mock("@workspace/i18n", () => ({
+  Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: { language: "en" },
@@ -49,6 +50,12 @@ describe("EmailInboxesCard inbound email state", () => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    // The rows' confirm dialog picks a sheet or a dialog by screen size.
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -98,5 +105,63 @@ describe("EmailInboxesCard inbound email state", () => {
     await vi.waitFor(() => expect(host.textContent).toContain(INBOX.address));
     expect(host.textContent).not.toContain("channels.email.unconfiguredTitle");
     expect(host.textContent).toContain("channels.email.routingHint");
+  });
+
+  it("shows a connected mailbox above the addresses, with one way to add more", async () => {
+    fetchMock.mockImplementation(async (input) =>
+      Response.json(
+        String(input instanceof Request ? input.url : input).includes(
+          "mailboxes",
+        )
+          ? {
+              providers: { gmail: true, outlook: false },
+              mailboxes: [
+                {
+                  id: "box-1",
+                  accountEmail: "care@shop.example.com",
+                  provider: "gmail",
+                  status: "connected",
+                  disabledReason: null,
+                },
+              ],
+            }
+          : { inboxes: [INBOX], inboundConfigured: true },
+      ),
+    );
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <EmailInboxesCard
+            organizationId="org-1"
+            publicUrl="https://app.baynun.test"
+            roleKnown
+            canManage
+            agents={[{ id: "agent-1", name: "Support" }]}
+            agentsReady
+            nameOf={() => "Support"}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain("care@shop.example.com"),
+    );
+    expect(host.textContent).toContain(INBOX.address);
+    // Something is connected: the forms wait behind the header button.
+    expect(host.querySelector("form")).toBeNull();
+    expect(host.textContent).not.toContain(
+      "channels.email.mailboxes.connectGmail",
+    );
+    await act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((b) => b.textContent === "channels.email.create")
+        ?.click(),
+    );
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(
+        "channels.email.mailboxes.connectGmail",
+      ),
+    );
+    expect(document.body.textContent).toContain("channels.email.orForward");
   });
 });

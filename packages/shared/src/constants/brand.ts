@@ -13,9 +13,9 @@ export const BRAND = {
   supportEmail: "support@baynun.com",
 } as const;
 
-/** Browser chrome colours (manifest, `theme-color`): indigo and paper/ink. */
+/** Browser chrome and share images: the logo indigo and the page colours. */
 export const BRAND_COLORS = {
   indigo: "#2B2788",
-  paper: "#F7F5F0",
-  ink: "#141416",
+  paper: "#FCFCFD",
+  ink: "#111114",
 } as const;

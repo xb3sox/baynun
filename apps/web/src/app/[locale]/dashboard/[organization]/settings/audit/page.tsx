@@ -1,11 +1,12 @@
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
 
+import { DEFAULT_TIME_ZONE } from "@workspace/shared/constants";
+
 import { pathsConfig } from "~/config/paths";
-import {
-  getMemberByUserId,
-  getOrganization,
-  getSession,
-} from "~/lib/auth/server";
+import { firstPaint } from "~/lib/api/first-paint";
+import { api } from "~/lib/api/server";
+import { getOrganization } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import {
@@ -13,7 +14,9 @@ import {
   toNavRole,
 } from "~/modules/common/layout/dashboard/nav/config";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
-import { AuditLog } from "~/modules/organization/settings/audit-log";
+import { ActivityLog } from "~/modules/organization/activity/activity-log";
+import { getSettingsAccess } from "~/modules/organization/lib/settings-access";
+import { TwoFactorBlockNotice } from "~/modules/organization/settings/edit-two-factor-policy";
 
 export const generateMetadata = getMetadata({
   title: "common:auditLog",
@@ -23,34 +26,28 @@ export const generateMetadata = getMetadata({
 /** Settings → Audit log (#1076): read-only, for owners and admins. */
 export default async function AuditLogPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ organization: string }>;
-  searchParams: Promise<{ before?: string | string[] }>;
 }) {
-  const [{ organization }, { before }] = await Promise.all([
-    params,
-    searchParams,
-  ]);
-  const [activeOrganization, session] = await Promise.all([
-    getOrganization({ slug: organization }),
-    getSession(),
-  ]);
+  const { organization } = await params;
+  const activeOrganization = await getOrganization({ slug: organization });
 
   if (!activeOrganization) {
     return notFound();
   }
 
-  const paths = pathsConfig.dashboard.organization(organization);
-  const member = await getMemberByUserId({
-    organizationId: activeOrganization.id,
-    userId: session?.user?.id ?? "",
-  });
-  if (!canAccessNav("audit", toNavRole(member?.role))) {
-    return redirect(paths.index);
+  const [{ role, isBlocked, queryClient }, zone, { t }] = await Promise.all([
+    getSettingsAccess(activeOrganization.id),
+    firstPaint(
+      api.organizations[":id"]["time-zone"].$get({
+        param: { id: activeOrganization.id },
+      }),
+    ),
+    getTranslation({ ns: ["organization", "common"] }),
+  ]);
+  if (!canAccessNav("audit", toNavRole(role))) {
+    return redirect(pathsConfig.dashboard.organization(organization).index);
   }
-
-  const { t } = await getTranslation({ ns: ["organization", "common"] });
 
   return (
     <>
@@ -58,11 +55,16 @@ export default async function AuditLogPage({
         title={t("common:auditLog")}
         description={t("st.auditDescription")}
       />
-      <AuditLog
-        organizationId={activeOrganization.id}
-        path={paths.settings.audit}
-        before={typeof before === "string" ? before : undefined}
-      />
+      {isBlocked ? (
+        <HydrationBoundary state={dehydrate(queryClient)}>
+          <TwoFactorBlockNotice organizationId={activeOrganization.id} />
+        </HydrationBoundary>
+      ) : (
+        <ActivityLog
+          organizationId={activeOrganization.id}
+          timeZone={zone?.timeZone ?? DEFAULT_TIME_ZONE}
+        />
+      )}
     </>
   );
 }

@@ -4,15 +4,15 @@
   "viewColumns": "View columns",
   "closeNotification": "Close notification",
   "docs": {
-    "label": "Help centre",
+    "label": "Help center",
     "title": "How can we help?",
-    "description": "Short guides to setting up Baynun, adding your content and putting your agent on your website.",
-    "searchLabel": "Search the help centre",
+    "description": "Short guides to set up Baynun.",
+    "searchLabel": "Search the help center",
     "searchPlaceholder": "For example: embed code",
     "search": "Search",
     "clear": "Clear search",
     "results": "Results for “{{query}}”",
-    "noResults": "No articles match “{{query}}”. Try other words or contact us.",
+    "noResults": "Nothing matches “{{query}}”. Try another word.",
     "faq": "Common questions",
     "back": "All help articles",
     "category": {
@@ -23,7 +23,10 @@
       "security": "Security and privacy",
       "dev": "Developers"
     },
-    "support": "Contact support"
+    "support": "Contact support",
+    "line": "Short guides to set up Baynun on your website.",
+    "notOpen": "Not open yet",
+    "next": "Next guide"
   },
   "legal": {
     "label": "Legal",
@@ -84,17 +87,44 @@
     "help": "Help and contact",
     "userMenu": "Account menu: {{name}} ({{email}})",
     "switchWorkspace": "Switch workspace",
+    "backTo": "Back to {{name}}",
+    "profile": "Profile",
     "palette": {
-      "open": "Search pages and agents (Ctrl K)",
+      "open": "Search pages, agents and customers ({{shortcut}})",
       "title": "Search",
-      "description": "Jump to a page or an agent.",
-      "placeholder": "Search pages and agents...",
+      "description": "Open a page, an agent or a customer.",
+      "placeholder": "Search pages, agents and customers",
       "empty": "Nothing matches your search.",
       "pages": "Pages",
       "loadingAgents": "Loading agents...",
-      "macros": "Run a macro on this conversation",
-      "loadingMacros": "Loading macros…"
-    }
+      "macros": "Run a quick action on this conversation",
+      "loadingMacros": "Loading quick actions…",
+      "openPersonal": "Search ({{shortcut}})",
+      "actions": "Actions",
+      "customers": "Customers",
+      "agentsError": "Couldn't load agents.",
+      "customersError": "Couldn't search customers.",
+      "customersLoading": "Searching customers",
+      "createAgent": "Create an agent",
+      "invite": "Invite a teammate",
+      "createWorkspace": "Create a workspace",
+      "themeTo": "Theme: {{mode}}",
+      "languageTo": "Language: {{language}}",
+      "keysMove": "to move",
+      "keysOpen": "to open",
+      "keysClose": "to close",
+      "noName": "No name yet",
+      "conversations": "Open conversations",
+      "conversationsLoading": "Loading conversations",
+      "conversationsError": "Couldn't load conversations.",
+      "waiting": "Waiting for a teammate"
+    },
+    "whatsNewTag": "New",
+    "chooseWorkspace": "Choose a workspace",
+    "allWorkspaces": "All workspaces",
+    "workspacesError": "Couldn't load your workspaces.",
+    "searchWorkspaces": "Find a workspace",
+    "noWorkspace": "No workspace has this name."
   },
   "home": "Home",
   "analytics": "Analytics",
@@ -120,11 +150,12 @@
   "verified": "Verified",
   "tryAgain": "Try again",
   "offline": {
-    "banner": "You're offline. Pending requests will retry when you reconnect."
+    "banner": "You're offline. We'll try again when you reconnect."
   },
   "agreement": {
     "accept": "I agree to the <agreement>beta agreement</agreement>.",
-    "required": "Tick the box to continue."
+    "required": "Tick the box to continue.",
+    "read": "Read the agreement"
   },
   "checkForUpdates": "Check for updates",
   "unverified": "Unverified",
@@ -254,7 +285,7 @@
   "language": {
     "label": "Language",
     "description": "Pick a language for your app.",
-    "info": "This will change the language of the app. It will not change the language of the browser.",
+    "info": "Changes the app, not your browser.",
     "change": "Change language"
   },
   "theme": {
@@ -302,7 +333,7 @@
   "email": "Email",
   "skip": "Skip",
   "finish": "Finish",
-  "two-factor": "Two-factor Authentication",
+  "two-factor": "Two-factor authentication",
   "error": {
     "label": "Error",
     "title": "Request failed",
@@ -310,7 +341,7 @@
     "apologies": "Try again. If the problem continues, contact support.",
     "reference": "Reference:",
     "invalid": "Check your entries and try again.",
-    "tooManyRequests": "You’ve sent several messages in a row. Wait a moment and try again.",
+    "tooManyRequests": "Too many messages in a row. Wait a moment and try again.",
     "rateLimited": {
       "title": "Too many requests",
       "retryIn_one": "Try again in {{count}} second.",
@@ -321,13 +352,19 @@
     "resourceDoesNotExist": "Check the link. The page may have moved or been removed.",
     "unauthorized": "Sign in to continue.",
     "forbidden": "You don’t have permission to do this.",
-    "twoFactorRequired": "This workspace requires two-factor authentication for owners and admins. Enable it at /dashboard/settings/security, then try again.",
+    "twoFactorRequired": "Owners and admins here need two-factor authentication. Turn it on at /dashboard/settings/security, then try again.",
     "assistantNotConfigured": "The agent isn’t connected to an AI model yet.",
     "countryBlocked": "Chat is not available in your region.",
     "file": {
       "image": "Please select an image file.",
       "size": "File size must be less than {{size}}.",
       "type": "Only {{types}} files are accepted."
+    },
+    "page": {
+      "title": "We could not show this page",
+      "description": "If it happens again, <support>contact support</support>.",
+      "retry": "Try again",
+      "sendCode": "If it happens again, <support>send this code to support</support>."
     }
   },
   "goBackHome": "Go back home",
@@ -381,11 +418,10 @@
   },
   "workspace": "Workspace",
   "team": "Team",
-  "auditLog": "Audit log",
   "dataPrivacy": "Data & privacy",
   "typedConfirm": {
     "label": "To confirm, type",
-    "hint": "Enter the exact text to continue. This action can’t be undone.",
+    "hint": "Type the exact text. This can't be undone.",
     "fallback": "confirm"
   },
   "settingsNavHint": "Choosing a section opens it.",
@@ -529,6 +565,7 @@
       "optOutLink": "Turn off the weekly report",
       "facts": {
         "conversations": "Conversations",
+        "previous": "The week before",
         "resolutionRate": "Resolution rate",
         "noConversations": "no conversations this week",
         "handedOff": "Passed on to your team",
@@ -837,7 +874,7 @@
       "dropped": "Conversations fell from {{previous}} to {{count}} this week"
     },
     "handover": {
-      "tooFew": "Too few conversations to rate how many were passed on to the team",
+      "tooFew": "Too few conversations to measure requests for a person",
       "ok": "{{percent}}% of conversations were passed on to the team",
       "elevated": "{{percent}}% of conversations were passed on to the team",
       "high": "{{percent}}% of conversations were passed on to the team"
@@ -861,6 +898,34 @@
   },
   "dangerZone": "Danger zone",
   "helpGuides": "Help center",
-  "personalBilling": "Each workspace is billed separately. Personal invoices for",
-  "uxClearSearch": "Clear search"
+  "uxClearSearch": "Clear search",
+  "ui": {
+    "unsaved": "Unsaved changes",
+    "saveChanges": "Save",
+    "discard": "Discard",
+    "leaveTitle": "Leave without saving?",
+    "leaveDescription": "The changes on this page will be lost.",
+    "leave": "Leave",
+    "keepEditing": "Keep editing",
+    "clearAll": "Clear all",
+    "showResults": "Show results",
+    "removeFilter": "Remove filter: {{label}}",
+    "removeItem": "Remove {{label}}",
+    "moreActions": "Actions for {{name}}",
+    "secretOnce": "Copy it now. It won't be shown again.",
+    "liveWhenSaved": "Live when saved",
+    "needsPublishing": "Needs publishing",
+    "noMatches": "No matches",
+    "stepDone": "Done",
+    "stepCurrent": "Next step",
+    "openLink": "Open {{label}}",
+    "any": "Any",
+    "anyDate": "Any date",
+    "unsavedShort": "Unsaved",
+    "liveWhenPublished": "Live when published"
+  },
+  "yourWorkspaces": "Your workspaces",
+  "accountSettings": "Account settings",
+  "today": "Today",
+  "auditLog": "Audit log"
 }

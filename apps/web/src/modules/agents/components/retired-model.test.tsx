@@ -35,6 +35,7 @@ const catalog = {
 const agent = flowAgentSchema.parse({
   agent: {
     id: "agent-1",
+    slug: "agent-1",
     name: "Shop",
     status: "active",
     currentReleaseId: "release-1",

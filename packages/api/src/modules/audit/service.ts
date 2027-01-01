@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
-import { and, asc, desc, eq, gt, lt, sql } from "@workspace/db";
+import { and, asc, desc, eq, gt, gte, lt, sql } from "@workspace/db";
 import { auditEvent, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode, NodeEnv } from "@workspace/shared/constants";
@@ -89,6 +89,12 @@ export interface ListAuditEventsInput {
   limit?: number;
   action?: string;
   resourceType?: string;
+  /** A user: what the system did on their behalf is not theirs. */
+  actorId?: string;
+  /** Inclusive. */
+  from?: Date;
+  /** Exclusive. */
+  to?: Date;
   order?: "asc" | "desc";
   cursorSequence?: number;
 }
@@ -863,6 +869,14 @@ export async function listWorkspaceAuditEvents(
   if (input.resourceType) {
     conditions.push(eq(auditEvent.resourceType, input.resourceType));
   }
+  if (input.actorId) {
+    conditions.push(
+      eq(auditEvent.actorType, "user"),
+      eq(auditEvent.actorId, input.actorId),
+    );
+  }
+  if (input.from) conditions.push(gte(auditEvent.createdAt, input.from));
+  if (input.to) conditions.push(lt(auditEvent.createdAt, input.to));
   if (input.cursorSequence !== undefined) {
     conditions.push(
       order === "asc"

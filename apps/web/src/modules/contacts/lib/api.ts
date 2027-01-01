@@ -8,6 +8,7 @@ import { api } from "~/lib/api/client";
 import { RecordsApiError, unwrap } from "~/modules/common/records/errors";
 
 import type { ContactFilter } from "./state";
+import type { ContactFieldDef } from "./types";
 
 const KEY = "contacts";
 const LIST_LIMIT = 25;
@@ -16,7 +17,10 @@ const route = (organizationId: string) => ({
   param: { id: organizationId },
 });
 
-/** The list query: a saved segment, an ad-hoc filter, or both (ANDed). */
+/** Coming back from a contact later still finds the rows it was opened from. */
+const LIST_KEPT_MS = 30 * 60 * 1000;
+
+/** The list query: a saved segment as it is, or a filter. */
 export interface ContactListParams {
   segmentId: string | undefined;
   filter: ContactFilter;
@@ -48,10 +52,15 @@ const queries = {
           }),
         ),
       getNextPageParam: (last) => last.nextCursor ?? undefined,
+      gcTime: LIST_KEPT_MS,
     }),
   detail: (organizationId: string, contactId: string) =>
     queryOptions({
       queryKey: [KEY, organizationId, "detail", contactId],
+      // A missing contact stays missing: say so at once.
+      retry: (failures, error) =>
+        !(error instanceof RecordsApiError && error.status < 500) &&
+        failures < 2,
       queryFn: () =>
         unwrap(
           api.organizations[":id"].contacts[":contactId"].$get({
@@ -102,6 +111,29 @@ export interface FieldInput {
   type: "text" | "number" | "date" | "select";
   options: string[];
 }
+
+/** The key and the type of a field never change. */
+interface FieldPatch {
+  label?: string;
+  options?: string[];
+  position?: number;
+}
+
+const patchField = ({
+  organizationId,
+  fieldId,
+  patch,
+}: {
+  organizationId: string;
+  fieldId: string;
+  patch: FieldPatch;
+}) =>
+  unwrap(
+    api.organizations[":id"].contacts.fields[":fieldId"].$patch({
+      param: { id: organizationId, fieldId },
+      json: patch,
+    }),
+  );
 
 const mutations = {
   update: mutationOptions({
@@ -174,6 +206,22 @@ const mutations = {
         ].$delete({ param: { id: organizationId, contactId, memoryId } }),
       ),
   }),
+  /** Forgets everything the agent remembers about one contact. */
+  deleteAllMemory: mutationOptions({
+    mutationKey: [KEY, "deleteAllMemory"],
+    mutationFn: ({
+      organizationId,
+      contactId,
+    }: {
+      organizationId: string;
+      contactId: string;
+    }) =>
+      unwrap(
+        api.organizations[":id"].contacts[":contactId"].memory.$delete({
+          param: { id: organizationId, contactId },
+        }),
+      ),
+  }),
   merge: mutationOptions({
     mutationKey: [KEY, "merge"],
     mutationFn: ({
@@ -208,6 +256,30 @@ const mutations = {
         }),
       ),
   }),
+  updateField: mutationOptions({
+    mutationKey: [KEY, "updateField"],
+    mutationFn: patchField,
+  }),
+  /** Saves the order the fields are given in. */
+  orderFields: mutationOptions({
+    mutationKey: [KEY, "orderFields"],
+    mutationFn: async ({
+      organizationId,
+      fields,
+    }: {
+      organizationId: string;
+      fields: readonly ContactFieldDef[];
+    }) => {
+      for (const [position, field] of fields.entries()) {
+        if (field.position === position) continue;
+        await patchField({
+          organizationId,
+          fieldId: field.id,
+          patch: { position },
+        });
+      }
+    },
+  }),
   deleteField: mutationOptions({
     mutationKey: [KEY, "deleteField"],
     mutationFn: ({
@@ -238,6 +310,24 @@ const mutations = {
         api.organizations[":id"].contacts.segments.$post({
           ...route(organizationId),
           json: { name, filter },
+        }),
+      ).then((res) => res.segment),
+  }),
+  updateSegment: mutationOptions({
+    mutationKey: [KEY, "updateSegment"],
+    mutationFn: ({
+      organizationId,
+      segmentId,
+      patch,
+    }: {
+      organizationId: string;
+      segmentId: string;
+      patch: { name?: string; filter?: ContactFilter };
+    }) =>
+      unwrap(
+        api.organizations[":id"].contacts.segments[":segmentId"].$patch({
+          param: { id: organizationId, segmentId },
+          json: patch,
         }),
       ).then((res) => res.segment),
   }),

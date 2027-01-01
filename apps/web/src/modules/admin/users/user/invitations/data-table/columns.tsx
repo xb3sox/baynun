@@ -1,15 +1,14 @@
-import dayjs from "dayjs";
-
 import { InvitationStatus, MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { cn } from "@workspace/ui";
-import { Avatar, AvatarImage, AvatarFallback } from "@workspace/ui-web/avatar";
-import { Badge } from "@workspace/ui-web/badge";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
 
 import { pathsConfig } from "~/config/paths";
-import { InvitationActions } from "~/modules/admin/organizations/organization/invitations/data-table/columns";
-import { TurboLink } from "~/modules/common/turbo-link";
+import {
+  ExpiryDate,
+  InvitationActions,
+} from "~/modules/admin/organizations/organization/invitations/data-table/columns";
+import { NameCell } from "~/modules/admin/users/table/name-cell";
+import { WorkspaceLogo } from "~/modules/common/records/workspace-logo";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { GetUserInvitationsResponse } from "@workspace/api/schema";
@@ -19,40 +18,34 @@ export const useColumns = (): ColumnDef<
   DataTableFeatures,
   GetUserInvitationsResponse["data"][number]
 >[] => {
-  const { t, i18n } = useTranslation("common");
+  const { t } = useTranslation(["common", "admin"]);
 
   return [
     {
       id: "organization.name",
       accessorKey: "organization.name",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("organization")} />
+        <DataTableColumnHeader
+          column={column}
+          title={t("admin:users.workspace")}
+        />
       ),
-      cell: ({ row }) => {
-        return (
-          <TurboLink
-            href={pathsConfig.admin.organizations.organization(
-              row.original.organization.id,
-            )}
-            className="group flex items-center gap-3"
-          >
-            <Avatar>
-              <AvatarImage
-                src={row.original.organization.logo ?? undefined}
-                alt={row.original.organization.name}
-              />
-              <AvatarFallback>
-                <span className="text-muted-foreground text-sm uppercase">
-                  {row.original.organization.name.charAt(0)}
-                </span>
-              </AvatarFallback>
-            </Avatar>
-            <span className="group-hover:text-primary truncate font-medium underline underline-offset-4">
-              {row.original.organization.name}
-            </span>
-          </TurboLink>
-        );
-      },
+      cell: ({ row }) => (
+        <NameCell
+          href={pathsConfig.admin.organizations.organization(
+            row.original.organization.id,
+          )}
+          name={row.original.organization.name}
+          picture={
+            <WorkspaceLogo
+              name={row.original.organization.name}
+              logo={row.original.organization.logo}
+              size={32}
+            />
+          }
+        />
+      ),
+      meta: { label: t("admin:users.workspace") },
       enableHiding: false,
     },
     {
@@ -62,7 +55,7 @@ export const useColumns = (): ColumnDef<
         <DataTableColumnHeader column={column} title={t("role")} />
       ),
       cell: ({ row }) => {
-        return <Badge variant="outline">{t(row.original.role)}</Badge>;
+        return t(row.original.role);
       },
       meta: {
         label: t("role"),
@@ -81,7 +74,7 @@ export const useColumns = (): ColumnDef<
         <DataTableColumnHeader column={column} title={t("status")} />
       ),
       cell: ({ row }) => {
-        return <Badge variant="secondary">{t(row.original.status)}</Badge>;
+        return t(row.original.status);
       },
       meta: {
         label: t("status"),
@@ -97,29 +90,13 @@ export const useColumns = (): ColumnDef<
       id: "expiresAt",
       accessorKey: "expiresAt",
       header: ({ column }) => (
-        <div className="ms-auto w-fit">
-          <DataTableColumnHeader column={column} title={t("expiresAt")} />
-        </div>
+        <DataTableColumnHeader
+          column={column}
+          title={t("expiresAt")}
+          data-fit=""
+        />
       ),
-      cell: ({ row }) => {
-        return (
-          <div
-            className={cn("ms-auto text-end", {
-              "text-destructive": dayjs(row.original.expiresAt).isBefore(
-                dayjs(),
-              ),
-            })}
-          >
-            {new Date(row.original.expiresAt).toLocaleString(i18n.language, {
-              hour: "2-digit",
-              minute: "2-digit",
-              year: "numeric",
-              month: "numeric",
-              day: "2-digit",
-            })}
-          </div>
-        );
-      },
+      cell: ({ row }) => <ExpiryDate value={row.original.expiresAt} />,
       meta: {
         label: t("expiresAt"),
         variant: "dateRange",
@@ -129,7 +106,7 @@ export const useColumns = (): ColumnDef<
     {
       id: "actions",
       cell: ({ row }) => (
-        <div className="ms-auto w-fit">
+        <div className="relative z-1 ms-auto w-fit">
           <InvitationActions invitation={row.original} />
         </div>
       ),

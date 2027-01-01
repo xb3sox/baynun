@@ -73,6 +73,14 @@ describe("opening a thread (issue #1061)", () => {
       "fetch",
       vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined)),
     );
+    // jsdom has none; the thread watches its own height with one.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
     queryClient = new QueryClient();
     messages = [];
     host = document.createElement("div");

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,6 +160,16 @@ describe("ZidCard", () => {
 
   const button = (label: string, scope: ParentNode = host) =>
     findButton(label, scope);
+  /** Everything about a connected store is in the sheet of its row. */
+  const openManage = async () => {
+    await act(async () => button("common:manage")?.click());
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+    );
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]');
+    if (!sheet) throw new Error("The sheet did not open");
+    return sheet;
+  };
   const calls = (method: string, path: string) =>
     fetchMock.mock.calls.filter(
       ([input, init]) =>
@@ -178,7 +189,9 @@ describe("ZidCard", () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <IntegrationsView isZapierEnabled={false} />
+          <NuqsTestingAdapter searchParams="?tab=stores">
+            <IntegrationsView isZapierEnabled={false} />
+          </NuqsTestingAdapter>
         </QueryClientProvider>,
       ),
     );
@@ -237,18 +250,19 @@ describe("ZidCard", () => {
       "integrations.zid.connected",
     );
 
-    expect(host.textContent).toContain("Sales");
-    expect(host.textContent).toContain(
+    const sheet = await openManage();
+    expect(sheet.textContent).toContain("Sales");
+    expect(sheet.textContent).toContain(
       'integrations.zid.products {"count":42}',
     );
-    expect(host.textContent).toContain("integrations.zid.lastSync");
+    expect(sheet.textContent).toContain("integrations.zid.lastSync");
     // Zid keeps no orders or carts: no last-event line.
-    expect(host.textContent).not.toContain("lastEvent");
+    expect(sheet.textContent).not.toContain("lastEvent");
     await vi.waitFor(() =>
-      expect(button("integrations.zid.sync")?.disabled).toBe(false),
+      expect(button("integrations.zid.sync", sheet)?.disabled).toBe(false),
     );
 
-    await act(async () => button("integrations.zid.sync")?.click());
+    await act(async () => button("integrations.zid.sync", sheet)?.click());
 
     await vi.waitFor(() =>
       expect(calls("POST", `${ZID}/sync`)).toHaveLength(1),
@@ -286,8 +300,10 @@ describe("ZidCard", () => {
       "integrations.zid.syncing",
     );
 
-    expect(host.textContent).toContain("integrations.zid.failed");
-    expect(host.textContent).toContain("integrations.zid.neverSynced");
+    const sheet = await openManage();
+    expect(sheet.textContent).toContain("integrations.zid.syncing");
+    expect(sheet.textContent).toContain("integrations.zid.failed");
+    expect(sheet.textContent).toContain("integrations.zid.neverSynced");
   });
 
   it("disconnects only after the owner confirms", async () => {
@@ -303,7 +319,10 @@ describe("ZidCard", () => {
       "integrations.zid.connected",
     );
 
-    await act(async () => button("integrations.zid.disconnect")?.click());
+    const sheet = await openManage();
+    await act(async () =>
+      button("integrations.zid.disconnect", sheet)?.click(),
+    );
     expect(calls("DELETE", ZID)).toHaveLength(0);
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain(
@@ -341,7 +360,7 @@ describe("ZidCard", () => {
       }),
     );
     expect(state.replace).toHaveBeenCalledWith(
-      "/dashboard/acme/settings/integrations",
+      "/dashboard/acme/settings/integrations?tab=stores",
       { scroll: false },
     );
   });

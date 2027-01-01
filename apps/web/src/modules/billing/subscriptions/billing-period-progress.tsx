@@ -1,15 +1,8 @@
-import dayjs from "dayjs";
-import advancedFormat from "dayjs/plugin/advancedFormat";
-import localizedFormat from "dayjs/plugin/localizedFormat";
-
 import { getBillingPeriod } from "@workspace/billing";
-import { useTranslation } from "@workspace/i18n";
+import { formatDate, useTranslation } from "@workspace/i18n";
 import { Progress } from "@workspace/ui-web/progress";
 
 import type { Subscription } from "@workspace/billing";
-
-dayjs.extend(advancedFormat);
-dayjs.extend(localizedFormat);
 
 interface BillingPeriodProgressProps {
   subscription: Subscription;
@@ -18,7 +11,7 @@ interface BillingPeriodProgressProps {
 export const BillingPeriodProgress = ({
   subscription,
 }: BillingPeriodProgressProps) => {
-  const { t } = useTranslation(["common", "billing"]);
+  const { t, i18n } = useTranslation(["common", "billing"]);
 
   const { progress, daysRemaining, trial, startsAt, endsAt } =
     getBillingPeriod(subscription);
@@ -26,24 +19,24 @@ export const BillingPeriodProgress = ({
   const label = trial ? t("trial.label") : t("currentBillingCycle");
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs sm:text-sm">{label}</span>
-        <span className="text-muted-foreground text-xs sm:text-sm">
+    <div className="flex flex-col gap-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span className="font-medium">{label}</span>
+        <span className="text-muted-foreground tabular-nums">
           {t("daysRemaining", { count: daysRemaining })}
         </span>
       </div>
       <Progress
         aria-label={label}
         value={Math.min(Math.max(progress, 0), 100)}
+        className="[&_[data-slot=progress-track]]:h-1.5"
       />
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground text-xs">
-          {dayjs(startsAt).format("Do MMM")}
-        </span>
-        <span className="text-muted-foreground text-xs">
-          {dayjs(endsAt).format("Do MMM")}
-        </span>
+      <div className="text-muted-foreground flex items-center justify-between gap-4 text-[0.8125rem] tabular-nums">
+        {[startsAt, endsAt].map((date, index) => (
+          <span key={index}>
+            {date ? formatDate(date, i18n.language) : null}
+          </span>
+        ))}
       </div>
     </div>
   );

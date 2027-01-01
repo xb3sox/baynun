@@ -255,7 +255,7 @@ export const apiKeysRouter = new Hono()
             isNull(apiKey.revokedAt),
           ),
         )
-        .returning({ id: apiKey.id });
+        .returning({ id: apiKey.id, name: apiKey.name });
       if (row) {
         await recordAuditEvent(
           {
@@ -266,6 +266,7 @@ export const apiKeysRouter = new Hono()
             resourceType: "api_key",
             resourceId: row.id,
             ...extractRequestAuditMeta(c),
+            diff: { name: row.name },
           },
           tx,
         );

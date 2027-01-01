@@ -24,5 +24,9 @@ export const useBreakpoint = (
   breakpoint: keyof typeof DEFAULT_BREAKPOINTS,
   type: "min" | "max" = "min",
 ) => {
-  return useMediaQuery(`(${type}-width: ${DEFAULT_BREAKPOINTS[breakpoint]}px)`);
+  const size = DEFAULT_BREAKPOINTS[breakpoint];
+  // "max" ends just below the size, as the `max-*:` classes do.
+  return useMediaQuery(
+    type === "max" ? `(max-width: ${size - 0.02}px)` : `(min-width: ${size}px)`,
+  );
 };

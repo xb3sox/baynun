@@ -16,8 +16,11 @@ const WEEKDAY_TO_INDEX: Record<string, number> = {
   Sat: 6,
 };
 
-const DEFAULT_OUT_OF_HOURS_MESSAGE =
+export const DEFAULT_OUT_OF_HOURS_MESSAGE =
   "We are currently outside of business hours. Please leave your contact details and we will follow up soon.";
+
+const DEFAULT_OUT_OF_HOURS_MESSAGE_AR =
+  "نحن خارج أوقات العمل الآن. اترك بيانات التواصل وسنرد عليك قريبًا.";
 
 function parseHHMM(value: string): number | null {
   const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
@@ -43,13 +46,18 @@ function parseHHMM(value: string): number | null {
 export function evaluateBusinessHours(
   businessHours: AgentBusinessHours | null | undefined,
   now: Date = new Date(),
+  /** The agent's own language, for the reply it has not written itself. */
+  language?: "ar" | "en",
 ): { isOpen: boolean; outOfHoursMessage?: string } {
   if (!businessHours || !businessHours.enabled) {
     return { isOpen: true };
   }
 
   const outOfHoursMessage =
-    businessHours.outOfHoursMessage?.trim() || DEFAULT_OUT_OF_HOURS_MESSAGE;
+    businessHours.outOfHoursMessage?.trim() ||
+    (language === "ar"
+      ? DEFAULT_OUT_OF_HOURS_MESSAGE_AR
+      : DEFAULT_OUT_OF_HOURS_MESSAGE);
 
   if (businessHours.schedule.length === 0) {
     return { isOpen: false, outOfHoursMessage };

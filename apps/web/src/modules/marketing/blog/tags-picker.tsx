@@ -4,10 +4,15 @@ import { parseAsStringLiteral, useQueryState } from "nuqs";
 
 import { ContentTag } from "@workspace/cms";
 import { useTranslation } from "@workspace/i18n";
-import { cn } from "@workspace/ui";
-import { Button } from "@workspace/ui-web/button";
 
-export const TagsPicker = () => {
+import styles from "./blog.module.css";
+
+interface TagsPickerProps {
+  /** Only topics that have a post. */
+  readonly tags: readonly ContentTag[];
+}
+
+export const TagsPicker = ({ tags }: TagsPickerProps) => {
   const { t } = useTranslation("marketing");
   const [activeTag, setActiveTag] = useQueryState("tag", {
     ...parseAsStringLiteral(Object.values(ContentTag)),
@@ -16,31 +21,23 @@ export const TagsPicker = () => {
   });
 
   return (
-    <div className="mx-auto flex flex-wrap items-center justify-center gap-1.5">
-      <Button
-        size="sm"
-        variant={!activeTag ? "default" : "outline"}
-        className="rounded-xl px-4"
+    <div className={styles.tags}>
+      <button
+        type="button"
         aria-pressed={!activeTag}
         onClick={() => setActiveTag(null)}
       >
         {t("blog.all")}
-      </Button>
-      {Object.values(ContentTag).map((tag) => (
-        <Button
+      </button>
+      {tags.map((tag) => (
+        <button
           key={tag}
+          type="button"
           aria-pressed={tag === activeTag}
-          variant={tag === activeTag ? "default" : "outline"}
-          size="sm"
-          className={cn("rounded-xl px-4", {
-            "border-primary border": tag === activeTag,
-          })}
-          onClick={() =>
-            activeTag === tag ? setActiveTag(null) : setActiveTag(tag)
-          }
+          onClick={() => setActiveTag(activeTag === tag ? null : tag)}
         >
           {t(`blog.tag.${tag}`)}
-        </Button>
+        </button>
       ))}
     </div>
   );

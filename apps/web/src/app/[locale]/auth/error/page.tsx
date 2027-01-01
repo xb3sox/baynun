@@ -1,9 +1,12 @@
 import { SIGNUP_CHECK_FAILED, SIGNUP_INVITE_REQUIRED } from "@workspace/auth";
 import { toInternalPath } from "@workspace/shared/utils";
+import { buttonVariants } from "@workspace/ui-web/button";
+import { FocusCardHeader } from "@workspace/ui-web/focus-card";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
 import { getTranslation } from "~/lib/i18n";
+import { AuthCard } from "~/modules/auth/layout/auth-card";
 import { SignupWaitlist } from "~/modules/auth/signup-waitlist";
 import { TurboLink } from "~/modules/common/turbo-link";
 
@@ -17,31 +20,34 @@ const AuthError = async ({
     return <SignupWaitlist redirectTo={toInternalPath(redirectTo)} isRefused />;
   }
 
-  const { t } = await getTranslation({ ns: ["common", "auth"] });
+  const { t } = await getTranslation({ ns: "auth" });
+  const isSignupCheck = error === SIGNUP_CHECK_FAILED;
+  const backTo = toInternalPath(redirectTo);
 
   return (
-    <div className="flex flex-col items-center justify-center gap-4">
-      <Icons.CircleX
-        className="text-destructive bg-destructive/10 size-12 rounded-lg p-2.5"
-        strokeWidth={1.2}
+    <AuthCard>
+      <FocusCardHeader
+        icon={<Icons.TriangleAlert />}
+        title={
+          isSignupCheck
+            ? t("error.signupCheckFailedTitle")
+            : t("login.recoveryTitle")
+        }
+        description={
+          isSignupCheck ? t("error.signupCheckFailed") : t("login.recovery")
+        }
       />
-      <h1 className="font-heading text-center text-3xl font-semibold">
-        {t("error.general")}
-      </h1>
-
-      <p className="text-muted-foreground max-w-sm text-center" role="alert">
-        {error === SIGNUP_CHECK_FAILED
-          ? t("auth:error.signupCheckFailed")
-          : t("auth:login.recovery")}
-      </p>
-
       <TurboLink
-        href={pathsConfig.auth.login}
-        className="text-muted-foreground hover:text-primary mt-3 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
+        href={
+          backTo
+            ? `${pathsConfig.auth.login}?${new URLSearchParams({ redirectTo: backTo })}`
+            : pathsConfig.auth.login
+        }
+        className={buttonVariants()}
       >
         {t("goToLogin")}
       </TurboLink>
-    </div>
+    </AuthCard>
   );
 };
 

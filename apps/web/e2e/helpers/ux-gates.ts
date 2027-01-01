@@ -421,6 +421,13 @@ const baselineDir = path.resolve(
 );
 
 /**
+ * Mixed colours differ in the last digits from one machine to the next
+ * (0.00387152, 0.00387156): four decimals are far finer than the eye.
+ */
+const roundColor = (color: string) =>
+  color.replace(/\d+\.\d{5,}/g, (digits) => Number(digits).toFixed(4));
+
+/**
  * Token drift against today's per-route baseline: a value a route did not
  * render when the baseline was recorded fails the route. Chromium only, as
  * computed values serialise differently per engine. Record with
@@ -440,7 +447,11 @@ export const tokenBaseline = (testInfo: TestInfo, name: string) => {
   return {
     check: async (page: Page, route: MatrixRoute, label: string) => {
       if (!isEnabled) return;
-      const tokens = await collectOffTokenValues(page);
+      const found = await collectOffTokenValues(page);
+      const tokens = {
+        ...found,
+        colors: [...new Set(found.colors.map(roundColor))],
+      };
       if (isUpdating) {
         // Union with what is recorded: a section that loads late is in one
         // run and not the next, and only a new value should fail.

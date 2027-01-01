@@ -1,109 +1,53 @@
-import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
-import { Icons } from "@workspace/ui-web/icons";
-import {
-  Modal,
-  ModalTrigger,
-  ModalContent,
-  ModalHeader,
-  ModalTitle,
-  ModalDescription,
-  ModalFooter,
-  ModalClose,
-} from "@workspace/ui-web/modal";
-import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
+import { pathsConfig } from "~/config/paths";
 import { admin } from "~/modules/admin/lib/api";
+import { isolate } from "~/modules/common/records/format";
+import { TypedConfirmDialog } from "~/modules/common/typed-confirm/typed-confirm-dialog";
 
-interface DeleteProps {
-  readonly id: string;
+import { errorMessage } from "../../table/error-message";
+
+interface DeleteUserProps {
+  readonly user: { id: string; name: string; email: string };
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
 }
 
-export const Delete = ({ id }: DeleteProps) => {
-  const { t } = useTranslation("common");
-
-  const [mutation] = useMutationState({
-    filters: {
-      mutationKey: admin.mutations.users.delete.mutationKey,
-    },
-    select: (mutation) => ({
-      status: mutation.state.status,
-      variables: mutation.state.variables as { userId: string },
-    }),
-  });
-
-  const isPending =
-    mutation?.status === "pending" && mutation.variables.userId === id;
-
-  return (
-    <ConfirmModal
-      userId={id}
-      render={
-        <Button variant="destructive" disabled={isPending}>
-          {isPending ? <Spinner /> : <Icons.Trash />}
-          {t("delete")}
-        </Button>
-      }
-    />
-  );
-};
-
-const ConfirmModal = ({
-  render,
-  userId,
-}: {
-  render: React.ReactElement;
-  userId: string;
-}) => {
+export const DeleteUser = ({ user, open, onOpenChange }: DeleteUserProps) => {
   const { t } = useTranslation(["common", "admin"]);
   const router = useRouter();
 
-  const { data: user } = useQuery(admin.queries.users.get({ id: userId }));
-
-  const deleteUser = useMutation({
+  const remove = useMutation({
     ...admin.mutations.users.delete,
+    // Said in the dialog, so the shared error message stays out.
+    onError: () => undefined,
     onSuccess: () => {
-      toast.add({ title: t("users.user.delete.success"), type: "success" });
-      router.back();
+      toast.add({
+        title: t("admin:users.user.delete.success"),
+        type: "success",
+      });
+      router.replace(pathsConfig.admin.users.index);
     },
   });
 
-  const handleDelete = () => {
-    deleteUser.mutate({ userId });
-  };
-
-  const isPending =
-    deleteUser.isPending && deleteUser.variables.userId === userId;
-
   return (
-    <Modal>
-      <ModalTrigger render={render} />
-      <ModalContent>
-        <ModalHeader>
-          <ModalTitle>
-            {t("users.user.delete.title", { name: user?.name })}
-          </ModalTitle>
-          <ModalDescription className="whitespace-pre-line">
-            {t("users.user.delete.disclaimer")}
-          </ModalDescription>
-        </ModalHeader>
-        <ModalFooter>
-          <ModalClose
-            render={<Button variant="outline">{t("cancel")}</Button>}
-          />
-          <Button
-            onClick={handleDelete}
-            variant="destructive"
-            disabled={isPending}
-          >
-            {isPending ? <Spinner /> : t("delete")}
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+    <TypedConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) remove.reset();
+        onOpenChange(next);
+      }}
+      title={t("admin:users.user.delete.title", { name: isolate(user.name) })}
+      description={t("admin:users.user.delete.disclaimer")}
+      phrase={user.email}
+      confirmLabel={t("admin:users.user.delete.action")}
+      pending={remove.isPending || remove.isSuccess}
+      error={errorMessage(remove.error, t("common:error.general"))}
+      onConfirm={() => remove.mutate({ userId: user.id })}
+    />
   );
 };

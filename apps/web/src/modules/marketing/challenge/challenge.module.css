@@ -1,0 +1,128 @@
+/* Colours and sizes come from `site.module.css`. */
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.totals > div {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  padding: 40px var(--in) 44px;
+}
+.totals > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+.totals dt {
+  font-weight: 700;
+}
+[lang="en"] .totals dt {
+  font-weight: 500;
+}
+.totals .count {
+  font: 500 56px/1.35 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+.help,
+.note {
+  max-width: 62ch;
+  color: var(--soft);
+  font-size: var(--t2);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table :is(th, td) {
+  padding: 14px 0;
+  padding-inline-end: 16px;
+  border-block-end: 1px solid var(--line);
+  font-weight: 400;
+  text-align: start;
+}
+.table thead th {
+  padding-block-start: 0;
+  color: var(--soft);
+  font-size: var(--t2);
+}
+.table td {
+  font-variant-numeric: tabular-nums;
+}
+.table + .note {
+  margin-block-start: 18px;
+}
+.examples > li {
+  padding-block: 24px;
+  border-block-start: 1px solid var(--line);
+}
+.examples > li:last-child {
+  border-block-end: 1px solid var(--line);
+}
+.kind {
+  color: var(--soft);
+  font-size: var(--t2);
+}
+.kind b {
+  color: var(--ink);
+  font-weight: 700;
+}
+[lang="en"] .kind b {
+  font-weight: 500;
+}
+.examples dl {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 6px 20px;
+  margin-block-start: 10px;
+}
+.examples dt {
+  color: var(--soft);
+  font-size: var(--t2);
+}
+.examples dd {
+  max-width: 62ch;
+  overflow-wrap: anywhere;
+}
+.start {
+  margin-block-start: 28px;
+}
+.promise {
+  margin-block-start: 26px;
+}
+.last {
+  padding: 32px var(--in) 48px;
+}
+
+@media (max-width: 599px) {
+  .totals {
+    grid-template-columns: 1fr;
+    padding-inline: var(--in);
+  }
+  .totals > div {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: none;
+    align-items: baseline;
+    gap: 0 20px;
+    padding: 18px 0;
+  }
+  .totals > div + div {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+  }
+  .totals .count {
+    font-size: 34px;
+  }
+  .totals .help {
+    grid-column: 1 / -1;
+  }
+  .table :is(th, td) {
+    padding-inline-end: 10px;
+  }
+  .examples dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .examples dd + dt {
+    margin-block-start: 10px;
+  }
+}

@@ -1,24 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
+import { useState } from "react";
 
 import { InvitationStatus, MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { cn } from "@workspace/ui";
-import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
-import { Badge } from "@workspace/ui-web/badge";
-import { Button } from "@workspace/ui-web/button";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@workspace/ui-web/dropdown-menu";
-import { Icons } from "@workspace/ui-web/icons";
-import { Spinner } from "@workspace/ui-web/spinner";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 import { toast } from "@workspace/ui-web/toast";
 
 import { admin } from "~/modules/admin/lib/api";
+import { errorMessage } from "~/modules/admin/users/table/error-message";
+import { DateCell } from "~/modules/admin/users/table/name-cell";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { formatDate, isolate } from "~/modules/common/records/format";
+import { RowMenu } from "~/modules/common/records/row-menu";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { Invitation } from "@workspace/auth";
@@ -29,61 +24,79 @@ export const InvitationActions = ({
 }: {
   invitation: Invitation;
 }) => {
-  const { t } = useTranslation(["common", "organization"]);
+  const { t } = useTranslation(["common", "organization", "admin"]);
   const queryClient = useQueryClient();
+  const [isConfirming, setIsConfirming] = useState(false);
 
-  const cancelInvitation = useMutation({
+  const cancel = useMutation({
     ...admin.mutations.organizations.invitations.delete,
+    onError: () => undefined,
     onSuccess: async () => {
       await queryClient.invalidateQueries(
         admin.queries.organizations.getInvitations({
           id: invitation.organizationId,
         }),
       );
-      toast.add({ title: t("invitations.cancel.success"), type: "success" });
+      toast.add({
+        title: t("organization:invitations.cancel.success"),
+        type: "success",
+      });
+      setIsConfirming(false);
     },
   });
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button variant="ghost" size="icon">
-            <span className="sr-only">{t("actions")}</span>
-            <Icons.Ellipsis className="size-4" />
-          </Button>
+    <>
+      <RowMenu name={invitation.email}>
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => setIsConfirming(true)}
+        >
+          {t("admin:invitations.cancel.action")}
+        </DropdownMenuItem>
+      </RowMenu>
+      <ConfirmDialog
+        open={isConfirming}
+        onOpenChange={(open) => {
+          if (!open) cancel.reset();
+          setIsConfirming(open);
+        }}
+        destructive
+        keepOpen
+        pending={cancel.isPending}
+        error={errorMessage(cancel.error, t("common:error.general"))}
+        title={t("admin:invitations.cancel.title", {
+          email: isolate(invitation.email),
+        })}
+        description={t("admin:invitations.cancel.description")}
+        cancelLabel={t("admin:invitations.cancel.keep")}
+        confirmLabel={t("admin:invitations.cancel.action")}
+        onConfirm={() =>
+          cancel.mutate({
+            id: invitation.organizationId,
+            invitationId: invitation.id,
+          })
         }
       />
-      <DropdownMenuContent align="end" className="w-40">
-        {(() => {
-          const isPending =
-            cancelInvitation.isPending &&
-            cancelInvitation.variables.invitationId === invitation.id;
-
-          return (
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() =>
-                cancelInvitation.mutate({
-                  id: invitation.organizationId,
-                  invitationId: invitation.id,
-                })
-              }
-              disabled={isPending}
-              key={`cancel-${invitation.id}`}
-            >
-              {t("cancel")}
-              {isPending && <Spinner className="ms-auto text-current" />}
-            </DropdownMenuItem>
-          );
-        })()}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </>
   );
 };
 
-export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
+/** A date, marked in words once it has passed. */
+export function ExpiryDate({ value }: { value: string | Date }) {
   const { t, i18n } = useTranslation("common");
+  return (
+    <DateCell>
+      {formatDate(value, i18n.language)}
+      {dayjs(value).isBefore(dayjs()) && (
+        <span className="text-destructive ms-2">{t("expired")}</span>
+      )}
+    </DateCell>
+  );
+}
+
+export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
+  const { t } = useTranslation(["common", "admin"]);
 
   return [
     {
@@ -92,21 +105,15 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("email")} />
       ),
-      cell: ({ row }) => {
-        return (
-          <div className="flex items-center gap-3">
-            <Avatar>
-              <AvatarFallback>
-                <Icons.UserRound className="w-5" />
-              </AvatarFallback>
-            </Avatar>
-            <span className="truncate font-medium">{row.original.email}</span>
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <bdi dir="ltr" className="font-medium wrap-anywhere whitespace-normal">
+          {row.original.email}
+        </bdi>
+      ),
       enableHiding: false,
       meta: {
-        placeholder: `${t("search")}...`,
+        placeholder: t("admin:list.searchNameEmail"),
+        label: t("email"),
         variant: "text",
       },
       enableColumnFilter: true,
@@ -118,7 +125,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
         <DataTableColumnHeader column={column} title={t("role")} />
       ),
       cell: ({ row }) => {
-        return <Badge variant="outline">{t(row.original.role)}</Badge>;
+        return t(row.original.role);
       },
       meta: {
         label: t("role"),
@@ -137,7 +144,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
         <DataTableColumnHeader column={column} title={t("status")} />
       ),
       cell: ({ row }) => {
-        return <Badge variant="secondary">{t(row.original.status)}</Badge>;
+        return t(row.original.status);
       },
       meta: {
         label: t("status"),
@@ -153,29 +160,13 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
       id: "expiresAt",
       accessorKey: "expiresAt",
       header: ({ column }) => (
-        <div className="ms-auto w-fit">
-          <DataTableColumnHeader column={column} title={t("expiresAt")} />
-        </div>
+        <DataTableColumnHeader
+          column={column}
+          title={t("expiresAt")}
+          data-fit=""
+        />
       ),
-      cell: ({ row }) => {
-        return (
-          <div
-            className={cn("ms-auto text-end", {
-              "text-destructive": dayjs(row.original.expiresAt).isBefore(
-                dayjs(),
-              ),
-            })}
-          >
-            {new Date(row.original.expiresAt).toLocaleString(i18n.language, {
-              hour: "2-digit",
-              minute: "2-digit",
-              year: "numeric",
-              month: "numeric",
-              day: "2-digit",
-            })}
-          </div>
-        );
-      },
+      cell: ({ row }) => <ExpiryDate value={row.original.expiresAt} />,
       meta: {
         label: t("expiresAt"),
         variant: "dateRange",
@@ -185,7 +176,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
     {
       id: "actions",
       cell: ({ row }) => (
-        <div className="ms-auto w-fit">
+        <div className="relative z-1 ms-auto w-fit">
           <InvitationActions invitation={row.original} />
         </div>
       ),

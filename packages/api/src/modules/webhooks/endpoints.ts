@@ -26,8 +26,12 @@ export interface WebhookEndpointActor {
   auditMeta: { ipAddress: string | null; userAgent: string | null };
 }
 
+const hasSameEvents = (a: readonly string[], b: readonly string[]) =>
+  new Set(a).size === new Set(b).size && a.every((event) => b.includes(event));
+
 /**
- * Adds an endpoint: URL checks, the per-workspace limit, an encrypted
+ * Adds an endpoint: URL checks, a refusal of a settings endpoint that is
+ * there already, the per-workspace limit, an encrypted
  * signing secret and an audit entry. The secret is returned once.
  */
 export async function createWebhookEndpoint(input: {
@@ -49,9 +53,30 @@ export async function createWebhookEndpoint(input: {
       sql`SELECT pg_advisory_xact_lock(hashtext(${`webhook-endpoints:${workspaceId}`}))`,
     );
     const existing = await tx
-      .select({ id: webhookEndpoint.id })
+      .select({
+        id: webhookEndpoint.id,
+        url: webhookEndpoint.url,
+        events: webhookEndpoint.events,
+        origin: webhookEndpoint.origin,
+      })
       .from(webhookEndpoint)
       .where(eq(webhookEndpoint.workspaceId, workspaceId));
+    // Someone who lost the answer tries again: the first endpoint is there
+    // already, and a second one would send every event twice.
+    if (
+      actor.origin === "dashboard" &&
+      existing.some(
+        (row) =>
+          row.origin === "dashboard" &&
+          row.url === url &&
+          hasSameEvents(row.events, input.events),
+      )
+    ) {
+      throw new HttpException(HttpStatusCode.CONFLICT, {
+        code: "webhooks.duplicate",
+        message: "This address already gets these events",
+      });
+    }
     if (existing.length >= MAX_WEBHOOK_ENDPOINTS_PER_WORKSPACE) {
       throw new HttpException(HttpStatusCode.CONFLICT, {
         code: "webhooks.limit_reached",

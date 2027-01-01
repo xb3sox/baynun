@@ -10,9 +10,9 @@ import {
   isSubscriptionActive,
 } from "@workspace/billing";
 import { isKey, useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
 import { Icons } from "@workspace/ui-web/icons";
 import { Spinner } from "@workspace/ui-web/spinner";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 
 import { FeaturesList } from "~/modules/billing/features-list";
 import { billing } from "~/modules/billing/lib/api";
@@ -21,6 +21,16 @@ import { CancelSubscription } from "~/modules/billing/settings/subscriptions/can
 import { BillingPeriodProgress } from "~/modules/billing/subscriptions/billing-period-progress";
 
 import type { BillingReference, Subscription } from "@workspace/billing";
+import type { StatusDotTone } from "@workspace/ui-web/status-dot";
+
+/** Every other state means the plan does not run. */
+const STATUS_TONES: Partial<Record<SubscriptionStatus, StatusDotTone>> = {
+  [SubscriptionStatus.ACTIVE]: "success",
+  [SubscriptionStatus.TRIALING]: "info",
+  [SubscriptionStatus.PAST_DUE]: "warning",
+  [SubscriptionStatus.CANCELED]: "neutral",
+  [SubscriptionStatus.PAUSED]: "neutral",
+};
 
 const Usage = ({
   variant,
@@ -54,12 +64,12 @@ const Usage = ({
   }).format(total);
 
   return (
-    <div className="flex w-full items-center justify-between gap-2 rounded-lg text-sm">
-      <span>{t("usage")}</span>
+    <div className="flex w-full items-center justify-between gap-4 text-sm">
+      <span className="font-medium">{t("usage")}</span>
       {usage.isLoading ? (
         <Spinner className="size-4" />
       ) : (
-        <span>
+        <span className="text-muted-foreground tabular-nums">
           {value}{" "}
           {isKey(unit, i18n, "common", { count: total })
             ? t(unit, { count: total })
@@ -83,91 +93,73 @@ export const SubscriptionsListItem = ({
   subscription,
   referenceId,
   referenceType,
+  canManage = true,
 }: {
   subscription: Subscription;
   referenceId: string;
   referenceType: BillingReference;
+  /** They may change or cancel the plan (billing `update` and `delete`). */
+  canManage?: boolean;
 }) => {
   const { t, i18n } = useTranslation(["common", "billing"]);
 
   const { plan, variant } = findPlanByVariantId(subscription.variantId);
 
   const name = plan?.name;
-  const description = plan?.description;
   const statusKey = `subscription.status.${subscription.status
     .toLowerCase()
     .replaceAll(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())}`;
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex flex-col items-start justify-start gap-1">
-        <div className="flex items-center justify-start gap-2">
-          {isSubscriptionActive(subscription) ? (
-            <Icons.BadgeCheck className="size-5" />
-          ) : (
-            <Icons.BadgeX className="size-5" />
-          )}
+    <div className="flex flex-col gap-5 py-5 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+        <div className="me-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
           {name && (
-            <span className="text-lg font-medium capitalize">
+            <span className="text-lg font-semibold">
               {isKey(name, i18n, "billing") ? t(name) : name}
             </span>
           )}
-          <Badge
-            variant={
-              subscription.status === SubscriptionStatus.ACTIVE
-                ? "success"
-                : subscription.status === SubscriptionStatus.TRIALING
-                  ? "secondary"
-                  : "destructive"
-            }
-          >
+          <StatusDot tone={STATUS_TONES[subscription.status] ?? "danger"}>
             {isKey(statusKey, i18n, "billing") ? t(statusKey) : statusKey}
-          </Badge>
+          </StatusDot>
         </div>
-        {description && (
-          <p className="text-muted-foreground text-sm">
-            {isKey(description, i18n, "billing") ? t(description) : description}
-          </p>
+
+        {canManage && (
+          <PortalLink
+            store={subscription.store}
+            variantId={subscription.variantId}
+            variant="outline"
+            referenceId={referenceId}
+            referenceType={referenceType}
+          >
+            <span>{t("manage")}</span>
+            <Icons.ArrowUpRight className="size-4 rtl:-scale-x-100" />
+          </PortalLink>
+        )}
+
+        {canManage && canOnlyCancelInFlow(subscription) && (
+          <PortalLink
+            store={subscription.store}
+            cancelSubscriptionId={subscription.id}
+            className="text-destructive hover:text-destructive max-sm:-ms-3 max-sm:basis-full max-sm:justify-start"
+            variant="ghost"
+            referenceId={referenceId}
+            referenceType={referenceType}
+          >
+            {t("settings.cancel.action")}
+          </PortalLink>
+        )}
+
+        {canManage && isSubscriptionActive(subscription) && (
+          <CancelSubscription
+            referenceId={referenceId}
+            subscriptionId={subscription.id}
+          />
         )}
       </div>
-      <div className="flex flex-col gap-4">
-        {plan?.id && <FeaturesList planId={plan.id} />}
-
-        {isSubscriptionActive(subscription) && (
-          <BillingPeriodProgress subscription={subscription} />
-        )}
-      </div>
-
-      <PortalLink
-        store={subscription.store}
-        variantId={subscription.variantId}
-        className="w-full gap-1"
-        variant="outline"
-        referenceId={referenceId}
-        referenceType={referenceType}
-      >
-        <span>{t("manage")}</span>
-        <Icons.ArrowUpRight className="size-4 rtl:-scale-x-100" />
-      </PortalLink>
-
-      {canOnlyCancelInFlow(subscription) && (
-        <PortalLink
-          store={subscription.store}
-          cancelSubscriptionId={subscription.id}
-          className="text-destructive w-full"
-          variant="ghost"
-          referenceId={referenceId}
-          referenceType={referenceType}
-        >
-          {t("settings.cancel.action")}
-        </PortalLink>
-      )}
 
       {isSubscriptionActive(subscription) && (
-        <CancelSubscription
-          referenceId={referenceId}
-          subscriptionId={subscription.id}
-        />
+        <BillingPeriodProgress subscription={subscription} />
       )}
 
       {variant?.type === BillingType.METERED && "meterId" in variant && (
@@ -176,6 +168,11 @@ export const SubscriptionsListItem = ({
           referenceId={referenceId}
           subscription={subscription}
         />
+      )}
+
+      {/* What an ended plan had is no help. */}
+      {plan?.id && subscription.status !== SubscriptionStatus.CANCELED && (
+        <FeaturesList planId={plan.id} />
       )}
     </div>
   );

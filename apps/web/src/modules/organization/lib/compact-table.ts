@@ -34,3 +34,14 @@ export function isCompactTable({
     pageIndex === 0
   );
 }
+
+/** Every row stands on the first page, so a pager would have nothing to turn. */
+export function isOnePage({
+  total,
+  pageIndex,
+}: {
+  readonly total: number | undefined;
+  readonly pageIndex: number;
+}) {
+  return total !== undefined && total <= COMPACT_TABLE_ROWS && pageIndex === 0;
+}

@@ -15,18 +15,21 @@ import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
-import { Input } from "@workspace/ui-web/input";
 import { InputGroup, InputGroupTextarea } from "@workspace/ui-web/input-group";
-import { Label } from "@workspace/ui-web/label";
-import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui-web/tooltip";
 
 import {
   buildTelegramExtras,
   EMPTY_TELEGRAM_EXTRAS,
-  MAX_TELEGRAM_IMAGE_URL_CHARS,
   validateTelegramExtras,
 } from "~/modules/channels/lib/telegram";
+import { isolate } from "~/modules/common/records/format";
+import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { usePublishedHeight } from "~/modules/common/use-published-height";
 
 import { inbox } from "../lib/api";
@@ -39,6 +42,8 @@ import { composerModeFor, replyAccessFor } from "../lib/state";
 import { CannedPicker, cannedOptionId } from "./canned-picker";
 import { CollisionNotice } from "./collision-notice";
 import { ManageCannedDialog } from "./manage-canned-dialog";
+import { Key } from "./shortcuts";
+import { TelegramExtrasFields } from "./telegram-extras";
 
 import type { CannedReply, SlashToken } from "../lib/canned";
 import type { ConversationStatus, WhatsAppThreadInfo } from "../lib/state";
@@ -69,14 +74,17 @@ export function Composer({
   organizationId,
   canManage,
   status,
-  childTicket = false,
+  answeredBy = null,
+  parentHref = null,
   channel,
   whatsapp,
   telegram = false,
   replyWindowClosed = false,
+  unblock = null,
   isSending,
   canTranslate = false,
   onSend,
+  onDraftChange,
   templateComposer,
   handleRef,
   onTyping,
@@ -87,8 +95,13 @@ export function Composer({
   /** Admins and owners may manage canned replies from the picker. */
   canManage: boolean;
   status: ConversationStatus;
-  /** A child ticket (issue #518) takes internal notes only. */
-  childTicket?: boolean;
+  /** The teammate who has this conversation, when it is not the reader. */
+  answeredBy?: string | null;
+  /**
+   * Set on a child ticket (issue #518), which takes internal notes only: the
+   * conversation where the customer is answered.
+   */
+  parentHref?: string | null;
   /** The thread's channel: Chatwoot threads are answered in Chatwoot. */
   channel?: string;
   whatsapp?: WhatsAppThreadInfo | null;
@@ -99,6 +112,8 @@ export function Composer({
    * no reply can reach the customer until they message again.
    */
   replyWindowClosed?: boolean;
+  /** What opens the reply box while the status keeps it closed. */
+  unblock?: { label: string; isBusy: boolean; run: () => void } | null;
   isSending: boolean;
   /** Auto-translate is on for this member (issue #516): offer it on replies. */
   canTranslate?: boolean;
@@ -110,6 +125,8 @@ export function Composer({
     extras?: TelegramExtras;
     acceptCollision?: boolean;
   }) => Promise<unknown>;
+  /** Something is written and can be sent, or no longer. */
+  onDraftChange?: (hasDraft: boolean) => void;
   /** Shown instead of the reply box when the WhatsApp window has closed. */
   templateComposer?: React.ReactNode;
   handleRef?: React.Ref<ComposerHandle>;
@@ -138,20 +155,32 @@ export function Composer({
   const [extrasErrors, setExtrasErrors] = useState<TelegramExtrasErrors>({});
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const access = replyAccessFor(status, { channel, childTicket });
+  const access = replyAccessFor(status, {
+    channel,
+    childTicket: parentHref !== null,
+  });
   const blocked =
     access === "blocked_ai" ||
     access === "blocked_closed" ||
     access === "blocked_external" ||
     access === "blocked_child" ||
     access === "blocked_chatwoot";
+  // The other reasons are answered somewhere else, with no button for it here.
+  const opener =
+    !note && (access === "blocked_ai" || access === "blocked_closed")
+      ? unblock
+      : null;
   const windowClosed = replyWindowClosed && !blocked;
   const disabled = !note && (blocked || windowClosed);
   // Outside the WhatsApp 24h window only an approved template can be sent.
   const templateOnly =
     !note && !blocked && composerModeFor(whatsapp) === "template";
   const content = draft.trim();
-  const canSend = !disabled && !isSending && content.length > 0;
+  const hasDraft = !disabled && !templateOnly && content.length > 0;
+  const canSend = hasDraft && !isSending;
+  useEffect(() => {
+    onDraftChange?.(hasDraft);
+  }, [hasDraft, onDraftChange]);
 
   // Canned replies: a `/word` at the caret opens the picker.
   const [caret, setCaret] = useState(0);
@@ -228,6 +257,14 @@ export function Composer({
   useEffect(() => {
     if (focusTick > 0) textareaRef.current?.focus();
   }, [focusTick]);
+  // The button that opened the reply box goes away with it: go on typing there.
+  const opening = useRef(false);
+  useEffect(() => {
+    if (disabled || !opening.current) return;
+    opening.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) textareaRef.current?.focus();
+  }, [disabled]);
   useImperativeHandle(
     handleRef,
     () => ({
@@ -266,14 +303,16 @@ export function Composer({
   const hint = note
     ? t("inbox.composer.noteHint")
     : blocked
-      ? `${t(`inbox.composer.${BLOCKED_KEY[access]}`)} ${t("inbox.composer.blockedNoteOnly")}`
+      ? t(`inbox.composer.${BLOCKED_KEY[access]}`)
       : windowClosed
-        ? `${t("inbox.composer.metaWindowClosed")} ${t("inbox.composer.blockedNoteOnly")}`
+        ? t("inbox.composer.metaWindowClosed")
         : access === "takeover"
           ? t("inbox.composer.takeoverHint")
-          : translate
-            ? t("inbox.translation.replyHint")
-            : null;
+          : answeredBy
+            ? t("inbox.composer.answeredByHint", { name: isolate(answeredBy) })
+            : translate
+              ? t("inbox.translation.replyHint")
+              : null;
 
   const withExtras = telegram && !note && extrasOpen;
   const submit = async ({ acceptCollision = false } = {}) => {
@@ -352,22 +391,24 @@ export function Composer({
   const heightRef = usePublishedHeight("--composer-height");
   const audience = (
     <div
-      className="bg-muted flex w-fit max-w-full flex-wrap gap-1 rounded-lg p-0.5"
       role="group"
       aria-label={
         t("inbox.composer.replyLabel") + " / " + t("inbox.composer.noteToggle")
       }
+      className="flex max-w-full shrink-0 flex-wrap gap-1"
     >
       {(["reply", "note"] as const).map((target) => (
         <Button
           key={target}
           type="button"
+          size="sm"
           variant="ghost"
           className={cn(
-            // Grows with the text; both keep their full label.
-            "h-auto min-h-8 max-w-full px-3 py-1 text-sm whitespace-normal",
-            mode === target && "bg-background text-primary shadow-xs",
-            note && target === "note" && "text-warning",
+            "text-muted-foreground h-auto min-h-8 px-2.5 max-md:min-w-11",
+            mode === target &&
+              (note
+                ? "bg-warning/15 text-foreground hover:bg-warning/15"
+                : "bg-secondary text-foreground hover:bg-secondary"),
           )}
           aria-pressed={mode === target}
           disabled={isSending}
@@ -376,12 +417,17 @@ export function Composer({
             setNote(target === "note");
           }}
         >
-          {target === "note" && (
-            <Icons.StickyNote aria-hidden className="size-4" />
-          )}
-          {target === "reply"
-            ? t("inbox.composer.replyLabel")
-            : t("inbox.composer.noteToggle")}
+          {/* A short word to read, the whole meaning to hear. */}
+          <span aria-hidden>
+            {target === "reply"
+              ? t("inbox.composer.replyTab")
+              : t("inbox.composer.noteTab")}
+          </span>
+          <span className="sr-only">
+            {target === "reply"
+              ? t("inbox.composer.replyLabel")
+              : t("inbox.composer.noteToggle")}
+          </span>
         </Button>
       ))}
     </div>
@@ -409,98 +455,111 @@ export function Composer({
                 void submit();
               }
         }
-        className={cn(
-          "flex shrink-0 flex-col gap-2 border-t px-3 pt-2 pb-3 lg:px-6 lg:pt-3 lg:pb-4",
-        )}
+        className="relative mx-auto flex w-full max-w-180 shrink-0 flex-col gap-2 px-3 pt-1 pb-3 md:px-5 md:pb-5"
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {audience}
-          {hint && !templateOnly ? (
-            <p
-              id={hintId}
-              className={cn(
-                "min-w-0 text-sm sm:flex-1 sm:basis-64",
-                (blocked || windowClosed) && !note
-                  ? "text-foreground"
-                  : "text-muted-foreground",
-              )}
-            >
-              {hint}
-            </p>
-          ) : null}
-        </div>
-        {whatsapp?.optedOut && !note ? (
-          <p role="note" className="text-muted-foreground text-xs">
-            {t("inbox.composer.optedOut")}
-          </p>
+        {collision && !note && !templateOnly ? (
+          <CollisionNotice
+            busy={isSending}
+            onSendAnyway={() => void submit({ acceptCollision: true })}
+            onReview={() => onReviewCollision?.()}
+          />
         ) : null}
-        {templateOnly ? (
-          templateComposer
-        ) : (
-          <>
-            {collision && !note ? (
-              <CollisionNotice
-                busy={isSending}
-                onSendAnyway={() => void submit({ acceptCollision: true })}
-                onReview={() => onReviewCollision?.()}
-              />
-            ) : null}
-            {pickerOpen && token ? (
-              <CannedPicker
-                listId={listId}
-                status={
-                  cannedQuery.data !== undefined
-                    ? "ready"
-                    : cannedQuery.isError
-                      ? "error"
-                      : "loading"
-                }
-                replies={matches}
-                query={token.query}
-                activeIndex={activeIndex}
-                canManage={canManage}
-                onPick={pick}
-                onRetry={() => void cannedQuery.refetch()}
-                onManage={() => {
-                  setBrowsing(false);
-                  if (slash) setDismissedAt(slash.start);
-                  setManageOpen(true);
-                }}
-              />
-            ) : null}
-            {withExtras ? (
-              <TelegramExtrasFields
-                id={extrasId}
-                value={extras}
-                errors={extrasErrors}
-                disabled={isSending}
-                onChange={(next) => {
-                  setExtras(next);
-                  setExtrasErrors({});
-                }}
-              />
-            ) : null}
-            {/* One box: canned replies, the text, the reply's extras and send.
-                It grows with the text; narrow screens wrap the extras. */}
-            <InputGroup
+        {/* It takes its own room: the messages move up, so the one to answer
+            stays in sight. */}
+        {pickerOpen && token ? (
+          <CannedPicker
+            listId={listId}
+            status={
+              cannedQuery.data !== undefined
+                ? "ready"
+                : cannedQuery.isError
+                  ? "error"
+                  : "loading"
+            }
+            replies={matches}
+            query={token.query}
+            activeIndex={activeIndex}
+            canManage={canManage}
+            onPick={pick}
+            onRetry={() => cannedQuery.refetch()}
+            onManage={() => {
+              setBrowsing(false);
+              if (slash) setDismissedAt(slash.start);
+              setManageOpen(true);
+            }}
+          />
+        ) : null}
+        {/* One box: who reads it, the text, then its tools and send. A note
+            never looks like a reply: the whole box changes. */}
+        <InputGroup
+          className={cn(
+            "h-auto flex-col items-stretch gap-1 rounded-xl p-2",
+            note && "border-warning bg-warning-tint border-dashed",
+          )}
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {audience}
+            {/* Beside the tabs. Why nobody can reply is longer: on a phone it
+                has its own line, with the button that changes it at the end. */}
+            <div
               className={cn(
-                "flex-wrap items-end gap-1 rounded-lg p-1",
-                note && "border-warning bg-warning-tint border-dashed",
+                "flex min-w-0 flex-1 basis-32 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden",
+                opener && "basis-64",
+                disabled && "max-sm:basis-full max-sm:ps-2.5",
               )}
             >
-              {note ? null : (
+              {hint && !templateOnly ? (
+                <p
+                  id={hintId}
+                  className={cn(
+                    "min-w-0 flex-1 basis-32 text-xs text-pretty",
+                    disabled && !opener && "max-sm:pe-2.5 max-sm:pb-1",
+                    disabled || note
+                      ? "text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {hint}
+                  {disabled && parentHref ? (
+                    <>
+                      {" "}
+                      <Link
+                        href={parentHref}
+                        className="text-primary inline-flex min-h-6 items-center font-medium underline-offset-4 hover:underline max-md:min-h-11"
+                      >
+                        {t("inbox.tickets.openParent")}
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+              {opener ? (
                 <Button
                   type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  disabled={disabled || isSending}
-                  aria-label={t("inbox.canned.open")}
-                  title={t("inbox.canned.open")}
-                  onClick={openPicker}
+                  size="sm"
+                  variant="outline"
+                  className="ms-auto data-disabled:pointer-events-none data-disabled:opacity-50"
+                  focusableWhenDisabled
+                  disabled={opener.isBusy}
+                  onClick={() => {
+                    opening.current = true;
+                    opener.run();
+                  }}
                 >
-                  <Icons.Slash aria-hidden />
+                  {opener.label}
                 </Button>
-              )}
+              ) : null}
+            </div>
+          </div>
+          {whatsapp?.optedOut && !note ? (
+            <p role="note" className="text-muted-foreground px-2.5 text-xs">
+              {t("inbox.composer.optedOut")}
+            </p>
+          ) : null}
+          {templateOnly ? (
+            templateComposer
+          ) : disabled ? null : (
+            <>
               <InputGroupTextarea
                 ref={textareaRef}
                 dir="auto"
@@ -512,7 +571,6 @@ export function Composer({
                 onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
                 readOnly={isSending}
                 onKeyDown={onKeyDown}
-                disabled={disabled}
                 maxLength={MAX_LENGTH}
                 aria-controls={showList ? listId : undefined}
                 aria-autocomplete={pickerOpen ? "list" : undefined}
@@ -531,59 +589,95 @@ export function Composer({
                     : t("inbox.composer.replyPlaceholder")
                 }
                 rows={1}
-                className="max-h-40 min-h-10 min-w-0 basis-40 px-2 max-md:min-h-11"
+                className="max-h-40 min-h-11 w-full min-w-0 px-2.5 py-2 text-sm max-md:text-base"
               />
-              {canTranslate && !note ? (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  disabled={disabled || isSending}
-                  aria-pressed={translateReply}
-                  aria-label={t("inbox.translation.translateReply")}
-                  title={t("inbox.translation.translateReply")}
-                  onClick={() => setTranslateReply((on) => !on)}
-                >
-                  <Icons.Languages
-                    aria-hidden
-                    className={cn("size-4", translateReply && "text-primary")}
-                  />
-                </Button>
-              ) : null}
-              {telegram && !note ? (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  disabled={disabled || isSending}
-                  aria-pressed={extrasOpen}
-                  aria-expanded={extrasOpen}
-                  aria-controls={extrasOpen ? extrasId : undefined}
-                  aria-label={t("inbox.telegram.extrasToggle")}
-                  title={t("inbox.telegram.extrasToggle")}
-                  onClick={() => {
-                    setExtrasOpen((open) => !open);
+              {withExtras ? (
+                <TelegramExtrasFields
+                  id={extrasId}
+                  value={extras}
+                  errors={extrasErrors}
+                  disabled={isSending}
+                  onChange={(next) => {
+                    setExtras(next);
                     setExtrasErrors({});
                   }}
-                >
-                  <Icons.ImageIcon aria-hidden />
-                </Button>
-              ) : null}
-              <Button
-                type="submit"
-                size="sm"
-                className="ms-auto"
-                disabled={!canSend}
-              >
-                <Icons.SendHorizontal
-                  aria-hidden
-                  className="rtl:-scale-x-100"
                 />
-                {note ? t("inbox.composer.addNote") : t("inbox.composer.send")}
-              </Button>
-            </InputGroup>
-          </>
-        )}
+              ) : null}
+              <div className="flex flex-wrap items-center gap-1">
+                {note ? null : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-muted-foreground px-2.5 max-sm:min-w-11"
+                    disabled={isSending}
+                    onClick={openPicker}
+                  >
+                    <Icons.FileText aria-hidden />
+                    {/* With both other tools a phone has no room for words. */}
+                    <span
+                      className={cn(
+                        telegram && canTranslate && "max-sm:sr-only",
+                      )}
+                    >
+                      {t("inbox.canned.open")}
+                    </span>
+                    {/* Typing it in the box opens them too. */}
+                    <Key
+                      aria-hidden
+                      className="max-sm:hidden pointer-coarse:hidden"
+                    >
+                      /
+                    </Key>
+                  </Button>
+                )}
+                {canTranslate && !note ? (
+                  <ToolButton
+                    label={t("inbox.translation.translateReply")}
+                    disabled={isSending}
+                    aria-pressed={translateReply}
+                    onClick={() => setTranslateReply((on) => !on)}
+                  >
+                    <Icons.Languages aria-hidden />
+                  </ToolButton>
+                ) : null}
+                {telegram && !note ? (
+                  <ToolButton
+                    label={t("inbox.telegram.extrasToggle")}
+                    disabled={isSending}
+                    aria-pressed={extrasOpen}
+                    aria-expanded={extrasOpen}
+                    aria-controls={extrasOpen ? extrasId : undefined}
+                    onClick={() => {
+                      setExtrasOpen((open) => !open);
+                      setExtrasErrors({});
+                    }}
+                  >
+                    <Icons.ImageIcon aria-hidden />
+                  </ToolButton>
+                ) : null}
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="ms-auto scroll-mb-3"
+                  // Filled only when it is the next thing to do.
+                  variant={canSend && !collision ? "default" : "outline"}
+                  disabled={!canSend}
+                >
+                  {note ? null : (
+                    <Icons.SendHorizontal
+                      aria-hidden
+                      className="rtl:-scale-x-100"
+                    />
+                  )}
+                  {note
+                    ? t("inbox.composer.addNote")
+                    : t("inbox.composer.send")}
+                </Button>
+              </div>
+            </>
+          )}
+        </InputGroup>
       </Container>
       {canManage ? (
         <ManageCannedDialog
@@ -596,97 +690,31 @@ export function Composer({
   );
 }
 
-/** Image link and button labels for a Telegram reply (one label per line). */
-function TelegramExtrasFields({
-  id,
-  value,
-  errors,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  value: TelegramExtrasDraft;
-  errors: TelegramExtrasErrors;
-  disabled: boolean;
-  onChange: (next: TelegramExtrasDraft) => void;
+/** An icon of the reply box, with its name on hover and focus. */
+function ToolButton({
+  label,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, "size" | "variant"> & {
+  label: string;
 }) {
-  const { t } = useTranslation("dashboard");
-  const imageId = `${id}-imageUrl`;
-  const buttonsId = `${id}-buttons`;
-  const imageError = errors.imageUrl
-    ? t("inbox.telegram.errors.imageUrl")
-    : null;
-  const buttonsError = errors.buttons
-    ? t(`inbox.telegram.errors.${errors.buttons}`)
-    : null;
-
   return (
-    <fieldset
-      id={id}
-      className="grid gap-3 rounded-md border p-3 sm:grid-cols-2"
-      disabled={disabled}
-    >
-      <legend className="sr-only">{t("inbox.telegram.extrasToggle")}</legend>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={imageId}>{t("inbox.telegram.imageUrl")}</Label>
-        <Input
-          id={imageId}
-          type="url"
-          dir="ltr"
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
-          className="text-start"
-          placeholder="https://"
-          maxLength={MAX_TELEGRAM_IMAGE_URL_CHARS}
-          value={value.imageUrl}
-          aria-invalid={imageError ? true : undefined}
-          aria-describedby={`${imageId}-hint${imageError ? ` ${imageId}-error` : ""}`}
-          onChange={(e) => onChange({ ...value, imageUrl: e.target.value })}
-        />
-        <p id={`${imageId}-hint`} className="text-muted-foreground text-xs">
-          {t("inbox.telegram.imageUrlHint")}
-        </p>
-        {imageError ? (
-          <p
-            id={`${imageId}-error`}
-            role="alert"
-            className="text-destructive text-xs"
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={label}
+            className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-primary"
+            {...props}
           >
-            {imageError}
-          </p>
-        ) : null}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={buttonsId}>{t("inbox.telegram.buttons")}</Label>
-        <Textarea
-          id={buttonsId}
-          dir="auto"
-          rows={3}
-          value={value.buttons}
-          className="min-h-16"
-          aria-invalid={buttonsError ? true : undefined}
-          aria-describedby={`${buttonsId}-hint${buttonsError ? ` ${buttonsId}-error` : ""}`}
-          onChange={(e) => onChange({ ...value, buttons: e.target.value })}
-        />
-        <p id={`${buttonsId}-hint`} className="text-muted-foreground text-xs">
-          {t("inbox.telegram.buttonsHint")}
-        </p>
-        {buttonsError ? (
-          <p
-            id={`${buttonsId}-error`}
-            role="alert"
-            className="text-destructive text-xs"
-          >
-            {buttonsError}
-          </p>
-        ) : null}
-      </div>
-      {errors.caption ? (
-        <p role="alert" className="text-destructive text-xs sm:col-span-2">
-          {t("inbox.telegram.errors.caption")}
-        </p>
-      ) : null}
-    </fieldset>
+            {children}
+          </Button>
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }

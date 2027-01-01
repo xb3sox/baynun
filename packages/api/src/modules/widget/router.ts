@@ -498,7 +498,11 @@ async function serializePublicAgent(found: typeof agent.$inferSelect) {
     ),
     // Only the enabled fields (null when the form is off).
     preChatForm: publicPreChatForm(found.preChatForm),
-    businessHoursStatus: evaluateBusinessHours(found.businessHours),
+    businessHoursStatus: evaluateBusinessHours(
+      found.businessHours,
+      undefined,
+      found.branding?.language,
+    ),
     // Web call button (issue #527): off until speech providers exist (#481).
     voice,
   };

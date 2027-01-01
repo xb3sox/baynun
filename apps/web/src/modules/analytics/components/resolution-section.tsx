@@ -9,9 +9,14 @@ import {
 
 import { AgentFilter } from "~/modules/analytics/components/agent-filter";
 import {
-  BarList,
   CHANNEL_LABELS,
-  InsightCard,
+  InfoNote,
+  NoValue,
+  Pane,
+  PANE,
+  PANES,
+  Section,
+  ShareList,
 } from "~/modules/analytics/components/insight-parts";
 import { RESOLUTION_CHANNELS } from "~/modules/analytics/lib/resolution";
 import { formatCount, formatShare } from "~/modules/overview/lib/format";
@@ -27,12 +32,12 @@ export type ResolutionReport = InferResponseType<
 >;
 
 const OUTCOMES = [
-  { key: "resolved", bar: "bg-success" },
-  { key: "lead", bar: "bg-chart-2" },
-  { key: "booked", bar: "bg-chart-3" },
-  { key: "escalated", bar: "bg-chart-4" },
-  { key: "unresolved", bar: "bg-destructive" },
-  { key: "ongoing", bar: "bg-muted-foreground" },
+  "resolved",
+  "lead",
+  "booked",
+  "escalated",
+  "unresolved",
+  "ongoing",
 ] as const;
 
 const EXCLUSIONS = ["humanTookPart", "unhappy", "cameBack"] as const;
@@ -40,7 +45,8 @@ const EXCLUSIONS = ["humanTookPart", "unhappy", "cameBack"] as const;
 /**
  * Issue #607: the strict AI resolution rate of the period's analysed
  * conversations, how they ended, the resolved ones not counted (and why),
- * and the rate by channel and by agent. The channel filter is a URL.
+ * and the rate by channel or by agent. The channel filter is a URL and stays
+ * when a channel has nothing, or there would be no way back.
  */
 export function ResolutionSection({
   t,
@@ -55,27 +61,18 @@ export function ResolutionSection({
 }) {
   const { totals } = report;
   const channel = report.filter.channel;
-  // Finished and past the return window: what the rate is over.
-  const settled = totals.finished - totals.pending;
-  const excludedTotal = EXCLUSIONS.reduce(
-    (sum, key) => sum + totals.excluded[key],
-    0,
+  const isByAgent = report.byAgent.length > 1 && !channel;
+  const breakdown = t(
+    isByAgent
+      ? "analytics.resolution.byAgent"
+      : "analytics.resolution.byChannel",
   );
   return (
-    <section
-      aria-labelledby="analytics-resolution"
-      className="flex flex-col gap-3"
-      data-testid="analytics-resolution"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex max-w-2xl flex-col gap-1">
-          <h2 id="analytics-resolution" className="font-heading font-semibold">
-            {t("analytics.resolution.title")}
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            {t("analytics.resolution.description")}
-          </p>
-        </div>
+    <Section
+      id="analytics-resolution"
+      testId="analytics-resolution"
+      title={t("analytics.resolution.title")}
+      action={
         <AgentFilter
           label={t("analytics.resolution.channel")}
           value={channel ?? ""}
@@ -93,94 +90,33 @@ export function ResolutionSection({
             })),
           ]}
         />
-      </div>
+      }
+    >
       {totals.analyzed === 0 ? (
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground bg-card rounded-xl border px-4 py-3 text-sm md:px-5">
           {t("analytics.resolution.empty")}
         </p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <InsightCard title={t("analytics.resolution.rate")}>
-            <div className="flex flex-col gap-2">
-              <p
-                className="font-heading text-3xl font-semibold tabular-nums"
-                data-testid="analytics-resolution-rate"
-              >
-                {formatShare(totals.aiResolved, settled, locale) ??
-                  t("home.metrics.noData")}
-              </p>
-              <p className="text-muted-foreground text-sm">
-                {t("analytics.resolution.rateNote", {
-                  resolved: formatCount(totals.aiResolved, locale),
-                  settled: formatCount(settled, locale),
-                })}
-              </p>
-              {totals.pending > 0 && (
-                <p
-                  className="text-muted-foreground text-sm"
-                  data-testid="analytics-resolution-pending"
-                >
-                  {t("analytics.resolution.pending", {
-                    n: formatCount(totals.pending, locale),
-                  })}
-                </p>
-              )}
-              <h4 className="mt-2 text-sm font-medium">
-                {t("analytics.resolution.excluded.title")}
-              </h4>
-              {excludedTotal === 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  {t("analytics.resolution.excluded.none")}
-                </p>
-              ) : (
-                <ul className="flex flex-col gap-1 text-sm">
-                  {EXCLUSIONS.filter((key) => totals.excluded[key] > 0).map(
-                    (key) => (
-                      <li
-                        key={key}
-                        className="flex items-baseline justify-between gap-2"
-                      >
-                        <span>{t(`analytics.resolution.excluded.${key}`)}</span>
-                        <span className="tabular-nums">
-                          {formatCount(totals.excluded[key], locale)}
-                        </span>
-                      </li>
-                    ),
-                  )}
-                </ul>
-              )}
-            </div>
-          </InsightCard>
-          <InsightCard title={t("analytics.resolution.outcomes.title")}>
-            <BarList
-              items={OUTCOMES.map((row) => ({
-                key: row.key,
-                label: t(`analytics.resolution.outcomes.${row.key}`),
-                value: totals.outcomes[row.key],
-                bar: row.bar,
+        <div className={PANES}>
+          <RatePane t={t} totals={totals} locale={locale} />
+          <Pane title={t("analytics.resolution.outcomes.title")}>
+            <ShareList
+              items={OUTCOMES.map((key) => ({
+                key,
+                label: t(`analytics.resolution.outcomes.${key}`),
+                value: totals.outcomes[key],
               }))}
               total={totals.analyzed}
               locale={locale}
-              t={t}
             />
-          </InsightCard>
-          <InsightCard
-            title={t(
-              report.byAgent.length > 1 && !channel
-                ? "analytics.resolution.byAgent"
-                : "analytics.resolution.byChannel",
-            )}
-          >
+          </Pane>
+          <Pane title={breakdown}>
             <RateTable
               t={t}
               locale={locale}
-              caption={t(
-                report.byAgent.length > 1 && !channel
-                  ? "analytics.resolution.byAgent"
-                  : "analytics.resolution.byChannel",
-              )}
+              caption={breakdown}
               rows={
-                report.byAgent.length > 1 && !channel
+                isByAgent
                   ? report.byAgent.map((row) => ({
                       key: row.agentId,
                       label: row.name,
@@ -193,14 +129,92 @@ export function ResolutionSection({
                     }))
               }
             />
-          </InsightCard>
+          </Pane>
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
-/** Finished conversations, AI resolutions and the rate, one row each. */
+/** The rate, what it is a share of, and the resolved ones left out of it. */
+function RatePane({
+  t,
+  totals,
+  locale,
+}: {
+  t: T;
+  totals: ResolutionReport["totals"];
+  locale: string;
+}) {
+  // Finished and past the return window: what the rate is over.
+  const settled = totals.finished - totals.pending;
+  const excluded = EXCLUSIONS.filter((key) => totals.excluded[key] > 0);
+  return (
+    <div className={PANE}>
+      <div className="flex items-center gap-1">
+        <h3 className="text-sm font-semibold">
+          {t("analytics.resolution.rate")}
+        </h3>
+        <InfoNote
+          label={t("analytics.resolution.howCounted")}
+          className="-my-1"
+        >
+          <p>{t("analytics.resolution.description")}</p>
+          <p>{t("analytics.resolution.window")}</p>
+        </InfoNote>
+      </div>
+      <div className="flex flex-col gap-1">
+        <p
+          className="font-heading text-3xl font-semibold tracking-tight"
+          data-testid="analytics-resolution-rate"
+        >
+          {formatShare(totals.aiResolved, settled, locale) ??
+            t("home.metrics.noData")}
+        </p>
+        {settled > 0 ? (
+          <p className="text-sm">
+            {t("analytics.resolution.rateNote", {
+              resolved: formatCount(totals.aiResolved, locale),
+              settled: formatCount(settled, locale),
+            })}
+          </p>
+        ) : null}
+        {totals.pending > 0 ? (
+          <p
+            className="text-muted-foreground text-sm"
+            data-testid="analytics-resolution-pending"
+          >
+            {t("analytics.resolution.pending", {
+              n: formatCount(totals.pending, locale),
+            })}
+          </p>
+        ) : null}
+      </div>
+      {excluded.length > 0 ? (
+        <div className="flex flex-col gap-2 border-t pt-4 text-sm">
+          <h4 className="font-medium">
+            {t("analytics.resolution.excluded.title")}
+          </h4>
+          <ul className="text-muted-foreground flex flex-col gap-1.5">
+            {excluded.map((key) => (
+              <li
+                key={key}
+                className="flex items-baseline justify-between gap-4"
+              >
+                <span>{t(`analytics.resolution.excluded.${key}`)}</span>
+                <span className="text-foreground font-medium tabular-nums">
+                  {formatCount(totals.excluded[key], locale)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Finished conversations and how many of them the AI resolved, a row each. */
 function RateTable({
   t,
   locale,
@@ -219,36 +233,36 @@ function RateTable({
   }[];
 }) {
   return (
-    <Table>
+    <Table className="-mt-2 [&_td]:h-10 [&_td]:px-0 [&_td:not(:first-child)]:ps-4 [&_th]:h-8 [&_th]:px-0 [&_th:not(:first-child)]:ps-4">
       <caption className="sr-only">{caption}</caption>
       <TableHeader>
-        <TableRow>
-          <TableHead scope="col" className="sr-only">
-            {caption}
+        <TableRow className="hover:bg-transparent">
+          <TableHead scope="col" className="w-full">
+            <span className="sr-only">{caption}</span>
           </TableHead>
           <TableHead scope="col" className="text-end">
             {t("analytics.resolution.columns.finished")}
           </TableHead>
           <TableHead scope="col" className="text-end">
-            {t("analytics.resolution.columns.rate")}
+            {t("analytics.resolution.columns.resolved")}
           </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.key}>
-            <TableCell className="font-medium">
+          <TableRow key={row.key} className="hover:bg-transparent">
+            <TableCell className="max-w-0 wrap-anywhere whitespace-normal">
               <bdi>{row.label}</bdi>
             </TableCell>
             <TableCell className="text-end tabular-nums">
               {formatCount(row.finished, locale)}
             </TableCell>
-            <TableCell className="text-end tabular-nums">
+            <TableCell className="text-end font-medium tabular-nums">
               {formatShare(
                 row.aiResolved,
                 row.finished - row.pending,
                 locale,
-              ) ?? "–"}
+              ) ?? <NoValue label={t("home.metrics.noData")} />}
             </TableCell>
           </TableRow>
         ))}

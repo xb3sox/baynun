@@ -89,8 +89,13 @@ const mutations = {
   },
   signOut: mutationOptions({
     mutationKey: [KEY, "signOut"],
-    mutationFn: async (params: Parameters<typeof authClient.signOut>[0]) => {
+    mutationFn: async (
+      params: Parameters<typeof authClient.signOut>[0],
+      { client },
+    ) => {
       const result = await authClient.signOut(params);
+      // The next account on this device must not see what this one loaded.
+      client.clear();
       // Clear the analytics identity before callers navigate to marketing
       // pages, which do not mount the session tracker that would reset it.
       resetAnalytics();

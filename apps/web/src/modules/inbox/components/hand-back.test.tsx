@@ -111,17 +111,17 @@ function Header({ open }: { open: boolean }) {
 const COPY = {
   en: {
     giveBack: "Give back to agent",
-    warning: "The customer's last message has no reply yet.",
+    warning: "The last message has no reply.",
     reply: "Reply first",
     confirm: "Give back anyway",
-    stillOpen: "The customer's last message still has no reply.",
+    stillOpen: "The last message still has no reply.",
   },
   ar: {
-    giveBack: "إعادتها للوكيل",
-    warning: "آخر رسالة من العميل ما زالت دون رد.",
+    giveBack: "إعادة للوكيل",
+    warning: "آخر رسالة دون رد.",
     reply: "الرد أولًا",
     confirm: "إعادتها دون رد",
-    stillOpen: "آخر رسالة من العميل ما زالت دون رد.",
+    stillOpen: "آخر رسالة ما زالت دون رد.",
   },
 } as const;
 

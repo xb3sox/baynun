@@ -4,7 +4,13 @@ import {
   buildMissionBody,
   canCancelMission,
   EMPTY_MISSION_DRAFT,
+  errorsOfStep,
+  failedStep,
+  firstErrorField,
+  MISSION_STEPS,
   missionErrorKey,
+  missionReasonKey,
+  stepAfter,
   validateMissionDraft,
 } from "./missions";
 
@@ -137,6 +143,17 @@ describe("mission states and errors", () => {
     expect(canCancelMission("failed")).toBe(false);
   });
 
+  it("says why a mission stopped, in the words of its channel", () => {
+    expect(missionReasonKey(null)).toBeNull();
+    expect(missionReasonKey("segment_deleted")).toBe("segmentDeleted");
+    expect(missionReasonKey("something_new")).toBe("other");
+    // The API has one code for a number, a bot and a Page.
+    expect(missionReasonKey("connection_disabled")).toBe("connectionDisabled");
+    expect(missionReasonKey("connection_disabled", "telegram")).toBe(
+      "channelDisabled",
+    );
+  });
+
   it("maps the API codes to mission messages", () => {
     expect(
       missionErrorKey({ status: 409, code: "mission.not_cancellable" }),
@@ -174,5 +191,67 @@ describe("mission states and errors", () => {
       missionErrorKey({ status: 403, code: "error.forbidden" }),
     ).toBeNull();
     expect(missionErrorKey({})).toBeNull();
+  });
+});
+
+const asked = (errors: ReturnType<typeof validateMissionDraft>) =>
+  MISSION_STEPS.flatMap((step) =>
+    Object.keys(errorsOfStep(errors, step)),
+  ).sort();
+
+describe("the steps of a new mission", () => {
+  const empty = validateMissionDraft(EMPTY_MISSION_DRAFT, 1);
+
+  it("asks for every field in exactly one step", () => {
+    const all = validateMissionDraft(
+      {
+        ...EMPTY_MISSION_DRAFT,
+        maxAttempts: "",
+        followUpAfterHours: "",
+        quietStart: "",
+        timezone: "",
+      },
+      1,
+    );
+    const other = validateMissionDraft(
+      { ...EMPTY_MISSION_DRAFT, channel: "telegram" },
+      0,
+    );
+    expect(asked(all)).toEqual(Object.keys(all).sort());
+    expect(asked(other)).toEqual(Object.keys(other).sort());
+  });
+
+  it("checks one step at a time, first field first", () => {
+    expect(errorsOfStep(empty, "goal")).toEqual({
+      goal: "required",
+      name: "required",
+    });
+    expect(firstErrorField(empty, "goal")).toBe("goal");
+    expect(firstErrorField(empty, "message")).toBe("connectionId");
+    expect(firstErrorField(empty, "review")).toBeUndefined();
+  });
+
+  it("leads from one step to the next the first time", () => {
+    expect(stepAfter("goal", "goal", empty)).toBe("who");
+    expect(stepAfter("message", "message", {})).toBe("followUps");
+    expect(stepAfter("followUps", "followUps", {})).toBe("review");
+  });
+
+  it("goes back to where they were after a change, by way of what it broke", () => {
+    expect(stepAfter("goal", "review", {})).toBe("review");
+    expect(stepAfter("who", "review", { templateId: "required" })).toBe(
+      "message",
+    );
+    // A step not seen yet is not an error to go back for.
+    expect(stepAfter("goal", "message", { maxAttempts: "range" })).toBe(
+      "message",
+    );
+  });
+
+  it("opens the step that can put a refused start right", () => {
+    expect(failedStep("templateNotApproved")).toBe("message");
+    expect(failedStep("channelDisabled")).toBe("message");
+    expect(failedStep("aiUnavailable")).toBe("review");
+    expect(failedStep(null)).toBe("review");
   });
 });

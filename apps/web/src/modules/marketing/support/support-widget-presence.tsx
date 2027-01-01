@@ -8,6 +8,8 @@ const WIDGET_ROOT_ID = "baynun-widget-root";
 const BOOT_FLAG = "__baynunWidget";
 /** The script support-widget.tsx renders. */
 const WIDGET_SRC = "/widget.js";
+/** The first-visit consent card asks for the same corner of the window. */
+const CONSENT_CARD = '[data-testid="consent-banner-root"]';
 
 interface SupportWidgetPresenceProps {
   agentId: string;
@@ -17,8 +19,8 @@ interface SupportWidgetPresenceProps {
 
 /**
  * widget.js boots once per document and stays loaded across client-side
- * navigation. While no page that embeds it is shown, its root is taken out of
- * the document, then put back as it was (open conversation included). A
+ * navigation. While no page that embeds it is shown, or the consent card is
+ * open, its root is taken out of the document, then put back as it was (open conversation included). A
  * language switch is a client-side navigation too, so a widget in the other
  * language is replaced instead.
  */
@@ -32,17 +34,21 @@ export const SupportWidgetPresence = ({
 }: SupportWidgetPresenceProps) => {
   useEffect(() => {
     shown += 1;
-    observer?.disconnect();
     const root = document.getElementById(WIDGET_ROOT_ID) ?? parked;
     parked = null;
     if (root) showIn(root, agentId, lang);
     // Not mounted yet: widget.js reads data-lang when it mounts the launcher.
     else latestScript()?.setAttribute("data-lang", lang);
+    settle();
+    // The launcher mounts when the browser is idle, maybe after the visitor
+    // left, and the card comes and goes on its own.
+    observer ??= new MutationObserver(settle);
+    observer.observe(document.body, { childList: true });
 
     return () => {
       shown -= 1;
       // After the commit: the next page may show the widget too.
-      queueMicrotask(hideWhenLeft);
+      queueMicrotask(settle);
     };
   }, [agentId, lang]);
 
@@ -89,18 +95,14 @@ const latestScript = () =>
     ),
   ].at(-1);
 
-const park = () => {
-  if (shown > 0) return;
+/** Takes the widget out of the document, or puts it back. */
+const settle = () => {
   const root = document.getElementById(WIDGET_ROOT_ID);
-  if (!root) return;
-  parked = root;
-  root.remove();
-};
-
-const hideWhenLeft = () => {
-  if (shown > 0) return;
-  park();
-  // The launcher mounts when the browser is idle, maybe after the visitor left.
-  observer ??= new MutationObserver(park);
-  observer.observe(document.body, { childList: true });
+  if (shown > 0 && !document.querySelector(CONSENT_CARD)) {
+    if (!root && parked) document.body.append(parked);
+    parked = null;
+  } else if (root) {
+    parked = root;
+    root.remove();
+  }
 };

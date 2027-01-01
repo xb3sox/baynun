@@ -46,7 +46,7 @@ export const AgreementPrompt = ({ userId }: { userId: string }) => {
   return (
     <Modal open={!isClosed} drawer={{ onOpenChange }} dialog={{ onOpenChange }}>
       <ModalContent>
-        <ModalHeader>
+        <ModalHeader className="max-md:items-start max-md:text-start">
           <ModalTitle>{t("agreement.title")}</ModalTitle>
           <ModalDescription>{t("agreement.description")}</ModalDescription>
         </ModalHeader>

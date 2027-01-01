@@ -1,11 +1,9 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { Suspense, useState, useSyncExternalStore } from "react";
+import { Suspense, useState } from "react";
 
 import { AuthProvider } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
 import {
   Tabs,
   TabsList,
@@ -13,141 +11,138 @@ import {
   TabsContent,
 } from "@workspace/ui-web/tabs";
 
-import { pathsConfig } from "~/config/paths";
-import { authClient } from "~/lib/auth/client";
-import { TurboLink } from "~/modules/common/turbo-link";
-
-import { EmailOtpLoginForm } from "./email-otp";
-import { MagicLinkLoginForm } from "./magic-link";
+import { useLastUsed } from "../../lib/use-last-used";
+import { EmailForm } from "../email-form";
+import { LastUsedBadge } from "../parts";
 import { PasswordLoginForm } from "./password";
 
+import type { EmailSend } from "../../lib/use-email-send";
 import type { LoginOption } from "./constants";
 
-const LOGIN_OPTIONS_DETAILS = {
-  [AuthProvider.PASSWORD]: {
-    lastUsedMethodId: "email",
-    component: PasswordLoginForm,
-    label: "password",
-  },
-  [AuthProvider.MAGIC_LINK]: {
-    lastUsedMethodId: AuthProvider.MAGIC_LINK,
-    component: MagicLinkLoginForm,
-    label: "login.magicLink.label",
-  },
-  [AuthProvider.EMAIL_OTP]: {
-    lastUsedMethodId: AuthProvider.EMAIL_OTP,
-    component: EmailOtpLoginForm,
-    label: "login.emailOtp.label",
-  },
+const LABELS = {
+  [AuthProvider.PASSWORD]: "password",
+  [AuthProvider.MAGIC_LINK]: "login.magicLink.label",
+  [AuthProvider.EMAIL_OTP]: "login.emailOtp.label",
 } as const;
 
-const noSubscription = () => () => undefined;
+/** The auth server remembers a password sign-in as "email". */
+const LAST_USED_IDS = {
+  [AuthProvider.PASSWORD]: "email",
+  [AuthProvider.MAGIC_LINK]: AuthProvider.MAGIC_LINK,
+  [AuthProvider.EMAIL_OTP]: AuthProvider.EMAIL_OTP,
+} as const;
 
 interface LoginFormProps {
-  readonly options: LoginOption[];
+  readonly options: readonly LoginOption[];
+  /** Opens first, before the method used last time. */
+  readonly initialOption?: LoginOption;
   readonly redirectTo?: string;
   readonly email?: string;
+  readonly onEmail?: (email: string) => void;
+  readonly link: EmailSend;
+  readonly code: EmailSend;
   readonly onTwoFactorRedirect?: () => void;
 }
 
 export const LoginForm = ({
   options,
-  redirectTo,
-  email,
-  onTwoFactorRedirect,
+  initialOption,
+  ...props
 }: LoginFormProps) => {
-  const { t } = useTranslation(["auth", "common"]);
-  // Read from a browser cookie: the server render cannot know it, so the first
-  // client render must not use it either.
-  const lastUsed = useSyncExternalStore(
-    noSubscription,
-    () =>
-      options.find((provider) =>
-        authClient.isLastUsedLoginMethod(
-          LOGIN_OPTIONS_DETAILS[provider].lastUsedMethodId,
-        ),
-      ),
-    () => undefined,
+  const { t } = useTranslation("auth");
+  const lastUsedId = useLastUsed(
+    options.map((provider) => LAST_USED_IDS[provider]),
   );
-  const [picked, setPicked] = useState<LoginOption>();
+  const lastUsed = options.find(
+    (provider) => LAST_USED_IDS[provider] === lastUsedId,
+  );
+  const [picked, setPicked] = useState(initialOption);
   const mainOption = picked ?? lastUsed ?? options[0];
 
-  if (!options.length || !mainOption) {
+  if (!mainOption) {
     return null;
   }
 
   if (options.length === 1) {
-    const Component = LOGIN_OPTIONS_DETAILS[mainOption].component;
-    return (
-      <Component
-        redirectTo={redirectTo}
-        email={email}
-        onTwoFactorRedirect={onTwoFactorRedirect}
-      />
-    );
+    return <Method option={mainOption} {...props} />;
   }
 
   return (
     <Tabs
       value={mainOption}
       onValueChange={(value: LoginOption) => setPicked(value)}
-      className="flex w-full flex-col items-center justify-center gap-2"
+      className="flex w-full flex-col gap-5"
     >
       <TabsList variant="static" className="w-full">
         {options.map((provider) => (
           <TabsTrigger
             key={provider}
             value={provider}
-            className="relative w-full min-w-0 px-1.5 text-center leading-snug whitespace-normal"
+            // As tall as the fields: 36 px with a mouse, 44 for a finger.
+            className="relative w-full min-w-0 px-1.5 text-center leading-snug whitespace-normal md:group-data-[variant=static]/tabs-list:min-h-8"
           >
-            {t(LOGIN_OPTIONS_DETAILS[provider].label)}
+            {t(LABELS[provider])}
 
-            {provider === lastUsed && (
-              <Badge className="absolute end-0 top-0 z-10 -translate-y-1/2 shadow-sm">
-                {t("lastUsed")}
-              </Badge>
-            )}
+            {provider === lastUsed && <LastUsedBadge isCorner />}
           </TabsTrigger>
         ))}
       </TabsList>
 
-      {options.map((provider) => {
-        const Component = LOGIN_OPTIONS_DETAILS[provider].component;
-        return (
-          <TabsContent key={provider} value={provider} className="mt-4 w-full">
-            <Suspense>
-              <Component
-                redirectTo={redirectTo}
-                email={email}
-                onTwoFactorRedirect={onTwoFactorRedirect}
-              />
-            </Suspense>
-          </TabsContent>
-        );
-      })}
+      {options.map((provider) => (
+        <TabsContent key={provider} value={provider} className="w-full">
+          <Suspense>
+            <Method option={provider} {...props} />
+          </Suspense>
+        </TabsContent>
+      ))}
     </Tabs>
   );
 };
 
-export const LoginCta = () => {
+const Method = ({
+  option,
+  redirectTo,
+  email,
+  onEmail,
+  link,
+  code,
+  onTwoFactorRedirect,
+}: Omit<LoginFormProps, "options" | "initialOption"> & {
+  readonly option: LoginOption;
+}) => {
   const { t } = useTranslation("auth");
-  const searchParams = useSearchParams();
 
-  return (
-    <div className="flex items-center justify-center pt-2">
-      <div className="text-muted-foreground text-sm">
-        {t("register.alreadyHaveAccount")}
-        <TurboLink
-          href={
-            searchParams.size > 0
-              ? `${pathsConfig.auth.login}?${searchParams.toString()}`
-              : pathsConfig.auth.login
-          }
-          className="hover:text-primary inline-flex min-h-6 items-center ps-2 font-medium underline underline-offset-4"
+  switch (option) {
+    case AuthProvider.PASSWORD:
+      return (
+        <PasswordLoginForm
+          redirectTo={redirectTo}
+          email={email}
+          onEmail={onEmail}
+          onTwoFactorRedirect={onTwoFactorRedirect}
+        />
+      );
+    case AuthProvider.MAGIC_LINK:
+      return (
+        <EmailForm
+          id="magic-link-login"
+          email={email}
+          onEmail={onEmail}
+          send={link}
         >
-          {t("login.cta")}
-        </TurboLink>
-      </div>
-    </div>
-  );
+          {t("login.magicLink.cta")}
+        </EmailForm>
+      );
+    case AuthProvider.EMAIL_OTP:
+      return (
+        <EmailForm
+          id="email-otp-login"
+          email={email}
+          onEmail={onEmail}
+          send={code}
+        >
+          {t("login.emailOtp.cta")}
+        </EmailForm>
+      );
+  }
 };

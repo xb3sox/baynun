@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { CANCEL_DETAILS_MAX_LENGTH, CancelReason } from "@workspace/billing";
-import { useTranslation } from "@workspace/i18n";
+import { formatDate, useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import {
   Dialog,
@@ -15,27 +15,27 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui-web/dialog";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 import { Label } from "@workspace/ui-web/label";
-import { RadioGroup, RadioGroupItem } from "@workspace/ui-web/radio-group";
+import { OptionRows } from "@workspace/ui-web/option-rows";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
-import { formatSar, riyadhDate } from "~/modules/billing/invoices/format";
+import { formatSar } from "~/modules/billing/invoices/format";
 import { billing } from "~/modules/billing/lib/api";
+import { RowMenu } from "~/modules/common/records/row-menu";
 
 type Step = "survey" | "offer" | "confirm";
 
 const REASONS = Object.values(CancelReason);
 
-const isReason = (value: unknown): value is CancelReason =>
-  REASONS.includes(value as CancelReason);
-
 /**
  * The cancel flow (issue #585): one exit-survey reason, then a cheaper plan
  * for a store leaving over price (where the provider can renew at one),
  * then the cancel. Hidden for members who cannot manage billing (the API
- * answers 403 to them).
+ * answers 403 to them). It stands in the plan's row of buttons: its notice
+ * takes the line below them.
  */
 export const CancelSubscription = ({
   referenceId,
@@ -53,11 +53,13 @@ export const CancelSubscription = ({
   });
   const options = useQuery(query);
 
+  const showDate = (iso: string) => formatDate(iso, i18n.language);
+
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<Step>("survey");
   const [reason, setReason] = useState<CancelReason | null>(null);
   const [details, setDetails] = useState("");
-  const ids = { reason: useId(), details: useId() };
+  const detailsId = useId();
 
   const submit = useMutation({
     ...billing.mutations.cancel.create,
@@ -74,10 +76,10 @@ export const CancelSubscription = ({
           result.outcome === "downgraded"
             ? t("settings.cancel.downgraded", {
                 plan: planName,
-                date: riyadhDate(result.periodEndsAt),
+                date: showDate(result.periodEndsAt),
               })
             : t("settings.cancel.canceled", {
-                date: riyadhDate(result.periodEndsAt),
+                date: showDate(result.periodEndsAt),
               }),
         type: "success",
       });
@@ -89,13 +91,16 @@ export const CancelSubscription = ({
   if (!options.data) return null;
 
   const { cancellation, offers, periodEndsAt } = options.data;
-  const date = riyadhDate(periodEndsAt);
+  const date = showDate(periodEndsAt);
   const offer = offers.downgrade;
   const planName = offer ? t(`plan.${offer.planId}.name`) : "";
 
   if (cancellation?.outcome === "canceled") {
     return (
-      <p className="text-muted-foreground text-sm" role="status">
+      <p
+        className="text-muted-foreground order-last basis-full text-sm"
+        role="status"
+      >
         {t("settings.cancel.endsOn", { date })}
       </p>
     );
@@ -127,18 +132,22 @@ export const CancelSubscription = ({
   return (
     <>
       {cancellation?.outcome === "downgraded" && (
-        <p className="text-muted-foreground text-sm" role="status">
+        <p
+          className="text-muted-foreground order-last basis-full text-sm"
+          role="status"
+        >
           {t("settings.cancel.downgradesOn", { date })}
         </p>
       )}
-      <Button
-        variant="ghost"
-        className="text-destructive w-full"
-        onClick={() => handleOpenChange(true)}
-        data-testid="billing-cancel-open"
-      >
-        {t("settings.cancel.action")}
-      </Button>
+      <RowMenu name={t("settings.yourPlan.title")}>
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => handleOpenChange(true)}
+          data-testid="billing-cancel-open"
+        >
+          {t("settings.cancel.action")}
+        </DropdownMenuItem>
+      </RowMenu>
 
       <Dialog open={isOpen} onOpenChange={handleOpenChange}>
         <DialogContent data-testid="billing-cancel-dialog">
@@ -151,34 +160,22 @@ export const CancelSubscription = ({
                 </DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-3">
-                <span id={ids.reason} className="text-sm font-medium">
-                  {t("settings.cancel.reasonLabel")}
-                </span>
-                <RadioGroup
-                  aria-labelledby={ids.reason}
-                  value={reason ?? ""}
-                  onValueChange={(next) => {
-                    if (isReason(next)) setReason(next);
-                  }}
-                  className="flex flex-col gap-2"
-                >
-                  {REASONS.map((value) => (
-                    <Label
-                      key={value}
-                      className="has-data-checked:border-primary flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 font-normal"
-                    >
-                      <RadioGroupItem value={value} />
-                      {t(`settings.cancel.reasons.${value}`)}
-                    </Label>
-                  ))}
-                </RadioGroup>
+                <OptionRows
+                  label={t("settings.cancel.reasonLabel")}
+                  value={reason}
+                  onChange={setReason}
+                  options={REASONS.map((value) => ({
+                    value,
+                    label: t(`settings.cancel.reasons.${value}`),
+                  }))}
+                />
                 {reason === CancelReason.OTHER && (
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor={ids.details}>
+                    <Label htmlFor={detailsId}>
                       {t("settings.cancel.detailsLabel")}
                     </Label>
                     <Textarea
-                      id={ids.details}
+                      id={detailsId}
                       value={details}
                       maxLength={CANCEL_DETAILS_MAX_LENGTH}
                       placeholder={t("settings.cancel.detailsPlaceholder")}
@@ -216,7 +213,7 @@ export const CancelSubscription = ({
                 </DialogDescription>
               </DialogHeader>
               {!offers.pause && (
-                <p className="text-muted-foreground text-sm">
+                <p className="text-muted-foreground text-sm max-sm:text-center">
                   {t("settings.cancel.noPause")}
                 </p>
               )}
@@ -232,11 +229,8 @@ export const CancelSubscription = ({
                   onClick={() => send("downgrade")}
                   disabled={submit.isPending}
                 >
-                  {submit.isPending ? (
-                    <Spinner className="size-4" />
-                  ) : (
-                    t("settings.cancel.acceptDowngrade", { plan: planName })
-                  )}
+                  {submit.isPending && <Spinner className="size-4" />}
+                  {t("settings.cancel.acceptDowngrade", { plan: planName })}
                 </Button>
               </DialogFooter>
             </>
@@ -263,11 +257,8 @@ export const CancelSubscription = ({
                   onClick={() => send()}
                   disabled={submit.isPending}
                 >
-                  {submit.isPending ? (
-                    <Spinner className="size-4" />
-                  ) : (
-                    t("settings.cancel.confirm")
-                  )}
+                  {submit.isPending && <Spinner className="size-4" />}
+                  {t("settings.cancel.confirm")}
                 </Button>
               </DialogFooter>
             </>

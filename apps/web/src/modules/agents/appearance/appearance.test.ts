@@ -6,6 +6,7 @@ import {
   DEFAULT_WIDGET_COLOR,
   isHexColor,
   toAppearanceDraft,
+  widgetColors,
 } from "./appearance";
 
 describe("widget appearance", () => {
@@ -112,5 +113,26 @@ describe("widget appearance", () => {
     expect(
       buildBrandingPatch(saved, { ...saved, avatarUrl: "not a url" }),
     ).toEqual({ ok: false, error: "logo" });
+  });
+});
+
+describe("widgetColors", () => {
+  it("has a colour of its own in each theme until one is chosen", () => {
+    expect(widgetColors(null, false)).toMatchObject({
+      "--p": DEFAULT_WIDGET_COLOR.toLowerCase(),
+      "--op": "#ffffff",
+    });
+    expect(widgetColors(null, true)["--p"]).not.toBe(
+      widgetColors(null, false)["--p"],
+    );
+  });
+
+  it("keeps a chosen colour in both themes, with text that can be read", () => {
+    const light = widgetColors("#fff27a", false);
+    expect(widgetColors("#fff27a", true)["--p"]).toBe(light["--p"]);
+    expect(light["--op"]).not.toBe("#ffffff");
+    // Pale on white: an edge shows where it ends. Not needed on dark.
+    expect(light["--edge"]).toBe(light["--in"]);
+    expect(widgetColors("#fff27a", true)["--edge"]).toBe("transparent");
   });
 });

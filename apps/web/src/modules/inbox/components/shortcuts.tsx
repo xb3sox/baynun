@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import {
   Dialog,
   DialogContent,
@@ -46,6 +47,20 @@ export function AnnouncerProvider({ children }: { children: React.ReactNode }) {
 }
 
 export const useAnnounce = () => useContext(AnnounceContext);
+
+/** One key of a keyboard. It reads left to right in both languages. */
+export function Key({ className, ...props }: React.ComponentProps<"kbd">) {
+  return (
+    <kbd
+      dir="ltr"
+      className={cn(
+        "bg-muted rounded border px-1.5 py-0.5 text-center font-mono text-xs",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
 /** Anything that owns the keyboard while it is open: dialogs, menus, pickers (not toasts). */
 const OVERLAY = [
@@ -137,13 +152,9 @@ export function ShortcutsDialog({
               <dt>{t(`inbox.shortcuts.${shortcut.id}`)}</dt>
               <dd className="flex gap-1">
                 {shortcut.keys.map((key) => (
-                  <kbd
-                    key={key}
-                    dir="ltr"
-                    className="bg-muted min-w-7 rounded border px-1.5 py-0.5 text-center font-mono text-xs"
-                  >
+                  <Key key={key} className="min-w-7">
                     {key}
-                  </kbd>
+                  </Key>
                 ))}
               </dd>
             </div>

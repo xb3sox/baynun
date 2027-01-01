@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { evaluateBusinessHours } from "./business-hours";
+import {
+  DEFAULT_OUT_OF_HOURS_MESSAGE,
+  evaluateBusinessHours,
+} from "./business-hours";
 
 import type { AgentBusinessHours } from "@workspace/db/schema";
 
@@ -147,5 +150,29 @@ describe("evaluateBusinessHours: timezone edges", () => {
     expect(
       isOpen(hours(everyDay, { timezone: "America/New_York" }), JUN_NY_SUN),
     ).toBe(true);
+  });
+});
+
+const reply = (config: AgentBusinessHours, language?: "ar" | "en") =>
+  evaluateBusinessHours(config, new Date("2025-01-15T10:00:00Z"), language)
+    .outOfHoursMessage;
+
+describe("evaluateBusinessHours: the reply out of hours", () => {
+  const closed = hours([]);
+
+  it("is Arabic for an Arabic agent", () => {
+    expect(reply(closed, "ar")).toBe(
+      "نحن خارج أوقات العمل الآن. اترك بيانات التواصل وسنرد عليك قريبًا.",
+    );
+  });
+
+  it("stays English for an English agent, or when no language is set", () => {
+    expect(reply(closed, "en")).toBe(DEFAULT_OUT_OF_HOURS_MESSAGE);
+    expect(reply(closed)).toBe(DEFAULT_OUT_OF_HOURS_MESSAGE);
+  });
+
+  it("never replaces the reply the team wrote", () => {
+    const own = { ...closed, outOfHoursMessage: " Back at nine. " };
+    expect(reply(own, "ar")).toBe("Back at nine.");
   });
 });

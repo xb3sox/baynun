@@ -112,7 +112,7 @@ describe("useApiErrorText", () => {
 
   it("keeps the API's own sentence for a specific failure", async () => {
     const error = await apiFailure("en", 403, "error.twoFactorRequired");
-    expect(error.message).toContain("Enable it at");
+    expect(error.message).toContain("Turn it on at");
     expect(await shown("en", error)).toBe(error.message);
   });
 });

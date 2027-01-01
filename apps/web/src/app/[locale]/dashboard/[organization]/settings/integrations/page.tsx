@@ -1,16 +1,14 @@
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
 
 import { pathsConfig } from "~/config/paths";
-import {
-  getMemberByUserId,
-  getOrganization,
-  getSession,
-} from "~/lib/auth/server";
+import { getOrganization } from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
 import {
   canAccessNav,
   toNavRole,
 } from "~/modules/common/layout/dashboard/nav/config";
+import { getSettingsAccess } from "~/modules/organization/lib/settings-access";
 import { IntegrationsView } from "~/modules/organization/settings/integrations";
 
 import env from "../../../../../../../env.config";
@@ -26,23 +24,26 @@ export default async function IntegrationsPage({
   params: Promise<{ organization: string }>;
 }) {
   const { organization } = await params;
-  const [activeOrganization, session] = await Promise.all([
-    getOrganization({ slug: organization }),
-    getSession(),
-  ]);
+  const activeOrganization = await getOrganization({ slug: organization });
 
   if (!activeOrganization) {
     return notFound();
   }
 
   // API keys and webhooks are admin and above (`apikey: read`).
-  const member = await getMemberByUserId({
-    organizationId: activeOrganization.id,
-    userId: session?.user?.id ?? "",
-  });
-  if (!canAccessNav("integrations", toNavRole(member?.role))) {
+  const access = await getSettingsAccess(activeOrganization.id);
+  const role = toNavRole(access.role);
+  if (!canAccessNav("integrations", role)) {
     return redirect(pathsConfig.dashboard.organization(organization).index);
   }
 
-  return <IntegrationsView isZapierEnabled={env.ZAPIER_ENABLED === true} />;
+  return (
+    <HydrationBoundary state={dehydrate(access.queryClient)}>
+      <IntegrationsView
+        isZapierEnabled={env.ZAPIER_ENABLED === true}
+        role={role}
+        isBlocked={access.isBlocked}
+      />
+    </HydrationBoundary>
+  );
 }

@@ -294,7 +294,7 @@ describe("existing templates", () => {
 });
 
 describe("account emails", () => {
-  // Better Auth's own limits (`packages/auth/src/server.ts` changes none).
+  // The limits set in `packages/auth/src/server.ts`, pinned by packages/api `auth-link-limits.test.ts`.
   it.each([
     [EmailTemplate.RESET_PASSWORD, "works for one hour", "لمدة ساعة"],
     [EmailTemplate.CONFIRM_EMAIL, "works for one hour", "لمدة ساعة"],
@@ -322,6 +322,21 @@ describe("account emails", () => {
       },
     );
   });
+
+  it.each(LOCALES)(
+    "an invitation says whose it is by address too, in $locale",
+    async ({ locale }) => {
+      const { html, text } = await renderSample(
+        EmailTemplate.ORGANIZATION_INVITATION,
+        locale,
+      );
+      for (const body of [html, text]) {
+        expect(body).toContain(
+          "\u2068سارة\u2069 (\u2068sara@reef.example\u2069)",
+        );
+      }
+    },
+  );
 
   it("prints the button's address as one link that parts between its pieces", async () => {
     const { url } = fixtures[EmailTemplate.CONFIRM_EMAIL];

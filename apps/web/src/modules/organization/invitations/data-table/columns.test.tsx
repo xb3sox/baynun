@@ -8,6 +8,7 @@ import { InvitationStatus, MemberRole } from "@workspace/auth";
 
 import { Actions } from "./columns";
 
+import type { MemberAccess } from "../../lib/use-member-access";
 import type { Invitation } from "@workspace/auth";
 import type { Root } from "react-dom/client";
 
@@ -19,11 +20,7 @@ vi.mock("../../hooks/use-active-organization", () => ({
     return { activeMember: { role: "owner" }, isMemberLoading: false };
   },
 }));
-vi.mock("~/lib/auth/client", () => ({
-  authClient: {
-    organization: { checkRolePermission: () => true },
-  },
-}));
+vi.mock("~/lib/auth/client", () => ({ authClient: {} }));
 vi.mock("~/modules/organization/lib/api", () => ({
   organization: {
     queries: { invitations: { getAll: () => ({ queryKey: ["inv"] }) } },
@@ -36,7 +33,7 @@ vi.mock("~/modules/organization/lib/api", () => ({
   },
 }));
 vi.mock("@workspace/i18n", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: {} }),
 }));
 
 const invitation: Invitation = {
@@ -46,9 +43,16 @@ const invitation: Invitation = {
   role: MemberRole.MEMBER,
   status: InvitationStatus.PENDING,
   inviterId: "user-1",
-  expiresAt: new Date(),
+  expiresAt: new Date(Date.now() + 86_400_000),
   createdAt: new Date(),
 };
+
+const accessOf = (role: MemberRole): MemberAccess => ({
+  organizationName: "Acme",
+  role,
+  isLoading: false,
+  can: () => role !== MemberRole.MEMBER,
+});
 
 describe("invitation row actions", () => {
   let host: HTMLDivElement;
@@ -65,16 +69,53 @@ describe("invitation row actions", () => {
     await act(async () => root.unmount());
   });
 
-  it("reads the active member once per row", async () => {
+  const render = async (role: MemberRole, over: Partial<Invitation> = {}) => {
     await act(async () =>
       root.render(
         <QueryClientProvider client={new QueryClient()}>
-          <Actions invitation={invitation} />
+          <Actions
+            invitation={{ ...invitation, ...over }}
+            access={accessOf(role)}
+          />
         </QueryClientProvider>,
       ),
     );
+    return host.querySelector("button");
+  };
 
-    expect(hook.calls).toBe(1);
-    expect(host.querySelector("button")?.disabled).toBe(false);
+  it("is there at once, without a member read of its own in every row", async () => {
+    const button = await render(MemberRole.OWNER);
+
+    expect(hook.calls).toBe(0);
+    expect(button?.disabled).toBe(false);
+  });
+
+  it("is not there for a member or for a role above one's own", async () => {
+    expect(await render(MemberRole.MEMBER)).toBeNull();
+    expect(
+      await render(MemberRole.ADMIN, { role: MemberRole.OWNER }),
+    ).toBeNull();
+    expect(await render(MemberRole.ADMIN)).not.toBeNull();
+  });
+
+  it("offers to send an expired one again beside its menu", async () => {
+    expect((await render(MemberRole.OWNER))?.textContent).not.toBe("resend");
+    const over = { expiresAt: new Date(Date.now() - 1000) };
+    const button = await render(MemberRole.OWNER, over);
+    expect(button?.textContent).toBe("resend");
+    expect(button?.getAttribute("aria-label")).toContain("a@example.com");
+    // It is still pending on the server, so the menu can cancel it.
+    expect(host.querySelectorAll("button")).toHaveLength(2);
+    expect(await render(MemberRole.MEMBER, over)).toBeNull();
+  });
+
+  it("has nothing to offer once the invitation was accepted", async () => {
+    expect(
+      await render(MemberRole.OWNER, { status: InvitationStatus.ACCEPTED }),
+    ).toBeNull();
+    // A cancelled one can still be sent again.
+    expect(
+      await render(MemberRole.OWNER, { status: InvitationStatus.CANCELED }),
+    ).not.toBeNull();
   });
 });

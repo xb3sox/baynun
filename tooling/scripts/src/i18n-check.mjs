@@ -4,7 +4,7 @@
 //   Plural keys (`<base>_<form>` with a `<base>_other` sibling) compare by base;
 //   each locale must carry its CLDR forms (en: one/other, ar: all six).
 // - Fails when a value uses a banned variant of a glossary term, or Saudi dialect
-//   (the product speaks formal Arabic, docs/BRAND.md §3), unless that key and term
+//   (the app speaks formal Arabic, docs/BRAND.md §3), unless that key and term
 //   are in ALLOWED. A stale ALLOWED entry only warns.
 // - Does the same for every code file that holds Arabic, except tests, unless
 //   that file and term are in ALLOWED_CODE.
@@ -138,17 +138,63 @@ const SKIPPED_FOLDER =
 /** What a customer types in a sample chat stays in dialect (BRAND.md §3). */
 const CUSTOMER_WORDS = {
   "ar/agents.json": ["agents.pgSuggest3"],
-  "ar/marketing.json": [
-    "landing.booking.message.ask",
-    "landing.inbox.rows.lama.text",
-    "landing.inbox.rows.sara.text",
-    "landing.picture.rows.appointment.message",
-    "landing.picture.rows.waiting.message",
-    "landing.steps.chat.person",
-    "landing.steps.chat.reason",
-  ],
   "ar/organization.json": ["ch.simTextPh"],
 };
+
+/**
+ * The website speaks simple Saudi Arabic (owner, 31 December 2026, BRAND.md §3).
+ * Each text is named, so dialect in a new one still fails until it is reviewed.
+ */
+const WEBSITE_WORDS = [
+  "blog.empty",
+  "challenge.about",
+  "challenge.example.ask",
+  "challenge.example.label",
+  "challenge.line",
+  "changelog.empty",
+  "changelog.title",
+  "contact.form.success.description",
+  "demo.form.blocked",
+  "demo.form.tooMany",
+  "demo.home.body",
+  "demo.page.expired.description",
+  "demo.page.failed.description",
+  "demo.page.failed.title",
+  "demo.page.notFound",
+  "landing.answers.filter.ask",
+  "landing.answers.hello",
+  "landing.faq.items.dialect.a",
+  "landing.faq.items.install.a",
+  "landing.faq.items.whatsapp.a",
+  "landing.faq.items.whatsapp.q",
+  "landing.faq.items.wrong.a",
+  "landing.faq.items.wrong.q",
+  "landing.final.body",
+  "landing.final.noConnection",
+  "landing.gaps.body",
+  "landing.gaps.next",
+  "landing.gaps.title",
+  "landing.hero.examples",
+  "landing.hero.films.abaya.ask",
+  "landing.hero.films.abaya.label",
+  "landing.hero.films.flowers.label",
+  "landing.hero.films.flowers.reply",
+  "landing.hero.films.salon.ask",
+  "landing.hero.films.salon.label",
+  "landing.pricing.compare.title",
+  "landing.steps.body",
+  "landing.steps.talk.ask",
+  "nav.how",
+  "notFound.line",
+  "notFound.title",
+  "security.controls.audit.body",
+  "security.controls.deletion.body",
+  "security.controls.secrets.body",
+  "security.controls.twoFactor.body",
+  "security.controlsTitle",
+  "security.line",
+  "security.subProcessors.empty",
+];
 
 /**
  * Glossary exceptions: a banned word that names a different concept in this
@@ -174,6 +220,24 @@ export const ALLOWED = [
     banned: "طلب جديد",
     reason: "A store order, not an appointment request",
   },
+  {
+    file: "ar/marketing.json",
+    key: "landing.gaps.alt",
+    banned: "باقة",
+    reason: "A bouquet of flowers in a picture, not a price plan",
+  },
+  {
+    file: "en/marketing.json",
+    key: "landing.hero.lede",
+    banned: "handoff",
+    reason: "Everyday words on the home page the owner approved",
+  },
+  ...WEBSITE_WORDS.map((key) => ({
+    file: "ar/marketing.json",
+    key,
+    banned: "dialect",
+    reason: "Website text in simple Saudi Arabic (BRAND.md §3)",
+  })),
   ...Object.entries(CUSTOMER_WORDS).flatMap(([file, keys]) =>
     keys.map((key) => ({
       file,
@@ -203,13 +267,11 @@ export const ALLOWED_CODE = [
     banned: "المساعد",
     reason: "The old stored prompts, to recognise an unedited agent",
   },
-  ...["dialect", "المساعد", "تحويل إلى موظف", "شركة", "مؤسسة"].map(
-    (banned) => ({
-      file: "packages/db/src/scripts/seed-demo.ts",
-      banned,
-      reason: "Chats and agents of made-up demo shops, not product text",
-    }),
-  ),
+  ...["dialect", "المساعد", "شركة", "مؤسسة"].map((banned) => ({
+    file: "packages/db/src/scripts/seed-demo.ts",
+    banned,
+    reason: "Chats and agents of made-up demo shops, not product text",
+  })),
   {
     file: "packages/api/src/modules/evaluations/golden-arabic.ts",
     banned: "اً",

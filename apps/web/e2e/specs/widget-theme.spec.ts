@@ -6,8 +6,8 @@ import { SITE, stubSiteAndApi } from "../helpers/widget-stub";
  * The widget's colours (issue #1053), on the built widget.js against a
  * stubbed API: they follow the owner's choice, not the visitor's device.
  */
-const LIGHT = "rgb(247, 245, 240)";
-const DARK = "rgb(20, 20, 22)";
+const LIGHT = "rgb(255, 255, 255)";
+const DARK = "rgb(25, 25, 30)";
 
 for (const { name, device, theme, background } of [
   { name: "unset is light", device: "dark", background: LIGHT },

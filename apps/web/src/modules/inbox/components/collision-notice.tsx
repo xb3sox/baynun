@@ -22,23 +22,29 @@ export function CollisionNotice({
   return (
     <div
       role="alert"
-      className="border-warning/60 bg-warning/10 flex flex-col gap-2 rounded-md border p-2 text-sm"
+      className="bg-warning-tint flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl py-2 ps-3 pe-2 text-start text-sm"
     >
-      <p className="flex items-start gap-2 font-medium">
-        <Icons.TriangleAlert
-          aria-hidden
-          className="text-warning mt-0.5 size-4 shrink-0"
-        />
-        {t("inbox.collision.title")}
-      </p>
-      <p className="text-muted-foreground text-xs">
-        {t("inbox.collision.description")}
-      </p>
-      <div className="flex flex-wrap gap-2">
+      <Icons.TriangleAlert
+        aria-hidden
+        className="text-warning size-4 shrink-0 self-start sm:mt-1"
+      />
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="font-medium text-pretty">{t("inbox.collision.title")}</p>
+        <p className="text-muted-foreground text-xs text-pretty">
+          {t("inbox.collision.description")}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
         <Button type="button" size="sm" variant="outline" onClick={onReview}>
           {t("inbox.collision.review")}
         </Button>
-        <Button type="button" size="sm" disabled={busy} onClick={onSendAnyway}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          onClick={onSendAnyway}
+        >
           {t("inbox.collision.sendAnyway")}
         </Button>
       </div>

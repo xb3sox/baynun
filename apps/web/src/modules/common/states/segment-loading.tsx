@@ -1,103 +1,111 @@
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import { TableSkeleton } from "@workspace/ui-web/table-skeleton";
+"use client";
 
-import { getTranslation } from "~/lib/i18n";
+import { usePathname } from "next/navigation";
+
+import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
+
+import { AgentHeaderSkeleton } from "~/modules/agents/components/agent-nav-skeleton";
+import { agentTabOf } from "~/modules/agents/lib/playground";
 import {
   AnalyticsSkeleton,
   TeamPerformanceSkeleton,
 } from "~/modules/analytics/components/analytics-skeleton";
-import { SettingsTabsSlot } from "~/modules/common/layout/dashboard/settings-tabs";
+import { SettingsFrame } from "~/modules/common/layout/dashboard/settings-tabs";
+import { ContactsSkeleton } from "~/modules/contacts/components/contacts-skeleton";
+import { SettingsNavSkeleton } from "~/modules/organization/settings/settings-nav";
 import { HomeSkeleton } from "~/modules/overview/components/home-skeleton";
 
+import { pageShape } from "./page-shape";
+import {
+  Bone,
+  ConversationsSkeleton,
+  DetailsSkeleton,
+  FieldsSkeleton,
+  HeaderSkeleton,
+  RecordsSkeleton,
+  SettingsSkeleton,
+  ToolbarSkeleton,
+} from "./skeletons";
+
 /**
- * `loading.tsx` bodies for the organization dashboard: each one has the shape
- * of the page it stands in for, inside one status region with a localized
- * screen-reader label.
+ * `loading.tsx` bodies for the dashboard: each one has the shape of the page
+ * it stands in for, inside one status region with a localized screen-reader
+ * label.
  */
 const SHAPES = {
   home: () => <HomeSkeleton />,
   analytics: () => <AnalyticsSkeleton />,
   teamPerformance: () => <TeamPerformanceSkeleton />,
+  /** A list with search and filter: contacts, leads. */
+  list: () => <ListShape />,
+  leads: () => <ListShape />,
+  appointments: () => <ListShape rows={6} />,
+  /** A short list with a "New" button: agents, missions. */
   agents: () => (
     <>
       <HeaderSkeleton action />
-      <div className="grid gap-4 md:grid-cols-2">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-44 w-full" />
-        ))}
-      </div>
+      <RecordsSkeleton rows={4} />
     </>
   ),
-  leads: () => (
+  /** One contact, one mission: its story, and its details beside it. */
+  record: () => <RecordShape />,
+  /** Questions one under the other: a new mission, an agent's settings. */
+  form: () => (
     <>
       <HeaderSkeleton />
-      <FiltersSkeleton />
-      {/* No label: the SegmentLoading wrapper is the one status region. */}
-      <TableSkeleton columns={6} />
+      <div className="w-full max-w-2xl">
+        <FieldsSkeleton fields={4} tall />
+      </div>
     </>
   ),
-  appointments: () => (
+  inbox: () => <InboxShape />,
+  settings: () => <SettingsSkeleton />,
+  /** A settings page inside its frame, which already lists the sections. */
+  settingsSection: () => <SettingsSectionShape />,
+  /** The same page with its frame, before the frame itself is there. */
+  settingsPage: () => (
+    <SettingsFrame nav={<SettingsNavSkeleton />}>
+      <SettingsSectionShape />
+    </SettingsFrame>
+  ),
+  /** One agent: its name and its tabs. */
+  agent: () => <AgentShape />,
+  /** The workspaces a person can open. */
+  workspaces: () => (
     <>
       <HeaderSkeleton />
-      <FiltersSkeleton />
-      {/* Compact tile rows on one surface (#289). */}
-      <div className="flex flex-col gap-0.5 rounded-lg border p-1.5">
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-14 w-full" />
-        ))}
-      </div>
+      <RecordsSkeleton
+        avatar
+        header={false}
+        rows={3}
+        cells={2}
+        columns="minmax(0,1fr) 3rem"
+      />
     </>
-  ),
-  inbox: () => (
-    <div className="flex min-h-[32rem] overflow-hidden rounded-lg border">
-      <div className="flex w-full flex-col border-e lg:w-80">
-        <div className="flex flex-col gap-3 border-b p-3">
-          <Skeleton className="h-6 w-24" />
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="flex gap-3 border-b px-3 py-3">
-            <Skeleton className="size-8 shrink-0 rounded-full" />
-            <div className="flex flex-1 flex-col gap-2">
-              <Skeleton className="h-4 w-2/5" />
-              <Skeleton className="h-4 w-4/5" />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="hidden flex-1 flex-col gap-4 p-6 lg:flex">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-16 w-2/3" />
-        <Skeleton className="ms-auto h-16 w-2/3" />
-      </div>
-    </div>
-  ),
-  settings: () => (
-    <div className="flex flex-col gap-6">
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} className="h-40 w-full" />
-      ))}
-    </div>
-  ),
-  // A settings section: its tabs stay put below the title while it loads (#292).
-  settingsSection: () => (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
-        <HeaderSkeleton />
-        <SettingsTabsSlot />
-      </div>
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} className="h-40 w-full" />
-      ))}
-    </div>
   ),
 } as const;
 
-type SegmentShape = keyof typeof SHAPES;
+/**
+ * Shapes that stand above other pages. Next.js shows a parent's `loading.tsx`
+ * on the way into any page below it, so these draw the page the address names.
+ */
+const PARENTS: ReadonlySet<SegmentShape> = new Set<SegmentShape>([
+  "page",
+  "home",
+  "agents",
+]);
 
-export async function SegmentLoading({ shape }: { shape: SegmentShape }) {
-  const { t } = await getTranslation({ ns: "common" });
+type SegmentShape = keyof typeof SHAPES | "page";
+
+export function SegmentLoading({ shape }: { shape: SegmentShape }) {
+  const { t } = useTranslation("common");
+  const pathname = usePathname();
+  const named = PARENTS.has(shape) && pathname ? pageShape(pathname) : shape;
+
+  // Its title and its own status are already there while the list loads.
+  if (named === "contacts") return <ContactsSkeleton />;
+
   return (
     <div
       role="status"
@@ -105,35 +113,108 @@ export async function SegmentLoading({ shape }: { shape: SegmentShape }) {
       className="flex w-full min-w-0 flex-col gap-6"
     >
       <span className="sr-only">{t("loading")}</span>
-      {SHAPES[shape]()}
+      {SHAPES[named === "page" ? "home" : named]()}
     </div>
   );
 }
 
-function HeaderSkeleton({ action = false }: { action?: boolean }) {
+function SettingsSectionShape() {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-72 max-w-full" />
-      </div>
-      {action ? <Skeleton className="h-9 w-32" /> : null}
+    <>
+      <HeaderSkeleton />
+      <SettingsSkeleton />
+    </>
+  );
+}
+
+/**
+ * As tall as the agent's own header, which draws the same while the agent
+ * loads. Nothing below it: a chat, a form and a list all stand there.
+ */
+function AgentShape() {
+  const pathname = usePathname() ?? "";
+  const [, agentId = ""] = /\/agents\/([^/]+)/.exec(pathname) ?? [];
+  return (
+    <div className="flex w-full flex-col gap-4">
+      <AgentHeaderSkeleton tab={agentTabOf(pathname, agentId)} />
     </div>
   );
 }
 
-function FiltersSkeleton() {
+function ListShape({ rows }: { rows?: number }) {
   return (
-    <div className="bg-card flex flex-col gap-3 rounded-lg border p-3 sm:p-4">
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <Skeleton className="h-9 w-full sm:w-64" />
-        <Skeleton className="h-9 w-full sm:w-48" />
-        <Skeleton className="h-9 w-full sm:w-80" />
+    <>
+      <HeaderSkeleton />
+      <ToolbarSkeleton />
+      <RecordsSkeleton avatar rows={rows} />
+    </>
+  );
+}
+
+function RecordShape() {
+  return (
+    <>
+      <HeaderSkeleton avatar action />
+      <div
+        aria-hidden
+        className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]"
+      >
+        <div className="flex min-w-0 flex-col gap-8">
+          {[3, 2].map((rows) => (
+            <div key={rows} className="flex flex-col gap-3">
+              <Bone className="h-3.5 w-28 rounded-full" />
+              <div className="divide-y border-y">
+                {Array.from({ length: rows }, (_, row) => (
+                  <div
+                    key={row}
+                    className="flex min-h-12 items-center justify-between gap-6"
+                  >
+                    <Bone
+                      className={cn(
+                        "h-3 rounded-full",
+                        row % 2 ? "w-1/3" : "w-1/2",
+                      )}
+                    />
+                    <Bone className="h-3 w-16 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="bg-card h-fit rounded-xl border px-4 py-3 max-lg:order-first">
+          <DetailsSkeleton rows={5} />
+        </div>
       </div>
-      <div className="flex gap-2">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-8 w-20" />
-        ))}
+    </>
+  );
+}
+
+/**
+ * Edge to edge like the inbox itself: `data-inbox-root` drops the page's
+ * padding, so nothing jumps. The conversation's side stays empty, as nothing
+ * says yet whether one is open.
+ */
+function InboxShape() {
+  return (
+    <div
+      data-inbox-root
+      aria-hidden
+      className="flex h-[calc(100dvh-var(--shell-top,0px))] min-h-80 w-full overflow-hidden md:h-[calc(100dvh-1rem-var(--shell-top,0px))]"
+    >
+      <div className="flex w-full flex-col lg:w-80 lg:border-e min-[90rem]:w-86">
+        <div className="flex flex-col border-b px-3 pb-2">
+          <div className="flex h-12 items-center justify-between max-md:h-11">
+            <Bone className="h-4 w-20 rounded-full" />
+            <Bone className="size-6 rounded-md" />
+          </div>
+          <Bone className="mb-2 h-9 rounded-md max-md:hidden" />
+          <div className="flex items-center gap-2">
+            <Bone className="h-9 flex-1 rounded-md max-md:h-11" />
+            <Bone className="size-9 rounded-md max-md:size-11" />
+          </div>
+        </div>
+        <ConversationsSkeleton rows={9} />
       </div>
     </div>
   );

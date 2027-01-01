@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COMPACT_TABLE_ROWS, isCompactTable } from "./compact-table";
+import { COMPACT_TABLE_ROWS, isCompactTable, isOnePage } from "./compact-table";
 
 describe("isCompactTable", () => {
   it("is compact below 10 rows with no filter", () => {
@@ -34,5 +34,20 @@ describe("isCompactTable", () => {
     expect(isCompactTable({ total: 3, isFiltered: false, pageIndex: 1 })).toBe(
       false,
     );
+  });
+});
+
+describe("isOnePage", () => {
+  it("needs no pager while every row is on the first page", () => {
+    expect(isOnePage({ total: 0, pageIndex: 0 })).toBe(true);
+    expect(isOnePage({ total: COMPACT_TABLE_ROWS, pageIndex: 0 })).toBe(true);
+  });
+
+  it("keeps the pager for more rows, a later page or an unknown total", () => {
+    expect(isOnePage({ total: COMPACT_TABLE_ROWS + 1, pageIndex: 0 })).toBe(
+      false,
+    );
+    expect(isOnePage({ total: 3, pageIndex: 1 })).toBe(false);
+    expect(isOnePage({ total: undefined, pageIndex: 0 })).toBe(false);
   });
 });

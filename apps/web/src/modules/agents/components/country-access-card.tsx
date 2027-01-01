@@ -1,59 +1,62 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useState } from "react";
 import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
-import { Button } from "@workspace/ui-web/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@workspace/ui-web/card";
-import { Input } from "@workspace/ui-web/input";
-import { Label } from "@workspace/ui-web/label";
-import { RadioGroup, RadioGroupItem } from "@workspace/ui-web/radio-group";
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import { Spinner } from "@workspace/ui-web/spinner";
+import { ComboboxSelect } from "@workspace/ui-web/combobox";
+import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
+import { Icons } from "@workspace/ui-web/icons";
+import { OptionRows } from "@workspace/ui-web/option-rows";
 import { toast } from "@workspace/ui-web/toast";
 
+import { useUnsavedSection } from "~/modules/common/forms/unsaved";
+import {
+  SettingsCard,
+  SettingsCardHeader,
+  SettingsCardTitle,
+} from "~/modules/common/layout/dashboard/settings-card";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
+import { FieldsSkeleton } from "~/modules/common/states/skeletons";
 
 import {
   COUNTRY_ACCESS_MODES,
   countryAccessSettingSchema,
   countryName,
-  parseCountryCodes,
+  countryOptions,
 } from "../lib/country-access";
 
-import type {
-  CountryAccessMode,
-  CountryAccessSetting,
-} from "../lib/country-access";
+import type { CountryAccessSetting } from "../lib/country-access";
 
 const countryAccessQuerySchema = z.object({
   agent: z.object({ countryAccess: countryAccessSettingSchema }),
 });
 
-/**
- * Who may chat, by visitor country (issue #515). Own query key: the shared
- * ["agent", …] cache is filled by views whose schemas drop `countryAccess`.
- */
+const EVERYONE: CountryAccessSetting = { mode: "off", countries: [] };
+
+/** Own key: other views fill the shared ["agent", …] cache without this field. */
+const countryAccessKey = (orgId: string, agentId: string) => [
+  "agent-country-access",
+  orgId,
+  agentId,
+];
+
+/** Who may chat, by the customer's country (issue #515). */
 export function CountryAccessCard({
   orgId,
   agentId,
   canEdit,
+  onInvalid,
 }: {
   orgId: string;
   agentId: string;
   canEdit: boolean;
+  onInvalid: () => void;
 }) {
   const { t } = useTranslation("dashboard");
   const query = useQuery({
-    queryKey: ["agent-country-access", orgId, agentId],
+    queryKey: countryAccessKey(orgId, agentId),
     enabled: !!orgId && !!agentId,
     queryFn: async () => {
       const res = await fetch(`/api/organizations/${orgId}/agents/${agentId}`, {
@@ -62,29 +65,53 @@ export function CountryAccessCard({
       if (!res.ok) throw new Error(`Failed to load agent (${res.status})`);
       return (
         countryAccessQuerySchema.parse(await res.json()).agent.countryAccess ??
-        null
+        EVERYONE
       );
     },
   });
 
-  if (query.isPending) return <Skeleton className="h-64 w-full" />;
-  if (query.isError) {
-    return (
-      <LoadErrorRow
-        title={t("agents.deploy.loadError")}
-        retryLabel={t("agents.retry")}
-        onRetry={() => void query.refetch()}
-      />
-    );
-  }
   return (
-    <CountryAccessEditor
-      key={JSON.stringify(query.data)}
-      orgId={orgId}
-      agentId={agentId}
-      saved={query.data}
-      canEdit={canEdit}
-    />
+    <SettingsCard>
+      <SettingsCardHeader>
+        <SettingsCardTitle id="country-access-title">
+          {t("agents.countryAccess.title")}
+        </SettingsCardTitle>
+      </SettingsCardHeader>
+      {query.isPending ? (
+        <FieldsSkeleton fields={1} tall />
+      ) : query.isError ? (
+        <LoadErrorRow
+          title={t("agents.countryAccess.loadError")}
+          retryLabel={t("agents.retry")}
+          onRetry={() => query.refetch()}
+        />
+      ) : canEdit ? (
+        <CountryAccessEditor
+          orgId={orgId}
+          agentId={agentId}
+          saved={query.data}
+          onInvalid={onInvalid}
+        />
+      ) : (
+        <ReadOnlyRule rule={query.data} />
+      )}
+    </SettingsCard>
+  );
+}
+
+/** The same rule for a member, in words. */
+function ReadOnlyRule({ rule }: { rule: CountryAccessSetting }) {
+  const { t, i18n } = useTranslation("dashboard");
+  const names = rule.countries.map((code) => countryName(code, i18n.language));
+  return (
+    <div className="text-muted-foreground text-sm">
+      <p>{t(`agents.countryAccess.modes.${rule.mode}`)}</p>
+      {rule.mode !== "off" && (
+        <p>
+          {new Intl.ListFormat(i18n.language, { type: "unit" }).format(names)}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -92,28 +119,23 @@ function CountryAccessEditor({
   orgId,
   agentId,
   saved,
-  canEdit,
+  onInvalid,
 }: {
   orgId: string;
   agentId: string;
-  saved: CountryAccessSetting | null;
-  canEdit: boolean;
+  saved: CountryAccessSetting;
+  onInvalid: () => void;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const queryClient = useQueryClient();
-  const id = useId();
-  const [mode, setMode] = useState<CountryAccessMode>(saved?.mode ?? "off");
-  const [text, setText] = useState((saved?.countries ?? []).join(", "));
-  const { codes, invalid } = parseCountryCodes(text);
-  // Off keeps the list unused (and its field disabled): nothing to fix.
-  const problem =
-    mode === "off"
-      ? null
-      : invalid.length > 0
-        ? t("agents.countryAccess.invalid", { codes: invalid.join(", ") })
-        : codes.length === 0
-          ? t("agents.countryAccess.empty")
-          : null;
+  const [edited, setEdited] = useState<CountryAccessSetting | null>(null);
+  const [isEmptyShown, setIsEmptyShown] = useState(false);
+  const { mode, countries } = edited ?? saved;
+  const isEmpty = mode !== "off" && countries.length === 0;
+  const isDirty =
+    mode !== saved.mode ||
+    // With everyone the list means nothing.
+    (mode !== "off" && countries.join() !== saved.countries.join());
 
   const mutation = useMutation({
     mutationFn: async (countryAccess: CountryAccessSetting) => {
@@ -124,126 +146,137 @@ function CountryAccessEditor({
         body: JSON.stringify({ countryAccess }),
       });
       if (!res.ok) throw new Error(`Failed to save (${res.status})`);
+      return countryAccess;
     },
-    onSuccess: async () => {
+    onSuccess: (countryAccess) => {
+      queryClient.setQueryData(countryAccessKey(orgId, agentId), countryAccess);
+      setEdited(null);
       toast.add({ title: t("agents.countryAccess.saved"), type: "success" });
-      await queryClient.invalidateQueries({
-        queryKey: ["agent-country-access", orgId, agentId],
-      });
     },
     onError: () => {
       toast.add({ title: t("agents.countryAccess.saveError"), type: "error" });
     },
   });
 
-  const countriesId = `${id}-countries`;
-  const hintId = `${id}-hint`;
-  const problemId = `${id}-problem`;
+  const change = (next: Partial<CountryAccessSetting>) => {
+    setEdited({ mode, countries, ...next });
+    setIsEmptyShown(false);
+  };
+
+  useUnsavedSection("countries", {
+    isDirty,
+    save: async () => {
+      if (isEmpty) {
+        setIsEmptyShown(true);
+        onInvalid();
+        requestAnimationFrame(() =>
+          document.getElementById("country-access-list")?.focus(),
+        );
+        return false;
+      }
+      // Everyone clears the list: a blocked country must not come back later
+      // as an allowed one.
+      await mutation.mutateAsync({
+        mode,
+        countries: mode === "off" ? [] : countries,
+      });
+      return true;
+    },
+    reset: () => {
+      setEdited(null);
+      setIsEmptyShown(false);
+    },
+  });
 
   return (
-    <Card>
-      <CardHeader className="gap-1 space-y-0 p-4 sm:p-5">
-        <h3 className="font-heading font-semibold">
-          {t("agents.countryAccess.title")}
-        </h3>
-        <CardDescription>
-          {t("agents.countryAccess.description")}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!problem && !mutation.isPending) {
-              mutation.mutate({ mode, countries: codes });
-            }
-          }}
-        >
-          <fieldset disabled={!canEdit} className="flex flex-col gap-2">
-            <legend className="mb-2 text-sm font-medium">
-              {t("agents.countryAccess.modeLegend")}
-            </legend>
-            <RadioGroup
-              value={mode}
-              onValueChange={(next) => {
-                const match = COUNTRY_ACCESS_MODES.find((m) => m === next);
-                if (match) setMode(match);
-              }}
-              className="flex flex-col gap-2"
-            >
-              {COUNTRY_ACCESS_MODES.map((option) => (
-                <div key={option} className="flex items-center gap-2">
-                  <RadioGroupItem
-                    id={`${id}-${option}`}
-                    value={option}
-                    disabled={!canEdit}
-                  />
-                  <Label htmlFor={`${id}-${option}`}>
-                    {t(`agents.countryAccess.modes.${option}`)}
-                  </Label>
-                </div>
+    <div className="flex flex-col gap-4">
+      <OptionRows
+        labelledBy="country-access-title"
+        value={mode}
+        onChange={(next) => change({ mode: next })}
+        options={COUNTRY_ACCESS_MODES.map((option) => ({
+          value: option,
+          label: t(`agents.countryAccess.modes.${option}`),
+        }))}
+      />
+      {mode !== "off" && (
+        <Field data-invalid={isEmptyShown}>
+          <FieldLabel htmlFor="country-access-list">
+            {t("agents.countryAccess.countriesLabel")}
+          </FieldLabel>
+          {countries.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5">
+              {countries.map((code) => (
+                <CountryChip
+                  key={code}
+                  name={countryName(code, i18n.language)}
+                  onRemove={() => {
+                    change({
+                      countries: countries.filter((other) => other !== code),
+                    });
+                    // The button that was pressed is gone.
+                    document.getElementById("country-access-list")?.focus();
+                  }}
+                />
               ))}
-            </RadioGroup>
-          </fieldset>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={countriesId}>
-              {t("agents.countryAccess.countriesLabel")}
-            </Label>
-            <Input
-              id={countriesId}
-              dir="ltr"
-              value={text}
-              placeholder="SA, AE, KW"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={!canEdit || mode === "off"}
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? `${hintId} ${problemId}` : hintId}
-              onChange={(event) => setText(event.target.value)}
-            />
-            <p id={hintId} className="text-muted-foreground text-xs">
-              {t("agents.countryAccess.countriesHint")}
-            </p>
-            {codes.length > 0 && (
-              <ul className="flex flex-wrap gap-1.5">
-                {codes.map((code) => (
-                  <li key={code}>
-                    <Badge variant="secondary">
-                      {countryName(code, i18n.language)}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {problem && (
-              <p
-                id={problemId}
-                role="alert"
-                className="text-destructive text-sm"
-              >
-                {problem}
-              </p>
-            )}
-          </div>
-          <p className="text-muted-foreground text-xs">
-            {t("agents.countryAccess.unknownHint")}
-          </p>
-          {canEdit && (
-            <Button
-              type="submit"
-              className="w-fit"
-              disabled={mutation.isPending || !!problem}
-            >
-              {mutation.isPending && <Spinner aria-hidden />}
-              {mutation.isPending
-                ? t("agents.countryAccess.saving")
-                : t("agents.countryAccess.save")}
-            </Button>
+            </ul>
           )}
-        </form>
-      </CardContent>
-    </Card>
+          {/* Picked ones leave the list for the chips above, so the list can
+              stay open for the next one and nothing is named twice. */}
+          <ComboboxSelect
+            id="country-access-list"
+            multiple
+            value={[]}
+            onChange={(picked) =>
+              change({ countries: [...new Set([...countries, ...picked])] })
+            }
+            options={countryOptions(i18n.language).filter(
+              ({ value }) => !countries.includes(value),
+            )}
+            placeholder={t("agents.countryAccess.add")}
+            searchLabel={t("agents.countryAccess.search")}
+            emptyText={t("agents.countryAccess.none")}
+            isInvalid={isEmptyShown}
+            describedBy="country-access-hint"
+            className="w-full"
+          />
+          {isEmptyShown ? (
+            <FieldError id="country-access-hint">
+              {t("agents.countryAccess.empty")}
+            </FieldError>
+          ) : (
+            <p
+              id="country-access-hint"
+              className="text-muted-foreground text-sm"
+            >
+              {t("agents.countryAccess.unknownHint")}
+            </p>
+          )}
+        </Field>
+      )}
+    </div>
+  );
+}
+
+function CountryChip({
+  name,
+  onRemove,
+}: {
+  name: string;
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <li className="bg-muted flex h-8 items-center gap-0.5 rounded-md ps-2.5 text-sm max-md:h-11">
+      {name}
+      <button
+        type="button"
+        aria-label={t("agents.countryAccess.remove", { country: name })}
+        onClick={onRemove}
+        className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex h-full w-8 cursor-pointer items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid max-md:w-11"
+      >
+        <Icons.X aria-hidden className="size-3.5" />
+      </button>
+    </li>
   );
 }

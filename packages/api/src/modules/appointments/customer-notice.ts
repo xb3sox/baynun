@@ -99,7 +99,10 @@ export function formatNoticeTime(
   language: string,
   timeZone: string,
 ): { time: string; zone: string } {
-  const locale = `${language}-u-nu-latn-ca-gregory`;
+  // English writes the day before the month, as in the rest of the app. A
+  // WhatsApp template may be in any other language.
+  const locale =
+    language === "en" ? "en-GB" : `${language}-u-nu-latn-ca-gregory`;
   const time = new Intl.DateTimeFormat(locale, {
     timeZone,
     weekday: "long",
@@ -108,12 +111,21 @@ export function formatNoticeTime(
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    // Other languages keep their own clock.
+    ...(language === "en" || language === "ar" ? { hour12: true } : {}),
   }).format(at);
+  // As in the email (`appointmentTime`): "Riyadh time", not "Arabian Standard
+  // Time"; in Arabic the runtime names the country.
   const zone =
-    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "long" })
-      .formatToParts(at)
-      .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
-  return { time, zone };
+    language === "en"
+      ? `${timeZone.split("/").at(-1)?.replaceAll("_", " ")} time`
+      : new Intl.DateTimeFormat(locale, {
+          timeZone,
+          timeZoneName: "shortGeneric",
+        })
+          .formatToParts(at)
+          .find((part) => part.type === "timeZoneName")?.value;
+  return { time, zone: zone ?? timeZone };
 }
 
 /** The translated notice text and the language it was resolved in. */

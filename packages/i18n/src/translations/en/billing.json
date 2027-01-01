@@ -5,19 +5,14 @@
     "description": "Compare usage limits and billing options."
   },
   "settings": {
-    "subscriptions": {
-      "description": "Your active plans and access."
-    },
     "orders": {
       "description": "Your purchases and invoices."
     },
     "yourPlan": {
-      "title": "Your plan",
-      "description": "Below are the details of your current plan."
+      "title": "Your plan"
     },
     "notEnabled": {
       "title": "Billing is not enabled yet",
-      "description": "This workspace is currently on the free plan.",
       "limitsTitle": "Current limits",
       "agents": "Up to {{count}} agents",
       "messages": "Up to {{count}} AI credits per month",
@@ -25,7 +20,8 @@
       "storage": "Up to {{count}} MB of storage",
       "trialTitle": "Current trial limits",
       "trialEnd": "Your trial ends on {{date}}. Without a subscription, your free allowance will be {{credits}} AI credits per month.",
-      "unavailable": "Usage limits are unavailable. Reload the page to check your balance."
+      "unavailable": "Couldn't load your limits. Reload the page.",
+      "freeTitle": "You are on the free plan"
     },
     "information": {
       "title": "Billing information",
@@ -35,14 +31,11 @@
     },
     "usage": {
       "title": "Usage",
-      "description": "Each AI reply uses at least one credit. A conversation counts once a month, when your agent first replies in it. Both limits reset on the first of each month at midnight UTC.",
+      "description": "A reply uses at least one credit. A conversation counts once a month. Both reset on the 1st (UTC).",
       "messages": "AI credits this month",
-      "messagesNear": "You are close to the limit. All automatic replies will pause when you reach it.",
       "messagesReached": "Limit reached. All automatic replies are paused until {{date}}.",
       "conversations": "Conversations this month",
-      "conversationsNear": "You are close to the limit. Automatic replies in new conversations will pause when you reach it.",
-      "conversationsReached": "Limit reached. Automatic replies in new conversations are paused until {{date}}.",
-      "conversationsUnlimited": "{{used}} · no limit with top-up credits",
+      "conversationsReached": "Limit reached. New conversations get no automatic replies until {{date}}.",
       "unavailable": "Couldn't load your usage. Reload the page to try again.",
       "agents": "Agents",
       "storage": "Storage",
@@ -50,7 +43,10 @@
       "value": "{{used}} of {{limit}}",
       "whatsappFees": "WhatsApp template fees this month",
       "whatsappFeesValue_one": "{{amount}} SAR · {{messages}} message",
-      "whatsappFeesValue_other": "{{amount}} SAR · {{messages}} messages"
+      "whatsappFeesValue_other": "{{amount}} SAR · {{messages}} messages",
+      "conversationsNoLimit": "No limit with top-up credits",
+      "messagesNear": "Close to the limit. At the limit, all automatic replies stop.",
+      "conversationsNear": "Close to the limit. At the limit, new conversations get no automatic replies."
     },
     "renewal": {
       "title": "Renewal invoice",
@@ -80,7 +76,7 @@
       "pricePerYearUsd": "{{amount}} USD / year",
       "foundingPriceUsd": "Founding 50: {{amount}} USD",
       "choose": "Choose plan",
-      "chooseLabel": "Choose the {{plan}} plan",
+      "chooseLabel": "Choose plan: {{plan}}",
       "talkToUs": "Talk to us",
       "payNow": "{{total}} SAR to pay now, including {{vat}} SAR VAT",
       "payNowUsd": "{{total}} USD to pay now, no VAT added",
@@ -96,6 +92,12 @@
         "full": "These are list prices: all {{stores}} founding seats are taken.",
         "closed": "These are list prices: the founding offer has ended.",
         "used": "Your founding seat covers the {{plan}} plan until {{date}}. A new subscription costs the price shown here."
+      },
+      "includes": {
+        "conversations": "Conversations a month: {{value}}",
+        "members": "Team members: {{value}}",
+        "label": "Included in {{plan}}",
+        "show": "What's included"
       }
     },
     "topUp": {
@@ -119,7 +121,7 @@
         "other": "Something else"
       },
       "detailsLabel": "Tell us more",
-      "detailsPlaceholder": "What made you decide to leave?",
+      "detailsPlaceholder": "What made you leave?",
       "continue": "Continue",
       "keep": "Keep my plan",
       "confirm": "Cancel subscription",
@@ -134,7 +136,12 @@
       "endsOn": "Canceled. Active until {{date}}.",
       "downgradesOn": "Changes to a cheaper plan on {{date}}.",
       "portal": "Finish cancelling in the billing portal."
-    }
+    },
+    "access": {
+      "choose": "Only owners and admins can choose a plan.",
+      "change": "Only an owner can change or cancel the plan."
+    },
+    "reload": "Reload page"
   },
   "additionalUsage": "Additional {{unit}}",
   "forFirst": "for the first {{upTo}} {{unit}}",
@@ -221,8 +228,8 @@
     "foundingStoreHasSeat": "This store already holds a founding seat in another workspace.",
     "foundingSeatUsed": "This founding seat is already paid for.",
     "foundingNotGranted": "This workspace has no granted seat to take back.",
-    "foundingPaymentInProgress": "The store has just paid with this seat, so it can't be taken back.",
-    "foundingCheckoutOpen": "An open checkout could not be closed, so the seat was kept. Try again in a minute."
+    "foundingPaymentInProgress": "The store just paid with this seat, so it can't be taken back.",
+    "foundingCheckoutOpen": "An open checkout couldn't be closed, so the seat stays. Try again in a minute."
   },
   "subscription": {
     "status": {
@@ -274,7 +281,7 @@
     "list": {
       "title": "Invoices",
       "description": "Tax invoices (ZATCA phase 1 format) for confirmed payments. Visible to owners and admins.",
-      "empty": "No invoices yet. An invoice appears here after each confirmed payment.",
+      "empty": "No invoices yet. One appears after each confirmed payment.",
       "number": "Invoice number",
       "date": "Issue date",
       "total": "Total (incl. VAT)",

@@ -73,7 +73,8 @@ const whileMoving = async (
     .poll(
       async () => {
         step += 1;
-        await row.hover({ position: { x: 40 + (step % 2) * 20, y: 30 } });
+        // Past the picture, where the pointer finds the box that selects.
+        await row.hover({ position: { x: 120 + (step % 2) * 20, y: 30 } });
         return done();
       },
       { timeout: 45_000, intervals: [500] },
@@ -146,7 +147,7 @@ for (const { locale } of MATRIX_LOCALES) {
         });
         const button = (name: string) => actions.getByRole("button", { name });
         const menu = button(t("inbox.actions.more"));
-        const inline = [
+        const inMenu = [
           t("inbox.actions.resumeAi"),
           t("inbox.actions.resolve"),
         ];
@@ -158,8 +159,9 @@ for (const { locale } of MATRIX_LOCALES) {
         await tabTo(page, button(t("inbox.actions.takeover")), {
           fromStart: true,
         });
+        // One action beside the name; the others wait in the menu.
+        for (const name of inMenu) await expect(button(name)).toHaveCount(0);
         if (!isPhone) {
-          for (const name of inline) await tabTo(page, button(name));
           await tabTo(page, button(t("inbox.contact.toggle")));
         }
         await tabTo(page, menu);
@@ -168,8 +170,11 @@ for (const { locale } of MATRIX_LOCALES) {
         const items = await walkMenu(page);
         expect([...items].sort()).toEqual(
           [
-            ...(isPhone ? [...inline, t("inbox.contact.toggle")] : []),
+            ...inMenu,
+            ...(isPhone ? [t("inbox.contact.toggle")] : []),
             t("inbox.actions.assignMe"),
+            t("inbox.pin"),
+            t("inbox.priority"),
             t("inbox.labels.edit"),
             t("automation.macros.run"),
             t("inbox.rating.good"),
@@ -222,6 +227,17 @@ for (const { locale } of MATRIX_LOCALES) {
         await expect(picker).toBeHidden();
         await expect(menu).toBeFocused();
 
+        // Priority is a submenu, the current one marked.
+        await page.keyboard.press("Enter");
+        await chooseItem(page, t("inbox.priority"));
+        await expect(page.getByRole("menu")).toHaveCount(2);
+        await expect(
+          page.getByRole("menuitemradio", { checked: true }),
+        ).toHaveCount(1);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("menu")).toHaveCount(0);
+
         // The macro list is a submenu.
         await page.keyboard.press("Enter");
         await chooseItem(page, t("automation.macros.run"));
@@ -239,14 +255,28 @@ for (const { locale } of MATRIX_LOCALES) {
           await page.keyboard.press("Enter");
           await chooseItem(page, t("inbox.contact.toggle"));
         }
+        const inRecord = (name: string) => record.getByRole("button", { name });
+        await tabTo(page, inRecord(t("inbox.labels.edit")));
+        // The rare actions are folded away until they are asked for.
+        const otherActions = inRecord(t("inbox.details.more"));
+        // Asked of the page itself: Playwright counts folded parts in WebKit.
+        const folded = record.getByRole("button", {
+          name: t("inbox.export.open"),
+          includeHidden: true,
+        });
+        await expect
+          .poll(() => folded.evaluate((node) => node.checkVisibility()))
+          .toBe(false);
+        await tabTo(page, otherActions);
+        await page.keyboard.press("Enter");
+        await expect(otherActions).toHaveAttribute("aria-expanded", "true");
         for (const name of [
-          t("inbox.labels.edit"),
-          t("inbox.tickets.newChild"),
-          t("inbox.tickets.merge"),
           t("inbox.export.open"),
+          t("inbox.tickets.merge"),
+          t("inbox.tickets.newChild"),
           t("inbox.contact.erase.open"),
         ]) {
-          await tabTo(page, record.getByRole("button", { name }));
+          await tabTo(page, inRecord(name));
         }
         if (isPhone) {
           await page.keyboard.press("Escape");
@@ -254,7 +284,7 @@ for (const { locale } of MATRIX_LOCALES) {
           await expect(menu).toBeFocused();
         }
 
-        // Composer: both audiences, saved replies, the text and send.
+        // Composer: both audiences, the text, saved replies and send.
         await tabTo(
           page,
           page.getByRole("button", {
@@ -265,15 +295,15 @@ for (const { locale } of MATRIX_LOCALES) {
         );
         await tabTo(
           page,
-          page.getByRole("button", { name: t("inbox.canned.open") }),
-        );
-        await tabTo(
-          page,
           page
             .getByLabel(t("inbox.composer.replyLabel"), { exact: true })
             .last(),
         );
         await page.keyboard.type("ok");
+        await tabTo(
+          page,
+          page.getByRole("button", { name: t("inbox.canned.open") }),
+        );
         await tabTo(
           page,
           page.getByRole("button", { name: t("inbox.composer.send") }),
@@ -356,6 +386,18 @@ test("take over, reply, hand back, close and reopen", async ({ page }) => {
     await expect(
       actions.getByRole("button", { name: t("inbox.actions.reopen") }),
     ).toBeVisible();
+
+    // The locked reply box has the same step in it, and goes on in the field.
+    const locked = page.locator("form").filter({
+      has: page.getByRole("button", { name: t("inbox.composer.replyLabel") }),
+    });
+    await locked
+      .getByRole("button", { name: t("inbox.actions.reopen") })
+      .click();
+    await locked
+      .getByRole("button", { name: t("inbox.actions.takeover") })
+      .click();
+    await expect(box).toBeFocused();
   });
 });
 
@@ -378,14 +420,13 @@ const widenText = (header: Locator) =>
     }
   });
 
-/** The width left on the waiting state's line, and on the time's. */
+/** The width left on the waiting state's line, which its time shares. */
 const waitingRoom = (header: Locator) =>
   header.evaluate((element) => {
     const time = [...element.querySelectorAll("time")].find(
       (child) => child.getClientRects().length > 0,
     );
-    const words =
-      element.querySelector("h2")?.parentElement?.nextElementSibling;
+    const words = element.querySelector("h2")?.nextElementSibling;
     const state = words?.firstElementChild;
     if (!time || !words || !state) throw new Error("No waiting state");
     const copy = state.cloneNode(true) as HTMLElement;
@@ -452,19 +493,23 @@ test("the header is one row at every width, with a very long name", async ({
     for (const conversationId of [longName, longest]) {
       await page.goto(localized(routes.inbox.conversation(conversationId)));
       const header = threadHeader(page);
+      // The placeholder is one row too: measure the real header.
+      await expect(header.getByRole("heading")).toBeVisible();
       for (const width of [320, 390, 768, 1024, 1280, 1440, 1920]) {
         await page.setViewportSize({ width, height: 844 });
         await expect(header).toHaveCSS("height", "64px");
         // The status and the time are read in full from 390 px.
         if (width >= 390 && conversationId === longest) {
-          const cut = await header
-            .getByText("Waiting for")
-            .evaluateAll((words) =>
-              words
-                .map((word) => word.closest(".truncate") ?? word)
-                .filter((line) => line.scrollWidth > line.clientWidth + 1)
-                .map((line) => line.textContent),
-            );
+          const words = header
+            .getByText(/^Waiting( for a teammate)?$/)
+            .filter({ visible: true });
+          await expect(words).toHaveCount(1);
+          const cut = await words.evaluateAll((elements) =>
+            elements
+              .map((word) => word.closest(".truncate") ?? word)
+              .filter((line) => line.scrollWidth > line.clientWidth + 1)
+              .map((line) => line.textContent),
+          );
           expect({ width, cut }).toEqual({ width, cut: [] });
         }
         const { overflows, outside } = await header.evaluate((element) => {
@@ -489,6 +534,126 @@ test("the header is one row at every width, with a very long name", async ({
         });
       }
     }
+  });
+});
+
+/** The facts under a row's preview that are cut short. */
+const cutFacts = (row: Locator) =>
+  row.evaluate((element) =>
+    [...element.querySelectorAll(".truncate")]
+      // The name and the preview come first; those may end in "…".
+      .slice(2)
+      .filter((word) => word.scrollWidth > word.clientWidth)
+      .map((word) => word.textContent),
+  );
+
+for (const { locale } of MATRIX_LOCALES) {
+  test(`${locale}: a row shows each fact whole, the most pressing first`, async ({
+    page,
+  }) => {
+    const t = translator(locale);
+    await withWorkspace(page, "facts", async ({ id, agentId, routes }) => {
+      const { longest } = await seedInboxQueue({ workspaceId: id, agentId });
+      const inbox = `/api/organizations/${id}/inbox`;
+      await postInbox(page, id, "labels", {
+        name: "Repeat complaint",
+        color: "warning",
+      });
+      const found = await page.request.get(`${inbox}/labels`);
+      const { labels } = (await found.json()) as { labels: { id: string }[] };
+      await postInbox(
+        page,
+        id,
+        `conversations/${longest}/labels`,
+        { labelId: labels[0]!.id },
+        200,
+      );
+      const urgent = await page.request.patch(
+        `${inbox}/conversations/${longest}`,
+        {
+          data: { priority: "urgent" },
+          headers: { origin: new URL(page.url()).origin },
+        },
+      );
+      expect(urgent.status()).toBe(200);
+
+      await page.goto(localized(routes.inbox.index, locale));
+      const row = page.locator(`[data-conversation-id="${longest}"]`);
+      const label = row.locator('[data-slot="badge"]');
+      await expect(label).toHaveText("Repeat complaint", { timeout: 20_000 });
+      for (const width of [320, 390, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(
+          row
+            .getByText(t("inbox.handling.waitingShort"), { exact: true })
+            .first(),
+        ).toBeInViewport();
+        await expect(
+          row.getByText(t("inbox.sla.priorities.urgent")),
+        ).toBeInViewport();
+        expect({ width, cut: await cutFacts(row) }).toEqual({ width, cut: [] });
+      }
+      // Large text on a phone leaves nothing out.
+      await page.setViewportSize(PHONE);
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "150%";
+      });
+      await expect(label).toBeInViewport();
+    });
+  });
+}
+
+test("the day of the messages stays in sight", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await withWorkspace(page, "day", async ({ id, agentId, routes }) => {
+    const { longest } = await seedInboxQueue({ workspaceId: id, agentId });
+    await page.goto(localized(routes.inbox.conversation(longest)));
+    const log = page.getByRole("log");
+    const first = log.getByText("السلام عليكم، كم رسوم التوصيل لجدة؟");
+    const day = log.getByText(/^(Today|Yesterday)$/);
+    await expect(log.getByText("order #4821 please")).toBeInViewport();
+    await expect(first).not.toBeInViewport();
+    await expect(day.last()).toBeInViewport();
+    await first.scrollIntoViewIfNeeded();
+    await expect(first).toBeInViewport();
+    await expect(day.first()).toBeInViewport();
+  });
+});
+
+test("the open conversation keeps its row when it leaves the list", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(DESKTOP);
+  await withWorkspace(page, "kept", async ({ id, agentId, routes }) => {
+    const { waiting } = await seedInboxQueue({ workspaceId: id, agentId });
+    await page.goto(localized(routes.inbox.conversation(waiting)));
+    const rows = page
+      .getByRole("list", { name: "Conversations" })
+      .getByRole("link");
+    await expect(rows).toHaveCount(4, { timeout: 20_000 });
+    await expect(rows.nth(1)).toContainText("Omar Khaled");
+    await threadHeader(page)
+      .getByRole("button", { name: "More actions" })
+      .click();
+    await page.getByRole("menuitem", { name: "Resolve" }).click();
+
+    // Where it was, and it says why it is no longer part of the list.
+    const omar = page.locator(`[data-conversation-id="${waiting}"]`);
+    await expect(omar).toContainText("Resolved", { timeout: 40_000 });
+    await expect(omar).not.toContainText("Waiting for a teammate");
+    await expect(omar).toHaveAttribute("aria-current", "page");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(1)).toContainText("Omar Khaled");
+    // Nothing done to the whole list reaches it.
+    await expect(
+      page.getByRole("checkbox", { name: /Omar Khaled/ }),
+    ).toHaveCount(0);
+
+    await rows.filter({ hasText: "Lina Haddad" }).click();
+    await threadHeader(page).hover();
+    await expect(omar).toHaveCount(0, { timeout: 40_000 });
+    await expect(rows).toHaveCount(3);
   });
 });
 
@@ -962,7 +1127,11 @@ test("an empty waiting view says when customers appear there", async ({
 }) => {
   await withWorkspace(page, "empty", async ({ routes }) => {
     await page.goto(localized(routes.inbox.index));
-    await page.getByRole("button", { name: /^Waiting for a teammate/ }).click();
+    const views = page.getByRole("button", { name: /^Conversation views/ });
+    await views.click();
+    await page.getByRole("menuitemradio", { name: /^Waiting/ }).click();
+    // Once the counts are in, a new workspace still reads the view's own text.
+    await expect(views).toContainText("0");
     await expect(page.getByText("Nothing waiting for you")).toBeVisible();
   });
 });

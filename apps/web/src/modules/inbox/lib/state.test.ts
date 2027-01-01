@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   TELEGRAM_THREAD,
   actionsFor,
+  appointmentEventOf,
   composerModeFor,
   contactLabel,
   deliveryErrorCode,
@@ -13,11 +14,12 @@ import {
   errorKeyFor,
   failureReasonKey,
   handlingStateOf,
-  isUnseenByVisitor,
+  handoverReasonKey,
   metaFailureReasonKey,
   renderTemplatePreview,
   replyAccessFor,
   retryActionFor,
+  statusSentence,
   systemEventKey,
   telegramFailureReasonKey,
   threadActionLayout,
@@ -160,6 +162,15 @@ describe("inbox state rules", () => {
         "Guest",
       ),
     ).toBe("+966");
+    expect(
+      contactLabel(
+        {
+          title: "x",
+          contact: { name: null, email: null, phone: "+966500000007" },
+        },
+        "Guest",
+      ),
+    ).toBe("+966 50 000 0007");
   });
 
   it("maps API failures to translation keys", () => {
@@ -206,6 +217,36 @@ describe("inbox state rules", () => {
       ),
     ).toBe("reopenMerged");
     expect(systemEventKey("something else", null)).toBeUndefined();
+  });
+
+  it("reads what staff did to an appointment", () => {
+    const metadata = { appointmentRequestId: "appt_1", action: "reschedule" };
+    expect(
+      appointmentEventOf({
+        content:
+          "Appointment request rescheduled for 2026-01-05T14:00:00.000Z.",
+        metadata,
+      }),
+    ).toEqual({
+      appointmentId: "appt_1",
+      action: "reschedule",
+      time: "2026-01-05T14:00:00.000Z",
+    });
+    // Closing a request sets no time.
+    expect(
+      appointmentEventOf({
+        content: "Appointment request cancelled.",
+        metadata: { ...metadata, action: "cancel" },
+      }),
+    ).toEqual({ appointmentId: "appt_1", action: "cancel", time: null });
+    for (const other of [null, {}, { ...metadata, action: "constructor" }]) {
+      expect(
+        appointmentEventOf({
+          content: "Conversation resolved.",
+          metadata: other,
+        }),
+      ).toBeNull();
+    }
   });
 });
 
@@ -394,33 +435,61 @@ describe("WhatsApp composer and delivery rules", () => {
 });
 
 describe("thread action layout (#288)", () => {
-  it("shows one primary and at most two more; the rest go to the menu", () => {
+  it("shows one primary; the rest go to the menu", () => {
     expect(threadActionLayout(actionsFor("waiting"), false)).toEqual({
       primary: "takeover",
-      visible: ["resume-ai", "resolve"],
-      overflow: ["assign-me"],
+      overflow: ["resolve", "resume-ai", "assign-me"],
     });
   });
 
   it("drops actions that do not apply", () => {
     expect(threadActionLayout(actionsFor("human_handling"), true)).toEqual({
       primary: "resume-ai",
-      visible: ["resolve"],
-      overflow: [],
+      overflow: ["resolve"],
     });
     expect(threadActionLayout(actionsFor("closed"), false)).toEqual({
       primary: "reopen",
-      visible: ["assign-me"],
-      overflow: [],
+      overflow: ["assign-me"],
     });
   });
 
   it("has no primary when nothing applies", () => {
     expect(threadActionLayout(actionsFor("escalated"), true)).toEqual({
       primary: null,
-      visible: [],
       overflow: [],
     });
+  });
+});
+
+const sentence = (
+  status: Parameters<typeof actionsFor>[0],
+  assigneeId: string | null = null,
+) => statusSentence({ status, assignee: { id: assigneeId } }, "me");
+
+describe("statusSentence", () => {
+  it("tells the reader apart from a teammate", () => {
+    expect(sentence("human_handling", "me")).toBe("mine");
+    expect(sentence("human_handling", "nora")).toBe("other");
+    expect(sentence("human_handling")).toBe("human");
+  });
+
+  it("names no person while the agent answers or a customer waits", () => {
+    expect(sentence("active", "me")).toBe("ai");
+    expect(sentence("waiting", "nora")).toBe("waiting");
+    expect(sentence("escalated")).toBe("external");
+    expect(sentence("closed", "me")).toBe("closed");
+  });
+});
+
+describe("handoverReasonKey", () => {
+  it("knows the agent's three reasons and hides every other value", () => {
+    expect(handoverReasonKey("user_request")).toBe("user_request");
+    expect(handoverReasonKey("frustration_detected")).toBe(
+      "frustration_detected",
+    );
+    expect(handoverReasonKey("unsupported_query")).toBe("unsupported_query");
+    expect(handoverReasonKey("chatwoot:open")).toBeNull();
+    expect(handoverReasonKey(null)).toBeNull();
   });
 });
 
@@ -429,58 +498,5 @@ describe("viewCountLabel", () => {
     expect(viewCountLabel(0)).toBe("0");
     expect(viewCountLabel(99)).toBe("99");
     expect(viewCountLabel(100)).toBe("99+");
-  });
-});
-
-describe("isUnseenByVisitor (#1025)", () => {
-  const WIDGET = { id: "c1", channel: "widget" };
-  const reply = {
-    id: "s1",
-    conversationId: "c1",
-    senderType: "human",
-    deliveryStatus: "sent",
-    metadata: null,
-  };
-  const visitor = { ...reply, id: "v1", senderType: "visitor" };
-
-  it("is true for a staff reply the website or hosted chat has not loaded", () => {
-    expect(isUnseenByVisitor(reply, WIDGET, [visitor, reply])).toBe(true);
-    expect(
-      isUnseenByVisitor(reply, { ...WIDGET, channel: "hosted" }, [
-        visitor,
-        reply,
-      ]),
-    ).toBe(true);
-  });
-
-  it("is false once loaded, or once the visitor wrote again", () => {
-    const read = { ...reply, deliveryStatus: "read" };
-    expect(isUnseenByVisitor(read, WIDGET, [visitor, read])).toBe(false);
-    // Replies sent before this was recorded: the answer shows they were seen.
-    expect(isUnseenByVisitor(reply, WIDGET, [reply, visitor])).toBe(false);
-  });
-
-  it("reads each merged conversation on its own", () => {
-    // The thread also holds the messages of conversations merged into it.
-    const merged = { ...reply, id: "s2", conversationId: "c2" };
-    const mergedVisitor = { ...visitor, id: "v2", conversationId: "c2" };
-    expect(isUnseenByVisitor(merged, WIDGET, [reply, merged])).toBe(false);
-    expect(isUnseenByVisitor(reply, WIDGET, [reply, mergedVisitor])).toBe(true);
-  });
-
-  it("says nothing where it is not known", () => {
-    expect(
-      isUnseenByVisitor(reply, { ...WIDGET, channel: "email" }, [reply]),
-    ).toBe(false);
-    expect(
-      isUnseenByVisitor(reply, { ...WIDGET, channel: "whatsapp" }, [reply]),
-    ).toBe(false);
-    const ai = { ...reply, senderType: "agent" };
-    expect(isUnseenByVisitor(ai, WIDGET, [ai])).toBe(false);
-    const emailed = {
-      ...reply,
-      metadata: { appointmentNotice: { channel: "email" } },
-    };
-    expect(isUnseenByVisitor(emailed, WIDGET, [emailed])).toBe(false);
   });
 });

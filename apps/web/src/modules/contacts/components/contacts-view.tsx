@@ -1,80 +1,71 @@
 "use client";
 
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
-  useQueryClient,
 } from "@tanstack/react-query";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
+import { useBreakpoint } from "@workspace/ui-web";
 import { Button } from "@workspace/ui-web/button";
-import { Card } from "@workspace/ui-web/card";
+import { Count } from "@workspace/ui-web/count";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
+import { EmptyState } from "@workspace/ui-web/empty-state";
+import { ErrorRetry } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
-import { Input } from "@workspace/ui-web/input";
-import { Label } from "@workspace/ui-web/label";
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@workspace/ui-web/table";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
-import { AgentEmptyState } from "~/modules/agents/components/agent-empty-state";
 import {
   canUseNav,
   toNavRole,
 } from "~/modules/common/layout/dashboard/nav/config";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { errorKeyOf } from "~/modules/common/records/errors";
-import { formatDateTime } from "~/modules/common/records/format";
-import { SearchField } from "~/modules/common/records/search-field";
-import { useDebouncedValue } from "~/modules/common/records/use-debounced-value";
-import { TurboLink as Link } from "~/modules/common/turbo-link";
-import { ChannelIcon } from "~/modules/inbox/components/conversation-meta";
+import { RowMenu } from "~/modules/common/records/row-menu";
+import { saveBlob } from "~/modules/common/save-blob";
 import { inbox } from "~/modules/inbox/lib/api";
-import { formatRelativeTime } from "~/modules/inbox/lib/format";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 
 import { contacts } from "../lib/api";
+import { isEmptyFilter } from "../lib/state";
+import { useContactList } from "../lib/use-contact-list";
+import { ContactsList, ContactsListSkeleton } from "./contacts-list";
 import {
-  CONTACT_CHANNELS,
-  contactLabel,
-  EMPTY_DRAFT,
-  FIELD_OPS,
-  isEmptyFilter,
-  toContactFilter,
-} from "../lib/state";
-import { useContactError } from "../lib/use-contact-error";
-import { FieldsDialog } from "./fields-dialog";
-import { FilterSelect } from "./filter-select";
+  ContactsSkeleton,
+  HeaderActionsSkeleton,
+  ToolbarSkeleton,
+  useContactsHeader,
+} from "./contacts-skeleton";
+import { ContactsToolbar } from "./contacts-toolbar";
+import { FieldsSheet } from "./fields-sheet";
 import { ImportDialog } from "./import-dialog";
-import { SegmentDialog } from "./segment-dialog";
-import { WhatsAppBadge } from "./whatsapp-badge";
 
 import type { ContactListParams } from "../lib/api";
-import type { FieldOp, FilterDraft } from "../lib/state";
-import type { ContactSummary } from "../lib/types";
 
-const SEARCH_DEBOUNCE_MS = 300;
-const BUILT_IN_FIELDS = ["name", "email", "phone"] as const;
+// The contact page still draws with these two.
+export { ContactLines, TypedPhone } from "./contact-lines";
+
+const EXPORT_LIMIT = 20_000;
 
 export function ContactsView() {
-  const { activeOrganization, activeMember } = useActiveOrganization();
-  if (!activeOrganization) return <ViewSkeleton />;
+  const { activeOrganization, activeMember, isMemberLoading } =
+    useActiveOrganization();
+  if (!activeOrganization) return <ContactsSkeleton />;
   return (
     <Contacts
+      key={activeOrganization.id}
       organizationId={activeOrganization.id}
       organizationSlug={activeOrganization.slug}
-      isAdmin={canUseNav("admin", toNavRole(activeMember?.role))}
+      isAdmin={
+        isMemberLoading
+          ? undefined
+          : canUseNav("admin", toNavRole(activeMember?.role))
+      }
     />
   );
 }
@@ -86,582 +77,307 @@ function Contacts({
 }: {
   organizationId: string;
   organizationSlug: string;
-  isAdmin: boolean;
+  /** Undefined until the role is known. */
+  isAdmin: boolean | undefined;
 }) {
   const { t } = useTranslation("dashboard");
-  const queryClient = useQueryClient();
-  const contactError = useContactError();
-  const filterId = useId();
-  const [expanded, setExpanded] = useState(false);
-  const [draft, setDraft] = useState<FilterDraft>(EMPTY_DRAFT);
-  const [segmentId, setSegmentId] = useState<string | undefined>();
-  const [dialog, setDialog] = useState<
-    "fields" | "import" | "segment" | undefined
-  >();
-  const search = useDebouncedValue(draft.search, SEARCH_DEBOUNCE_MS);
-
+  const header = useContactsHeader();
+  const [dialog, setDialog] = useState<"fields" | "import" | undefined>();
+  const [isSavingSegment, setIsSavingSegment] = useState(false);
+  /** A new number for every import, so none starts with the last one's file. */
+  const [importRun, setImportRun] = useState(0);
+  const startImport = () => {
+    setImportRun((run) => run + 1);
+    setDialog("import");
+  };
   const fields = useQuery(contacts.queries.fields(organizationId));
   const segments = useQuery(contacts.queries.segments(organizationId));
   const labels = useQuery(inbox.queries.labels(organizationId));
-
-  const filter = useMemo(
-    () => toContactFilter({ ...draft, search }),
-    [draft, search],
-  );
-  const params: ContactListParams = useMemo(
-    () => ({ segmentId, filter }),
-    [segmentId, filter],
-  );
-  // Search and segment stay visible. Count only applied rules in the disclosure.
-  const ruleCount = Object.keys(filter).filter((key) => key !== "q").length;
-  const hasFilters =
-    Boolean(segmentId) || !isEmptyFilter(toContactFilter(draft));
-
-  const query = useInfiniteQuery(contacts.queries.list(organizationId, params));
+  const list = useContactList(organizationId, segments.data);
+  const query = useInfiniteQuery({
+    ...contacts.queries.list(organizationId, list.params),
+    placeholderData: keepPreviousData,
+  });
   const rows = useMemo(
     () => (query.data?.pages ?? []).flatMap((page) => page.contacts),
     [query.data],
   );
-  const isLoading = query.isPending || draft.search.trim() !== search.trim();
 
+  // An address can name a segment that was deleted since.
+  const isSegmentGone =
+    segments.isSuccess && Boolean(list.segmentId) && !list.segment;
+  const { open } = list;
+  useEffect(() => {
+    if (isSegmentGone) open(undefined);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `open` is new on every render
+  }, [isSegmentGone]);
+
+  const isUnfiltered = !list.segmentId && isEmptyFilter(list.filter);
+  /** On a phone the header's "..." has this; wider, a button by the rules. */
+  const saveSegment =
+    !list.segmentId && !isEmptyFilter(list.filter)
+      ? () => setIsSavingSegment(true)
+      : undefined;
+  /** Old rows stay, dimmed, until the ones for the new rules arrive. */
+  const isStale = query.isPlaceholderData || list.isSettling;
+  const hasNone =
+    query.isSuccess && !isStale && isUnfiltered && rows.length === 0;
+  const isWorkspaceEmpty = hasNone && isAdmin !== undefined;
+  const isStarting =
+    segments.isPending ||
+    (query.isPending && isUnfiltered) ||
+    (hasNone && !isWorkspaceEmpty);
+  const paths = pathsConfig.dashboard.organization(organizationSlug);
+  // The server sends no total, so with more pages the number is a lower bound.
+  const result = query.data
+    ? query.hasNextPage
+      ? t("contacts.countOver", { count: rows.length })
+      : t("contacts.count", { count: rows.length })
+    : undefined;
+  // No number while a new one is on its way: the old one is for other rules.
+  const doneLabel =
+    query.data && !isStale
+      ? query.hasNextPage
+        ? t("contacts.showCountOver", { count: rows.length })
+        : t("contacts.showCount", { count: rows.length })
+      : undefined;
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-6">
+      <PageHeader
+        {...header}
+        title={
+          rows.length > 0 ? (
+            <>
+              {header.title}
+              <Count aria-hidden tone="plain" className="ms-2 text-base">
+                <bdi dir="ltr">
+                  {rows.length}
+                  {query.hasNextPage ? "+" : null}
+                </bdi>
+              </Count>
+            </>
+          ) : (
+            header.title
+          )
+        }
+        actions={
+          isAdmin === undefined ? (
+            <HeaderActionsSkeleton />
+          ) : isAdmin ? (
+            <>
+              <HeaderMenu
+                organizationId={organizationId}
+                params={list.params}
+                canExport={rows.length > 0}
+                onFields={() => setDialog("fields")}
+                onSaveSegment={saveSegment}
+              />
+              {/* An empty workspace has this button in the middle instead. */}
+              {isWorkspaceEmpty ? null : (
+                <Button onClick={startImport}>
+                  {t("contacts.actions.import")}
+                </Button>
+              )}
+            </>
+          ) : saveSegment ? (
+            <div className="md:hidden">
+              <RowMenu name={t("contacts.title")}>
+                <SaveSegmentItem onClick={saveSegment} />
+              </RowMenu>
+            </div>
+          ) : null
+        }
+      />
+      {isWorkspaceEmpty ? (
+        <EmptyState
+          icon={<Icons.UsersRound />}
+          title={t("contacts.emptyTitle")}
+          description={
+            isAdmin
+              ? t("contacts.emptyDescription")
+              : t("contacts.emptyDescriptionMember")
+          }
+        >
+          {isAdmin ? (
+            <Button onClick={startImport}>
+              {t("contacts.actions.import")}
+            </Button>
+          ) : null}
+        </EmptyState>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-4">
+          {isStarting ? (
+            <ToolbarSkeleton />
+          ) : (
+            <ContactsToolbar
+              organizationId={organizationId}
+              isAdmin={isAdmin === true}
+              list={list}
+              segments={segments.data}
+              onReloadSegments={() => void segments.refetch()}
+              fields={fields.data ?? []}
+              labels={labels.data?.labels}
+              doneLabel={doneLabel}
+              isSaving={isSavingSegment}
+              onSavingChange={setIsSavingSegment}
+            />
+          )}
+          {/* The number beside the title, said when a search or filter ends. */}
+          <p role="status" className="sr-only">
+            {isStale ? null : result}
+          </p>
+          {isStarting || query.isPending ? (
+            <div role="status">
+              <span className="sr-only">{t("contacts.loading")}</span>
+              <ContactsListSkeleton />
+            </div>
+          ) : !query.data ? (
+            <ErrorRetry
+              title={t("contacts.listError")}
+              description={
+                errorKeyOf(query.error) === "errorForbidden"
+                  ? t("records.errorForbidden")
+                  : t("loadError.fix")
+              }
+              retryLabel={t("records.retry")}
+              onRetry={() => void query.refetch()}
+            />
+          ) : (
+            <div
+              aria-busy={isStale}
+              className={cn(
+                "flex flex-col gap-4 transition-opacity motion-reduce:transition-none",
+                isStale && "opacity-60",
+              )}
+            >
+              {rows.length > 0 ? (
+                <ContactsList
+                  organizationId={organizationId}
+                  rows={rows}
+                  hrefFor={paths.contacts.contact}
+                />
+              ) : (
+                <EmptyState
+                  icon={<Icons.Search />}
+                  title={t("contacts.emptyFilteredTitle")}
+                  description={t("contacts.emptyFilteredDescription")}
+                >
+                  <Button variant="outline" onClick={() => open(undefined)}>
+                    {t("records.clearFilters")}
+                  </Button>
+                </EmptyState>
+              )}
+              {query.isFetchNextPageError ? (
+                <p role="alert" className="text-center text-sm">
+                  {t("contacts.listError")}
+                </p>
+              ) : null}
+              {query.hasNextPage ? (
+                <Button
+                  variant="outline"
+                  className="self-center"
+                  disabled={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  {query.isFetchingNextPage
+                    ? t("records.loadingMore")
+                    : query.isFetchNextPageError
+                      ? t("records.retry")
+                      : t("records.loadMore")}
+                </Button>
+              ) : null}
+            </div>
+          )}
+        </div>
+      )}
+      {isAdmin ? (
+        <>
+          <FieldsSheet
+            organizationId={organizationId}
+            open={dialog === "fields"}
+            onOpenChange={(next) => setDialog(next ? "fields" : undefined)}
+          />
+          <ImportDialog
+            key={importRun}
+            organizationId={organizationId}
+            open={dialog === "import"}
+            onOpenChange={(next) => setDialog(next ? "import" : undefined)}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** What admins need now and then: export what the list shows, and fields. */
+function HeaderMenu({
+  organizationId,
+  params,
+  canExport,
+  onFields,
+  onSaveSegment,
+}: {
+  organizationId: string;
+  params: ContactListParams;
+  canExport: boolean;
+  onFields: () => void;
+  /** Undefined while there are no rules to save. */
+  onSaveSegment: (() => void) | undefined;
+}) {
+  const { t } = useTranslation("dashboard");
+  const isPhone = useBreakpoint("md", "max");
   const exportContacts = useMutation({
     ...contacts.mutations.export,
+    onMutate: () =>
+      toast.add({
+        title: t("contacts.actions.exporting"),
+        type: "loading",
+        timeout: 0,
+      }),
     onSuccess: ({ blob, filename, truncated }) => {
       saveBlob(blob, filename);
       toast.add({
         title: truncated
-          ? t("contacts.actions.exportTruncated", { count: 20_000 })
+          ? t("contacts.actions.exportTruncated", { count: EXPORT_LIMIT })
           : t("contacts.actions.exported"),
         type: truncated ? "warning" : "success",
       });
     },
     onError: (error) =>
       toast.add({ title: t(`records.${errorKeyOf(error)}`), type: "error" }),
-  });
-  const deleteSegment = useMutation({
-    ...contacts.mutations.deleteSegment,
-    onSuccess: async () => {
-      setSegmentId(undefined);
-      toast.add({ title: t("contacts.segments.deleted"), type: "success" });
-      await queryClient.invalidateQueries({
-        queryKey: contacts.queries.segments(organizationId).queryKey,
-      });
+    onSettled: (_data, _error, _variables, toastId) => {
+      if (toastId) toast.close(toastId);
     },
-    onError: (error) =>
-      toast.add({ title: contactError(error), type: "error" }),
   });
-
-  const set = (patch: Partial<FilterDraft>) =>
-    setDraft((current) => ({ ...current, ...patch }));
-  const clearFilters = () => {
-    setDraft(EMPTY_DRAFT);
-    setSegmentId(undefined);
-  };
-  const selectedSegment = segments.data?.find((s) => s.id === segmentId);
-  const fieldItems = [
-    ...BUILT_IN_FIELDS.map((key) => ({
-      value: key,
-      label: t(`contacts.filters.builtIn.${key}`),
-    })),
-    ...(fields.data ?? []).map((field) => ({
-      value: field.key,
-      label: field.label,
-    })),
-  ];
-  const paths = pathsConfig.dashboard.organization(organizationSlug);
-
   return (
-    <div className="flex w-full min-w-0 flex-col gap-6">
-      <PageHeader
-        title={t("contacts.title")}
-        description={t("contacts.description")}
-        actions={
-          isAdmin ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setDialog("fields")}>
-                <Icons.Settings2 aria-hidden />
-                {t("contacts.actions.fields")}
-              </Button>
-              <Button variant="outline" onClick={() => setDialog("import")}>
-                <Icons.Upload aria-hidden />
-                {t("contacts.actions.import")}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={exportContacts.isPending}
-                onClick={() =>
-                  exportContacts.mutate({ organizationId, params })
-                }
-              >
-                <Icons.Download aria-hidden />
-                {t("contacts.actions.export")}
-              </Button>
-            </div>
-          ) : null
-        }
-      />
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span
-          aria-current="page"
-          className="bg-muted rounded-lg p-3 font-medium"
-        >
-          {t("contacts.title")}
-        </span>
-        <Link
-          href={paths.leads}
-          className="text-primary inline-flex min-h-11 items-center px-3 underline underline-offset-4"
-        >
-          {t("leads.title")}
-        </Link>
-      </div>{" "}
-      <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-          <SearchField
-            maxLength={120}
-            className="flex-1 sm:max-w-xs"
-            value={draft.search}
-            onChange={(value) => set({ search: value })}
-            label={t("contacts.searchLabel")}
-            placeholder={t("contacts.searchPlaceholder")}
-          />
-          <FilterSelect
-            id="contacts-segment"
-            label={t("contacts.segments.label")}
-            anyLabel={t("contacts.segments.all")}
-            value={segmentId}
-            onChange={setSegmentId}
-            items={(segments.data ?? []).map((s) => ({
-              value: s.id,
-              label: s.name,
-            }))}
-          />
-          {selectedSegment ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={deleteSegment.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    t("contacts.segments.deleteConfirm", {
-                      name: selectedSegment.name,
-                    }),
-                  )
-                ) {
-                  deleteSegment.mutate({
-                    organizationId,
-                    segmentId: selectedSegment.id,
-                  });
-                }
-              }}
-            >
-              <Icons.Trash aria-hidden />
-              {t("contacts.segments.delete")}
-            </Button>
-          ) : null}
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          aria-expanded={expanded}
-          aria-controls={filterId}
-          className="min-h-11 sm:hidden"
-          onClick={() => setExpanded((open) => !open)}
-        >
-          {t("contacts.filters.label")}
-          {ruleCount > 0 && (
-            <span className="bg-primary text-primary-foreground min-w-5 rounded-full px-1 text-xs leading-5 tabular-nums">
-              {ruleCount}
-            </span>
-          )}
-          <Icons.ChevronDown
-            aria-hidden
-            className={cn("ms-auto", expanded && "rotate-180")}
-          />
-        </Button>
-        <div
-          id={filterId}
-          role="group"
-          aria-label={t("contacts.filters.label")}
-          className={cn(
-            "flex-col gap-3 sm:flex sm:flex-row sm:flex-wrap sm:items-end",
-            expanded ? "flex" : "hidden",
-          )}
-        >
-          <FilterSelect
-            id="contacts-channel"
-            label={t("contacts.filters.channel")}
-            anyLabel={t("contacts.filters.anyChannel")}
-            value={draft.channel}
-            onChange={(value) =>
-              set({
-                channel: CONTACT_CHANNELS.find((channel) => channel === value),
-              })
-            }
-            items={CONTACT_CHANNELS.map((channel) => ({
-              value: channel,
-              label: t(`inbox.channels.${channel}`),
-            }))}
-          />
-          <FilterSelect
-            id="contacts-label"
-            label={t("contacts.filters.labelFilter")}
-            anyLabel={t("contacts.filters.anyLabel")}
-            value={draft.labelId}
-            onChange={(value) => set({ labelId: value })}
-            items={(labels.data?.labels ?? []).map((l) => ({
-              value: l.id,
-              label: l.name,
-            }))}
-          />
-          <FilterSelect
-            id="contacts-field"
-            label={t("contacts.filters.field")}
-            anyLabel={t("contacts.filters.anyField")}
-            value={draft.fieldKey}
-            onChange={(value) => set({ fieldKey: value })}
-            items={fieldItems}
-          />
-          {draft.fieldKey ? (
-            <>
-              <FilterSelect
-                id="contacts-field-op"
-                label={t("contacts.filters.operator")}
-                value={draft.fieldOp}
-                onChange={(value) =>
-                  set({
-                    fieldOp:
-                      FIELD_OPS.find((op): op is FieldOp => op === value) ??
-                      "eq",
-                  })
-                }
-                items={FIELD_OPS.map((op) => ({
-                  value: op,
-                  label: t(`contacts.filters.ops.${op}`),
-                }))}
-              />
-              {draft.fieldOp === "eq" || draft.fieldOp === "contains" ? (
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="contacts-field-value" className="text-xs">
-                    {t("contacts.filters.value")}
-                  </Label>
-                  <Input
-                    id="contacts-field-value"
-                    value={draft.fieldValue}
-                    maxLength={500}
-                    onChange={(e) => set({ fieldValue: e.target.value })}
-                    className="w-full sm:w-40"
-                  />
-                </div>
-              ) : null}
-            </>
-          ) : null}
-          <FilterSelect
-            id="contacts-whatsapp"
-            label={t("contacts.filters.whatsapp")}
-            anyLabel={t("contacts.filters.anyConsent")}
-            value={
-              draft.optedOut === undefined
-                ? undefined
-                : draft.optedOut
-                  ? "out"
-                  : "in"
-            }
-            onChange={(value) =>
-              set({
-                optedOut: value === undefined ? undefined : value === "out",
-              })
-            }
-            items={[
-              { value: "out", label: t("contacts.filters.optedOut") },
-              { value: "in", label: t("contacts.filters.notOptedOut") },
-            ]}
-          />
-          {!segmentId && !isEmptyFilter(toContactFilter(draft)) ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setDialog("segment")}
-            >
-              <Icons.PlusCircle aria-hidden />
-              {t("contacts.segments.save")}
-            </Button>
-          ) : null}
-          {hasFilters ? (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <Icons.X aria-hidden />
-              {t("records.clearFilters")}
-            </Button>
-          ) : null}
-        </div>
-      </Card>
-      {query.isError ? (
-        <AgentEmptyState
-          icon={<Icons.TriangleAlert />}
-          title={t("contacts.listError")}
-          description={t("loadError.fix")}
-        >
-          <Button variant="outline" onClick={() => void query.refetch()}>
-            {t("records.retry")}
-          </Button>
-        </AgentEmptyState>
-      ) : isLoading ? (
-        <ListSkeleton label={t("contacts.loading")} />
-      ) : rows.length === 0 ? (
-        <AgentEmptyState
-          icon={hasFilters ? <Icons.Filter /> : <Icons.UsersRound />}
-          title={
-            hasFilters
-              ? t("contacts.emptyFilteredTitle")
-              : t("contacts.emptyTitle")
-          }
-          description={
-            hasFilters
-              ? t("contacts.emptyFilteredDescription")
-              : t("contacts.emptyDescription")
-          }
-        >
-          {hasFilters ? (
-            <Button variant="outline" onClick={clearFilters}>
-              {t("records.clearFilters")}
-            </Button>
-          ) : null}
-        </AgentEmptyState>
-      ) : (
-        <>
-          <ContactsTable rows={rows} hrefFor={paths.contacts.contact} />
-          <ContactsCards rows={rows} hrefFor={paths.contacts.contact} />
-          {query.hasNextPage ? (
-            <Button
-              variant="outline"
-              className="self-center"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {query.isFetchingNextPage
-                ? t("records.loadingMore")
-                : t("records.loadMore")}
-            </Button>
-          ) : null}
-        </>
-      )}
-      {isAdmin ? (
-        <>
-          <FieldsDialog
-            organizationId={organizationId}
-            open={dialog === "fields"}
-            onOpenChange={(open) => setDialog(open ? "fields" : undefined)}
-          />
-          <ImportDialog
-            organizationId={organizationId}
-            open={dialog === "import"}
-            onOpenChange={(open) => setDialog(open ? "import" : undefined)}
-          />
-        </>
+    <RowMenu name={t("contacts.title")}>
+      {isPhone && onSaveSegment ? (
+        <SaveSegmentItem onClick={onSaveSegment} />
       ) : null}
-      <SegmentDialog
-        organizationId={organizationId}
-        filter={toContactFilter(draft)}
-        open={dialog === "segment"}
-        onOpenChange={(open) => setDialog(open ? "segment" : undefined)}
-        onSaved={(id) => {
-          setDraft(EMPTY_DRAFT);
-          setSegmentId(id);
-        }}
-      />
-    </div>
-  );
-}
-
-interface RowsProps {
-  rows: readonly ContactSummary[];
-  hrefFor: (id: string) => string;
-}
-
-/** Wide screens: a table. Below `lg` the cards are shown instead. */
-function ContactsTable({ rows, hrefFor }: RowsProps) {
-  const { t, i18n } = useTranslation("dashboard");
-  return (
-    <div className="bg-card hidden overflow-hidden rounded-lg border lg:block">
-      <Table>
-        <TableCaption className="sr-only">
-          {t("contacts.tableLabel")}
-        </TableCaption>
-        <TableHeader className="bg-muted/60">
-          <TableRow>
-            <TableHead scope="col">{t("contacts.columns.name")}</TableHead>
-            <TableHead scope="col">{t("contacts.columns.contact")}</TableHead>
-            <TableHead scope="col">{t("contacts.columns.channel")}</TableHead>
-            <TableHead scope="col">{t("contacts.columns.whatsapp")}</TableHead>
-            <TableHead scope="col">{t("contacts.columns.created")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.id} data-contact-id={row.id}>
-              <TableCell className="max-w-56">
-                <Link
-                  href={hrefFor(row.id)}
-                  className="focus-visible:outline-ring block min-h-6 truncate font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-                >
-                  <bdi dir="auto">{contactLabel(row, t("contacts.guest"))}</bdi>
-                </Link>
-              </TableCell>
-              <TableCell>
-                <ContactLines {...row} />
-              </TableCell>
-              <TableCell>
-                <ChannelLabel channel={row.channel} />
-              </TableCell>
-              <TableCell>
-                <WhatsAppBadge status={row.whatsappStatus} />
-              </TableCell>
-              <TableCell>
-                <time
-                  dateTime={row.createdAt}
-                  title={formatDateTime(row.createdAt, i18n.language)}
-                  className="text-muted-foreground text-sm whitespace-nowrap"
-                >
-                  {formatRelativeTime(row.createdAt, i18n.language)}
-                </time>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  );
-}
-
-function ContactsCards({ rows, hrefFor }: RowsProps) {
-  const { t, i18n } = useTranslation("dashboard");
-  return (
-    <ul
-      aria-label={t("contacts.listLabel")}
-      className="flex flex-col gap-2 lg:hidden"
-    >
-      {rows.map((row) => (
-        <li key={row.id}>
-          <Link
-            href={hrefFor(row.id)}
-            className="bg-card hover:bg-accent/60 focus-visible:outline-ring flex flex-col gap-3 rounded-lg border p-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-          >
-            <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate font-semibold">
-                <bdi dir="auto">{contactLabel(row, t("contacts.guest"))}</bdi>
-              </span>
-              <WhatsAppBadge status={row.whatsappStatus} />
-            </div>
-            <ContactLines {...row} />
-            <div className="text-muted-foreground flex flex-wrap items-center gap-2 border-t pt-3 text-xs">
-              <ChannelLabel channel={row.channel} />
-              <time dateTime={row.createdAt} className="ms-auto shrink-0">
-                {formatRelativeTime(row.createdAt, i18n.language)}
-              </time>
-            </div>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function ContactLines({
-  phone,
-  typedPhone,
-  email,
-}: Pick<ContactSummary, "phone" | "typedPhone" | "email">) {
-  const { t } = useTranslation("dashboard");
-  if (!phone && !typedPhone && !email) {
-    return (
-      <span className="text-muted-foreground text-sm">
-        {t("records.notProvided")}
-      </span>
-    );
-  }
-  return (
-    <div className="flex min-w-0 flex-col text-sm">
-      {phone ? (
-        <bdi dir="ltr" className="max-w-full self-start truncate">
-          {phone}
-        </bdi>
-      ) : typedPhone ? (
-        <TypedPhone phone={typedPhone} />
-      ) : null}
-      {email ? (
-        <bdi
-          dir="ltr"
-          className="text-muted-foreground max-w-full self-start truncate"
+      {canExport ? (
+        <DropdownMenuItem
+          disabled={exportContacts.isPending}
+          onClick={() => exportContacts.mutate({ organizationId, params })}
         >
-          {email}
-        </bdi>
+          <Icons.Download aria-hidden />
+          {t("contacts.actions.export")}
+        </DropdownMenuItem>
       ) : null}
-    </div>
+      <DropdownMenuItem onClick={onFields}>
+        <Icons.Settings2 aria-hidden />
+        {t("contacts.actions.fields")}
+      </DropdownMenuItem>
+    </RowMenu>
   );
 }
 
-/** A number the customer typed: shown as typed, never as a verified one. */
-export function TypedPhone({ phone }: { phone: string }) {
+function SaveSegmentItem({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation("dashboard");
   return (
-    <span className="flex min-w-0 flex-col">
-      <bdi dir="ltr" className="max-w-full self-start truncate text-sm">
-        {phone}
-      </bdi>
-      <span className="text-muted-foreground text-xs">
-        {t("inbox.contact.phoneFromVisitor")}
-      </span>
-    </span>
-  );
-}
-
-function ChannelLabel({ channel }: { channel: ContactSummary["channel"] }) {
-  const { t } = useTranslation("dashboard");
-  if (!channel) {
-    return <span className="text-muted-foreground text-sm">—</span>;
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 text-sm">
-      <ChannelIcon channel={channel} />
-      {t(`inbox.channels.${channel}`)}
-    </span>
-  );
-}
-
-/** Saves a downloaded blob through a temporary link. */
-function saveBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-function ListSkeleton({ label }: { label: string }) {
-  return (
-    <div role="status" aria-label={label} className="flex flex-col gap-2">
-      {Array.from({ length: 6 }, (_, i) => (
-        <div
-          key={i}
-          className="bg-card flex flex-col gap-2 rounded-lg border p-3"
-        >
-          <Skeleton className="h-5 w-1/3" />
-          <Skeleton className="h-4 w-1/2" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ViewSkeleton() {
-  return (
-    <div className="flex w-full min-w-0 flex-col gap-6">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-64 w-full" />
-    </div>
+    <DropdownMenuItem onClick={onClick}>
+      <Icons.Plus aria-hidden />
+      {t("contacts.segments.save")}
+    </DropdownMenuItem>
   );
 }

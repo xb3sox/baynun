@@ -13,6 +13,7 @@ import {
 import { Icons } from "@workspace/ui-web/icons";
 
 import { automation } from "../lib/automation-api";
+import { ONE_LINE } from "../lib/one-line";
 import { useRunMacro } from "../lib/use-run-macro";
 
 /**
@@ -42,7 +43,7 @@ export function MacroMenu({
       }}
     >
       <DropdownMenuSubTrigger disabled={isRunning}>
-        <Icons.Zap aria-hidden />
+        <Icons.Zap aria-hidden className="text-muted-foreground" />
         {t("automation.macros.run")}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-56">
@@ -68,7 +69,7 @@ export function MacroMenu({
               disabled={isRunning}
               onClick={() => run(macro.id)}
             >
-              <span dir="auto" className="truncate">
+              <span dir="auto" className={ONE_LINE}>
                 {macro.name}
               </span>
             </DropdownMenuItem>

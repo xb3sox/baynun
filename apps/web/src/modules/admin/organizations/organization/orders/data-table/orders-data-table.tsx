@@ -1,31 +1,26 @@
 "use client";
 
+import { useTranslation } from "@workspace/i18n";
 import { pickBy } from "@workspace/shared/utils";
-import { DataTable } from "@workspace/ui-web/data-table/data-table";
-import { DataTableSkeleton } from "@workspace/ui-web/data-table/data-table-skeleton";
-import { DataTableToolbar } from "@workspace/ui-web/data-table/data-table-toolbar";
 
 import { admin } from "~/modules/admin/lib/api";
+import { RelatedTable } from "~/modules/admin/users/table/related-table";
 import { useColumns } from "~/modules/admin/users/user/orders/data-table/columns";
 import { useDataTable } from "~/modules/common/hooks/use-data-table";
 
-interface OrdersDataTableProps {
+export const OrdersDataTable = ({
+  organizationId,
+}: {
   readonly organizationId: string;
-}
-
-export const OrdersDataTable = ({ organizationId }: OrdersDataTableProps) => {
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
   const columns = useColumns();
 
   const { table, query } = useDataTable({
     persistance: "local",
     columns,
     initialState: {
-      sorting: [
-        {
-          id: "createdAt",
-          desc: true,
-        },
-      ],
+      sorting: [{ id: "createdAt", desc: true }],
     },
     enableRowSelection: false,
     query: ({ page, perPage, sorting, filters }) =>
@@ -38,22 +33,13 @@ export const OrdersDataTable = ({ organizationId }: OrdersDataTableProps) => {
       }),
   });
 
-  if (query.isLoading) {
-    return (
-      <DataTableSkeleton
-        columnCount={4}
-        filterCount={3}
-        cellWidths={["20rem", "10rem", "7rem", "4rem"]}
-        shrinkZero
-        rowCount={3}
-      />
-    );
-  }
-
   return (
-    <div className="flex w-full flex-col gap-2">
-      <DataTableToolbar table={table} />
-      <DataTable table={table} />
-    </div>
+    <RelatedTable
+      title={t("common:orders")}
+      table={table}
+      query={query}
+      emptyText={t("admin:users.user.orders.empty")}
+      columns={5}
+    />
   );
 };

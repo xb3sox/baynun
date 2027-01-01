@@ -2,8 +2,17 @@
 
 import { BillingPlan, getPlanEntitlements } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
-import { EmptyState } from "@workspace/ui-web/empty-state";
-import { Icons } from "@workspace/ui-web/icons";
+
+import { CheckItem } from "~/modules/billing/features-list";
+import {
+  SettingsCard,
+  SettingsCardContent,
+  SettingsCardDescription,
+  SettingsCardHeader,
+  SettingsCardTitle,
+} from "~/modules/common/layout/dashboard/settings-card";
+
+import { ReloadLine } from "./reload-line";
 
 const BYTES_PER_MB = 1024 * 1024;
 
@@ -18,64 +27,67 @@ interface BillingEmptyProps {
     >;
     trial: { isActive: boolean; endsAt: string } | null;
   } | null;
+  /** Who can choose a plan, for a member who cannot. */
+  readonly note?: string;
 }
 
-export const BillingEmpty = ({ workspace }: BillingEmptyProps) => {
+/** What a workspace without a subscription has today: plain lines, no box. */
+export const BillingEmpty = ({ workspace, note }: BillingEmptyProps) => {
   const { t, i18n } = useTranslation("billing");
   if (workspace === null) {
-    return (
-      <p role="status" className="text-muted-foreground text-sm">
-        {t("settings.notEnabled.unavailable")}
-      </p>
-    );
+    return <ReloadLine text={t("settings.notEnabled.unavailable")} />;
   }
   const free = getPlanEntitlements(BillingPlan.FREE);
   const limits = workspace?.limits ?? free;
   const trial = workspace?.trial;
-  const items = [
-    t("settings.notEnabled.agents", { count: limits.maxAgents }),
-    t("settings.notEnabled.messages", { count: limits.maxMonthlyMessages }),
-    t("settings.notEnabled.sources", { count: limits.maxSourcesPerAgent }),
-    t("settings.notEnabled.storage", {
-      count: Math.round(limits.maxStorageBytes / BYTES_PER_MB),
-    }),
-  ];
+  const sources = t("settings.notEnabled.sources", {
+    count: limits.maxSourcesPerAgent,
+  });
+  // On the free plan, Usage below says the other three.
+  const items = trial?.isActive
+    ? [
+        t("settings.notEnabled.agents", { count: limits.maxAgents }),
+        t("settings.notEnabled.messages", { count: limits.maxMonthlyMessages }),
+        sources,
+        t("settings.notEnabled.storage", {
+          count: Math.round(limits.maxStorageBytes / BYTES_PER_MB),
+        }),
+      ]
+    : [sources];
 
   return (
-    <EmptyState
-      data-testid="billing-empty"
-      icon={<Icons.CreditCard />}
-      title={
-        trial?.isActive
-          ? t("settings.notEnabled.trialTitle")
-          : t("settings.notEnabled.title")
-      }
-      description={
-        trial?.isActive
-          ? t("settings.notEnabled.trialEnd", {
-              date: new Intl.DateTimeFormat(i18n.language, {
-                dateStyle: "long",
-                timeZone: "Asia/Riyadh",
-                calendar: "gregory",
-                numberingSystem: "latn",
-              }).format(new Date(trial.endsAt)),
-              credits: free.maxMonthlyMessages,
-            })
-          : t("settings.notEnabled.description")
-      }
-      className="w-full"
-    >
-      <ul
-        aria-label={t("settings.notEnabled.limitsTitle")}
-        className="grid gap-x-6 gap-y-2 text-start sm:grid-cols-2"
-      >
-        {items.map((item) => (
-          <li key={item} className="flex items-center gap-2 text-sm">
-            <Icons.Check aria-hidden className="text-success size-4 shrink-0" />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-    </EmptyState>
+    <SettingsCard data-testid="billing-empty">
+      <SettingsCardHeader>
+        <SettingsCardTitle className={trial?.isActive ? undefined : "text-lg"}>
+          {trial?.isActive
+            ? t("settings.notEnabled.trialTitle")
+            : t("settings.notEnabled.freeTitle")}
+        </SettingsCardTitle>
+        <SettingsCardDescription>
+          {trial?.isActive
+            ? t("settings.notEnabled.trialEnd", {
+                date: new Intl.DateTimeFormat(i18n.language, {
+                  dateStyle: "long",
+                  timeZone: "Asia/Riyadh",
+                  calendar: "gregory",
+                  numberingSystem: "latn",
+                }).format(new Date(trial.endsAt)),
+                credits: free.maxMonthlyMessages,
+              })
+            : t("settings.notEnabled.title")}
+        </SettingsCardDescription>
+      </SettingsCardHeader>
+      <SettingsCardContent className="flex flex-col gap-3 text-sm">
+        <ul
+          aria-label={t("settings.notEnabled.limitsTitle")}
+          className="grid gap-x-10 gap-y-2 sm:grid-cols-2"
+        >
+          {items.map((item) => (
+            <CheckItem key={item}>{item}</CheckItem>
+          ))}
+        </ul>
+        {note ? <p className="text-muted-foreground">{note}</p> : null}
+      </SettingsCardContent>
+    </SettingsCard>
   );
 };

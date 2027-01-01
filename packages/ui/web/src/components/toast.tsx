@@ -26,6 +26,12 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
       data-slot="toast-viewport"
       className={cn(
         "pointer-events-none fixed inset-x-4 bottom-4 z-100 mx-auto w-auto max-w-sm outline-none sm:start-auto sm:end-4 sm:mx-0 sm:w-full",
+        // Clear of an open save bar (it only holds buttons while open): its
+        // Save must stay in reach. A margin, as callers set their own bottom.
+        "in-[body:has([data-slot=save-bar]_button)]:mb-28",
+        // The same for the buttons at the foot of an open drawer or sheet,
+        // where a sheet can have two, one above the other.
+        "in-[body:has([data-slot=drawer-footer]_button)]:mb-24 in-[body:has([data-slot=sheet-footer]_button)]:mb-30",
         className,
       )}
       {...props}
@@ -38,9 +44,9 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "group/toast bg-popover text-popover-foreground focus-visible:border-ring focus-visible:outline-ring pointer-events-auto absolute end-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-2xl border shadow-lg will-change-transform outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid",
+        "group/toast bg-popover text-popover-foreground focus-visible:border-ring focus-visible:outline-ring pointer-events-auto absolute end-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-xl border shadow-lg will-change-transform outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid",
         "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
-        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms]",
+        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_150ms_ease-out,opacity_150ms] motion-reduce:[transition:none]",
         "after:absolute after:start-0 after:top-full after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
         "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
         "data-limited:opacity-0 data-starting-style:[transform:translateY(150%)]",
@@ -67,7 +73,7 @@ function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
       // No height here: the toast takes its height from this element, so a
       // height taken back from the toast makes the browser measure in a loop.
       className={cn(
-        "flex items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
+        "flex items-center gap-3 overflow-hidden p-4 transition-opacity duration-150 data-behind:opacity-0 data-expanded:opacity-100 motion-reduce:transition-none",
         className,
       )}
       {...props}

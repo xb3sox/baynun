@@ -28,6 +28,7 @@ const route = { conversationId: "conv-1" };
 vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("next/navigation", () => ({
   useParams: () => route,
+  usePathname: () => "/en/dashboard/org",
   useRouter: () => ({ push: () => undefined }),
 }));
 vi.mock("@workspace/i18n", async (importOriginal) => ({

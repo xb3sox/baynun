@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { getPathname, isKey } from "@workspace/i18n";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import {
@@ -15,16 +14,26 @@ import {
   getSettingsNav,
   toNavRole,
 } from "~/modules/common/layout/dashboard/nav/config";
-import { SettingsTabsProvider } from "~/modules/common/layout/dashboard/settings-tabs";
-import { SettingsNav } from "~/modules/organization/settings/settings-nav";
+import { SettingsFrame } from "~/modules/common/layout/dashboard/settings-tabs";
+import {
+  SettingsNav,
+  SettingsNavSkeleton,
+} from "~/modules/organization/settings/settings-nav";
 
+import type { NavId } from "~/modules/common/layout/dashboard/nav/config";
 import type { SettingsSection } from "~/modules/organization/settings/settings-nav";
 
+/** The sections come in small groups: the workspace, its tools, its account. */
+const GROUP_STARTS: ReadonlySet<NavId> = new Set<NavId>([
+  "channels",
+  "billing",
+]);
+
 /**
- * Every settings section shares one sub-nav, built from the nav config for the
- * member's role. Each page's `SettingsHeading` shows it below the title
- * (#292). The nav loads in its own Suspense boundary so `children` (wrapped
- * in `loading.tsx`) shows the settings skeleton straight away.
+ * Every settings page shares one section list, built from the nav config for
+ * the member's role (#292). It loads in its own Suspense boundary so
+ * `children` (wrapped in `loading.tsx`) shows the settings skeleton straight
+ * away, and it stays while a page loads, fails or is not found.
  */
 export default function SettingsLayout({
   children,
@@ -34,25 +43,15 @@ export default function SettingsLayout({
   params: Promise<{ organization: string }>;
 }) {
   return (
-    <SettingsTabsProvider
-      tabs={
+    <SettingsFrame
+      nav={
         <Suspense fallback={<SettingsNavSkeleton />}>
           <SettingsSubNav params={params} />
         </Suspense>
       }
     >
       {children}
-    </SettingsTabsProvider>
-  );
-}
-
-function SettingsNavSkeleton() {
-  return (
-    <div aria-hidden className="flex h-11 w-full gap-1 border-b pt-1">
-      {Array.from({ length: 4 }, (_, i) => (
-        <Skeleton key={i} className="h-8 w-20" />
-      ))}
-    </div>
+    </SettingsFrame>
   );
 }
 
@@ -87,6 +86,7 @@ async function SettingsSubNav({
       id: entry.id,
       label: isKey(entry.label, i18n, "common") ? t(entry.label) : entry.label,
       href: getPathname({ locale, path: href }),
+      isGroupStart: GROUP_STARTS.has(entry.id),
     };
   });
 

@@ -4,36 +4,35 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useTranslation } from "@workspace/i18n";
 import { DEFAULT_TIME_ZONE } from "@workspace/shared/constants";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
+import { SettingsForm } from "~/modules/common/layout/dashboard/settings-card";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { usePermission } from "~/modules/organization/hooks/use-permission";
 import { organization } from "~/modules/organization/lib/api";
 
-import { AnalysisSettingsEditor } from "../analysis/analysis-settings-editor";
+import { AfterChatSection } from "../analysis/after-chat-section";
+import { AgentPageSkeleton } from "../components/agent-page-skeleton";
+import { useAgentWorkspace } from "../hooks/use-agent-workspace";
 import { agentBehaviourQuery, toBusinessHoursDraft } from "./behaviour";
-import { BusinessHoursEditor } from "./business-hours-editor";
-import { ClarifyEditor } from "./clarify-editor";
-import { FollowUpsEditor } from "./follow-ups-editor";
-import { ProceduresEditor } from "./procedures-editor";
-import { PromptVariablesEditor } from "./prompt-variables-editor";
-import { StarterPromptsEditor } from "./starter-prompts-editor";
+import { BehaviourReadOnly } from "./behaviour-read-only";
+import { ConversationSection } from "./conversation-section";
+import { HoursSection } from "./hours-section";
+import { InstructionsSection } from "./instructions-section";
+import { ProceduresSection } from "./procedures-section";
+import { useBehaviourForm } from "./use-behaviour-form";
 
-import type { ReactNode } from "react";
+import type { AgentBehaviour, BusinessHoursDraft } from "./behaviour";
 
 /**
- * Starter questions, follow-up replies, business hours and prompt variables
- * (issue #101), procedures (issue #476) and conversation analysis (issue
- * #477). Each card saves on its own; editors remount on fresh data so a save
- * resets them.
+ * How the agent behaves: first what waits for a publish (instructions and
+ * procedures, issue #476), then what is live once saved (issues #101, #477).
  */
 export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
   const { t } = useTranslation("dashboard");
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
   const permission = usePermission({ agent: ["update"] });
-  const canEdit = permission.allowed;
   const query = useQuery(agentBehaviourQuery(orgId, agentId));
   // New business hours start in the workspace's zone (issue #213).
   const timeZoneQuery = useQuery({
@@ -41,111 +40,100 @@ export function AgentBehaviourSettings({ agentId }: { agentId: string }) {
     enabled: !!orgId,
   });
 
-  if (query.isError) {
+  // A failed refresh keeps the page, and what was typed in it.
+  if (query.isError && !query.data) {
     return (
       <LoadErrorRow
         title={t("agents.behaviour.loadError")}
         retryLabel={t("agents.retry")}
-        onRetry={() => void query.refetch()}
+        onRetry={() => query.refetch()}
       />
     );
   }
   // Wait for the role too, so editors never flash the read-only note.
   if (!query.data || timeZoneQuery.isPending || permission.isLoading) {
-    return <Skeleton className="h-64 w-full" />;
+    return <AgentPageSkeleton />;
   }
 
-  const { agent, latestVersion } = query.data;
-  const prompts = agent.suggestedPrompts ?? [];
-  const hours = toBusinessHoursDraft(
-    agent.businessHours,
-    timeZoneQuery.data?.timeZone ?? DEFAULT_TIME_ZONE,
-  );
-  const variables = agent.promptVariables ?? null;
-  const followUps = agent.followUpSuggestions ?? false;
-  const clarify = agent.clarifyingQuestions ?? true;
-  const procedures = latestVersion?.procedures ?? [];
-  const analysis = agent.analysisSettings ?? null;
-
-  // Every card saves to the agent itself except procedures, which save to a
-  // new version that customers get on the next publish (issue #1083).
+  const props = {
+    orgId,
+    agentId,
+    behaviour: query.data,
+    hours: toBusinessHoursDraft(
+      query.data.agent.businessHours,
+      timeZoneQuery.data?.timeZone ?? DEFAULT_TIME_ZONE,
+    ),
+  };
+  if (!permission.allowed) return <BehaviourReadOnly {...props} />;
   return (
-    <div className="flex flex-col gap-8">
-      <Group id="applies-now" title={t("agents.behaviour.applies.now")}>
-        <StarterPromptsEditor
-          key={`prompts-${JSON.stringify(prompts)}`}
-          orgId={orgId}
-          agentId={agentId}
-          saved={prompts}
-          canEdit={canEdit}
-        />
-        <FollowUpsEditor
-          key={`follow-ups-${String(followUps)}`}
-          orgId={orgId}
-          agentId={agentId}
-          saved={followUps}
-          canEdit={canEdit}
-        />
-        <ClarifyEditor
-          key={`clarify-${String(clarify)}`}
-          orgId={orgId}
-          agentId={agentId}
-          saved={clarify}
-          canEdit={canEdit}
-        />
-        <BusinessHoursEditor
-          key={`hours-${JSON.stringify(hours)}`}
-          orgId={orgId}
-          agentId={agentId}
-          saved={hours}
-          canEdit={canEdit}
-        />
-        <PromptVariablesEditor
-          key={`variables-${JSON.stringify(variables)}`}
-          orgId={orgId}
-          agentId={agentId}
-          saved={variables}
-          instructions={latestVersion?.systemPrompt ?? ""}
-          canEdit={canEdit}
-        />
-        <AnalysisSettingsEditor
-          key={`analysis-${JSON.stringify(analysis)}`}
-          orgId={orgId}
-          agentId={agentId}
-          saved={analysis}
-          canEdit={canEdit}
-        />
-      </Group>
-      <Group
-        id="applies-on-publish"
-        title={t("agents.behaviour.applies.later")}
-      >
-        <ProceduresEditor
-          orgId={orgId}
-          agentId={agentId}
-          saved={procedures}
-          canEdit={canEdit}
-        />
-      </Group>
-    </div>
+    <SettingsForm>
+      <BehaviourForm key={agentId} {...props} />
+    </SettingsForm>
   );
 }
 
-function Group({
-  id,
-  title,
-  children,
+function BehaviourForm({
+  orgId,
+  agentId,
+  behaviour: { agent, latestVersion },
+  hours,
 }: {
-  id: string;
-  title: string;
-  children: ReactNode;
+  orgId: string;
+  agentId: string;
+  behaviour: AgentBehaviour;
+  hours: BusinessHoursDraft;
 }) {
+  const { t } = useTranslation("common");
+  const changed = useAgentWorkspace().detail?.changedFields ?? [];
+  const ids = { orgId, agentId };
+  const form = useBehaviourForm({
+    ...ids,
+    saved: {
+      instructions: latestVersion?.systemPrompt ?? "",
+      modelName: latestVersion?.modelName,
+      prompts: agent.suggestedPrompts ?? [],
+    },
+  });
+
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-6">
-      <h2 id={id} className="font-heading text-lg font-semibold">
-        {title}
-      </h2>
-      {children}
-    </section>
+    <>
+      <div
+        role="region"
+        aria-label={t("ui.liveWhenPublished")}
+        className="flex flex-col gap-6"
+      >
+        <InstructionsSection
+          {...ids}
+          isWaiting={changed.includes("systemPrompt")}
+          value={form.instructions}
+          onChange={form.changeInstructions}
+          isEmpty={form.isEmpty}
+          variables={agent.promptVariables ?? null}
+        />
+        <ProceduresSection
+          {...ids}
+          isWaiting={changed.includes("procedures")}
+          saved={latestVersion?.procedures ?? []}
+        />
+      </div>
+      <div
+        role="region"
+        aria-label={t("ui.liveWhenSaved")}
+        // A section drops its line when it comes first; here it follows one.
+        className="flex flex-col gap-6 [&>section:first-child]:border-bs [&>section:first-child]:pt-8"
+      >
+        <ConversationSection
+          {...ids}
+          prompts={form.prompts}
+          promptsError={form.promptsError}
+          onPromptsChange={form.changePrompts}
+          newPrompt={form.newPrompt}
+          followUps={agent.followUpSuggestions ?? false}
+          clarify={agent.clarifyingQuestions ?? true}
+        />
+        <HoursSection {...ids} saved={hours} />
+        <AfterChatSection {...ids} saved={agent.analysisSettings ?? null} />
+      </div>
+    </>
   );
 }

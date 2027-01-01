@@ -1,8 +1,7 @@
 "use client";
 
-import { Fragment } from "react";
-
 import { isKey, useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -11,7 +10,6 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@workspace/ui-web/breadcrumb";
-import { Separator } from "@workspace/ui-web/separator";
 import { SidebarTrigger } from "@workspace/ui-web/sidebar";
 
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -23,43 +21,27 @@ import { CommandPalette } from "./palette/command-palette";
 import { useMenu } from "./sidebar/use-menu";
 
 import type { Item, Menu } from "./sidebar/types";
-import type { User } from "@workspace/auth";
+import type { MemberRole, User } from "@workspace/auth";
 import type { AccountSwitcherOrganization } from "~/modules/organization/account-switcher";
 
-const findActivePath = (
+/**
+ * The page behind the current one: shown only on a page of another page
+ * (Settings, then Team). Everywhere else the page's own heading is enough. A
+ * menu label such as Customers is not a page, so it is not a step.
+ */
+const findParent = (
   menu: Menu,
   isActive: (item: Item) => boolean,
-): Item[] | null => {
-  for (const group of menu) {
-    for (const item of group.items) {
-      if (item.menu) {
-        const activeChildPath = findActivePath(item.menu, isActive);
-        if (activeChildPath) {
-          const firstChildHref = item.menu[0]?.items[0]?.href;
-          const activeChildHref = activeChildPath[0]?.href;
-
-          if (
-            firstChildHref &&
-            activeChildHref === firstChildHref &&
-            item.href === firstChildHref
-          ) {
-            return [item];
-          }
-
-          return [item, ...activeChildPath];
-        }
-      }
-
-      if (isActive(item)) {
-        // A sub-nav page (Settings -> Team) keeps its own crumb.
-        const page = item.pages?.find(
-          (child) => child.href !== item.href && isActive(child),
-        );
-        return page ? [item, page] : [item];
-      }
+): { parent: Item; page: Item } | null => {
+  for (const { items } of menu) {
+    for (const parent of items) {
+      if (!parent.pages || !isActive(parent)) continue;
+      const page = parent.pages.find(
+        (child) => child.href !== parent.href && isActive(child),
+      );
+      if (page) return { parent, page };
     }
   }
-
   return null;
 };
 
@@ -67,105 +49,115 @@ export const DashboardActionBar = ({
   menu,
   user,
   organization,
+  role,
   switcher = true,
   latestChangelogAt = null,
 }: {
   menu: Menu;
   user: User;
   organization?: AccountSwitcherOrganization;
-  /** ISO date of the newest changelog entry (the user menu's unread dot). */
+  /** Their role in the workspace: what the search offers to do. */
+  role?: MemberRole;
+  /** ISO date of the newest changelog entry (the user menu marks it). */
   latestChangelogAt?: string | null;
   /** Workspace switcher before the breadcrumb (off in the admin area). */
   switcher?: boolean;
 }) => {
   const { t, i18n } = useTranslation("common");
-  const { isActive } = useMenu();
+  const { isActive, isHere } = useMenu();
 
-  const breadcrumbs = findActivePath(menu, isActive);
-
-  const last = breadcrumbs?.at(-1);
+  const trail = findParent(menu, isActive);
+  const area = menu[0]?.label;
+  const label = (key: string) => (isKey(key, i18n, "common") ? t(key) : key);
 
   return (
     // Sticky top bar (shadcn sidebar-16 pattern, MIT): trigger, the
-    // workspace switcher and a start-aligned breadcrumb, then search,
-    // notifications and the user menu at the end. Phones drop the
-    // breadcrumb (each page has its own h1), and the whole bar while an inbox
-    // conversation is open (#1058): its back button leads to the list.
-    <header className="bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-(--banner-height,0px) z-10 flex h-14 w-full shrink-0 items-center gap-1.5 border-b px-2 backdrop-blur max-md:in-[body:has([data-inbox-thread])]:hidden sm:gap-2 md:rounded-t-xl md:px-4">
-      <SidebarTrigger className="max-md:size-11 pointer-coarse:size-11" />
-      <Separator
-        orientation="vertical"
-        className="me-1 data-[orientation=vertical]:h-4"
-      />
-      {switcher ? (
-        <>
-          <AccountSwitcher
-            user={user}
-            organization={organization}
-            variant="topbar"
-          />
-          {breadcrumbs ? (
-            <span
-              aria-hidden
-              className="text-muted-foreground/60 -mx-0.5 hidden text-lg font-light md:inline"
-            >
-              /
-            </span>
-          ) : null}
-        </>
-      ) : null}
-      <div className="min-w-0 flex-1 overflow-hidden max-md:invisible max-md:w-0">
-        {breadcrumbs ? (
-          <Breadcrumb aria-label={t("breadcrumbLabel")}>
-            <BreadcrumbList>
-              {breadcrumbs.length > 1 &&
-                breadcrumbs.slice(0, -1).map((item, index, array) => (
-                  <Fragment key={item.href}>
-                    <BreadcrumbItem>
+    // workspace switcher and, on a page of another page, where it belongs;
+    // then search, notifications and the user menu at the end. Phones drop
+    // the breadcrumb, and the whole bar while an inbox conversation is open
+    // (#1058): its back button leads to the list.
+    //
+    // From md the page is a rounded frame. The bar carries the top of that
+    // frame with it: 7 px of the canvas colour, then its edge and corners, so
+    // the frame stands still while the page scrolls under it.
+    //
+    // The sides give way on a phone: with the text at 200% the four buttons
+    // need all of the width.
+    <header className="md:bg-sidebar sticky top-(--shell-banners,0px) z-10 shrink-0 max-md:in-[body:has([data-inbox-thread])]:hidden md:-mx-px md:-mt-2 md:pt-[7px]">
+      <div className="bg-background flex h-14 items-center gap-2 border-b px-2 max-md:gap-0 max-md:px-[max(4px,calc(12px-0.25rem))] md:h-[calc(3.5rem+1px)] md:rounded-t-xl md:border-x md:border-t md:px-4">
+        <SidebarTrigger className="size-9 max-md:size-11 pointer-coarse:size-11" />
+        {switcher ? (
+          <AccountSwitcher organization={organization} variant="topbar" />
+        ) : area ? (
+          // Without a workspace, the name of the area stands in its place.
+          <span className="truncate px-2 text-sm font-medium">
+            {label(area)}
+          </span>
+        ) : null}
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-md:hidden">
+          {trail ? (
+            <>
+              {switcher ? (
+                <span aria-hidden className="text-muted-foreground text-sm">
+                  /
+                </span>
+              ) : null}
+              <Breadcrumb aria-label={t("breadcrumbLabel")} className="min-w-0">
+                <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+                  <BreadcrumbItem>
+                    <BreadcrumbLink
+                      render={
+                        <TurboLink href={trail.parent.href}>
+                          {label(trail.parent.title)}
+                        </TurboLink>
+                      }
+                    />
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                  <BreadcrumbItem className="min-w-0">
+                    {isHere(trail.page) ? (
+                      <BreadcrumbPage className="truncate">
+                        {label(trail.page.title)}
+                      </BreadcrumbPage>
+                    ) : (
+                      // On a page below it (the audit log): the way back.
                       <BreadcrumbLink
+                        className="truncate"
                         render={
-                          <TurboLink href={item.href}>
-                            {isKey(item.title, i18n, "common")
-                              ? t(item.title)
-                              : item.title}
+                          <TurboLink href={trail.page.href}>
+                            {label(trail.page.title)}
                           </TurboLink>
                         }
                       />
-                    </BreadcrumbItem>
-                    {index < array.length - 1 && <BreadcrumbSeparator />}
-                  </Fragment>
-                ))}
-
-              {last && (
-                <>
-                  {breadcrumbs.length > 1 && <BreadcrumbSeparator />}
-                  <BreadcrumbItem>
-                    <BreadcrumbPage>
-                      {isKey(last.title, i18n, "common")
-                        ? t(last.title)
-                        : last.title}
-                    </BreadcrumbPage>
+                    )}
                   </BreadcrumbItem>
-                </>
-              )}
-            </BreadcrumbList>
-          </Breadcrumb>
-        ) : null}
-      </div>
+                </BreadcrumbList>
+              </Breadcrumb>
+            </>
+          ) : null}
+        </div>
 
-      <div className="flex items-center gap-1 max-sm:gap-0">
-        <CommandPalette menu={menu} organization={organization} />
-        {organization ? (
-          <NotificationBell
-            organizationId={organization.id}
-            organizationSlug={organization.slug}
+        <div
+          className={cn(
+            "ms-auto flex shrink-0 items-center gap-1 max-md:gap-0",
+            // The bell's own room parts the search from the picture; without it
+            // they need some.
+            !organization && "md:gap-3",
+          )}
+        >
+          <CommandPalette menu={menu} organization={organization} role={role} />
+          {organization ? (
+            <NotificationBell
+              organizationId={organization.id}
+              organizationSlug={organization.slug}
+            />
+          ) : null}
+          <UserNavigation
+            user={user}
+            variant="topbar"
+            latestChangelogAt={latestChangelogAt}
           />
-        ) : null}
-        <UserNavigation
-          user={user}
-          variant="topbar"
-          latestChangelogAt={latestChangelogAt}
-        />
+        </div>
       </div>
     </header>
   );

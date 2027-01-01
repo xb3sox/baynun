@@ -12,6 +12,7 @@ import {
   agent,
   allowedDomain,
   appointmentRequest,
+  auditEvent,
   channelConnection,
   contact,
   contactField,
@@ -1051,6 +1052,66 @@ describe("contacts (issue #480)", () => {
     // thread there; Sara's latest thread wins; without threads the oldest
     // email-channel contact does. A typed address alone never counts.
     expect(trusted).toEqual(["mail-new", "quiet-old", "widget-owner"]);
+  });
+
+  it("names the segment or field in the activity log, for this workspace only", async () => {
+    const { segment } = await json<{ segment: { id: string } }>(
+      call(staff, "POST", `${base()}/segments`, {
+        name: "Named",
+        filter: {},
+      }),
+      201,
+    );
+    const { field } = await json<{ field: { id: string } }>(
+      call(owner, "POST", `${base()}/fields`, {
+        key: "named_field",
+        label: "Named",
+      }),
+      201,
+    );
+    const segmentPath = `${base()}/segments/${segment.id}`;
+    await json(call(staff, "PATCH", segmentPath, { name: "Renamed" }), 200);
+    await json(
+      call(owner, "PATCH", `${base()}/fields/${field.id}`, { label: "New" }),
+      200,
+    );
+    // Another workspace can neither change it nor read what was done to it.
+    await json(call(outsider, "PATCH", segmentPath, { name: "x" }), 403);
+    await json(call(outsider, "GET", `/api/organizations/${ws}/audit`), 403);
+    expect((await call(staff, "DELETE", segmentPath)).ok).toBe(true);
+    const fieldPath = `${base()}/fields/${field.id}`;
+    expect((await call(owner, "DELETE", fieldPath)).ok).toBe(true);
+
+    const rows = await db
+      .select({ action: auditEvent.action, diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, ws),
+          inArray(auditEvent.resourceId, [segment.id, field.id]),
+        ),
+      )
+      .orderBy(auditEvent.sequenceNumber);
+    expect(rows).toEqual([
+      { action: "contact_segment.create", diff: { name: "Named" } },
+      {
+        action: "contact_field.create",
+        diff: { name: "Named", key: "named_field", type: "text" },
+      },
+      {
+        action: "contact_segment.update",
+        diff: { name: "Renamed", fields: ["name"] },
+      },
+      {
+        action: "contact_field.update",
+        diff: { name: "New", key: "named_field", fields: ["label"] },
+      },
+      { action: "contact_segment.delete", diff: { name: "Renamed" } },
+      {
+        action: "contact_field.delete",
+        diff: { name: "New", key: "named_field" },
+      },
+    ]);
   });
 
   it("refuses another workspace's contacts, notes, fields and segments", async () => {

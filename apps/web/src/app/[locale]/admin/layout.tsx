@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { hasAdminPermission } from "@workspace/auth";
 import { Icons } from "@workspace/ui-web/icons";
 import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import { getSession } from "~/lib/auth/server";
@@ -15,8 +14,8 @@ import { getSidebarDefaultOpen } from "~/lib/sidebar";
 import { getLatestChangelogAt } from "~/modules/changelog/entries";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
+import { ShellSkeleton } from "~/modules/common/layout/dashboard/shell-skeleton";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
-import { DashboardSidebarSkeleton } from "~/modules/common/layout/dashboard/sidebar/skeleton";
 import { SkipLink } from "~/modules/common/skip-link";
 
 const menu = [
@@ -62,7 +61,7 @@ const menu = [
         title: "demoAgents",
         href: pathsConfig.admin.demo.index,
         exact: false,
-        icon: <Icons.Bot />,
+        icon: <Icons.Store />,
       },
       {
         title: "health",
@@ -100,25 +99,18 @@ export default async function AdminLayout({
     <AppSegmentProviders>
       <SidebarProvider defaultOpen={defaultOpen}>
         <SkipLink />
-        <Suspense fallback={<WorkspaceSkeleton />}>
+        <Suspense
+          fallback={
+            <ShellSkeleton
+              menu={[{ items: 10, hasLabel: true }]}
+              switcher={false}
+            />
+          }
+        >
           <AdminWorkspace>{children}</AdminWorkspace>
         </Suspense>
       </SidebarProvider>
     </AppSegmentProviders>
-  );
-}
-
-function WorkspaceSkeleton() {
-  return (
-    <>
-      <DashboardSidebarSkeleton />
-      <SidebarInset id="main" tabIndex={-1} className="outline-none">
-        <div className="h-14 border-b" />
-        <DashboardInset>
-          <Skeleton className="h-96 w-full" />
-        </DashboardInset>
-      </SidebarInset>
-    </>
   );
 }
 

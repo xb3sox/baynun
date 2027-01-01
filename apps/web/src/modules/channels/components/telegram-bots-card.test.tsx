@@ -19,6 +19,7 @@ vi.mock("~/lib/auth/client", () => ({
   },
 }));
 vi.mock("@workspace/i18n", () => ({
+  Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: { language: "en" },
@@ -129,7 +130,19 @@ describe("TelegramBotsCard", () => {
     await vi.waitFor(() =>
       expect(host.textContent).toContain("channels.telegram.unconfiguredTitle"),
     );
-    expect(host.textContent).toContain("channels.telegram.empty");
+    expect(host.textContent).toContain("channels.telegram.formTitle");
+  });
+
+  it("never shows a bot as connected, nor connects one, while Telegram cannot deliver", async () => {
+    await render({ bots: [BOT], webhookConfigured: false });
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain("channels.telegram.notReceiving"),
+    );
+    expect(host.textContent).not.toContain("channels.status.connected");
+    const connect = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "channels.telegram.connect",
+    );
+    expect(connect?.disabled).toBe(true);
   });
 
   it("warns on a local http address, which Telegram never calls", async () => {
@@ -145,7 +158,7 @@ describe("TelegramBotsCard", () => {
   it("checks the form before sending anything", async () => {
     await render({ bots: [], webhookConfigured: true });
     await vi.waitFor(() =>
-      expect(host.textContent).toContain("channels.telegram.empty"),
+      expect(host.textContent).toContain("channels.telegram.formTitle"),
     );
     const submit = host.querySelector<HTMLButtonElement>(
       'form button[type="submit"]',

@@ -167,14 +167,19 @@ A ratchet is the measured value plus about 1 %: it stops growth, and is
 lowered as the bundle is trimmed. Raise it only with a reason in the PR.
 
 **Lighthouse** (`.github/workflows/lighthouse.yml`, `apps/web/lighthouserc.json`):
-default mobile emulation (simulated Slow 4G, 4× CPU), 3 runs per page, median.
+default mobile emulation (Slow 4G, 4× CPU), 3 runs per page, median. The slow
+connection is really applied (`throttlingMethod: devtools`), not estimated: the
+estimate counts every script before the first picture, loaded or not (owner
+decision, #1285). `/en`, `/ar`, `/en/pricing` and the hosted chat are opened at
+their final address, so the redirect from `/` or `/pricing`, about 0.6 s on
+Slow 4G, is not in the numbers.
 On every page, LCP above 2.5 s or CLS above 0.1 fails the job. TBT above
 200 ms only warns (owner decision, #97). TBT is the lab stand-in for INP; on CI
 it moves up to 4× between runs, and most of it is the shared React/Next
 runtime. Real-user data (INP) judges it after launch, and the client JS
 budgets above are the fine-grained guard.
 
-Baselines (median of 3 runs) from two CI runs on `ubuntu-latest` (PR #472) and
+Baselines with the older, estimated connection (median of 3 runs) from two CI runs on `ubuntu-latest` (PR #472) and
 6 runs on a local production build. CLS depends on the fallback fonts and TBT
 on the CPU, so the ratchets follow CI:
 

@@ -1,370 +1,183 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogTrigger,
-} from "@workspace/ui-web/dialog";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
-import { toast } from "@workspace/ui-web/toast";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 
 import { pathsConfig } from "~/config/paths";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
+import { PersonAvatar } from "~/modules/common/records/person-avatar";
+import { RowMenu } from "~/modules/common/records/row-menu";
+import { TurboLink } from "~/modules/common/turbo-link";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
 import { usePermission } from "~/modules/organization/hooks/use-permission";
 
-import { useApiErrorText } from "../hooks/use-api-error-text";
-import { useTestDraft } from "../hooks/use-test-draft";
-import { agents } from "../lib/api";
-import { toApiError } from "../lib/api-error";
-import { AGENT_TABS } from "../lib/playground";
+import { useAgentWorkspace } from "../hooks/use-agent-workspace";
+import { AgentNavSkeleton } from "./agent-nav-skeleton";
+import { AgentTabs } from "./agent-nav-tabs";
+import { AgentPublishDialog } from "./agent-publish-dialog";
 import { AgentStatus } from "./agent-status";
 
-import type { AgentDetail } from "../lib/api";
 import type { AgentTab } from "../lib/playground";
+import type { Ref } from "react";
 
-export function AgentNav({ agentId }: { agentId: string }) {
-  const { t, i18n } = useTranslation("dashboard");
-  const pathname = usePathname();
-  const queryClient = useQueryClient();
-  const errorText = useApiErrorText();
+/** The button that opens the test chat beside the page. */
+interface TestToggle {
+  /** The chat is open over the page. */
+  readonly isOpen: boolean;
+  /**
+   * The chat stands beside the page on wide screens. It has its own title and
+   * close button there, so this button steps aside.
+   */
+  readonly isBeside: boolean;
+  readonly onOpen: () => void;
+}
+
+/**
+ * The agent's header: which agent, what customers get, what waits, and the
+ * way to every page about it. Lives in the layout, once for all of them.
+ */
+export function AgentNav({
+  agentId,
+  tab,
+  test,
+  testButtonRef,
+  phoneTestButtonRef,
+}: {
+  agentId: string;
+  tab: AgentTab;
+  /** Left out on pages that are a chat or run their own tests. */
+  test?: TestToggle;
+  testButtonRef?: Ref<HTMLButtonElement>;
+  phoneTestButtonRef?: Ref<HTMLButtonElement>;
+}) {
+  const { t } = useTranslation("dashboard");
   const { activeOrganization } = useActiveOrganization();
-  const orgId = activeOrganization?.id ?? "";
-  const orgSlug = activeOrganization?.slug ?? "";
+  const routes = pathsConfig.dashboard.organization(
+    activeOrganization?.slug ?? "",
+  ).agents;
+  const { detail, liveVersion, newestVersion, hasDraft, publishWaiting } =
+    useAgentWorkspace();
+  const publishPermission = usePermission({ agent: ["publish"] });
+  const [isReviewing, setIsReviewing] = useState(false);
 
-  const detailQuery = useQuery(agents.queries.detail(orgId, agentId));
+  if (!detail) return <AgentNavSkeleton />;
+  const name = detail.agent.name || t("agents.defaultName");
 
-  const canPublish = usePermission({ agent: ["publish"] }).allowed;
-  const [review, setReview] = useState<AgentDetail | null>(null);
-  const publishMutation = useMutation({
-    mutationFn: async ({
-      expectedVersionId,
-      expectedReleaseId,
-    }: {
-      expectedVersionId: string;
-      expectedReleaseId: string | null;
-    }) => {
-      const res = await fetch(
-        `/api/organizations/${orgId}/agents/${agentId}/releases`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            changelog: "Published from dashboard",
-            expectedVersionId,
-            expectedReleaseId,
-          }),
-        },
-      );
-      // A refusal (e.g. the simulated-customer gate, #511) is shown translated.
-      if (!res.ok) throw await toApiError(res);
-      return res.json();
-    },
-    onSuccess: async () => {
-      setReview(null);
-      toast.add({ title: t("agents.releasePublished"), type: "success" });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["agent", orgId, agentId] }),
-        queryClient.invalidateQueries({ queryKey: ["agents", orgId] }),
-      ]);
-    },
-    onError: () => {
-      void detailQuery.refetch();
-    },
-  });
-
-  // Show the version this refetch finds, not the cached one the review
-  // opens with. Publish stays disabled until it lands.
-  const refreshReview = async () => {
-    const { data } = await detailQuery.refetch();
-    if (data) setReview((shown) => shown && data);
-  };
-
-  const routes = pathsConfig.dashboard.organization(orgSlug).agents;
-  const tabs: Record<AgentTab, { label: string; href: string }> = {
-    test: { label: t("agents.tabs.test"), href: routes.detail(agentId) },
-    knowledge: {
-      label: t("agents.knowledge"),
-      href: routes.knowledge(agentId),
-    },
-    behaviour: {
-      label: t("agents.tabs.behaviour"),
-      href: routes.behaviour(agentId),
-    },
-    flows: { label: t("agents.tabs.flows"), href: routes.flows(agentId) },
-    actions: {
-      label: t("agents.actions.nav"),
-      href: routes.actions(agentId),
-    },
-    evals: { label: t("agents.tabs.evals"), href: routes.evals(agentId) },
-    deploy: { label: t("agents.deploy.nav"), href: routes.deploy(agentId) },
-    releases: {
-      label: t("agents.tabs.releases"),
-      href: routes.releases(agentId),
-    },
-    settings: {
-      label: t("agents.tabs.settings"),
-      href: routes.settings(agentId),
-    },
-  };
-  const selected =
-    AGENT_TABS.find(
-      (key) =>
-        pathname.endsWith(tabs[key].href) ||
-        (key !== "test" && pathname.includes(tabs[key].href + "/")),
-    ) ?? "test";
-  const groups: { label: string; main: AgentTab; sections: AgentTab[] }[] = [
-    { label: tabs.test.label, main: "test", sections: ["test", "evals"] },
-    { label: tabs.knowledge.label, main: "knowledge", sections: ["knowledge"] },
-    {
-      label: t("agents.review.configure"),
-      main: "behaviour",
-      sections: ["behaviour", "flows", "actions", "settings"],
-    },
-    {
-      label: t("agents.review.publish"),
-      main: "deploy",
-      sections: ["deploy", "releases"],
-    },
-  ];
-  const sections =
-    groups.find((group) => group.sections.includes(selected))?.sections ?? [];
-  const agent = detailQuery.data?.agent;
-  const draft = review?.latestVersion;
-  const current = review?.releases.find(
-    (item) => item.id === review.agent.currentReleaseId,
-  );
-  const stale =
-    !!review &&
-    (draft?.id !== detailQuery.data?.latestVersion?.id ||
-      review.agent.currentReleaseId !== agent?.currentReleaseId);
-  const busy = publishMutation.isPending;
-  const fieldNames: Record<string, string> = {
-    systemPrompt: t("agents.review.instructions"),
-    modelName: t("agents.review.model"),
-    modelProvider: t("agents.review.model"),
-    maxTokens: t("agents.review.length"),
-    temperature: t("agents.review.temperature"),
-    refusalPhrase: t("agents.review.fallback"),
-    replyStyle: t("agents.review.style"),
-    procedures: t("agents.review.procedures"),
-    flows: t("agents.tabs.flows"),
-  };
-  const changes = [
-    ...new Set(
-      review?.changedFields?.map(
-        (key) => fieldNames[key] ?? t("agents.review.configure"),
-      ),
-    ),
-  ];
-  const published = detailQuery.data?.publishedVersionNumber;
-  const newest = detailQuery.data?.latestVersion?.versionNumber;
-  const [wantsDraft] = useTestDraft();
-  const testing = wantsDraft ? newest : (published ?? newest);
+  /** One button in two places: in the header, or beside the page picker. */
+  const testButton = (ref: Ref<HTMLButtonElement> | undefined, place: string) =>
+    test && (
+      <Button
+        ref={ref}
+        type="button"
+        variant="outline"
+        className={cn(place, test.isBeside && "xl:hidden")}
+        aria-expanded={test.isOpen}
+        onClick={test.onOpen}
+      >
+        <Icons.MessageCircle aria-hidden />
+        {t("agents.review.testChat")}
+      </Button>
+    );
 
   return (
-    <PageHeader
-      className="min-w-0"
-      leading={
-        <span className="bg-accent text-accent-foreground grid size-11 shrink-0 place-items-center rounded-lg">
-          <Icons.Brain aria-hidden className="size-5" />
-        </span>
-      }
-      title={tabs[selected].label}
-      description={
-        <bdi dir="auto" className="break-all">
-          {agent?.name ?? t("agents.defaultName")}
-        </bdi>
-      }
-      status={agent && <AgentStatus status={agent.status} />}
-      actions={
-        canPublish && (
-          <Dialog
-            open={!!review}
-            onOpenChange={(open) => {
-              if (busy) return;
-              publishMutation.reset();
-              setReview(open ? (detailQuery.data ?? null) : null);
-              if (open) void refreshReview();
-            }}
+    <>
+      <PageHeader
+        className={cn(
+          "relative w-full min-w-0",
+          // On a phone the menu stands beside the name. Without a Publish
+          // button there is no row of actions, and no gap for one.
+          "max-sm:[&_h1]:pe-12 max-sm:[&>div:first-child]:gap-0",
+        )}
+        leading={<PersonAvatar name={name} size="lg" />}
+        title={
+          // Starts where the page starts, whatever language the name is in. The
+          // padding is room for the tail of a last letter such as "ر" and for the
+          // dots of a cut name, which the two-line limit would cut off.
+          <span
+            dir="auto"
+            title={name}
+            className="-ms-1 -me-3 line-clamp-2 max-w-160 ps-1 pe-3 [text-align:-webkit-match-parent] [text-align:match-parent] text-wrap"
           >
-            <DialogTrigger
-              render={
-                <Button
-                  variant="outline"
-                  disabled={!detailQuery.data?.latestVersion}
-                />
-              }
-            >
-              {t("agents.review.title")}
-            </DialogTrigger>
-            <DialogContent
-              showCloseButton={false}
-              className="max-h-[90dvh] overflow-y-auto wrap-anywhere"
-            >
-              <DialogHeader>
-                <DialogTitle>
-                  {t("agents.review.title")} · <bdi>{review?.agent.name}</bdi>
-                </DialogTitle>
-                <DialogDescription>
-                  {t("agents.review.warning")}
-                </DialogDescription>
-              </DialogHeader>
-              <dl className="bg-muted grid gap-3 rounded-xl p-4 text-sm">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <dt>{t("agents.review.live")}</dt>
-                  <dd>
-                    {review?.publishedVersionNumber && (
-                      <>
-                        {t("agents.review.version", {
-                          number: review.publishedVersionNumber,
-                        })}{" "}
-                        ·{" "}
-                      </>
-                    )}
-                    {current
-                      ? new Intl.DateTimeFormat(i18n.language, {
-                          dateStyle: "medium",
-                          numberingSystem: "latn",
-                          calendar: "gregory",
-                        }).format(new Date(current.publishedAt))
-                      : t("agents.review.none")}
-                  </dd>
-                </div>
-                <div className="flex flex-wrap justify-between gap-2 font-semibold">
-                  <dt>{t("agents.review.draft")}</dt>
-                  <dd>
-                    {draft &&
-                      t("agents.review.version", {
-                        number: draft.versionNumber,
-                      })}
-                  </dd>
-                </div>
-              </dl>
-              {current && (
-                <p className="text-sm">
-                  {changes.length
-                    ? t("agents.review.changes", {
-                        fields: new Intl.ListFormat(i18n.language).format(
-                          changes,
-                        ),
-                      })
-                    : t("agents.review.same")}
-                </p>
-              )}
-              {draft && (
-                <details>
-                  <summary className="cursor-pointer py-2">
-                    {t("agents.review.instructions")}
-                  </summary>
-                  <p
-                    dir="auto"
-                    className="text-sm wrap-anywhere whitespace-pre-wrap"
-                  >
-                    {draft.systemPrompt}
-                  </p>
-                </details>
-              )}
-              {(stale || publishMutation.isError || detailQuery.isError) && (
-                <p role="alert" className="text-destructive text-sm">
-                  {stale
-                    ? t("agents.review.changed")
-                    : errorText(publishMutation.error ?? detailQuery.error)}
-                </p>
-              )}
-              <DialogFooter>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setReview(null)}
-                >
-                  {t("agents.review.cancel")}
-                </Button>
-                <Button
-                  disabled={
-                    !draft ||
-                    busy ||
-                    stale ||
-                    detailQuery.isFetching ||
-                    detailQuery.isError
-                  }
-                  onClick={() => {
-                    if (draft && review)
-                      publishMutation.mutate({
-                        expectedVersionId: draft.id,
-                        expectedReleaseId: review.agent.currentReleaseId,
-                      });
-                  }}
-                >
-                  {busy ? t("agents.publishing") : t("agents.publish")}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )
-      }
-    >
-      <nav aria-label={t("agents.navLabel")} className="grid min-w-0 gap-2">
-        <div className="bg-muted flex grid-cols-4 flex-wrap gap-1 rounded-xl p-1 min-[390px]:grid">
-          {groups.map(({ label, main, sections: children }) => (
-            <Link
-              key={main}
-              href={tabs[main].href}
-              aria-current={
-                children.includes(selected) ? "location" : undefined
-              }
-              className="text-muted-foreground hover:text-foreground aria-[current]:text-primary aria-[current]:bg-background flex min-h-11 flex-auto items-center justify-center rounded-lg px-1 text-center text-sm font-medium wrap-anywhere aria-[current]:shadow-xs"
-            >
-              {label}
-            </Link>
-          ))}
-        </div>
-        {sections.length > 1 && (
-          <div className="flex flex-wrap gap-x-3 border-b">
-            {sections.map((key) => (
-              <Link
-                key={key}
-                href={tabs[key].href}
-                aria-current={key === selected ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center border-b-2 px-1 text-sm",
-                  key === selected
-                    ? "text-primary border-primary font-semibold"
-                    : "text-muted-foreground hover:text-foreground border-transparent",
-                )}
+            {name}
+          </span>
+        }
+        status={
+          <>
+            <AgentStatus status={detail.agent.status} />
+            {liveVersion === null ? (
+              <span>{t("agents.review.none")}</span>
+            ) : (
+              <TurboLink
+                href={routes.releases(agentId)}
+                title={t("agents.review.history")}
+                className="hover:text-foreground focus-visible:outline-ring rounded-sm underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid max-md:-my-3 max-md:py-3"
               >
-                {key === "test" ? t("agents.review.testChat") : tabs[key].label}
-              </Link>
-            ))}
-          </div>
-        )}
-        {selected === "test" && (
-          <p className="text-muted-foreground text-sm">
-            {testing && (
-              <strong>
-                {published === testing
-                  ? t("agents.review.testingLive", { number: testing })
-                  : t("agents.review.testingDraft", { number: testing })}{" "}
-                ·{" "}
-              </strong>
+                {t("agents.review.version", { number: liveVersion })}
+              </TurboLink>
             )}
-            {t("agents.review.preview")}
-          </p>
-        )}
-      </nav>
-    </PageHeader>
+            {hasDraft && (
+              <StatusDot tone="warning" className="text-foreground">
+                {t("agents.shell.unpublished")}
+              </StatusDot>
+            )}
+            {newestVersion !== null &&
+              newestVersion !== liveVersion &&
+              !publishPermission.isLoading &&
+              !publishPermission.allowed && (
+                <span>{t("agents.review.owner")}</span>
+              )}
+          </>
+        }
+        actions={
+          <>
+            {testButton(testButtonRef, "max-md:hidden")}
+            {publishWaiting && (
+              <Button
+                type="button"
+                className="max-sm:mt-3 max-sm:flex-1"
+                onClick={() => setIsReviewing(true)}
+              >
+                {t("agents.review.title")}
+              </Button>
+            )}
+            {/* On a phone it stands beside the name, not in a row of its own. */}
+            <div className="max-sm:absolute max-sm:end-0 max-sm:top-0">
+              <RowMenu name={name}>
+                <DropdownMenuItem
+                  render={<TurboLink href={routes.releases(agentId)} />}
+                >
+                  <Icons.Clock aria-hidden />
+                  {t("agents.review.history")}
+                </DropdownMenuItem>
+                {publishPermission.allowed && liveVersion !== null && (
+                  <DropdownMenuItem onClick={() => setIsReviewing(true)}>
+                    <Icons.Info aria-hidden />
+                    {t("agents.shell.liveDetails")}
+                  </DropdownMenuItem>
+                )}
+              </RowMenu>
+            </div>
+            {publishPermission.allowed && (
+              <AgentPublishDialog
+                agentId={agentId}
+                isOpen={isReviewing}
+                onOpenChange={setIsReviewing}
+              />
+            )}
+          </>
+        }
+      />
+      <AgentTabs
+        agentId={agentId}
+        tab={tab}
+        testButton={testButton(phoneTestButtonRef, "md:hidden")}
+      />
+    </>
   );
 }

@@ -62,10 +62,13 @@ vi.mock("@workspace/email/server", async (importOriginal) => ({
 const replyEmails = () =>
   mail.filter(({ template }) => template === EmailTemplate.VISITOR_REPLY);
 
-const ORIGIN = "http://localhost:3000";
+/** The app's own address: hosted chat pages are allowed from there. */
+const ORIGIN = process.env.URL ?? "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 const WEBHOOK_SECRET = "phase2-chatwoot-secret";
+const unsubscribeUrl = (id: string, token = createUnsubscribeToken(id)) =>
+  `http://localhost/unsubscribe/${id}?token=${token}`;
 
 const createdOrgIds: string[] = [];
 const createdUserIds: string[] = [];
@@ -1016,7 +1019,9 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
       },
     );
     expect(validUnsub.status).toBe(200);
-    expect(await validUnsub.text()).toContain("unsubscribed");
+    const doneHtml = await validUnsub.text();
+    expect(doneHtml).toContain('data-state="unsubscribed"');
+    expect(doneHtml).toContain("تم إلغاء اشتراكك");
     expect(await readEscalatedTo()).toMatch(/:unsubscribed$/);
 
     const secondReplyPayload = JSON.stringify({
@@ -1124,8 +1129,9 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     expect(resumedBody).toContain("99.999%");
   }, 30_000);
 
-  describe("reply email", () => {
+  describe("reply email and unsubscribe page", () => {
     const router = createEscalationRouter(WEBHOOK_SECRET);
+    const FORM = "application/x-www-form-urlencoded";
 
     /**
      * A conversation handed to a teammate, whose customer left an email and
@@ -1172,7 +1178,7 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
         chatwootInboxId: "inbox_lang",
         chatwootConversationId: `cw-${key}`,
       });
-      return { key };
+      return { id: conv!.id, key };
     };
 
     /** A teammate answers in Chatwoot; returns the email the customer gets. */
@@ -1256,5 +1262,128 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
         expect(await reply(key)).toMatchObject({ locale: email });
       },
     );
+
+    // The browser asks for `accept`; it only counts when the agent has no
+    // language of its own.
+    it.each([
+      {
+        language: "ar",
+        accept: "en",
+        email: "ar",
+        page: '<html lang="ar" dir="rtl">',
+        ask: "هل تريد إيقاف رسائل البريد؟",
+        done: "تم إلغاء اشتراكك",
+      },
+      {
+        language: "en",
+        accept: "ar",
+        email: "en",
+        page: '<html lang="en" dir="ltr">',
+        ask: "Stop email updates?",
+        done: "You are unsubscribed",
+      },
+      {
+        language: undefined,
+        accept: "en",
+        email: "ar",
+        page: '<html lang="en" dir="ltr">',
+        ask: "Stop email updates?",
+        done: "You are unsubscribed",
+      },
+    ] as const)(
+      "agent language $language: email in $email, page as $page",
+      async ({ language, accept, email, page, ask, done }) => {
+        const { id, key } = await startThread(language);
+        expect(await reply(key)).toMatchObject({
+          locale: email,
+          variables: { message: "Yes.", store: `Phase2 Org ${RUN_ID}` },
+        });
+
+        const headers = { "accept-language": accept };
+        const asked = await router.request(unsubscribeUrl(id), { headers });
+        const askHtml = await asked.text();
+        expect(asked.status).toBe(200);
+        expect(askHtml).toContain(page);
+        expect(askHtml).toContain(ask);
+
+        const stopped = await router.request(unsubscribeUrl(id), {
+          method: "POST",
+          headers: { ...headers, "content-type": FORM },
+        });
+        const doneHtml = await stopped.text();
+        expect(stopped.status).toBe(200);
+        expect(doneHtml).toContain(page);
+        expect(doneHtml).toContain(done);
+      },
+    );
+
+    it("a dead link shows a page that says nothing about the conversation", async () => {
+      const { id } = await startThread("ar");
+      const headers = { "accept-language": "en" };
+      const pages = await Promise.all(
+        [
+          { address: unsubscribeUrl(id, "bad"), init: { headers } },
+          {
+            address: unsubscribeUrl(id, "bad"),
+            init: {
+              method: "POST",
+              headers: { ...headers, "content-type": FORM },
+            },
+          },
+          { address: unsubscribeUrl("nobody", "bad"), init: { headers } },
+        ].map(async ({ address, init }) => {
+          const res = await router.request(address, init);
+          expect(res.headers.get("content-type")).toContain("text/html");
+          return { status: res.status, html: await res.text() };
+        }),
+      );
+
+      // One answer, whether the conversation exists or not, and always in the
+      // browser's language: the agent's own (Arabic here) would give it away.
+      expect(pages.map(({ status }) => status)).toEqual([401, 401, 401]);
+      expect(new Set(pages.map(({ html }) => html)).size).toBe(1);
+      expect(pages[0]!.html).toContain('<html lang="en" dir="ltr">');
+      expect(pages[0]!.html).toContain("This link does not work");
+      expect(pages[0]!.html).not.toContain("<form");
+
+      const [untouched] = await db
+        .select({ escalatedTo: conversation.escalatedTo })
+        .from(conversation)
+        .where(eq(conversation.id, id));
+      expect(untouched?.escalatedTo).toBe("visitor@example.com");
+    });
+
+    it("only a signed link says that its conversation is gone", async () => {
+      const address = unsubscribeUrl("nobody");
+
+      const asked = await router.request(address);
+      expect(asked.status).toBe(404);
+      expect(await asked.text()).toContain('data-state="invalid"');
+
+      const stopped = await router.request(address, { method: "POST" });
+      expect(stopped.status).toBe(404);
+      expect(await stopped.json()).toMatchObject({ code: "error.not_found" });
+    });
+
+    it("other clients keep getting JSON", async () => {
+      const { id } = await startThread("en");
+      const post = (address: string) =>
+        router.request(address, { method: "POST" });
+
+      for (const conversationId of ["nobody", id]) {
+        const refused = await post(unsubscribeUrl(conversationId, "bad"));
+        expect(refused.status).toBe(401);
+        expect(await refused.json()).toMatchObject({
+          code: "escalation.invalid_unsubscribe_token",
+        });
+      }
+
+      const accepted = await post(unsubscribeUrl(id));
+      expect(accepted.status).toBe(200);
+      expect(await accepted.json()).toEqual({
+        unsubscribed: true,
+        conversationId: id,
+      });
+    });
   });
 });

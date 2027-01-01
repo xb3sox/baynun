@@ -5,6 +5,12 @@ import { useRouter } from "next/navigation";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
+import {
+  RecordActions,
+  RecordCell,
+  RecordList,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
@@ -71,45 +77,42 @@ export const TopUpPacks = ({
       </SettingsCardHeader>
 
       <SettingsCardContent>
-        <ul className="grid max-w-lg gap-3">
+        <RecordList
+          columns="minmax(0,1fr) minmax(0,1fr) auto"
+          // The section's own line closes it.
+          className="max-md:border-b-0"
+        >
           {packs.map((pack) => {
             const credits = formatCount(pack.credits, i18n.language);
             const isBuying =
               checkout.isPending &&
               checkout.variables.json.variant.id === pack.id;
             return (
-              <li
-                key={pack.id}
-                data-testid="billing-topup-pack"
-                className="flex items-center gap-3"
-              >
-                <div className="flex flex-col">
-                  <span className="text-sm font-medium">
-                    {t("settings.topUp.credits", { credits })}
-                  </span>
-                  <span className="text-muted-foreground text-sm tabular-nums">
-                    {t("settings.topUp.price", {
-                      amount: formatSar(pack.cost),
-                    })}
-                  </span>
-                </div>
-                <Button
-                  size="sm"
-                  className="ms-auto"
-                  aria-label={t("settings.topUp.buyLabel", { credits })}
-                  disabled={checkout.isPending}
-                  onClick={() => handleBuy(pack.id)}
-                >
-                  {isBuying ? (
-                    <Spinner className="size-4" />
-                  ) : (
-                    t("settings.topUp.buy")
-                  )}
-                </Button>
-              </li>
+              <RecordRow key={pack.id} data-testid="billing-topup-pack">
+                <span className="min-w-0 font-medium">
+                  {t("settings.topUp.credits", { credits })}
+                </span>
+                <RecordCell phone="below" className="tabular-nums">
+                  {t("settings.topUp.price", {
+                    amount: formatSar(pack.cost),
+                  })}
+                </RecordCell>
+                <RecordActions className="max-md:row-span-2 max-md:me-0">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={t("settings.topUp.buyLabel", { credits })}
+                    disabled={checkout.isPending}
+                    onClick={() => handleBuy(pack.id)}
+                  >
+                    {isBuying && <Spinner className="size-4" />}
+                    {t("settings.topUp.buy")}
+                  </Button>
+                </RecordActions>
+              </RecordRow>
             );
           })}
-        </ul>
+        </RecordList>
       </SettingsCardContent>
     </SettingsCard>
   );

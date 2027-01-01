@@ -403,10 +403,10 @@ describe("Issue #145: notice text, language and time zone", () => {
     expect(en.time).toContain("January");
     expect(en.time).toContain("Thursday");
     expect(en.time).toContain("2030");
-    expect(en.time).toMatch(/1:30/);
+    // Day before month, as everywhere else in the app, and which half of it.
+    expect(en.time).toMatch(/^Thursday, 3 January 2030 at 1:30\sam$/);
     expect(en.time).not.toContain("Wednesday");
-    expect(en.zone.length).toBeGreaterThan(0);
-    expect(en.zone).not.toBe("");
+    expect(en.zone).toBe("Riyadh time");
 
     const ar = formatNoticeTime(at, "ar", "Asia/Riyadh");
     expect(ar.time).toContain("يناير");
@@ -414,8 +414,15 @@ describe("Issue #145: notice text, language and time zone", () => {
     // Latin digits, as in the rest of the app.
     expect(ar.time).toMatch(/2030/);
     expect(ar.time).not.toMatch(/[٠-٩]/);
+    // The name itself comes with the runtime, and may change with it.
+    expect(ar.zone).toMatch(/^[\p{L} ]+$/u);
+    expect(ar.zone).not.toContain("الرسمي");
 
     // Same instant in UTC is still 2 January.
+    // A WhatsApp template may be in a language with a 24-hour clock.
+    const fr = formatNoticeTime(at, "fr", "Asia/Riyadh");
+    expect(fr.time).not.toMatch(/[AP]M/i);
+
     const utc = formatNoticeTime(at, "en", "UTC");
     expect(utc.time).toContain("Wednesday");
     expect(utc.time).toMatch(/10:30/);

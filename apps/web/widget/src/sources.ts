@@ -37,8 +37,8 @@ export function sourceRefs(raw: unknown, articleBase: string): SourceRef[] {
 }
 
 /**
- * The cited sources under a reply as pills, as on the hosted chat page
- * (#293): a book mark and the name; a published one links to its page.
+ * The cited sources under a reply (#293): a page mark and the name. A
+ * published one is a pill that opens its page; the others are plain text.
  */
 export function sourcePills(
   refs: SourceRef[],

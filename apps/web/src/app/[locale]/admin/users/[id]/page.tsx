@@ -6,7 +6,8 @@ import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
 import { admin } from "~/modules/admin/lib/api";
-import { AccountsDataTable } from "~/modules/admin/users/user/accounts/data-table/accounts-data-table";
+import { RecordLayout, RecordTabs } from "~/modules/admin/users/table/record";
+import { AccountsList } from "~/modules/admin/users/user/accounts/accounts-list";
 import { UserDetails } from "~/modules/admin/users/user/details";
 import { UserHeader } from "~/modules/admin/users/user/header";
 import { InvitationsDataTable } from "~/modules/admin/users/user/invitations/data-table/invitations-data-table";
@@ -37,7 +38,7 @@ export default async function UserPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { t } = await getTranslation({ ns: "common" });
+  const { t } = await getTranslation({ ns: ["common", "admin"] });
   const { id } = await params;
   const user = await getUser({ id });
 
@@ -48,66 +49,47 @@ export default async function UserPage({
   const queryClient = getQueryClient();
   queryClient.setQueryData(admin.queries.users.get({ id }).queryKey, user);
 
-  const sections = [
-    {
-      label: t("accounts"),
-      component: <AccountsDataTable id={id} />,
-    },
-    {
-      label: t("subscriptions"),
-      component: <SubscriptionsDataTable userId={id} />,
-    },
-    {
-      label: t("orders"),
-      component: <OrdersDataTable userId={id} />,
-    },
-    {
-      label: t("memberships"),
-      component: <MembershipsDataTable userId={id} />,
-    },
-    {
-      label: t("invitations"),
-      component: <InvitationsDataTable userId={id} />,
-    },
-  ];
-
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <UserHeader id={id} />
-      <UserDetails id={id} />
-      <div className="mt-4 flex w-full flex-col gap-10">
-        <div className="flex flex-wrap gap-2">
-          {sections.map(({ label }, index) => (
-            <a
-              className="bg-muted inline-flex min-h-11 items-center rounded-lg px-3 text-sm hover:underline"
-              key={label}
-              href={`#account-section-${index}`}
-            >
-              {label}
-            </a>
-          ))}
-          <a
-            href="#user-sessions"
-            className="bg-muted inline-flex min-h-11 items-center rounded-lg px-3 text-sm hover:underline"
-          >
-            {t("sessions")}
-          </a>
-        </div>
-        {sections.map(({ label, component }, index) => (
-          <section
-            key={label}
-            id={`account-section-${index}`}
-            tabIndex={-1}
-            className="target:border-primary flex w-full scroll-mt-24 flex-col gap-4 target:border-s-2 target:ps-4"
-          >
-            <header>
-              <h3 className="text-xl font-semibold tracking-tight">{label}</h3>
-            </header>
-            {component}
-          </section>
-        ))}
-        <SessionsList id={id} />
-      </div>
+      <RecordLayout aside={<UserDetails id={id} />}>
+        <RecordTabs
+          label={t("admin:users.user.tabs.label")}
+          anchors={{ "user-sessions": "sign-in" }}
+          tabs={[
+            {
+              id: "workspaces",
+              label: t("admin:users.user.tabs.workspaces"),
+              content: (
+                <>
+                  <MembershipsDataTable userId={id} />
+                  <InvitationsDataTable userId={id} />
+                </>
+              ),
+            },
+            {
+              id: "sign-in",
+              label: t("admin:users.user.tabs.signIn"),
+              content: (
+                <>
+                  <AccountsList id={id} />
+                  <SessionsList id={id} />
+                </>
+              ),
+            },
+            {
+              id: "billing",
+              label: t("admin:users.user.tabs.billing"),
+              content: (
+                <>
+                  <SubscriptionsDataTable userId={id} />
+                  <OrdersDataTable userId={id} />
+                </>
+              ),
+            },
+          ]}
+        />
+      </RecordLayout>
     </HydrationBoundary>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { buttonVariants } from "@workspace/ui-web/button";
+import { cn } from "@workspace/ui";
 import {
   Sheet,
   SheetContent,
@@ -13,8 +13,8 @@ import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
 
-import { Hamburger } from "./hamburger";
-import { Navigation } from "./navigation";
+import styles from "../../site.module.css";
+import { Navigation, NavigationLink } from "./navigation";
 
 import type { NavigationProps } from "./types";
 import type { Session } from "~/lib/auth/client";
@@ -22,43 +22,52 @@ import type { Session } from "~/lib/auth/client";
 export const MobileNavigation = ({
   links,
   initialSession,
+  language,
 }: NavigationProps & {
   initialSession: Session | null;
+  /** The link to the page in the other language. */
+  language: React.ReactNode;
 }) => {
   const { t } = useTranslation(["common", "marketing"]);
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger
-        render={(props, state) => (
-          <Hamburger open={state.open} className="lg:hidden" {...props} />
-        )}
-      />
+      <SheetTrigger className={styles.toggle}>
+        <span className="sr-only">
+          {open ? t("close") : t("open")} {t("menu")}
+        </span>
+        <i aria-hidden />
+        <i aria-hidden />
+      </SheetTrigger>
       <SheetContent
         side="top"
         showCloseButton={false}
-        className="z-30 max-h-[calc(100dvh-4rem)] rounded-b-md px-[1.7rem] pb-6 data-[side=top]:top-16 sm:px-8"
-        overlay={{ className: "top-16 z-30" }}
+        className={cn(styles.site, styles.sheet)}
+        overlay={{ className: styles.scrim }}
       >
         <SheetTitle className="sr-only">{t("a11y.mainNav")}</SheetTitle>
-        <Navigation links={links} onNavigate={() => setOpen(false)} />
-
-        <div className="flex w-full flex-col gap-2">
-          {initialSession?.session ? null : (
-            <TurboLink
-              href={pathsConfig.auth.login}
-              className={buttonVariants({ variant: "outline" })}
-              onClick={() => setOpen(false)}
-            >
-              {t("marketing:nav.signIn")}
-            </TurboLink>
-          )}
-          <CtaButton
-            initialSession={initialSession}
-            onClick={() => setOpen(false)}
-          />
-        </div>
+        <NavigationLink
+          href={`${pathsConfig.index}#try`}
+          onNavigate={close}
+          data-try
+        >
+          {t("marketing:nav.try")}
+        </NavigationLink>
+        <Navigation links={links} onNavigate={close} />
+        {initialSession?.session ? null : (
+          <TurboLink href={pathsConfig.auth.login} onClick={close}>
+            {t("marketing:nav.signIn")}
+          </TurboLink>
+        )}
+        {language}
+        <CtaButton
+          className={styles.btn}
+          initialSession={initialSession}
+          label={t("marketing:landing.final.cta")}
+          onClick={close}
+        />
       </SheetContent>
     </Sheet>
   );

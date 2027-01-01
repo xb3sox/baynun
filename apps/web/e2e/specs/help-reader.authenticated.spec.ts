@@ -59,6 +59,10 @@ test("a visitor reads published help and returns to the same store", async ({
         const hidden = await reader.goto(index + "/draft");
         expect(hidden?.status()).toBe(404);
         await expect(reader.getByText("Private policy")).toHaveCount(0);
+        // An old link leads back to the business, never out to Baynun.
+        await expect(reader.locator("main a")).toHaveCount(1);
+        await reader.locator("main a").click();
+        await expect(reader).toHaveURL(index);
       }
     } finally {
       await guest.close();

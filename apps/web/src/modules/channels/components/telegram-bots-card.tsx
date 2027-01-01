@@ -3,12 +3,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { useTranslation } from "@workspace/i18n";
+import { Trans, useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import { Label } from "@workspace/ui-web/label";
+import {
+  RecordActions,
+  RecordList,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
 import {
   Select,
   SelectContent,
@@ -16,25 +20,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui-web/select";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
-import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsCardDescription,
-  SettingsCardHeader,
-  SettingsCardTitle,
-} from "~/modules/common/layout/dashboard/settings-card";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
 import { channels } from "../lib/api";
+import { connectionState } from "../lib/channel-status";
 import { isPublicHttpsUrl } from "../lib/state";
 import { telegramBotLink, validateTelegramBotDraft } from "../lib/telegram";
 import { useChannelsErrorText } from "../lib/use-channels-error";
 import { AgentNotLive } from "./agent-not-live";
-import { ConfirmAction } from "./confirm-action";
+import {
+  AddSheet,
+  ChannelPage,
+  fieldsClass,
+  formClass,
+  RowsSkeleton,
+} from "./channel-page";
+import { AgentAndState, DisconnectMenu, SupportText } from "./row-parts";
 import { SecretInput } from "./secret-input";
 
 import type { TelegramBot } from "../lib/api";
@@ -76,77 +80,95 @@ export function TelegramBotsCard({
   const unreachable =
     query.data?.webhookConfigured === false || !isPublicHttpsUrl(publicUrl);
 
-  return (
-    <SettingsCard id="channel-telegram" tabIndex={-1} className="scroll-mt-20">
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("channels.telegram.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("channels.telegram.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-      <SettingsCardContent className="flex flex-col gap-4">
-        {!roleKnown ? (
-          <Skeleton className="h-20 w-full" />
-        ) : !canManage ? (
-          <p className="text-muted-foreground text-sm">
-            {t("channels.telegram.restrictedBody")}
-          </p>
-        ) : (
-          <>
-            {query.data && unreachable ? (
-              <Alert variant="destructive">
-                <Icons.TriangleAlert aria-hidden="true" />
-                <AlertTitle>
-                  {t("channels.telegram.unconfiguredTitle")}
-                </AlertTitle>
-                <AlertDescription>
-                  {t("channels.telegram.unconfiguredBody")}
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            <ConnectBotForm
-              organizationId={organizationId}
-              agents={agents}
-              agentsReady={agentsReady}
-            />
+  const [isAdding, setIsAdding] = useState(false);
+  const hasBots = bots.length > 0;
+  const form = (inSheet: boolean) => (
+    <ConnectBotForm
+      organizationId={organizationId}
+      agents={agents}
+      agentsReady={agentsReady}
+      isBlocked={unreachable}
+      inSheet={inSheet}
+      onConnected={() => setIsAdding(false)}
+    />
+  );
 
-            {query.isPending ? (
-              <Skeleton className="h-16 w-full" aria-hidden="true" />
-            ) : query.isError ? (
-              <LoadErrorRow
-                title={t("channels.telegram.loadError")}
-                retryLabel={t("channels.retry")}
-                onRetry={() => void query.refetch()}
-              />
-            ) : bots.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                {t("channels.telegram.empty")}
-              </p>
-            ) : (
-              <>
-                <ul
-                  aria-label={t("channels.telegram.listLabel")}
-                  className="flex flex-col gap-2"
-                >
-                  {bots.map((bot) => (
-                    <BotRow
-                      key={bot.id}
-                      organizationId={organizationId}
-                      bot={bot}
-                      agentName={nameOf(bot.agentId)}
-                      agents={agents}
-                    />
-                  ))}
-                </ul>
-                <p className="text-muted-foreground text-xs">
-                  {t("channels.telegram.routingHint")}
-                </p>
-              </>
-            )}
-          </>
-        )}
-      </SettingsCardContent>
-    </SettingsCard>
+  return (
+    <ChannelPage
+      channel="telegram"
+      gate={{
+        roleKnown,
+        canManage,
+        restricted: t("channels.telegram.restrictedBody"),
+      }}
+      action={
+        hasBots ? (
+          <Button
+            type="button"
+            disabled={unreachable}
+            onClick={() => setIsAdding(true)}
+          >
+            <Icons.Plus aria-hidden="true" />
+            {t("channels.telegram.connect")}
+          </Button>
+        ) : null
+      }
+    >
+      {query.data && unreachable ? (
+        <Alert>
+          <Icons.TriangleAlert aria-hidden="true" />
+          <AlertTitle>{t("channels.telegram.unconfiguredTitle")}</AlertTitle>
+          <AlertDescription>
+            <p>
+              <SupportText i18nKey="channels.telegram.unconfiguredBody" />
+            </p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {query.isPending ? (
+        <RowsSkeleton />
+      ) : query.isError ? (
+        <LoadErrorRow
+          title={t("channels.telegram.loadError")}
+          retryLabel={t("channels.retry")}
+          onRetry={() => query.refetch()}
+        />
+      ) : null}
+
+      {hasBots ? (
+        <RecordList
+          columns="minmax(0,1.5fr) minmax(0,1fr) 9rem 2.5rem"
+          headers={[
+            t("channels.columns.bot"),
+            t("channels.columns.agent"),
+            t("channels.columns.status"),
+            null,
+          ]}
+          aria-label={t("channels.telegram.listLabel")}
+        >
+          {bots.map((bot) => (
+            <BotRow
+              key={bot.id}
+              organizationId={organizationId}
+              bot={bot}
+              agentName={nameOf(bot.agentId)}
+              agents={agents}
+              isReceiving={!unreachable}
+            />
+          ))}
+        </RecordList>
+      ) : null}
+
+      {query.isSuccess && !hasBots ? form(false) : null}
+      <AddSheet
+        open={isAdding}
+        onOpenChange={setIsAdding}
+        title={t("channels.telegram.formTitle")}
+      >
+        {form(true)}
+      </AddSheet>
+    </ChannelPage>
   );
 }
 
@@ -154,12 +176,19 @@ function ConnectBotForm({
   organizationId,
   agents,
   agentsReady,
+  isBlocked,
+  inSheet,
+  onConnected,
 }: {
   organizationId: string;
   agents: readonly AgentOption[];
   agentsReady: boolean;
+  /** Telegram cannot deliver here yet, so a new bot would stay silent. */
+  isBlocked: boolean;
+  inSheet: boolean;
+  onConnected: () => void;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t, i18n } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const errorText = useChannelsErrorText();
   const [draft, setDraft] = useState<TelegramBotDraft>(EMPTY);
@@ -204,6 +233,7 @@ function ConnectBotForm({
             title: t("channels.telegram.connected"),
             type: "success",
           });
+          onConnected();
         },
         onError: (error) => {
           setFormError(errorText(error));
@@ -228,12 +258,14 @@ function ConnectBotForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-labelledby="telegram-bot-form-title"
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      aria-label={t("channels.telegram.formTitle")}
+      className={formClass(inSheet)}
     >
-      <h3 id="telegram-bot-form-title" className="font-semibold">
-        {t("channels.telegram.formTitle")}
-      </h3>
+      {inSheet ? null : (
+        <h2 className="text-base font-semibold">
+          {t("channels.telegram.formTitle")}
+        </h2>
+      )}
       {formError ? (
         <p role="alert" className="text-destructive text-sm">
           {formError}
@@ -245,17 +277,28 @@ function ConnectBotForm({
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={fieldsClass(inSheet)}>
         <SecretInput
           id="telegram-bot-botToken"
           label={t("channels.telegram.fields.botToken")}
           value={draft.botToken}
           onChange={(value) => set("botToken", value)}
           error={tokenError}
-          hint={t("channels.telegram.botTokenHint")}
+          hint={
+            <>
+              <Trans
+                t={t}
+                i18n={i18n}
+                i18nKey="channels.telegram.botTokenHint"
+                components={{ bot: <BotFatherLink /> }}
+              />
+              <br />
+              {t("channels.telegram.tokenOnce")}
+            </>
+          }
         />
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="telegram-bot-agentId">
             {t("channels.fields.agent")}
           </Label>
@@ -266,6 +309,7 @@ function ConnectBotForm({
           >
             <SelectTrigger
               id="telegram-bot-agentId"
+              className="w-full"
               aria-invalid={agentError ? true : undefined}
               aria-describedby={
                 agentError ? "telegram-bot-agentId-error" : undefined
@@ -295,13 +339,12 @@ function ConnectBotForm({
         </div>
       </div>
 
+      <p className="text-muted-foreground text-sm">
+        {t("channels.telegram.routingHint")}
+      </p>
       <div>
-        <Button type="submit" size="sm" disabled={connect.isPending}>
-          {connect.isPending ? (
-            <Spinner aria-hidden="true" />
-          ) : (
-            <Icons.Plus aria-hidden="true" />
-          )}
+        <Button type="submit" disabled={isBlocked || connect.isPending}>
+          {connect.isPending ? <Spinner aria-hidden="true" /> : null}
           {t("channels.telegram.connect")}
         </Button>
       </div>
@@ -314,11 +357,13 @@ function BotRow({
   bot,
   agentName,
   agents,
+  isReceiving,
 }: {
   organizationId: string;
   bot: TelegramBot;
   agentName: string | undefined;
   agents: readonly AgentOption[];
+  isReceiving: boolean;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -344,69 +389,63 @@ function BotRow({
     },
   });
 
+  const state = isReceiving
+    ? connectionState(bot.status === "connected" ? "connected" : "pending")
+    : "attention";
+
   return (
-    <li className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          {link ? (
-            <a
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium break-all underline-offset-4 hover:underline"
-              aria-label={t("channels.telegram.openBot", { name })}
-            >
-              <bdi dir="ltr">{name}</bdi>
-            </a>
-          ) : (
-            <bdi className="font-medium">{name}</bdi>
-          )}
-          <Badge variant={bot.status === "connected" ? "success" : "secondary"}>
-            {bot.status === "connected"
-              ? t("channels.status.connected")
-              : t("channels.telegram.pending")}
-          </Badge>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          {t("channels.whatsapp.routedTo")}{" "}
-          <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
-        </p>
-        <AgentNotLive agents={agents} agentId={bot.agentId} kind="messages" />
-      </div>
-      <ConfirmAction
-        trigger={
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={disconnect.isPending}
+    <RecordRow>
+      <div className="min-w-0 truncate font-medium">
+        {link ? (
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline-offset-4 hover:underline"
+            aria-label={t("channels.telegram.openBot", { name })}
           >
-            {disconnect.isPending ? (
-              <Spinner aria-hidden="true" />
-            ) : (
-              <Icons.Plug aria-hidden="true" />
-            )}
-            {t("channels.telegram.disconnect")}
-          </Button>
-        }
-        title={t("channels.telegram.disconnectTitle", { name })}
-        description={
-          t("channels.telegram.disconnectBody") +
-          " " +
-          t("channels.affected", {
-            name:
-              "\u2068" +
-              (agentName ?? t("channels.whatsapp.unknownAgent")) +
-              "\u2069",
-          })
-        }
-        confirmLabel={t("channels.telegram.disconnect")}
-        destructive
-        pending={disconnect.isPending}
-        onConfirm={() =>
-          disconnect.mutate({ organizationId, channelId: bot.id })
-        }
-      />
-    </li>
+            <bdi dir="ltr">{name}</bdi>
+          </a>
+        ) : (
+          <bdi>{name}</bdi>
+        )}
+      </div>
+      <AgentAndState agentName={agentName} state={state}>
+        {!isReceiving
+          ? t("channels.telegram.notReceiving")
+          : bot.status === "connected"
+            ? t("channels.status.connected")
+            : t("channels.telegram.pending")}
+      </AgentAndState>
+      <RecordActions className="max-md:row-span-2">
+        <DisconnectMenu
+          name={name}
+          agentName={agentName}
+          label={t("channels.telegram.disconnect")}
+          title={t("channels.telegram.disconnectTitle", { name })}
+          body={t("channels.telegram.disconnectBody")}
+          isPending={disconnect.isPending}
+          onConfirm={() =>
+            disconnect.mutate({ organizationId, channelId: bot.id })
+          }
+        />
+      </RecordActions>
+      <AgentNotLive agents={agents} agentId={bot.agentId} kind="messages" />
+    </RecordRow>
+  );
+}
+
+/** Its words come from the sentence around it. */
+function BotFatherLink({ children }: { children?: React.ReactNode }) {
+  return (
+    <a
+      href="https://t.me/BotFather"
+      target="_blank"
+      rel="noopener noreferrer"
+      dir="ltr"
+      className="text-foreground inline-block underline underline-offset-4"
+    >
+      {children}
+    </a>
   );
 }

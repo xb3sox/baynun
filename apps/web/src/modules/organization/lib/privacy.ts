@@ -12,10 +12,11 @@ import { RecordsApiError, unwrap } from "~/modules/common/records/errors";
 const KEY = "privacy";
 
 /**
- * The retention choices: keep conversations (null) or one of the API's
- * windows in days (`RETENTION_DAY_OPTIONS`; the API refuses any other).
+ * The retention choices, shortest first: one of the API's windows in days
+ * (`RETENTION_DAY_OPTIONS`; the API refuses any other), or keep conversations
+ * (null).
  */
-export const RETENTION_OPTIONS = [null, 90, 180, 365] as const;
+export const RETENTION_OPTIONS = [90, 180, 365, null] as const;
 
 export type RetentionChoice = (typeof RETENTION_OPTIONS)[number];
 

@@ -70,22 +70,33 @@ test("owner connects a sandbox WhatsApp number, sees the one-time token, and dis
     await expect(
       page.getByRole("heading", { level: 1, name: "Channels" }),
     ).toBeVisible();
-    await expect(page.getByText("No WhatsApp connection yet")).toBeVisible();
-    await expect(
-      page.getByText("WhatsApp setup is manual").first(),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Open Deploy tab for Channels Bot" }),
-    ).toBeVisible();
-
+    // The list shows every channel; each opens on its own page, with focus
+    // on it, and the back link returns to the same row.
     const directory = page.getByRole("navigation", {
       name: "Jump to a channel",
     });
     await expect(directory.getByRole("link")).toHaveCount(8);
+    const back = page
+      .locator('[id^="channel-"]')
+      .getByRole("link", { name: "Channels", exact: true });
+
+    await directory.locator('a[href="#channel-website"]').click();
+    await expect(page.locator("#channel-website")).toBeFocused();
+    await expect(
+      page.getByRole("link", { name: "Open Deploy tab for Channels Bot" }),
+    ).toBeVisible();
+    await back.click();
+    await expect(directory.locator('a[href="#channel-website"]')).toBeFocused();
+
     await directory.locator('a[href="#channel-email"]').click();
     await expect(page.locator("#channel-email")).toBeFocused();
+    await back.click();
     await directory.locator('a[href="#channel-whatsapp"]').click();
     await expect(page.locator("#channel-whatsapp")).toBeFocused();
+    await expect(page.getByText("No WhatsApp connection yet")).toBeVisible();
+    await expect(
+      page.getByText("WhatsApp setup is manual").first(),
+    ).toBeVisible();
 
     // Connect a sandbox number with obviously fake credentials.
     await page.getByRole("link", { name: "Connect WhatsApp" }).first().click();
@@ -118,7 +129,7 @@ test("owner connects a sandbox WhatsApp number, sees the one-time token, and dis
     await expect(
       sheet.getByText("/api/whatsapp/webhook", { exact: false }).first(),
     ).toBeVisible();
-    await expect(sheet.getByText("You will not see this again")).toBeVisible();
+    await expect(sheet.getByText("Shown only once")).toBeVisible();
     const token =
       (await sheet.getByLabel("Verify token", { exact: true }).textContent()) ??
       "";
@@ -141,9 +152,18 @@ test("owner connects a sandbox WhatsApp number, sees the one-time token, and dis
     const { simulatorEnabled } = (await flag.json()) as {
       simulatorEnabled: boolean;
     };
+    const testView = page
+      .getByRole("navigation", { name: "WhatsApp sections" })
+      .getByRole("link", { name: "Test", exact: true });
     if (simulatorEnabled) {
+      await testView.click();
       await expect(page.getByText("WhatsApp simulator")).toBeVisible();
+      await page
+        .getByRole("navigation", { name: "WhatsApp sections" })
+        .getByRole("link", { name: "Numbers", exact: true })
+        .click();
     } else {
+      await expect(testView).toHaveCount(0);
       await expect(page.getByText("WhatsApp simulator")).toHaveCount(0);
     }
     await expect(page.locator("body")).not.toContainText(token.trim());
@@ -199,10 +219,10 @@ test("owner connects a sandbox WhatsApp number, sees the one-time token, and dis
     const agentLink = page.getByRole("link", { name: /Channels Bot/ }).first();
     await expect(agentLink).toBeVisible();
     await agentLink.click();
-    // The publish group opens the agent’s deployment page.
+    // The last tab opens the agent’s deployment page.
     await page
       .getByRole("navigation", { name: "Agent sections" })
-      .getByRole("link", { name: "Publish", exact: true })
+      .getByRole("link", { name: "Deploy", exact: true })
       .click();
     await expect(page).toHaveURL(/\/deploy$/);
     // Deploy is a stepper: pick WhatsApp to see its connected numbers.
@@ -265,7 +285,7 @@ test("simulator sends a fake inbound message when the API reports it available",
     );
     expect(connection.status()).toBe(201);
 
-    await page.goto(localized(routes.channels));
+    await page.goto(`${localized(routes.channels)}?view=test#channel-whatsapp`);
     await expect(page.getByText("WhatsApp simulator")).toBeVisible();
     await expect(page.getByText("Test tool")).toBeVisible();
     await page.getByLabel("Message").fill("What are your opening hours?");
@@ -299,13 +319,26 @@ test("WhatsApp shows as coming soon and cannot be connected while its flag is of
       {
         locale: "en",
         soon: "Coming soon",
-        body: "WhatsApp is coming soon.",
+        body: "Until then, your agent answers on your other channels.",
       },
-      { locale: "ar", soon: "قريبًا", body: "واتساب قريبًا." },
+      {
+        locale: "ar",
+        soon: "قريبًا",
+        body: "حتى ذلك الوقت، يرد وكيلك على قنواتك الأخرى.",
+      },
     ]) {
       await page.goto(localized(routes.channels, locale));
-      await expect(page.getByText(soon, { exact: true })).toBeVisible();
+      const link = page.locator('a[href="#channel-whatsapp"]');
+      await expect(
+        page
+          .getByRole("listitem")
+          .filter({ has: link })
+          .getByText(soon, { exact: true }),
+      ).toBeVisible();
+      await link.click();
+      // Its own page first: the list behind it says "soon" several times.
       await expect(page.getByText(body, { exact: false })).toBeVisible();
+      await expect(page.getByText(soon, { exact: true })).toBeVisible();
     }
     await expect(
       page.getByRole("link", { name: /Connect WhatsApp|اربط واتساب/ }),
@@ -359,6 +392,11 @@ for (const locale of ["ar", "en"] as const) {
           },
         }),
       );
+      await page.route(`${api}/contacts?*segmentId=renewals*`, (route) =>
+        route.fulfill({
+          json: { contacts: [{ id: "one" }, { id: "two" }], nextCursor: null },
+        }),
+      );
       await page.route(`${api}/channels/telegram/bots`, (route) =>
         route.fulfill({
           json: {
@@ -366,6 +404,8 @@ for (const locale of ["ar", "en"] as const) {
           },
         }),
       );
+      const name = locale === "ar" ? "مكالمة التجديد" : "Renewal call";
+      const goal = locale === "ar" ? "حجز مكالمة" : "Book a call";
       // No real segment, bot or delivery. Capture the final request in the browser.
       await page.route(`${api}/missions`, async (route) => {
         if (route.request().method() === "POST") {
@@ -376,43 +416,112 @@ for (const locale of ["ar", "en"] as const) {
           });
         } else await route.fulfill({ json: { missions: [] } });
       });
+      await page.route(`${api}/missions/demo/contacts*`, (route) =>
+        route.fulfill({ json: { contacts: [] } }),
+      );
+      await page.route(`${api}/missions/demo`, (route) =>
+        route.fulfill({
+          json: {
+            mission: {
+              id: "demo",
+              name,
+              goal,
+              status: "running",
+              statusReason: null,
+              channel: "telegram",
+              channelId: "bot",
+              connectionId: null,
+              templateId: null,
+              templateName: null,
+              templateLanguage: null,
+              parameters: [],
+              message: edited,
+              segmentId: "renewals",
+              segmentName: segment,
+              maxAttempts: 3,
+              followUpAfterHours: 48,
+              approval: "ai_drafts",
+              quietHours: { start: 21, end: 9 },
+              timezone: "Asia/Riyadh",
+              startedAt: "2026-01-02T00:00:00Z",
+              completedAt: null,
+              createdAt: "2026-01-02T00:00:00Z",
+              stats: {
+                contacts: 2,
+                active: 2,
+                awaitingApproval: 0,
+                goalReached: 0,
+                declined: 0,
+                optedOut: 0,
+                limitReached: 0,
+                stopped: 0,
+                skipped: 0,
+                messagesSent: 0,
+              },
+            },
+          },
+        }),
+      );
       await page.goto(localized(routes.missions, locale));
       await page.getByRole("button", { name: t("missions.new") }).click();
-      await page
-        .getByLabel(t("missions.fields.name"))
-        .fill(locale === "ar" ? "مكالمة التجديد" : "Renewal call");
+      await expect(page).toHaveURL(
+        new RegExp(`${localized(routes.newMission, locale)}$`),
+        { timeout: 20_000 },
+      );
+
+      const next = page.getByRole("button", {
+        name: t("missions.steps.continue"),
+      });
+      const question = (
+        step: "goal" | "who" | "message" | "followUps" | "review",
+      ) =>
+        page.getByRole("heading", {
+          level: 2,
+          name: t(`missions.steps.${step}.title`),
+        });
+
+      await expect(question("goal")).toBeVisible();
       await page
         .getByLabel(t("missions.fields.goal"), { exact: true })
-        .fill(locale === "ar" ? "حجز مكالمة" : "Book a call");
-      const channel = page.getByRole("combobox", {
-        name: t("missions.fields.channel"),
-        exact: true,
-      });
-      const telegram = t("missions.fields.channelOptions.telegram");
-      await channel.click();
-      await page.getByRole("option", { name: telegram }).click();
-      await expect(channel).toContainText(telegram);
-      const message = page.getByLabel(t("missions.fields.message"), {
-        exact: true,
-      });
-      await message.fill(greeting);
+        .fill(goal);
+      await page.getByLabel(t("missions.fields.name")).fill(name);
+      await next.click();
+
+      await expect(question("who")).toBeFocused();
       const segments = page.getByRole("combobox", {
         name: t("missions.fields.segment"),
       });
       await segments.click();
       await page.getByRole("option", { name: segment }).click();
       await expect(segments).toContainText(segment);
-      const review = page.getByRole("button", {
-        name: t("missions.review.title"),
+      await next.click();
+
+      await expect(question("message")).toBeFocused();
+      const telegram = page.getByRole("radio", {
+        name: t("missions.fields.channelOptions.telegram"),
       });
-      await review.click();
-      const dialog = page.getByRole("dialog", {
-        name: t("missions.review.title"),
+      await telegram.click();
+      await expect(telegram).toBeChecked();
+      const message = page.getByLabel(t("missions.fields.message"), {
+        exact: true,
       });
-      await expect(dialog).toContainText(segment);
-      await expect(dialog).toContainText("@store");
-      await expect(dialog).toContainText(greeting);
-      await expect(dialog).toContainText("21:00");
+      await message.fill(greeting);
+      await next.click();
+
+      await expect(question("followUps")).toBeFocused();
+      await next.click();
+
+      // Everything that was chosen, once more, before anything is sent.
+      await expect(question("review")).toBeVisible();
+      const answers = page.getByRole("list", {
+        name: t("missions.steps.review.title"),
+      });
+      await expect(answers).toContainText(segment);
+      await expect(answers).toContainText("@store");
+      await expect(answers).toContainText(greeting);
+      await expect(answers).toContainText(
+        locale === "ar" ? /9:00\sم/ : /9:00\sPM/,
+      );
       await testInfo.attach(`mission-review-${locale}.png`, {
         body: await page.screenshot(),
         contentType: "image/png",
@@ -421,17 +530,25 @@ for (const locale of ["ar", "en"] as const) {
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();
       expect.soft(scan.violations).toEqual([]);
-      await dialog
-        .getByRole("button", { name: t("missions.review.edit") })
+      await answers
+        .getByRole("button", {
+          name: `${t("missions.steps.edit")}: ${t("missions.steps.message.label")}`,
+        })
         .click();
-      await expect(review).toBeFocused();
+      await expect(question("message")).toBeFocused();
       await expect(message).toHaveValue(greeting);
       await message.fill(edited);
-      await review.click();
-      await expect(dialog).toContainText(edited);
+      // The other answers still stand, so this leads straight back.
+      await next.click();
+      await expect(question("review")).toBeVisible();
+      await expect(answers).toContainText(edited);
       expect(requests).toEqual([]);
-      await dialog.getByRole("button", { name: t("missions.start") }).click();
-      await expect(dialog).toBeHidden();
+      await page.getByRole("button", { name: t("missions.start") }).click();
+      await expect(page).toHaveURL(
+        new RegExp(`${localized(routes.mission("demo"), locale)}$`),
+        { timeout: 20_000 },
+      );
+      await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
       expect(requests).toEqual([
         expect.objectContaining({
           channel: "telegram",

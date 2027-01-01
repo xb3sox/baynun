@@ -32,3 +32,19 @@ export const textOn = (brand: string): string =>
   contrastRatio(brand, LIGHT_TEXT) >= contrastRatio(brand, DARK_TEXT)
     ? LIGHT_TEXT
     : DARK_TEXT;
+
+/**
+ * A customer's brand colour as a fill with text on it. Where white or ink
+ * reads on it (WCAG AA, 4.5:1) it stays exactly as chosen. A few mid-tones
+ * carry neither: those get 6% darker, which is enough for all of them.
+ */
+export const brandFill = (brand: string): string =>
+  contrastRatio(brand, textOn(brand)) >= 4.5
+    ? brand
+    : `#${[1, 3, 5]
+        .map((at) =>
+          Math.round(Number.parseInt(brand.slice(at, at + 2), 16) * 0.94)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("")}`;

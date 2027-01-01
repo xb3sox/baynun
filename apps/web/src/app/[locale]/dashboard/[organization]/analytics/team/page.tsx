@@ -1,9 +1,7 @@
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 
 import { getOrganization } from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
-import { TeamPerformanceSkeleton } from "~/modules/analytics/components/analytics-skeleton";
 import { TeamPerformanceView } from "~/modules/analytics/components/team-performance-view";
 
 export const generateMetadata = getMetadata({
@@ -28,18 +26,14 @@ export default async function TeamPerformancePage({
   const [{ organization }, query] = await Promise.all([params, searchParams]);
   const activeOrganization = await getOrganization({ slug: organization });
   if (!activeOrganization) return notFound();
-  // Days in the workspace's time zone; the API checks them.
-  const from = first(query.from);
-  const to = first(query.to);
 
+  // Days in the workspace's time zone; the view and the API check them.
   return (
-    <Suspense key={`${from}:${to}`} fallback={<TeamPerformanceSkeleton />}>
-      <TeamPerformanceView
-        slug={organization}
-        organizationId={activeOrganization.id}
-        from={from}
-        to={to}
-      />
-    </Suspense>
+    <TeamPerformanceView
+      slug={organization}
+      organizationId={activeOrganization.id}
+      from={first(query.from)}
+      to={first(query.to)}
+    />
   );
 }

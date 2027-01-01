@@ -1,0 +1,378 @@
+/* The public pricing page. Colours and sizes come from the website's own
+   `site.module.css`. The dashboard's plan picker does not use this file. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+}
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-inline: var(--in);
+  padding-block-end: 56px;
+}
+.switch {
+  display: flex;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--box);
+}
+.switch > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 18px;
+  border-radius: 99px;
+  color: var(--mid);
+  font-size: var(--t2);
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+}
+.switch > :hover {
+  color: var(--ink);
+}
+.switch > :is([aria-pressed="true"], [aria-current]) {
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--edge);
+  color: var(--ink);
+}
+.switch > :focus-visible {
+  border-radius: 99px;
+}
+[data-period="month"] .year,
+[data-period="year"] .month {
+  display: none;
+}
+
+/* The columns ask how much text fits, so they also stack for a reader who
+   makes only the text larger. */
+.room {
+  container-type: inline-size;
+}
+.plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--line);
+}
+.plan {
+  display: grid;
+  grid-row: span 5;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  justify-items: start;
+  row-gap: 0;
+  padding: 30px var(--in) 36px;
+}
+.plan + .plan {
+  border-inline-start: 1px solid var(--line);
+}
+.plan h2 {
+  margin-block-end: 5px;
+  font-size: 19px;
+  font-weight: 700;
+}
+[lang="en"] .plan h2 {
+  font-weight: 500;
+}
+/* The plan we recommend stands on its own ground. */
+.best {
+  background: var(--box);
+}
+.plan em {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 12px 3px;
+  border-radius: 99px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--edge);
+  color: var(--brand);
+  font-size: var(--t2);
+  font-style: normal;
+  font-weight: 400;
+}
+.who {
+  color: var(--mid);
+  font-size: var(--t2);
+  line-height: 1.65;
+  text-wrap: balance;
+}
+.price {
+  padding-block: 14px 22px;
+}
+.num {
+  font: 500 60px/1.35 var(--head);
+}
+[lang="en"] .num {
+  font-size: 52px;
+  letter-spacing: -0.02em;
+}
+.num small {
+  color: var(--soft);
+  font: 400 var(--t3) / 1.5 var(--body);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.small {
+  color: var(--soft);
+  font-size: var(--t2);
+  line-height: 1.7;
+}
+.founding {
+  color: var(--ink);
+}
+.founding a {
+  text-decoration: underline 1px;
+  text-underline-offset: 5px;
+}
+.founding a:hover {
+  text-decoration-thickness: 2px;
+}
+.founding::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+  background: var(--honey);
+  vertical-align: 0.12em;
+}
+.action {
+  min-width: 160px;
+}
+.gets {
+  padding-block-start: 24px;
+  line-height: 1.95;
+}
+
+.every {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  padding: 20px var(--in);
+  border-block-end: 1px solid var(--line);
+  font-size: var(--t2);
+}
+.every p {
+  font-weight: 700;
+}
+[lang="en"] .every p {
+  font-weight: 500;
+}
+.every ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  color: var(--mid);
+}
+.every li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:is(.every, .table) svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--brand);
+}
+.fine {
+  display: grid;
+  gap: 3px;
+  padding: 22px var(--in) 56px;
+  color: var(--soft);
+  font-size: var(--t2);
+  line-height: 1.65;
+}
+
+.offer {
+  scroll-margin-block-start: calc(
+    var(--bar) + var(--banner-height, 0px) + 32px
+  );
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 24px 56px;
+  margin: 0 var(--g) var(--g);
+  padding: 34px 34px 38px;
+  border-radius: var(--r);
+  background: var(--box);
+}
+.offer p {
+  max-width: 72ch;
+  text-wrap: pretty;
+}
+.offer h2 {
+  margin-block-end: 8px;
+  font: 500 26px/1.45 var(--head);
+  text-wrap: balance;
+}
+[lang="en"] .offer h2 {
+  font-size: 25px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+.offer p {
+  color: var(--mid);
+  font-size: var(--t2);
+}
+.offer p + p {
+  margin-block-start: 6px;
+}
+
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  line-height: 1.5;
+}
+.table tr {
+  border-block-end: 1px solid var(--line);
+}
+.table th {
+  padding-block: 14px;
+  font-weight: 400;
+  text-align: start;
+  overflow-wrap: break-word;
+}
+.table :is(td, thead th:not(:first-child)) {
+  padding-inline: 4px;
+  text-align: center;
+}
+.table td {
+  font-variant-numeric: tabular-nums;
+}
+.table thead th {
+  padding-block-start: 0;
+  font-weight: 700;
+}
+[lang="en"] .table thead th {
+  font-weight: 500;
+}
+.table th:first-child {
+  width: 40%;
+  padding-inline-end: 12px;
+}
+.table svg {
+  margin-inline: auto;
+}
+/* Not included: a short quiet line, read out as words. */
+.table i {
+  display: block;
+  width: 10px;
+  margin-inline: auto;
+  border-block-start: 1.5px solid var(--field);
+}
+
+.ask {
+  display: grid;
+  justify-items: start;
+  gap: 26px;
+}
+.ask p {
+  color: var(--mid);
+  font-size: var(--say);
+}
+
+@media (max-width: 1239px) {
+  .num {
+    font-size: 50px;
+  }
+  [lang="en"] .num {
+    font-size: 40px;
+  }
+  .plan {
+    padding-inline: 20px;
+  }
+}
+@media (max-width: 999px) {
+  .switches {
+    padding-block-end: 36px;
+  }
+  .num {
+    font-size: 38px;
+  }
+  [lang="en"] .num {
+    font-size: 32px;
+  }
+  .action {
+    min-width: 124px;
+    min-height: 48px;
+    padding-inline: 16px;
+  }
+  .fine {
+    padding-block-end: 36px;
+  }
+  .offer {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    padding: 24px 20px 26px;
+  }
+}
+@media (max-width: 599px) {
+  .switches {
+    width: 100%;
+  }
+  .switch {
+    width: 100%;
+  }
+  .switch > * {
+    flex: 1 1 auto;
+    padding-inline: 12px;
+  }
+  .every ul {
+    display: grid;
+  }
+  .table {
+    font-size: var(--t2);
+  }
+}
+@container (max-width: 56em) {
+  .plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plan {
+    grid-row: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: none;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 22px var(--in) 24px;
+  }
+  .plan + .plan {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+  }
+  .plan > :is(h2, .who, .gets) {
+    grid-column: 1 / -1;
+  }
+  .price {
+    padding-block: 0;
+  }
+  .gets {
+    padding-block-start: 10px;
+    color: var(--mid);
+    font-size: var(--t2);
+  }
+}
+/* A phone at 320, or a page read at twice its size: the button goes under. */
+@container (max-width: 21.4em) {
+  .plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .action {
+    margin-block: 6px;
+  }
+}
+/* The plan names stay whole above their columns. */
+@media (max-width: 359px) {
+  .table thead th {
+    padding-inline: 0;
+    font-size: 13px;
+  }
+}

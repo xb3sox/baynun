@@ -7,6 +7,7 @@ import { STRINGS } from "../../widget/src/i18n";
 import { localized } from "../constants";
 import { deleteOrganization } from "../helpers/organization";
 import { isAbortFailure, watchPageHealth } from "../helpers/page-health";
+import { answerNoWebsite } from "../helpers/setup";
 import { rawKeyPattern, translator } from "../helpers/translations";
 
 import type { Page, Request, Response } from "@playwright/test";
@@ -251,6 +252,7 @@ for (const locale of ["ar", "en"] as const) {
       // ── 2. Create an agent ──
       await page.goto(localized(routes.agents.new, locale));
       await expectLocale(page, locale);
+      await answerNoWebsite(page, t);
       const agentName = locale === "ar" ? "مساعد العيادة" : "Clinic assistant";
       // A name typed before React hydrates the form is reset on hydration,
       // and the submit then fails on an empty name. WebKit hydrates later
@@ -355,7 +357,7 @@ for (const locale of ["ar", "en"] as const) {
       expect((await published).ok()).toBe(true);
       await expect(page.getByText(t("agents.releasePublished"))).toBeVisible();
       await expect(review).toBeHidden();
-      // The review summary can also say "Live". Verify the agent badge (#241).
+      // The review summary can also say "Published". Verify the agent badge (#241).
       const status = page.locator(
         '[data-slot="page-header"] [data-slot="badge"]',
       );
@@ -384,8 +386,15 @@ for (const locale of ["ar", "en"] as const) {
         page.getByText(t("agents.deploy.domainAdded")),
       ).toBeVisible();
       await expect(page.getByText(hostName, { exact: true })).toBeVisible();
-      // The Website channel is picked by default; its HTML guide holds the
-      // embed code.
+      // The Website channel is picked by default; the code shows once the
+      // platform is chosen.
+      await page.getByLabel(t("agents.deploy.platform")).click();
+      await page
+        .getByRole("option", {
+          name: t("agents.deploy.guides.html.name"),
+          exact: true,
+        })
+        .click();
       const snippet = await page
         .getByLabel(
           t("agents.deploy.guideSnippetLabel", {
@@ -466,7 +475,7 @@ for (const locale of ["ar", "en"] as const) {
       await expect(askForPerson).toBeVisible();
       await expect(askForPerson).toBeInViewport();
       await input.focus();
-      await v.keyboard.press("Shift+Tab");
+      await v.keyboard.press("Tab");
       await expect(askForPerson).toBeFocused();
       const escalated = v.waitForResponse(
         (res) =>
@@ -499,7 +508,7 @@ for (const locale of ["ar", "en"] as const) {
       await row.click();
       await expect(page).toHaveURL(new RegExp(`/inbox/${conversationId}$`));
       await expect(
-        page.getByText(t("inbox.systemEvents.handoff")),
+        page.getByText(t("inbox.reason.user_request")),
       ).toBeVisible();
       await expect(
         page.getByRole("log").getByText(knowledge.question),
@@ -547,10 +556,9 @@ for (const locale of ["ar", "en"] as const) {
       // ── 6. The lead is in Leads ──
       await page.goto(localized(routes.leads, locale));
       await expectLocale(page, locale);
-      // The table at this width (the phone list is hidden).
       const leadRow = page
-        .getByRole("table", { name: t("leads.tableLabel") })
-        .getByRole("row")
+        .getByRole("list", { name: t("leads.listLabel") })
+        .getByRole("listitem")
         .filter({ has: page.getByRole("link", { name: lead.name }) });
       await expect(leadRow).toBeVisible();
       await expect(leadRow).toContainText(lead.email);
@@ -561,7 +569,10 @@ for (const locale of ["ar", "en"] as const) {
         localized(routes.inbox.conversation(conversationId), locale),
       );
       await actions
-        .getByRole("button", { name: t("inbox.actions.resolve") })
+        .getByRole("button", { name: t("inbox.actions.more") })
+        .click();
+      await page
+        .getByRole("menuitem", { name: t("inbox.actions.resolve") })
         .click();
       await expect(
         page.getByRole("heading", {
@@ -648,8 +659,8 @@ test("a handoff with an email appears in Leads", async ({ page }) => {
     const t = translator("en");
     await expect(
       page
-        .getByRole("table", { name: t("leads.tableLabel") })
-        .getByRole("row")
+        .getByRole("list", { name: t("leads.listLabel") })
+        .getByRole("listitem")
         .filter({ has: page.getByRole("link", { name: "Huda" }) }),
     ).toContainText("handoff-lead@example.com");
   } finally {
@@ -691,9 +702,14 @@ test("mobile review identifies live and draft versions and rejects a concurrent 
     await expect(dialog).toContainText(
       t("agents.review.version", { number: 2 }),
     );
-    await expect(dialog).toContainText(
-      t("agents.review.changes", { fields: t("agents.review.instructions") }),
-    );
+    // The instructions are the only thing that changed: one row, and it opens.
+    const changes = dialog.getByRole("list", {
+      name: t("agents.review.changedSince", { number: 1 }),
+    });
+    await expect(changes.getByRole("listitem")).toHaveCount(1);
+    await expect(
+      changes.getByRole("button", { name: t("agents.review.instructions") }),
+    ).toBeVisible();
     const publish = dialog.getByRole("button", { name: t("agents.publish") });
     await expect(publish).toBeEnabled();
     await expect

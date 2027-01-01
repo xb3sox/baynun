@@ -117,12 +117,13 @@ describe("EraseContact", () => {
     contact:
       | typeof CONTACT
       | (Omit<typeof CONTACT, "name"> & { name: null }) = CONTACT,
+    props: Partial<React.ComponentProps<typeof EraseContact>> = {},
   ) => {
     state.role = role;
     await act(async () =>
       root.render(
         <QueryClientProvider client={new QueryClient()}>
-          <EraseContact organizationId="org-1" contact={contact} />
+          <EraseContact organizationId="org-1" contact={contact} {...props} />
         </QueryClientProvider>,
       ),
     );
@@ -187,6 +188,36 @@ describe("EraseContact", () => {
       );
     },
   );
+
+  it("leaves the way back to its caller, from the caller's own button", async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({
+        contactId: "contact-1",
+        alreadyErased: true,
+        erased: null,
+      }),
+    );
+    const onErased = vi.fn<() => void>();
+    await render("owner", CONTACT, {
+      onErased,
+      trigger: <button type="button">{"Erase this one"}</button>,
+    });
+    expect(button("inbox.contact.erase.open", host)).toBeUndefined();
+
+    await act(async () => button("Erase this one", host)?.click());
+    await type("Sara Ahmed");
+    await act(async () => button("inbox.contact.erase.confirm")?.click());
+
+    await vi.waitFor(() => expect(onErased).toHaveBeenCalledOnce());
+    expect(state.replace).not.toHaveBeenCalled();
+  });
+
+  it("stays hidden from a member with a custom button", async () => {
+    await render("member", CONTACT, {
+      trigger: <button type="button">{"Erase this one"}</button>,
+    });
+    expect(button("Erase this one", host)).toBeUndefined();
+  });
 
   it("asks for the phone number when the contact has no name", async () => {
     await render("admin", { ...CONTACT, name: null });

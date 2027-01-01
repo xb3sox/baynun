@@ -12,7 +12,7 @@ vi.mock("~/lib/content-locales", () => ({ getContentLocales: () => [] }));
 vi.mock("~/lib/metadata", () => ({ getMetadata: () => () => ({}) }));
 vi.mock("~/lib/i18n", () => ({ getTranslation: vi.fn<() => void>() }));
 vi.mock("~/modules/common/mdx", () => ({ Mdx: () => null }));
-vi.mock("~/modules/marketing/layout/section", () => ({}));
+vi.mock("~/modules/marketing/layout/page", () => ({}));
 
 const published = getContentItems({ collection: CollectionType.LEGAL }).items;
 const slugs = [...new Set(published.map(({ slug }) => slug))];

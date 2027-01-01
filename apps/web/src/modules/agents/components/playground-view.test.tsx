@@ -19,6 +19,9 @@ vi.mock("@workspace/i18n", () => ({
 vi.mock("~/modules/organization/hooks/use-active-organization", () => ({
   useActiveOrganization: () => ({ activeOrganization: { id: "org" } }),
 }));
+vi.mock("~/modules/organization/hooks/use-permission", () => ({
+  usePermission: () => ({ allowed: true, isLoading: false }),
+}));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: ({ queryKey }: { queryKey: readonly string[] }) => ({
     data: queryKey.includes("versions")
@@ -37,6 +40,7 @@ vi.mock("../hooks/use-api-error-text", () => ({
   useApiErrorText: () => String,
 }));
 vi.mock("./knowledge-qa-tab", () => ({ KnowledgeQaTab: () => null }));
+vi.mock("./agent-health-group", () => ({ AgentHealthGroup: () => null }));
 vi.mock("./chat-message", () => ({
   ChatMessage: ({ text }: { text: string }) => <p>{text}</p>,
   ChatReplyAnnouncer: () => null,
@@ -70,7 +74,7 @@ describe("PlaygroundView, live and draft (#1074)", () => {
     act(() =>
       root.render(
         <NuqsTestingAdapter searchParams={searchParams} hasMemory>
-          <PlaygroundView agentId="agent" suggestions={["Hi"]} withPanel />
+          <PlaygroundView agentId="agent" suggestions={["Hi"]} variant="page" />
         </NuqsTestingAdapter>,
       ),
     );
@@ -231,6 +235,19 @@ describe("PlaygroundView, live and draft (#1074)", () => {
     expect(next.body.conversationId).toBeUndefined();
   });
 
+  it("offers a new chat, and sources, only once there are some", async () => {
+    await visit("");
+    const isShown = (text: string) => host.textContent.includes(text);
+    expect(isShown("agents.dock.newChat")).toBe(false);
+    expect(isShown("agents.citationsHeading")).toBe(false);
+    await askAndRead("live", "Live answer");
+    expect(isShown("agents.dock.newChat")).toBe(true);
+    details[0]!.resolve();
+    await settle();
+    expect(isShown("agents.citationsHeading")).toBe(true);
+    expect(isShown("Old passage")).toBe(true);
+  });
+
   it("keeps the draft conversation on a reload", async () => {
     window.sessionStorage.setItem(DRAFT_KEY, "saved");
     await visit("?draft=true");
@@ -287,7 +304,7 @@ describe("PlaygroundView, live and draft (#1074)", () => {
   });
 
   it.each(["not started", "streaming", "sources loading"])(
-    "'New conversation' drops an earlier answer: %s",
+    "'New chat' drops an earlier answer: %s",
     async (stage) => {
       await visit("");
       const late = await ask();
@@ -302,8 +319,9 @@ describe("PlaygroundView, live and draft (#1074)", () => {
         expect(details).toHaveLength(1);
       }
       const button = [
-        ...host.querySelectorAll<HTMLButtonElement>("aside button"),
-      ].find((item) => item.textContent === "agents.newConversation");
+        ...host.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((item) => item.textContent === "agents.dock.newChat");
+      expect(button).toBeDefined();
       act(() => button?.click());
       await settle();
       // The next question does not wait for the earlier answer to end.
@@ -334,5 +352,37 @@ describe("PlaygroundView, live and draft (#1074)", () => {
     expect(host.querySelector("#playground-aside-draft")).toBeNull();
     expect(host.textContent).toContain("First answer");
     expect(window.sessionStorage.getItem(DRAFT_KEY)).toBe("first");
+  });
+
+  it("follows the version and key it is given beside another page", async () => {
+    const dock = async (version: "live" | "draft", conversationKey: string) => {
+      act(() =>
+        root.render(
+          // The address belongs to the page, not to the chat beside it.
+          <NuqsTestingAdapter searchParams="?draft=true" hasMemory>
+            <PlaygroundView
+              agentId="agent"
+              suggestions={["Hi"]}
+              variant="dock"
+              version={version}
+              conversationKey={conversationKey}
+            />
+          </NuqsTestingAdapter>,
+        ),
+      );
+      await settle();
+    };
+    await dock("live", "dock:1");
+    const live = await askAndRead("first", "First answer");
+    expect(live.body.draft).toBeUndefined();
+    expect(window.sessionStorage.getItem("dock:1")).toBe("first");
+    expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+
+    // A saved change makes a newer version: it gets a conversation of its own.
+    await dock("draft", "dock:2");
+    expect(host.textContent).not.toContain("First answer");
+    const draft = await ask();
+    expect(draft.body.draft).toBe(true);
+    expect(draft.body.conversationId).toBeUndefined();
   });
 });

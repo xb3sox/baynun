@@ -5,15 +5,25 @@ import { pathsConfig } from "~/config/paths";
 import { localized } from "../constants";
 import { watchPageHealth } from "../helpers/page-health";
 
-/** First-visit consent card on the sign-in page (#215, #92). */
+/** First-visit consent card on the sign-in and sign-up pages (#215, #92). */
 
 const viewports = [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
-  // Short and wide: the card and the chat panel share the side column.
-  // Clear of lg (1024px) by more than a scrollbar: WebKit leaves the classic
-  // scrollbar out of media-query width, so at 1024 a scrolling page is < lg.
+  // Short and wide, with no room for the card beside the form.
   { width: 1080, height: 500 },
+] as const;
+
+/**
+ * The chat example stands beside the sign-up form from 1280px, and gives way
+ * to the card in a low window. The sizes keep clear of both limits: WebKit
+ * leaves a classic scrollbar out of the media-query width.
+ */
+const registerViewports = [
+  { width: 1440, height: 900, hasExample: true },
+  { width: 1440, height: 600, hasExample: false },
+  { width: 1080, height: 500, hasExample: false },
+  { width: 390, height: 844, hasExample: false },
 ] as const;
 
 const copy = {
@@ -82,21 +92,45 @@ for (const locale of ["ar", "en"] as const) {
         expect(await intersects(card, page.locator(field))).toBe(false);
       }
 
-      // At lg+ the card sits in the side panel, clear of the chat example;
-      // below lg there is no side panel.
-      const vignette = page.getByTestId("auth-chat-vignette");
-      if (viewport.width >= 1024) {
-        await vignette.scrollIntoViewIfNeeded();
-        await expect(vignette).toBeVisible();
-        expect(await intersects(card, vignette)).toBe(false);
-      } else {
-        await expect(vignette).toBeHidden();
-      }
+      // The chat example belongs to sign-up: nothing competes with the form.
+      await expect(page.getByTestId("auth-chat-vignette")).toBeHidden();
 
       // Reject and accept carry equal weight.
       const reject = page.getByTestId("consent-banner-reject-button");
       const accept = page.getByTestId("consent-banner-accept-button");
       expect(await look(reject)).toEqual(await look(accept));
+
+      expect(health.errors).toEqual([]);
+    });
+  }
+
+  for (const { hasExample, ...viewport } of registerViewports) {
+    test(`${locale} ${viewport.width}x${viewport.height}: consent card stays off the sign-up form and its example`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      const health = watchPageHealth(page);
+      await page.goto(localized(pathsConfig.auth.register, locale));
+
+      const card = page.getByTestId("consent-banner-card");
+      await expect(card).toBeVisible();
+      for (const field of [
+        "#register-email",
+        "#register-password",
+        "#register-heard-from",
+        "#register-form button[type='submit']",
+      ]) {
+        await page.locator(field).scrollIntoViewIfNeeded();
+        expect(await intersects(card, page.locator(field))).toBe(false);
+      }
+
+      const vignette = page.getByTestId("auth-chat-vignette");
+      if (hasExample) {
+        await expect(vignette).toBeVisible();
+        expect(await intersects(card, vignette)).toBe(false);
+      } else {
+        await expect(vignette).toBeHidden();
+      }
 
       expect(health.errors).toEqual([]);
     });

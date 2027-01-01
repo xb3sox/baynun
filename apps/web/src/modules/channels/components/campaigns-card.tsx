@@ -24,6 +24,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
 import {
   SettingsCard,
   SettingsCardContent,
@@ -53,7 +54,6 @@ import {
   validateCampaignDraft,
 } from "../lib/campaigns";
 import { useChannelsErrorText } from "../lib/use-channels-error";
-import { ConfirmAction } from "./confirm-action";
 
 import type { Campaign, Connection } from "../lib/api";
 import type {
@@ -679,7 +679,7 @@ function CampaignRow({
           ) : null}
         </div>
         {canCancelCampaign(status) ? (
-          <ConfirmAction
+          <ConfirmDialog
             trigger={
               <Button
                 type="button"

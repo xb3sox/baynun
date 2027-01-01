@@ -1,3 +1,3 @@
 "use client";
 
-export { SegmentError as default } from "~/modules/common/states/segment-error";
+export { AnalyticsPageError as default } from "~/modules/analytics/components/analytics-page-error";

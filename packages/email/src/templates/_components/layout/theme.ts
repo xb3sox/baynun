@@ -1,51 +1,18 @@
 import { formatHex, oklch } from "culori";
 
 import { mapValues } from "@workspace/shared/utils";
-import { ThemeMode } from "@workspace/ui";
+import { themes, ThemeMode } from "@workspace/ui";
 
 interface Typography {
   fontSize: Record<string, [size: string, lineHeight: string]>;
   fontWeight: Record<string, string>;
 }
 
-/**
- * The colours emails use, as OKLCH. They are the emails' own: the app's shared
- * theme still has the look before this one.
- */
-const palette = {
-  [ThemeMode.LIGHT]: {
-    background: [0.9913, 0.0013, 286.4],
-    foreground: [0.2069, 0.0098, 285.5],
-    card: [1, 0, 0],
-    "card-foreground": [0.2069, 0.0098, 285.5],
-    primary: [0.4351, 0.2086, 275.2],
-    "primary-foreground": [1, 0, 0],
-    secondary: [0.959, 0.004, 286.3],
-    muted: [0.968, 0.004, 286.3],
-    "muted-foreground": [0.4924, 0.0191, 281.9],
-    destructive: [0.5245, 0.1911, 24.6],
-    "destructive-foreground": [1, 0, 0],
-    border: [0.9264, 0.0067, 286.3],
-  },
-  [ThemeMode.DARK]: {
-    background: [0.179, 0.0061, 285.8],
-    foreground: [0.962, 0.004, 286.3],
-    card: [0.2156, 0.0097, 285.6],
-    "card-foreground": [0.962, 0.004, 286.3],
-    primary: [0.7228, 0.1489, 283.3],
-    "primary-foreground": [0.2042, 0.0939, 277.5],
-    secondary: [0.2716, 0.0129, 285.5],
-    muted: [0.2334, 0.0115, 285.5],
-    "muted-foreground": [0.7249, 0.0173, 282.2],
-    destructive: [0.7945, 0.1181, 23.8],
-    "destructive-foreground": [0.2404, 0.0727, 25.5],
-    border: [0.2883, 0.0145, 285.5],
-  },
-} as const;
-
+// One theme only. Reading it directly (not via env.EMAIL_THEME) keeps a stale or
+// unvalidated value from crashing every email at import.
 const hex = (mode: "light" | "dark") =>
-  mapValues(palette[mode], ([l, c, h]) =>
-    formatHex(oklch({ mode: "oklch", l, c, h })),
+  mapValues(themes.baynun[mode], ([l, c, h, alpha]) =>
+    formatHex(oklch({ mode: "oklch", l, c, h, alpha })),
   );
 
 /** Tailwind colours, written inline: every client shows these. */

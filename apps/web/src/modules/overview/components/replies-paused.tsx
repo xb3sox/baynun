@@ -1,6 +1,4 @@
 import { formatDate } from "@workspace/i18n";
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
-import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { TurboLink } from "~/modules/common/turbo-link";
@@ -26,31 +24,31 @@ export function RepliesPaused({
   if (!paused) return null;
   return (
     // Part of the page, not an interruption: no `alert` role.
-    <Alert
-      role="region"
+    <section
       aria-labelledby="replies-paused"
       data-testid="home-replies-paused"
+      className="border-destructive/25 bg-destructive/5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-4 py-3 text-sm md:px-5"
     >
-      <Icons.TriangleAlert aria-hidden className="!text-warning" />
-      <AlertTitle className="line-clamp-none">
-        <h2 id="replies-paused">{t(`home.paused.${paused}.title`)}</h2>
-      </AlertTitle>
-      <AlertDescription>
-        <p>
+      <Icons.TriangleAlert
+        aria-hidden
+        className="text-destructive mt-0.5 size-4 shrink-0 self-start"
+      />
+      <div className="min-w-0 flex-1">
+        <h2 id="replies-paused" className="font-medium">
+          {t(`home.paused.${paused}.title`)}
+        </h2>
+        <p className="text-pretty">
           {t(`home.paused.${paused}.body`, {
             date: formatDate(resetsAt, locale, "UTC"),
           })}
         </p>
-        <Button
-          size="sm"
-          variant="outline"
-          className="mt-2"
-          nativeButton={false}
-          render={<TurboLink href={billingHref} />}
-        >
-          {t("home.paused.action")}
-        </Button>
-      </AlertDescription>
-    </Alert>
+      </div>
+      <TurboLink
+        href={billingHref}
+        className="focus-visible:outline-ring flex min-h-9 items-center rounded-md font-medium underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid max-md:min-h-11"
+      >
+        {t("home.paused.action")}
+      </TurboLink>
+    </section>
   );
 }

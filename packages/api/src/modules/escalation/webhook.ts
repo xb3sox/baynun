@@ -31,6 +31,9 @@ import { pushAgentReply, storeAgentReply } from "./agent-reply";
 import { createChatwootEscalationAdapter } from "./chatwoot-adapter";
 import { HandoffTransitionError, transitionConversation } from "./handoff";
 import { helpdeskWebhookRouter } from "./helpdesk-webhook";
+import { renderUnsubscribePage } from "./unsubscribe-page";
+
+import type { Context } from "hono";
 
 const chatwootStatusSchema = z.enum(["open", "resolved", "pending", "snoozed"]);
 
@@ -71,15 +74,6 @@ function isSubscribedEmail(
     escalatedTo.includes("@") &&
     !escalatedTo.endsWith(":unsubscribed"),
   );
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 /**
@@ -153,14 +147,36 @@ export function verifyUnsubscribeToken(
   return isSameToken(signUnsubscribe(legacyKey, conversationId), actual);
 }
 
+/**
+ * The signature covers only the id, so it is checked first: without a valid
+ * link nobody learns whether a conversation exists.
+ */
 async function findUnsubscribableConversation(
   conversationId: string,
   token: string | undefined,
   legacyKey: string,
 ) {
+  if (!verifyUnsubscribeToken(conversationId, token, { legacyKey })) {
+    throw new HttpException(HttpStatusCode.UNAUTHORIZED, {
+      code: "escalation.invalid_unsubscribe_token",
+      message: "Invalid or missing unsubscribe token",
+    });
+  }
+
   const [conv] = await db
-    .select()
+    .select({
+      id: conversation.id,
+      escalatedTo: conversation.escalatedTo,
+      branding: agent.branding,
+    })
     .from(conversation)
+    .leftJoin(
+      agent,
+      and(
+        eq(agent.id, conversation.agentId),
+        eq(agent.workspaceId, conversation.workspaceId),
+      ),
+    )
     .where(eq(conversation.id, conversationId))
     .limit(1);
 
@@ -171,13 +187,6 @@ async function findUnsubscribableConversation(
     });
   }
 
-  if (!verifyUnsubscribeToken(conv.id, token, { legacyKey })) {
-    throw new HttpException(HttpStatusCode.UNAUTHORIZED, {
-      code: "escalation.invalid_unsubscribe_token",
-      message: "Invalid or missing unsubscribe token",
-    });
-  }
-
   return conv;
 }
 
@@ -185,7 +194,7 @@ async function handleUnsubscribe(
   conversationId: string,
   token: string | undefined,
   legacyKey: string,
-): Promise<string> {
+) {
   const conv = await findUnsubscribableConversation(
     conversationId,
     token,
@@ -199,20 +208,28 @@ async function handleUnsubscribe(
       .where(eq(conversation.id, conv.id));
   }
 
-  return conv.id;
+  return conv;
 }
 
 /**
- * GET only asks for confirmation: mail scanners and link previews follow GET
- * links, so only the form's POST unsubscribes (#47).
+ * A person with a dead link gets a page, with the status an API client gets.
+ * Always in the request's language: the conversation's own would tell a
+ * stranger about it.
  */
-function renderUnsubscribeConfirmPage(token: string): string {
-  const action = `?token=${encodeURIComponent(token)}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Unsubscribe</title></head><body><p>Stop email updates for this conversation?</p><form method="post" action="${escapeHtml(action)}"><button type="submit">Unsubscribe</button></form></body></html>`;
+async function invalidLinkPage(
+  error: unknown,
+  c: Context<{ Variables: { locale: string } }>,
+) {
+  const response = await onError(error, c);
+  if (response.status >= HttpStatusCode.INTERNAL_SERVER_ERROR) return response;
+  return new Response(
+    renderUnsubscribePage({ state: "invalid", lang: c.get("locale") }),
+    {
+      status: response.status,
+      headers: { "Content-Type": "text/html; charset=UTF-8" },
+    },
+  );
 }
-
-const UNSUBSCRIBED_PAGE =
-  '<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Unsubscribed</title></head><body><p>You have been unsubscribed from conversation email updates.</p></body></html>';
 
 export function createEscalationRouter(webhookSecret?: string) {
   const activeWebhookSecret =
@@ -236,26 +253,49 @@ export function createEscalationRouter(webhookSecret?: string) {
     .get("/unsubscribe/:conversationId", async (c) => {
       const conversationId = c.req.param("conversationId") ?? "";
       const token = c.req.query("token") ?? "";
-      await findUnsubscribableConversation(
-        conversationId,
-        token,
-        legacyUnsubscribeKey,
-      );
-      return c.html(renderUnsubscribeConfirmPage(token.trim()), 200);
+      try {
+        const { branding } = await findUnsubscribableConversation(
+          conversationId,
+          token,
+          legacyUnsubscribeKey,
+        );
+        return c.html(
+          renderUnsubscribePage({
+            state: "ask",
+            lang: branding?.language ?? c.get("locale"),
+            token: token.trim(),
+          }),
+          200,
+        );
+      } catch (error) {
+        return invalidLinkPage(error, c);
+      }
     })
     .post("/unsubscribe/:conversationId", async (c) => {
       const conversationId = c.req.param("conversationId") ?? "";
       const token = c.req.query("token");
-      const convId = await handleUnsubscribe(
-        conversationId,
-        token,
-        legacyUnsubscribeKey,
-      );
       // The confirm page's form gets a page back; API clients get JSON.
-      if (c.req.header("content-type")?.includes("form")) {
-        return c.html(UNSUBSCRIBED_PAGE, 200);
+      const isForm = c.req.header("content-type")?.includes("form") ?? false;
+      try {
+        const { id, branding } = await handleUnsubscribe(
+          conversationId,
+          token,
+          legacyUnsubscribeKey,
+        );
+        if (isForm) {
+          return c.html(
+            renderUnsubscribePage({
+              state: "unsubscribed",
+              lang: branding?.language ?? c.get("locale"),
+            }),
+            200,
+          );
+        }
+        return c.json({ unsubscribed: true, conversationId: id }, 200);
+      } catch (error) {
+        if (!isForm) throw error;
+        return invalidLinkPage(error, c);
       }
-      return c.json({ unsubscribed: true, conversationId: convId }, 200);
     })
     .post("/webhooks/chatwoot", async (c) => {
       const rawBody = await c.req.text();

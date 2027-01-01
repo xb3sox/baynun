@@ -391,6 +391,41 @@ describe("Issue #89: workspace overview", () => {
     expect(services(after.todayAppointments)).toEqual(["Confirmed today"]);
   }, 60_000);
 
+  it("lists the customers who have waited longest, not the newest five", async () => {
+    const workspaceId = await createOrg(owner, `overview-wait-${RUN_ID}`);
+    const now = new Date();
+    const [bot] = await db
+      .insert(agent)
+      .values({ workspaceId, name: "Wait", slug: `ov-wait-${RUN_ID}` })
+      .returning();
+    // Six customers, one more than Home lists; the first has waited longest.
+    const rows = await db
+      .insert(conversation)
+      .values(
+        [6, 5, 4, 3, 2, 1].map((hours) => ({
+          workspaceId,
+          agentId: bot!.id,
+          visitorId: `v-wait-${hours}`,
+          channel: "widget" as const,
+          status: "waiting" as const,
+          title: `${hours}h`,
+          lastMessageAt: new Date(now.getTime() - hours * 60 * 60 * 1000),
+        })),
+      )
+      .returning({ id: conversation.id });
+    expect(rows).toHaveLength(6);
+
+    const { attention } = await getWorkspaceOverview(workspaceId, 7, now);
+    expect(attention.waiting.count).toBe(6);
+    expect(attention.waiting.items.map((item) => item.title)).toEqual([
+      "6h",
+      "5h",
+      "4h",
+      "3h",
+      "2h",
+    ]);
+  }, 60_000);
+
   it("compares with an earlier period only while its chats are kept (#1177)", async () => {
     const workspaceId = await createOrg(owner, `overview-r-${RUN_ID}`);
     const now = new Date("2030-06-15T12:00:00.000Z");

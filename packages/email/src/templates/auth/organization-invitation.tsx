@@ -21,6 +21,7 @@ type Props = EmailVariables[typeof EmailTemplate.ORGANIZATION_INVITATION] &
 export const OrganizationInvitation = async ({
   url,
   inviter,
+  inviterEmail,
   organization,
   locale,
 }: Props) => {
@@ -29,6 +30,10 @@ export const OrganizationInvitation = async ({
     ns: ["organization", "common"],
   });
   const sender = { inviter: personal(inviter) };
+  // The name is whatever they typed: the address says who it is.
+  const named = {
+    inviter: `${sender.inviter} (${personal(inviterEmail)})`,
+  };
 
   return (
     <Layout
@@ -42,7 +47,7 @@ export const OrganizationInvitation = async ({
         })}
       </Heading>
 
-      <Text>{t("members.invite.email.body", sender)}</Text>
+      <Text>{t("members.invite.email.body", named)}</Text>
 
       <Button href={url}>{t("members.invite.email.cta")}</Button>
       <Text muted>{t("members.invite.email.disclaimer")}</Text>
@@ -60,6 +65,7 @@ OrganizationInvitation.PreviewProps = {
   url: "http://localhost:3000/auth/join?invitationId=h4zI2pKJrQkP5NQljdA8W57wG0V8LHrv",
   locale: "en",
   inviter: "John Doe",
+  inviterEmail: "john@example.com",
   organization: "Acme Inc",
 };
 

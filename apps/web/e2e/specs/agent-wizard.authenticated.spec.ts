@@ -6,9 +6,8 @@ import { localized } from "../constants";
 import { isWhatsAppConnectOn } from "../helpers/beta-flags";
 import { deleteOrganization } from "../helpers/organization";
 import { watchPageHealth } from "../helpers/page-health";
+import { answerNoWebsite } from "../helpers/setup";
 import { translator } from "../helpers/translations";
-
-import type { Request } from "@playwright/test";
 
 /**
  * Issue #77: the new-agent wizard is skippable and resumes after a reload
@@ -41,33 +40,15 @@ test("the wizard skips knowledge, resumes after a reload, and Home tracks it", a
     page.getByRole("heading", { name: t(key), exact: true });
 
   try {
-    // ── Create the agent. A name typed before hydration is reset, so fill
-    // and submit again until a create request goes out (never a second). ──
-    await page.goto(localized(routes.agents.new));
-    let hasCreateRequest = false;
-    const onCreateRequest = (request: Request) => {
-      if (
-        request.method() === "POST" &&
-        /^\/api\/organizations\/[^/]+\/agents$/.test(
-          new URL(request.url()).pathname,
-        )
-      ) {
-        hasCreateRequest = true;
-      }
-    };
-    page.on("request", onCreateRequest);
-    await expect(async () => {
-      if (!hasCreateRequest) {
-        const name = page.getByLabel(t("agents.nameLabel"));
-        await name.clear({ timeout: 2_000 });
-        await name.fill("Wizard Bot", { timeout: 2_000 });
-        await page
-          .getByRole("button", { name: t("agents.create.start.submit") })
-          .click({ timeout: 2_000 });
-      }
-      await expect(page).toHaveURL(/[?&]step=knowledge\b/, { timeout: 5_000 });
-    }).toPass({ timeout: 30_000 });
-    page.off("request", onCreateRequest);
+    // ── Create the agent. The old address of the wizard still works. ──
+    await page.goto(localized(`${routes.agents.index}/new`));
+    await expect(page).toHaveURL(new RegExp(`${routes.agents.new}$`));
+    await answerNoWebsite(page, t);
+    await page.getByLabel(t("agents.nameLabel")).fill("Wizard Bot");
+    await page
+      .getByRole("button", { name: t("agents.create.start.submit") })
+      .click();
+    await expect(page).toHaveURL(/[?&]step=knowledge\b/, { timeout: 15_000 });
     const agentId = new URL(page.url()).searchParams.get("agent") ?? "";
     expect(agentId).toBeTruthy();
     const agentInUrl = () => new URL(page.url()).searchParams.get("agent");
@@ -92,12 +73,12 @@ test("the wizard skips knowledge, resumes after a reload, and Home tracks it", a
     await page.reload();
     await expect(heading("agents.create.preview.title")).toBeVisible();
     expect(agentInUrl()).toBe(agentId);
-    // The skipped step is still one click away in the step list.
+    // The skipped question is still one click away in the step list.
     await expect(
       page
         .getByRole("navigation", { name: t("agents.create.steps.label") })
         .getByRole("button", {
-          name: new RegExp(t("agents.create.steps.knowledge")),
+          name: new RegExp(t("agents.create.steps.start")),
         }),
     ).toBeEnabled();
 
@@ -142,11 +123,20 @@ test("the wizard skips knowledge, resumes after a reload, and Home tracks it", a
       t("home.setup.conversation.title"),
     );
 
-    // ── Home's publish link resumes the wizard at its last step. ──
+    // ── Home names one thing to do; what is done folds into a line. ──
+    await expect(setup.locator('[aria-current="step"]')).toHaveAttribute(
+      "data-step",
+      "knowledge",
+    );
+    await expect(setup.locator('[data-step="create"]')).toBeHidden();
+    await setup.getByRole("button", { name: t("home.setup.finished") }).click();
+    await expect(setup.locator('[data-step="create"]')).toBeVisible();
+
+    // ── A later step opens the wizard at that step. ──
     const resume = setup.locator(
       `[data-step="live"] a[href$="?step=live&agent=${agentId}"]`,
     );
-    await expect(resume).toHaveText(t("home.setup.live.action"));
+    await expect(resume).toHaveText(t("home.setup.live.title"));
     await resume.click();
     await expect(page).toHaveURL(
       new RegExp(`[?&]step=live&agent=${agentId}\\b`),

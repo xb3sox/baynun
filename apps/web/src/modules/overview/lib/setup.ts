@@ -3,9 +3,12 @@
  * data (no stored progress). Pure, so the step rules are unit-tested.
  *
  * Five steps (docs/archive/audit/05-copy-marketing.md 3.3 and issue #77): create,
- * add a source, test, publish on the website, the first real conversation;
- * then WhatsApp as an optional extra.
+ * add a source, test, publish, the first real conversation; then WhatsApp as
+ * an optional extra.
  */
+
+import type { MemberRole } from "@workspace/auth";
+import type { pathsConfig } from "~/config/paths";
 
 export interface SetupData {
   agentCount: number;
@@ -38,8 +41,7 @@ export type StepId =
  * - knowledge: todo (no agent yet) | needs-knowledge (no usable source) |
  *   processing (sources still being read) | done (a ready source)
  * - preview: todo | done (a playground conversation exists)
- * - live (on the website): todo (not published) | waiting (published; the
- *   widget has not loaded on a site yet) | done
+ * - live: todo (not published) | done (its chat link answers from then on)
  * - conversation: todo (not published) | waiting (published) | done (a
  *   customer started one on any real channel)
  * - whatsapp (optional): todo | waiting (connected; agent not published) |
@@ -56,12 +58,8 @@ export interface SetupStep {
 export function setupSteps(setup: SetupData): SetupStep[] {
   const hasAgent = setup.agentCount > 0;
   const hasKnowledge = setup.knowledge.ready > 0;
-  const installed = setup.widgetOrigin !== null || setup.widgetSeenAt !== null;
-  const onSite = setup.published && installed;
   const talked = setup.firstConversationAt !== null;
   const onWhatsApp = setup.published && setup.whatsappConnected;
-  const afterPublish = (done: boolean) =>
-    done ? "done" : setup.published ? "waiting" : "todo";
   return [
     {
       id: "create",
@@ -87,12 +85,17 @@ export function setupSteps(setup: SetupData): SetupStep[] {
       optional: false,
       state: setup.previewed ? "done" : "todo",
     },
-    { id: "live", done: onSite, optional: false, state: afterPublish(onSite) },
+    {
+      id: "live",
+      done: setup.published,
+      optional: false,
+      state: setup.published ? "done" : "todo",
+    },
     {
       id: "conversation",
       done: talked,
       optional: false,
-      state: afterPublish(talked),
+      state: talked ? "done" : setup.published ? "waiting" : "todo",
     },
     {
       id: "whatsapp",
@@ -112,14 +115,48 @@ export function setupProgress(steps: readonly SetupStep[]) {
   };
 }
 
-/**
- * The checklist shows until every required step is done, then disappears.
- * A business that answers on WhatsApp only is live without the website.
- */
+/** The checklist shows until every required step is done, then disappears. */
 export function setupComplete(steps: readonly SetupStep[]) {
-  const done = (id: StepId) => steps.some((s) => s.id === id && s.done);
-  return steps.every(
-    (step) =>
-      step.optional || step.done || (step.id === "live" && done("whatsapp")),
-  );
+  return steps.every((step) => step.optional || step.done);
+}
+
+/** What to do now. Nobody can hurry a source that is still being read. */
+export function nextStep(steps: readonly SetupStep[]): SetupStep | undefined {
+  const open = steps.filter((step) => !step.done && !step.optional);
+  return open.find((step) => step.state !== "processing") ?? open[0];
+}
+
+/** Where a step is done, or null while it waits for something else. */
+export function stepHref(
+  step: SetupStep,
+  agentId: string | undefined,
+  paths: ReturnType<typeof pathsConfig.dashboard.organization>,
+  setupPath: string,
+): string | null {
+  if (step.done) return null;
+  if (step.id === "create") return setupPath;
+  if (!agentId) return null;
+  switch (step.id) {
+    case "knowledge":
+      return step.state === "processing"
+        ? null
+        : paths.agents.knowledge(agentId);
+    case "preview":
+    case "live":
+      return `${setupPath}?step=${step.id}&agent=${agentId}`;
+    case "conversation":
+      return step.state === "waiting" ? paths.agents.deploy(agentId) : null;
+    case "whatsapp":
+      return step.state === "todo" ? paths.agents.channels(agentId) : null;
+  }
+}
+
+/** Who has to do a step instead of this person; null when they can. */
+export function stepBlocker(
+  id: StepId,
+  role: MemberRole,
+): "admin" | "owner" | null {
+  if (role === "owner") return null;
+  if (id === "live") return "owner";
+  return role === "member" ? "admin" : null;
 }

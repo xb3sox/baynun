@@ -21,6 +21,8 @@ test("owner creates an email inbox, sees its inbound URL once, and approves a dr
     await expect(
       page.getByRole("heading", { level: 1, name: "Channels" }),
     ).toBeVisible();
+    await page.locator('a[href="#channel-email"]').click();
+    await expect(page.locator("#channel-email")).toBeFocused();
     const form = page.getByRole("form", { name: "Add an email inbox" });
     await form.getByLabel("Support email address").fill(support);
     await form.getByRole("combobox", { name: "Agent that answers" }).click();
@@ -28,7 +30,7 @@ test("owner creates an email inbox, sees its inbound URL once, and approves a dr
     await expect(
       form.getByRole("combobox", { name: "Automatic replies" }),
     ).toHaveText(/Draft for approval/);
-    await form.getByRole("button", { name: "Create inbox" }).click();
+    await form.getByRole("button", { name: "Add address" }).click();
 
     // The inbound webhook URL (it embeds the token) is shown once.
     await expect(
@@ -36,9 +38,7 @@ test("owner creates an email inbox, sees its inbound URL once, and approves a dr
         name: "Connect this inbox to inbound email",
       }),
     ).toBeFocused();
-    const urlBlock = page.locator("code", {
-      hasText: "/api/channels/email/inbound/",
-    });
+    const urlBlock = page.locator('bdi[title*="/api/channels/email/inbound/"]');
     const inboundUrl = (await urlBlock.textContent())?.trim() ?? "";
     expect(inboundUrl).toMatch(/\/api\/channels\/email\/inbound\/[\w-]{16,}$/);
     await expect(page.getByText("Shown only once")).toBeVisible();

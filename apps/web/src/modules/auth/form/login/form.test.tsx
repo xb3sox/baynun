@@ -8,6 +8,7 @@ import { AuthProvider } from "@workspace/auth";
 
 import { LoginForm } from "./form";
 
+import type { EmailSend } from "../../lib/use-email-send";
 import type { LoginOption } from "./constants";
 
 const cookie = vi.hoisted(() => ({ method: null as string | null }));
@@ -24,8 +25,14 @@ vi.mock("~/lib/auth/client", () => ({
   },
 }));
 vi.mock("./password", () => ({ PasswordLoginForm: () => "password form" }));
-vi.mock("./magic-link", () => ({ MagicLinkLoginForm: () => "link form" }));
-vi.mock("./email-otp", () => ({ EmailOtpLoginForm: () => "code form" }));
+vi.mock("../email-form", () => ({ EmailForm: () => "email form" }));
+
+const send: EmailSend = {
+  send: () => {},
+  isPending: false,
+  problem: null,
+  wait: { secondsFor: () => 0, start: () => {} },
+};
 
 const OPTIONS: LoginOption[] = [AuthProvider.PASSWORD, AuthProvider.MAGIC_LINK];
 
@@ -42,15 +49,21 @@ describe("LoginForm", () => {
     cookie.method = null;
     const host = document.createElement("div");
     document.body.append(host);
-    host.innerHTML = renderToString(<LoginForm options={OPTIONS} />);
+    host.innerHTML = renderToString(
+      <LoginForm options={OPTIONS} link={send} code={send} />,
+    );
 
     cookie.method = AuthProvider.MAGIC_LINK;
     const onRecoverableError = vi.fn<(error: unknown) => void>();
     const onError = vi.spyOn(console, "error").mockImplementation(() => {});
     act(() => {
-      hydrateRoot(host, <LoginForm options={OPTIONS} />, {
-        onRecoverableError,
-      });
+      hydrateRoot(
+        host,
+        <LoginForm options={OPTIONS} link={send} code={send} />,
+        {
+          onRecoverableError,
+        },
+      );
     });
 
     expect(onRecoverableError).not.toHaveBeenCalled();

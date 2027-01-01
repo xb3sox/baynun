@@ -9,10 +9,15 @@ import { HostedMessage } from "./hosted-message";
 // Server rendering cannot wait for a lazy import. These messages must
 // already have a complete bubble without even a Suspense fallback.
 it.each([
-  ["ما حالة الطلب ORD-42؟ **مرحبًا**", true, false, "secondary"],
+  ["ما حالة الطلب ORD-42؟ **مرحبًا**", true, false, "default"],
   ["وصل طلبك إلى الفريق.", false, true, "outline"],
-  ["I could not verify that from the available sources.", false, false, "ai"],
-  ["أهلًا بك، كيف أساعدك؟", false, false, "ai"],
+  [
+    "I could not verify that from the available sources.",
+    false,
+    false,
+    "secondary",
+  ],
+  ["أهلًا بك، كيف أساعدك؟", false, false, "secondary"],
 ] as const)(
   "renders %s without the rich renderer",
   (text, isUser, isHuman, variant) => {
@@ -61,4 +66,19 @@ it("upgrades a streamed reply to safe Markdown without interpreting visitor text
   } finally {
     act(() => root.unmount());
   }
+});
+
+const read = (text: string, isUser: boolean) => {
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(
+    <HostedMessage text={text} isUser={isUser} isHuman={false} />,
+  );
+  return host.querySelector('[dir="auto"]')?.textContent;
+};
+
+it("keeps a number and its unit on one line, in answers only", () => {
+  expect(read("خلال 14 يومًا من التوصيل", false)).toBe(
+    "خلال 14\u00a0يومًا من التوصيل",
+  );
+  expect(read("Within 14 days", true)).toBe("Within 14 days");
 });

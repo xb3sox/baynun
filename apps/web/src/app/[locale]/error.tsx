@@ -1,14 +1,23 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
 
-import { useTranslation } from "@workspace/i18n";
+import { Trans, useTranslation } from "@workspace/i18n";
 import { captureException } from "@workspace/monitoring-web";
+import { BRAND } from "@workspace/shared/constants";
 import { Button, buttonVariants } from "@workspace/ui-web/button";
+import { Icons } from "@workspace/ui-web/icons";
+import { Spinner } from "@workspace/ui-web/spinner";
 
 import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { Logo } from "~/modules/common/wordmark";
 
+/**
+ * Laid out as `EmptyState`, with the h1 a whole page needs and the logo, since
+ * the header is gone with the page. The way on comes first; support, and the
+ * code it asks for, is for when that did not help.
+ */
 export default function Error({
   error,
   retry,
@@ -16,45 +25,86 @@ export default function Error({
   error: Error & { digest?: string };
   retry: () => void;
 }) {
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
+  const [isRetrying, startRetry] = useTransition();
+  const title = t("error.page.title");
 
   useEffect(() => {
     captureException(error);
   }, [error]);
 
   return (
-    <main className="mx-auto flex max-w-xl flex-1 flex-col items-center justify-center gap-8 px-6">
-      <div className="flex flex-col items-center justify-center gap-4">
-        <h1 className="text-center text-4xl font-bold tracking-tighter">
-          {t("error.general")}
-        </h1>
+    <main className="flex flex-1 flex-col items-center px-4 pt-8 pb-10 sm:pt-10">
+      <Logo name={t("wordmark")} className="h-8" />
+
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+        <Icons.TriangleAlert
+          aria-hidden
+          className="text-muted-foreground size-5"
+        />
+        <h1 className="text-xl font-semibold text-balance">{title}</h1>
+
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button
+            disabled={isRetrying}
+            focusableWhenDisabled
+            onClick={() => startRetry(retry)}
+          >
+            {isRetrying && <Spinner aria-hidden />}
+            {t("error.page.retry")}
+          </Button>
+          <TurboLink
+            href={pathsConfig.index}
+            className={buttonVariants({ variant: "outline" })}
+          >
+            {t("goBackHome")}
+          </TurboLink>
+        </div>
+
         {/* Never render error.message: it can leak internals and is not localized. */}
-        <p className="text-muted-foreground max-w-md text-center">
-          {t("error.apologies")}
-        </p>
-        {error.digest && (
-          <p className="text-muted-foreground text-sm">
-            {t("error.reference")}{" "}
-            <code
-              dir="ltr"
-              className="bg-muted inline-block rounded-sm px-1.5 py-0.5 text-sm leading-tight"
-            >
-              {error.digest}
-            </code>
+        <div className="text-muted-foreground flex max-w-md flex-col gap-1 text-sm text-pretty">
+          {error.digest ? (
+            <p>
+              {t("error.reference")} <code dir="ltr">{error.digest}</code>
+            </p>
+          ) : null}
+          <p>
+            <Trans
+              t={t}
+              i18n={i18n}
+              i18nKey={
+                error.digest ? "error.page.sendCode" : "error.page.description"
+              }
+              components={{
+                support: (
+                  <SupportLink
+                    subject={
+                      error.digest ? `${title} · ${error.digest}` : title
+                    }
+                  />
+                ),
+              }}
+            />
           </p>
-        )}
-      </div>
-
-      <div className="flex items-center justify-center gap-4">
-        <Button onClick={retry}>{t("tryAgain")}</Button>
-
-        <TurboLink
-          href={pathsConfig.index}
-          className={buttonVariants({ variant: "outline" })}
-        >
-          {t("goBackHome")}
-        </TurboLink>
+        </div>
       </div>
     </main>
   );
 }
+
+/** An email with the reference in its subject, so nobody has to copy it. */
+const SupportLink = ({
+  subject,
+  children,
+}: {
+  readonly subject: string;
+  readonly children?: React.ReactNode;
+}) => (
+  <a
+    href={`mailto:${BRAND.supportEmail}?subject=${encodeURIComponent(subject)}`}
+    // Below the letters: Arabic ones hang under the line and would be cut.
+    className="text-primary underline underline-offset-2 [text-underline-position:under]"
+  >
+    {children}
+  </a>
+);

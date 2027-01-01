@@ -31,6 +31,8 @@ type AuthEmailVariables = Record<
   [AuthEmailTemplate.ORGANIZATION_INVITATION]: {
     url: string;
     inviter: string;
+    /** Whoever gets the email can check who wrote it. */
+    inviterEmail: string;
     organization: string;
   };
 };

@@ -5,12 +5,22 @@ import { useEffect } from "react";
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
+import { RetryButton } from "@workspace/ui-web/error-retry";
 import { Skeleton } from "@workspace/ui-web/skeleton";
+
+import { ONE_LINE } from "../lib/one-line";
+import { Key } from "./shortcuts";
 
 import type { CannedReply } from "../lib/canned";
 
 export const cannedOptionId = (listId: string, index: number) =>
   `${listId}-option-${index}`;
+
+const KEYS = [
+  { key: "↑↓", does: "move" },
+  { key: "Enter", does: "insert" },
+  { key: "Esc", does: "close" },
+] as const;
 
 /**
  * The `/` picker above the reply box. Focus stays in the textarea (a combobox
@@ -35,7 +45,8 @@ export function CannedPicker({
   activeIndex: number;
   canManage: boolean;
   onPick: (reply: CannedReply) => void;
-  onRetry: () => void;
+  /** Returns the new attempt, so the button can show it. */
+  onRetry: () => unknown;
   onManage: () => void;
 }) {
   const { t } = useTranslation("dashboard");
@@ -47,15 +58,20 @@ export function CannedPicker({
   }, [listId, activeIndex]);
 
   return (
-    <div className="bg-popover text-popover-foreground flex max-h-48 flex-col overflow-hidden rounded-md border shadow-sm">
+    <div className="bg-popover text-popover-foreground flex max-h-[min(20rem,45dvh)] flex-col overflow-hidden rounded-xl border max-md:max-h-[min(16rem,32dvh)]">
       <div className="min-h-0 flex-1 overflow-y-auto">
         {status === "loading" ? (
           <div
             role="status"
             aria-label={t("inbox.canned.listLabel")}
-            className="p-2"
+            className="flex flex-col gap-3 p-3"
           >
-            <Skeleton className="h-9 w-full" />
+            {["w-1/3", "w-1/2", "w-2/5"].map((width) => (
+              <div key={width} className="flex flex-col gap-1.5">
+                <Skeleton className={cn("h-4", width)} />
+                <Skeleton className="h-3.5 w-4/5" />
+              </div>
+            ))}
           </div>
         ) : status === "error" ? (
           <div
@@ -68,9 +84,7 @@ export function CannedPicker({
                 {t("loadError.fix")}
               </span>
             </div>
-            <Button type="button" size="xs" variant="outline" onClick={onRetry}>
-              {t("inbox.retry")}
-            </Button>
+            <RetryButton label={t("inbox.retry")} onRetry={onRetry} />
           </div>
         ) : replies.length === 0 ? (
           <p role="status" className="text-muted-foreground p-3 text-sm">
@@ -87,6 +101,7 @@ export function CannedPicker({
             id={listId}
             role="listbox"
             aria-label={t("inbox.canned.listLabel")}
+            className="py-1"
           >
             {replies.map((reply, index) => (
               <div
@@ -99,16 +114,19 @@ export function CannedPicker({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onPick(reply)}
                 className={cn(
-                  "flex cursor-pointer flex-col gap-0.5 px-3 py-2",
+                  "mx-1 flex min-h-11 cursor-pointer flex-col justify-center rounded-md px-2 py-1.5",
                   index === activeIndex && "bg-accent text-accent-foreground",
                 )}
               >
-                <span dir="auto" className="truncate text-sm font-medium">
+                <span
+                  dir="auto"
+                  className={cn(ONE_LINE, "text-sm font-medium")}
+                >
                   {reply.title}
                 </span>
                 <span
                   dir="auto"
-                  className="text-muted-foreground truncate text-xs"
+                  className={cn(ONE_LINE, "text-muted-foreground text-xs")}
                 >
                   {reply.body}
                 </span>
@@ -117,13 +135,22 @@ export function CannedPicker({
           </div>
         )}
       </div>
-      <div className="text-muted-foreground flex items-center justify-between gap-2 border-t px-3 py-1.5 text-xs">
-        <span className="max-sm:sr-only">{t("inbox.canned.hint")}</span>
+      <div className="text-muted-foreground flex items-center justify-between gap-3 border-t py-1 ps-3 pe-1 text-xs">
+        {/* A phone has no such keys. */}
+        <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 max-sm:hidden">
+          {KEYS.map(({ key, does }) => (
+            <span key={does} className="flex items-center gap-1.5">
+              <Key>{key}</Key>
+              {t(`inbox.canned.keys.${does}`)}
+            </span>
+          ))}
+        </p>
         {canManage ? (
           <Button
             type="button"
-            size="xs"
+            size="sm"
             variant="ghost"
+            className="ms-auto"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onManage}
           >

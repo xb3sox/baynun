@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
+import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
@@ -21,7 +22,7 @@ export const LeaveOrganization = ({
   organizationId: string;
 }) => {
   const { t } = useTranslation("organization");
-  const { activeMember } = useActiveOrganization();
+  const { activeMember, isMemberLoading } = useActiveOrganization();
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const isOwner = activeMember?.role === MemberRole.OWNER;
@@ -30,7 +31,7 @@ export const LeaveOrganization = ({
     organization.queries.get({ id: organizationId }),
   );
 
-  const { data: canLeave } = useQuery({
+  const { data: canLeave, isLoading: isChecking } = useQuery({
     ...organization.queries.canLeave({ id: organizationId, userId }),
     enabled: isOwner && !!userId,
   });
@@ -41,20 +42,27 @@ export const LeaveOrganization = ({
     return null;
   }
 
+  // Nothing is refused before the role is known.
+  const isLoading = isMemberLoading || isChecking;
+
   return (
     <DangerZoneItem
       title={t("leave.title")}
       description={t("leave.description")}
-      note={canCurrentMemberLeave ? null : t("leave.cannotLeaveAsOnlyOwner")}
+      note={
+        isLoading || canCurrentMemberLeave
+          ? null
+          : t("leave.cannotLeaveAsOnlyOwner")
+      }
       action={
-        canCurrentMemberLeave ? (
+        isLoading ? (
+          <Skeleton className="h-9 w-36 max-md:h-11" />
+        ) : canCurrentMemberLeave ? (
           <ConfirmLeaveModal
             organizationId={activeOrganization.id}
             organizationName={activeOrganization.name}
             render={
-              <Button size="sm" variant="destructive-outline">
-                {t("leave.cta")}
-              </Button>
+              <Button variant="destructive-outline">{t("leave.cta")}</Button>
             }
           />
         ) : null

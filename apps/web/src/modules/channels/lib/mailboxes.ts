@@ -43,6 +43,13 @@ export function withoutMailboxOutcome(query: string): string {
   return next.toString();
 }
 
+/** Whether this deployment can sign in to Gmail or Outlook right now. */
+export function isMailboxProviderReady(
+  list: { providers?: Record<MailboxProvider, boolean> } | null | undefined,
+): boolean {
+  return MAILBOX_PROVIDERS.some((provider) => list?.providers?.[provider]);
+}
+
 /** The provider refused the mailbox's access: an admin signs in again. */
 export function mailboxNeedsReconnect(mailbox: {
   status: string;

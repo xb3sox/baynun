@@ -213,8 +213,8 @@ export function useSearchParamsDataTable<TData extends RowData>(
         debouncedSetFilters(
           getFiltersFromColumnFilters({
             columnFilters: next,
-            previousColumnFilters: prev,
             filterableColumns,
+            isUpdate: true,
           }),
         );
         return next;

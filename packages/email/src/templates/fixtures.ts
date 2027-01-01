@@ -24,6 +24,7 @@ export const fixtures: EmailVariables = {
   [EmailTemplate.ORGANIZATION_INVITATION]: {
     url: `${APP}/auth/join?invitationId=abc`,
     inviter: "سارة",
+    inviterEmail: "sara@reef.example",
     organization: "Al Reef Store",
   },
   [EmailTemplate.CONTACT_FORM]: {
@@ -33,7 +34,7 @@ export const fixtures: EmailVariables = {
     message: "هل يعمل الوكيل على موقعي؟\nShop: reef.example",
   },
   [EmailTemplate.APPOINTMENT_NOTICE]: {
-    body: "Your appointment is confirmed for Thursday, January 3, 2030 at 1:30 PM (Arabian Standard Time).",
+    body: "Your appointment is confirmed for Thursday, 3 January 2030 at 1:30 pm (Riyadh time).",
   },
   [EmailTemplate.VISITOR_REPLY]: {
     store: "Al Reef Store",

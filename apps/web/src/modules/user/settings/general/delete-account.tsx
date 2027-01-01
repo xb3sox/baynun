@@ -127,6 +127,7 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
         action={
           blockers.length ? null : (
             <ConfirmModal
+              email={user.email}
               isAnonymous={user.isAnonymous ?? false}
               render={
                 <Button
@@ -147,9 +148,12 @@ export const DeleteAccount = ({ user }: DeleteAccountProps) => {
 
 const ConfirmModal = ({
   render,
+  email,
   isAnonymous,
 }: {
   render: React.ReactElement;
+  /** Where the confirmation link goes. */
+  email: string;
   isAnonymous: boolean;
 }) => {
   const session = authClient.useSession();
@@ -177,10 +181,6 @@ const ConfirmModal = ({
       });
     },
   });
-
-  const disclaimer = isAnonymous
-    ? t("account.delete.anonymous.disclaimer")
-    : t("account.delete.disclaimer");
 
   const renderCta = () =>
     isAnonymous ? (
@@ -219,9 +219,22 @@ const ConfirmModal = ({
       <ModalContent>
         <ModalHeader>
           <ModalTitle>{t("account.delete.title")}</ModalTitle>
-          <ModalDescription className="whitespace-pre-line">
-            {disclaimer}
+          <ModalDescription className="text-balance whitespace-pre-line">
+            {isAnonymous
+              ? t("account.delete.anonymous.disclaimer")
+              : t("account.delete.disclaimer")}
           </ModalDescription>
+          {isAnonymous ? null : (
+            <p className="text-muted-foreground pt-2 text-sm">
+              {t("account.delete.link")}
+              <bdi
+                dir="ltr"
+                className="text-foreground block font-medium wrap-anywhere"
+              >
+                {email}
+              </bdi>
+            </p>
+          )}
         </ModalHeader>
         <ModalFooter>
           <ModalClose

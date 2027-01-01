@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { pathsConfig } from "~/config/paths";
+
 import {
   ANALYTICS_PERIODS,
   computeDelta,
+  countChange,
   formatCostPerReply,
   formatCount,
   formatDay,
@@ -12,7 +15,14 @@ import {
   parsePeriod,
   summarizeSeries,
 } from "./format";
-import { setupComplete, setupProgress, setupSteps } from "./setup";
+import {
+  nextStep,
+  setupComplete,
+  setupProgress,
+  setupSteps,
+  stepBlocker,
+  stepHref,
+} from "./setup";
 
 import type { SetupData } from "./setup";
 
@@ -38,6 +48,15 @@ describe("overview formatting", () => {
     // The Home stops at 30 days; Analytics also offers 90.
     expect(parsePeriod("90")).toBe(7);
     expect(parsePeriod("90", ANALYTICS_PERIODS)).toBe(90);
+  });
+
+  it("says how far a count moved in whole things", () => {
+    expect(countChange(4, 2)).toEqual({ direction: "up", by: 2 });
+    expect(countChange(1, 4)).toEqual({ direction: "down", by: 3 });
+    expect(countChange(3, 3)).toEqual({ direction: "same", by: 0 });
+    // From nothing is a real change; a period no longer kept is not.
+    expect(countChange(2, 0)).toEqual({ direction: "up", by: 2 });
+    expect(countChange(2, undefined)).toBeNull();
   });
 
   it("compares with the previous period as a signed whole percent", () => {
@@ -165,17 +184,17 @@ describe("setup steps", () => {
     expect(setupComplete(steps)).toBe(false);
   });
 
-  it("asks for knowledge after the agent exists, and waits for the site and a customer after publishing", () => {
+  it("asks for knowledge after the agent exists, and waits for a customer after publishing", () => {
     const steps = setupSteps({ ...withAgent, published: true });
     expect(steps.map((s) => [s.state, s.done])).toEqual([
       ["done", true],
       ["needs-knowledge", false],
       ["todo", false],
-      ["waiting", false],
+      ["done", true],
       ["waiting", false],
       ["todo", false],
     ]);
-    expect(setupProgress(steps)).toEqual({ done: 1, total: 5 });
+    expect(setupProgress(steps)).toEqual({ done: 2, total: 5 });
   });
 
   it("says sources are still processing instead of asking for knowledge", () => {
@@ -192,26 +211,15 @@ describe("setup steps", () => {
     });
   });
 
-  it("counts the website once the published widget loads on a site or a visitor writes", () => {
+  it("counts publishing as live: the chat link answers from then on", () => {
     const origin = "https://shop.example.sa";
     // Not before a publish: a draft answers nobody.
     expect(step({ ...withAgent, widgetOrigin: origin }, "live")?.state).toBe(
       "todo",
     );
-    expect(step({ ...ready, widgetOrigin: origin }, "live")).toEqual({
-      id: "live",
-      done: true,
-      optional: false,
-      state: "done",
-    });
-    expect(
-      step({ ...ready, widgetSeenAt: "2030-01-01T00:00:00.000Z" }, "live")
-        ?.done,
-    ).toBe(true);
-    // A WhatsApp number is its own (optional) step, not the website.
-    expect(step({ ...ready, whatsappConnected: true }, "live")?.done).toBe(
-      false,
-    );
+    const live = { id: "live", done: true, optional: false, state: "done" };
+    expect(step(ready, "live")).toEqual(live);
+    expect(step({ ...ready, widgetOrigin: origin }, "live")).toEqual(live);
   });
 
   it("tracks the first real conversation on its own", () => {
@@ -243,10 +251,10 @@ describe("setup steps", () => {
     // Optional: never in the count, even when done.
     expect(
       setupProgress(setupSteps({ ...ready, whatsappConnected: true })),
-    ).toEqual({ done: 3, total: 5 });
+    ).toEqual({ done: 4, total: 5 });
   });
 
-  it("is complete once the site is live and a customer wrote, WhatsApp or not", () => {
+  it("is complete once the agent is live and a customer wrote, WhatsApp or not", () => {
     const steps = setupSteps({
       ...ready,
       widgetOrigin: "https://shop.example.sa",
@@ -265,13 +273,64 @@ describe("setup steps", () => {
     ).toBe(false);
   });
 
-  it("is complete with a connected WhatsApp number instead of the website", () => {
+  it("is complete without the website: a customer who writes is enough", () => {
     const steps = setupSteps({
       ...ready,
-      whatsappConnected: true,
       firstConversationAt: "2030-01-01T00:00:00.000Z",
     });
-    expect(steps.find((s) => s.id === "live")?.done).toBe(false);
     expect(setupComplete(steps)).toBe(true);
+  });
+});
+
+const nextId = (data: SetupData) => nextStep(setupSteps(data))?.id;
+
+describe("what to do next", () => {
+  const paths = pathsConfig.dashboard.organization("acme");
+  const setupPath = "/setup/acme";
+  const agent = { id: "a", name: "Bot" };
+  const data: SetupData = { ...blank, agentCount: 1, agent };
+  const href = (setup: SetupData, id: string) => {
+    const found = step(setup, id);
+    return found && stepHref(found, setup.agent?.id, paths, setupPath);
+  };
+
+  it("goes on while sources are being read, and waits when only they are left", () => {
+    const processing = { ready: 0, processing: 1 };
+    expect(nextId(blank)).toBe("create");
+    expect(nextId(data)).toBe("knowledge");
+    expect(nextId({ ...data, knowledge: processing })).toBe("preview");
+    expect(
+      nextId({
+        ...data,
+        knowledge: processing,
+        previewed: true,
+        published: true,
+        firstConversationAt: "2030-01-01T00:00:00.000Z",
+      }),
+    ).toBe("knowledge");
+  });
+
+  it("opens each step where it is done", () => {
+    expect(href(blank, "create")).toBe(setupPath);
+    expect(href(blank, "live")).toBeNull();
+    expect(href(data, "create")).toBeNull();
+    expect(href(data, "knowledge")).toBe(paths.agents.knowledge("a"));
+    expect(href(data, "preview")).toBe("/setup/acme?step=preview&agent=a");
+    expect(href(data, "live")).toBe("/setup/acme?step=live&agent=a");
+    expect(href(data, "conversation")).toBeNull();
+    expect(href({ ...data, published: true }, "conversation")).toBe(
+      paths.agents.deploy("a"),
+    );
+    expect(
+      href({ ...data, knowledge: { ready: 0, processing: 1 } }, "knowledge"),
+    ).toBeNull();
+  });
+
+  it("offers nobody a step their role cannot do", () => {
+    expect(stepBlocker("live", "owner")).toBeNull();
+    expect(stepBlocker("live", "admin")).toBe("owner");
+    expect(stepBlocker("live", "member")).toBe("owner");
+    expect(stepBlocker("knowledge", "admin")).toBeNull();
+    expect(stepBlocker("knowledge", "member")).toBe("admin");
   });
 });

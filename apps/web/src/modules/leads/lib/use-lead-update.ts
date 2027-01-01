@@ -8,6 +8,7 @@ import { toast } from "@workspace/ui-web/toast";
 import { errorKeyOf } from "~/modules/common/records/errors";
 
 import { leads } from "./api";
+import { hasDetails } from "./draft";
 
 /** Updates one lead, with a translated toast for success and failure. */
 export function useLeadUpdate(organizationId: string) {
@@ -35,9 +36,11 @@ export function useLeadUpdate(organizationId: string) {
         ? t("leads.updated.status", {
             status: t(`leads.status.${patch.status}`),
           })
-        : "notes" in patch
-          ? t("leads.updated.notes")
-          : t("leads.updated.assignee");
+        : hasDetails(patch)
+          ? t("leads.updated.details")
+          : "notes" in patch
+            ? t("leads.updated.notes")
+            : t("leads.updated.assignee");
       toast.add({ title: done, type: "success" });
       await refresh(leadId);
     },

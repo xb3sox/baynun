@@ -69,12 +69,13 @@ const cases = [
   {
     locale: "ar",
     dir: "rtl",
-    h1: "وكيل ذكي يردّ على عملائك، ويضع أمامك ما ينتظر متابعتك",
-    cta: "اطلب دعوة للانضمام",
-    faq: "هل يؤكد الوكيل المواعيد بنفسه؟",
-    answer: "يسجّل طلب الموعد، ثم يؤكده فريقك",
-    email: "بريد العمل",
-    join: "انضم إلى القائمة",
+    h1: "عميلك يسأل، وكيلك يرد",
+    tryIt: "جربه على متجرك",
+    cta: "اطلب دعوة",
+    faq: "يأكد المواعيد من نفسه؟",
+    answer: "ياخذ طلب الموعد، وفريقك يأكده",
+    email: "البريد الإلكتروني",
+    join: "اطلب دعوة",
     errors: [
       "أدخل بريدًا إلكترونيًا صحيحًا.",
       "أدخل رابط متجرك، مثل mystore.com.",
@@ -86,12 +87,13 @@ const cases = [
   {
     locale: "en",
     dir: "ltr",
-    h1: "Your AI agent replies to customers. You see what needs you.",
+    h1: "Customers ask. Your agent answers.",
+    tryIt: "Try it on your shop",
     cta: "Request an invite",
-    faq: "Does the agent confirm appointments itself?",
-    answer: "It takes the request, then your team confirms it",
-    email: "Work email",
-    join: "Join the waitlist",
+    faq: "Does it confirm appointments by itself?",
+    answer: "It takes the request. Your team confirms it",
+    email: "Email",
+    join: "Request an invite",
     errors: [
       "Enter a valid email address.",
       "Enter your store's address, such as mystore.com.",
@@ -106,6 +108,7 @@ for (const {
   locale,
   dir,
   h1,
+  tryIt,
   cta,
   faq,
   answer,
@@ -225,18 +228,32 @@ for (const {
       await expect(heading).toHaveText(h1);
     });
 
-    // The invite form takes the request whether sign-up is open or
-    // invite-only (#1057).
-    test("the main button leads to the invite form, which says what is missing", async ({
+    test("the main button leads to the demo field, ready to type in", async ({
       page,
     }) => {
       const hero = page.getByRole("region", { name: h1 });
-      const primary = hero.getByRole("link", { name: cta, exact: true });
-      await expect(primary).toHaveAttribute(
+      const field = page.locator('#try input[name="storeUrl"]');
+      // A click before React hydrates jumps without the focus.
+      await expect(async () => {
+        await hero.getByRole("link", { name: tryIt, exact: true }).click();
+        await expect(field).toBeFocused({ timeout: 1000 });
+      }).toPass({ timeout: 20_000 });
+      await expect(page).toHaveURL(/#try$/);
+      await expectClearOfHeader(page, "try");
+    });
+
+    // The invite form takes the request whether sign-up is open or
+    // invite-only (#1057).
+    test("the invite button leads to the form, which says what is missing", async ({
+      page,
+    }) => {
+      const hero = page.getByRole("region", { name: h1 });
+      const invite = hero.getByRole("link", { name: cta, exact: true });
+      await expect(invite).toHaveAttribute(
         "href",
         `${localized(pathsConfig.index, locale)}#waitlist`,
       );
-      await primary.click();
+      await invite.click();
       await expect(page).toHaveURL(/#waitlist$/);
       await expectClearOfHeader(page, "waitlist");
 
@@ -265,8 +282,13 @@ for (const {
       await form.locator('input[type="url"]').fill("mystore.example");
       await form.getByRole("combobox").first().click();
       await page.getByRole("option").first().click();
+      // The closing list gives the focus back to its field.
+      await expect(page.getByRole("option")).toHaveCount(0);
       await form.getByRole("checkbox").click();
-      await form.getByRole("button", { name: join, exact: true }).click();
+      // By keyboard: Safari gives a clicked button no focus to keep.
+      await form
+        .getByRole("button", { name: join, exact: true })
+        .press("Enter");
       await expect(page.getByText(failed)).toBeVisible();
       await expect(field).toHaveValue("noor@example.com");
       await expect(

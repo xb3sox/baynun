@@ -33,7 +33,7 @@ export const ConsentProvider = async ({
       <ConsentBanner
         hideBranding
         legalLinks={["privacyPolicy"]}
-        layout={["customize", ["reject", "accept"]]}
+        layout={[["reject", "accept"], "customize"]}
       />
       <ConsentDialog hideBranding legalLinks={["privacyPolicy"]} />
     </ConsentRoot>

@@ -1,11 +1,13 @@
 "use client";
 
 import { useTranslation } from "@workspace/i18n";
-import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
 
 import { pathsConfig } from "~/config/paths";
-import { TurboLink } from "~/modules/common/turbo-link";
+import { formatDate } from "~/modules/common/records/format";
+import { WorkspaceLogo } from "~/modules/common/records/workspace-logo";
+
+import { DateCell, NameCell } from "../../users/table/name-cell";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { GetOrganizationsResponse } from "@workspace/api/schema";
@@ -16,14 +18,14 @@ type Row = GetOrganizationsResponse["data"][number];
 export const useColumns = (options?: {
   max?: { members: number };
 }): ColumnDef<DataTableFeatures, Row>[] => {
-  const { t, i18n } = useTranslation("common");
+  const { t, i18n } = useTranslation(["common", "admin"]);
 
   return [
     {
       id: "q",
       accessorKey: "q",
       meta: {
-        placeholder: `${t("search")}...`,
+        placeholder: t("admin:list.searchName"),
         variant: "text",
       },
       enableHiding: false,
@@ -35,29 +37,20 @@ export const useColumns = (options?: {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("name")} />
       ),
-      cell: ({ row }) => {
-        return (
-          <TurboLink
-            href={pathsConfig.admin.organizations.organization(row.original.id)}
-            className="group flex items-center gap-3"
-          >
-            <Avatar>
-              <AvatarImage
-                src={row.original.logo ?? undefined}
-                alt={row.original.name}
-              />
-              <AvatarFallback>
-                <span className="text-muted-foreground text-sm uppercase">
-                  {row.original.name.charAt(0)}
-                </span>
-              </AvatarFallback>
-            </Avatar>
-            <span className="group-hover:text-primary truncate font-medium underline underline-offset-4">
-              {row.original.name}
-            </span>
-          </TurboLink>
-        );
-      },
+      cell: ({ row }) => (
+        <NameCell
+          href={pathsConfig.admin.organizations.organization(row.original.id)}
+          name={row.original.name}
+          picture={
+            <WorkspaceLogo
+              name={row.original.name}
+              logo={row.original.logo}
+              size={32}
+            />
+          }
+        />
+      ),
+      meta: { label: t("name") },
       enableHiding: false,
     },
     {
@@ -66,9 +59,13 @@ export const useColumns = (options?: {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("slug")} />
       ),
-      cell: ({ row }) => <span>/{row.original.slug}</span>,
+      cell: ({ row }) => (
+        <bdi dir="ltr" className="wrap-anywhere whitespace-normal">
+          /{row.original.slug}
+        </bdi>
+      ),
       meta: {
-        label: "Slug",
+        label: t("slug"),
       },
     },
     {
@@ -78,7 +75,7 @@ export const useColumns = (options?: {
         <DataTableColumnHeader column={column} title={t("members")} />
       ),
       cell: ({ row }) => {
-        return <span>{row.original.members}</span>;
+        return <span className="tabular-nums">{row.original.members}</span>;
       },
       meta: {
         label: t("members"),
@@ -91,17 +88,15 @@ export const useColumns = (options?: {
       id: "createdAt",
       accessorKey: "createdAt",
       header: ({ column }) => (
-        <div className="ms-auto w-fit">
-          <DataTableColumnHeader column={column} title={t("createdAt")} />
-        </div>
+        <DataTableColumnHeader
+          column={column}
+          title={t("createdAt")}
+          data-fit=""
+        />
       ),
-      cell: ({ row }) => {
-        return (
-          <div className="ms-auto text-end">
-            {row.original.createdAt.toLocaleDateString(i18n.language)}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <DateCell>{formatDate(row.original.createdAt, i18n.language)}</DateCell>
+      ),
       meta: {
         label: t("createdAt"),
         variant: "dateRange",

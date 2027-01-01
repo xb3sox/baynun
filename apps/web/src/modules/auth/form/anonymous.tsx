@@ -3,14 +3,14 @@
 import { useMutation } from "@tanstack/react-query";
 
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import { Spinner } from "@workspace/ui-web/spinner";
 
-import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
 
+import { QuietButton } from "../layout/auth-links";
+import { AFTER_SIGN_IN } from "../lib/after-sign-in";
 import { auth } from "../lib/api";
 
 interface AnonymousLoginProps {
@@ -18,7 +18,7 @@ interface AnonymousLoginProps {
 }
 
 export const AnonymousLogin = ({
-  redirectTo = pathsConfig.dashboard.user.index,
+  redirectTo = AFTER_SIGN_IN,
 }: AnonymousLoginProps) => {
   const router = useLocaleRouter();
   const { t } = useTranslation("auth");
@@ -41,22 +41,13 @@ export const AnonymousLogin = ({
   };
 
   return (
-    <Button
-      variant="outline"
-      className="gap-2"
-      size="lg"
-      type="button"
-      disabled={signIn.isPending}
-      onClick={handleClick}
-    >
+    <QuietButton disabled={signIn.isPending} onClick={handleClick}>
       {signIn.isPending ? (
         <Spinner />
       ) : (
-        <>
-          <Icons.UserRound className="size-4" />
-          {t("login.anonymous.cta")}
-        </>
+        <Icons.UserRound aria-hidden className="size-4" />
       )}
-    </Button>
+      {t("login.anonymous.cta")}
+    </QuietButton>
   );
 };

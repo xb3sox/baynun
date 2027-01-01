@@ -1,3 +1,8 @@
+import { APPOINTMENT_ACTIONS } from "~/modules/appointments/lib/state";
+import { formatPhone } from "~/modules/common/records/format";
+
+import type { AppointmentAction } from "~/modules/appointments/lib/state";
+
 /**
  * Pure inbox UI rules. The action table mirrors the handoff state machine in
  * `packages/api/src/modules/escalation/handoff.ts` (plus the inbox-only
@@ -12,8 +17,8 @@ export type ConversationStatus =
   | "closed";
 
 export const INBOX_VIEWS = [
-  "waiting",
   "open",
+  "waiting",
   "mine",
   "unassigned",
   "closed",
@@ -81,42 +86,81 @@ export type ThreadAction =
   | "assign-me";
 
 export interface ThreadActionLayout {
-  /** The one filled action (highest priority that applies). */
+  /** The one button in the header. Filled only for `takeover`. */
   primary: ThreadAction | null;
-  /** Up to two more actions shown inline. */
-  visible: ThreadAction[];
-  /** Everything else, folded into the overflow menu. */
+  /** Everything else, in the "..." menu. */
   overflow: ThreadAction[];
 }
 
-const MAX_VISIBLE_SECONDARY = 2;
-
 /**
- * The thread header's action rhythm (#288): only the actions that apply,
- * in priority order; one primary, at most two more inline, the rest in a
- * menu.
+ * The thread header's one next step (#288): take over while the agent answers
+ * or a customer waits, give back while a teammate answers, reopen when
+ * resolved. Resolve is never that button: it lives in the menu.
  */
 export function threadActionLayout(
   actions: ConversationActions,
   assignedToMe: boolean,
 ): ThreadActionLayout {
-  const applicable = (
+  const primary = actions.takeover
+    ? "takeover"
+    : actions.resumeAi
+      ? "resume-ai"
+      : actions.reopen
+        ? "reopen"
+        : null;
+  const menu = (
     [
-      ["takeover", actions.takeover],
-      ["resume-ai", actions.resumeAi],
       ["resolve", actions.resolve],
-      ["reopen", actions.reopen],
+      ["resume-ai", actions.resumeAi],
       ["assign-me", !assignedToMe],
     ] as const
   )
-    .filter(([, applies]) => applies)
+    .filter(([action, applies]) => applies && action !== primary)
     .map(([action]) => action);
-  const [primary = null, ...rest] = applicable;
-  return {
-    primary,
-    visible: rest.slice(0, MAX_VISIBLE_SECONDARY),
-    overflow: rest.slice(MAX_VISIBLE_SECONDARY),
-  };
+  return { primary, overflow: menu };
+}
+
+export type StatusSentence =
+  | "ai"
+  | "waiting"
+  | "mine"
+  | "other"
+  | "human"
+  | "external"
+  | "closed";
+
+/**
+ * Who answers now, as the sentence under the customer's name: `mine` is the
+ * reader, `other` a named teammate, `human` a teammate without a name.
+ */
+export function statusSentence(
+  conversation: {
+    status: ConversationStatus;
+    assignee: { id: string | null } | null;
+  },
+  currentUserId: string | undefined,
+): StatusSentence {
+  const state = handlingStateOf(conversation.status);
+  const assigneeId = conversation.assignee?.id;
+  if (state !== "human" || !assigneeId) return state;
+  return assigneeId === currentUserId ? "mine" : "other";
+}
+
+const HANDOVER_REASONS = [
+  "user_request",
+  "frustration_detected",
+  "unsupported_query",
+] as const;
+export type HandoverReason = (typeof HANDOVER_REASONS)[number];
+
+/**
+ * Why the agent asked for a person, when the stored reason is one we can say
+ * in words. Anything else (`chatwoot:open`) is null and never shown.
+ */
+export function handoverReasonKey(
+  reason: string | null | undefined,
+): HandoverReason | null {
+  return HANDOVER_REASONS.find((known) => known === reason) ?? null;
 }
 
 export type ReplyAccess =
@@ -156,7 +200,7 @@ export function replyAccessFor(
   }
 }
 
-/** Contact name, then email, phone, thread title, and finally a fallback. */
+/** Contact name, then email, phone, thread title, and finally a fallback. For the eye: a phone comes in groups. */
 export function contactLabel(
   conversation: {
     contact: {
@@ -172,7 +216,7 @@ export function contactLabel(
   return (
     c?.name?.trim() ||
     c?.email?.trim() ||
-    c?.phone?.trim() ||
+    formatPhone(c?.phone?.trim() ?? "") ||
     conversation.title?.trim() ||
     fallback
   );
@@ -334,6 +378,32 @@ export function systemEventKey(
 ): SystemEventKey | undefined {
   const key = SYSTEM_EVENTS[content];
   return key === "reopen" && senderRef ? "reopenStaff" : key;
+}
+
+/** What staff did to an appointment, stored as a `system` message. */
+export interface AppointmentEvent {
+  appointmentId: string;
+  action: AppointmentAction;
+  /** The time it was given; none for a change that sets no time. */
+  time: string | null;
+}
+
+export function appointmentEventOf({
+  content,
+  metadata,
+}: {
+  content: string;
+  metadata: unknown;
+}): AppointmentEvent | null {
+  const { appointmentRequestId, action } = (metadata ?? {}) as {
+    appointmentRequestId?: unknown;
+    action?: unknown;
+  };
+  const known = APPOINTMENT_ACTIONS.find((name) => name === action);
+  if (!known || typeof appointmentRequestId !== "string") return null;
+  // Only the sentence has it: "... rescheduled for 2026-01-05T14:00:00.000Z."
+  const time = / for (\S+Z)\.$/.exec(content)?.[1] ?? null;
+  return { appointmentId: appointmentRequestId, action: known, time };
 }
 
 /** What decides whether a failed reply on a push channel may be re-sent. */
@@ -550,43 +620,6 @@ export function retryActionFor(
   return deliveryErrorCode(message.metadata) === "delivery_unconfirmed"
     ? "confirm"
     : "retry";
-}
-
-/**
- * A staff reply the visitor's chat has not loaded yet (issue #1025). Known on
- * the website widget and the hosted chat only, and not for an appointment
- * notice that went out by email. A later message from the visitor means the
- * chat was open, also for replies sent before this was recorded.
- */
-export function isUnseenByVisitor(
-  message: {
-    id: string;
-    conversationId: string;
-    senderType: string;
-    deliveryStatus: string;
-    metadata: unknown;
-  },
-  conversation: { id: string; channel: string },
-  thread: readonly {
-    id: string;
-    conversationId: string;
-    senderType: string;
-  }[],
-): boolean {
-  const { id, channel } = conversation;
-  if (channel !== "widget" && channel !== "hosted") return false;
-  // The thread also holds conversations merged into this one: the visitor's
-  // chat loads only its own.
-  if (message.conversationId !== id) return false;
-  if (message.senderType !== "human" || message.deliveryStatus !== "sent")
-    return false;
-  const notice = (
-    message.metadata as { appointmentNotice?: { channel?: unknown } } | null
-  )?.appointmentNotice;
-  if (notice?.channel === "email") return false;
-  const own = thread.filter((item) => item.conversationId === id);
-  const index = own.findIndex((item) => item.id === message.id);
-  return !own.slice(index + 1).some((item) => item.senderType === "visitor");
 }
 
 /** Template preview: filled values replace `{{n}}`, empty ones stay visible. */
