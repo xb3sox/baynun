@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { contrastRatio } from "../../../../widget/src/color";
+import { DEFAULT_WIDGET_COLOR } from "../appearance/appearance";
 import {
+  DEFAULT_BRAND,
   hostedAgentPublicSchema,
+  hostedChatTitle,
   hostedConversationSchema,
   hostedChatLocaleRedirect,
   ogNameLayout,
@@ -10,6 +14,10 @@ import {
 } from "./hosted-page";
 
 const locales = ["ar", "en"] as const;
+const widgetCss = readFileSync(
+  new URL("../../../../widget/src/styles.css", import.meta.url),
+  "utf8",
+);
 
 describe("hosted chat page language", () => {
   it("sends an Arabic agent opened in English to the Arabic page", () => {
@@ -83,6 +91,16 @@ describe("public chat bootstrap", () => {
     ).toBe(false);
   });
 
+  it("takes the business name, and does without one", () => {
+    const agent = { id: "agent", name: "Support", slug: "support" };
+    expect(
+      hostedConversationSchema.parse({
+        agent: { ...agent, workspaceName: "Rose Corner" },
+      }).agent.workspaceName,
+    ).toBe("Rose Corner");
+    expect(hostedConversationSchema.safeParse({ agent }).success).toBe(true);
+  });
+
   it("keeps opening hours, and never lets them stop the chat", () => {
     const agent = { id: "agent", name: "Support", slug: "support" };
     const businessHoursStatus = {
@@ -102,7 +120,28 @@ describe("public chat bootstrap", () => {
   });
 });
 
+describe("the business in the page title", () => {
+  it("follows the agent's name, unless it is the same", () => {
+    expect(hostedChatTitle({ name: "Noura", workspaceName: "Rose" })).toBe(
+      "\u2068Noura\u2069 | \u2068Rose\u2069",
+    );
+    expect(hostedChatTitle({ name: "Rose", workspaceName: " rose " })).toBe(
+      "Rose",
+    );
+    expect(hostedChatTitle({ name: "Noura" })).toBe("Noura");
+  });
+});
+
 describe("brand theme", () => {
+  it("has the widget's own colour for a business that chose none", () => {
+    expect(DEFAULT_BRAND).toContain(
+      `[--primary:${DEFAULT_WIDGET_COLOR.toLowerCase()}]`,
+    );
+    expect(widgetCss).toContain(`--p: ${DEFAULT_WIDGET_COLOR.toLowerCase()};`);
+    const [, dark] = /data-t="dark"[^}]*--p: (#\w+);/.exec(widgetCss) ?? [];
+    expect(DEFAULT_BRAND).toContain(`dark:[--primary:${dark}]`);
+  });
+
   it("uses the widget's primary colour with a readable foreground", () => {
     expect(readBrandTheme("#ffffff")).toEqual({
       "--primary": "#ffffff",

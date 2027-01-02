@@ -10,6 +10,7 @@ import {
   isCountryBlockedError,
   sameMessageIds,
   toHostedHistory,
+  withoutCitations,
 } from "./hosted-chat";
 
 const read = (status: string) => ({
@@ -289,6 +290,22 @@ function cards(interactive: unknown) {
     ],
   };
 }
+
+describe("source markers", () => {
+  it.each([
+    ["Open daily [1].", "Open daily."],
+    ["Open daily [1][2]\nSee you [12]", "Open daily\nSee you"],
+    // Still being written.
+    ["Open daily [1", "Open daily"],
+    ["[Hours](https://example.com)", "[Hours](https://example.com)"],
+    ["[1](https://example.com)", "[1](https://example.com)"],
+    ["Use `list[1]` here [1]", "Use `list[1]` here"],
+    ["```\nlist[1]\n```", "```\nlist[1]\n```"],
+    ["[2026] [a]", "[2026] [a]"],
+  ])("takes them out of %j", (text, expected) => {
+    expect(withoutCitations(text)).toBe(expected);
+  });
+});
 
 describe("source pill label", () => {
   it("names a source that has no name of its own", () => {

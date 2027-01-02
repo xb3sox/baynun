@@ -1203,6 +1203,23 @@ describe("hardening (PR #643 review)", () => {
     expect(seed).not.toContain(`"${DEMO_WORKSPACE_ID}"`);
   });
 
+  it("does not show the demo workspace's name as the shop", async () => {
+    const created = await createDemo("widget-name");
+    const { agentId } = await findDemo(created.token);
+    const [bot] = await db
+      .select({ slug: agent.slug })
+      .from(agent)
+      .where(eq(agent.id, agentId!));
+
+    const res = await appRouter.request(
+      `${ORIGIN}/api/widget/by-workspace/${DEMO_WORKSPACE_SLUG}/${bot!.slug}`,
+      { headers: { origin: ORIGIN } },
+    );
+    const body = (await res.json()) as { agent: Record<string, unknown> };
+    expect(res.status).toBe(200);
+    expect(body.agent).not.toHaveProperty("workspaceName");
+  });
+
   it("refuses every public widget route of an expired demo", async () => {
     const created = await createDemo("widget-expired");
     const { agentId } = await findDemo(created.token);

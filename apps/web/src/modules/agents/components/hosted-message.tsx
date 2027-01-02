@@ -3,12 +3,18 @@
 import { lazy, memo, Suspense } from "react";
 
 import { keepUnits } from "../../../../widget/src/markdown";
+import { withoutCitations } from "../lib/hosted-chat";
 import { BRAND_EDGE } from "../lib/hosted-page";
 import { ChatBubble } from "./chat-bubble";
 
-const RichMessage = lazy(async () => ({
-  default: (await import("./chat-message")).ChatMessage,
-}));
+// A lost connection can stop it from loading: the answer is then shown plain,
+// and the chat stays.
+const RichMessage = lazy(() =>
+  import("./chat-message").then(
+    ({ ChatMessage }) => ({ default: ChatMessage }),
+    () => ({ default: PlainMessage }),
+  ),
+);
 
 // Only skip the Markdown parser for unambiguous single-line prose. In
 // particular, links, entities, indentation and formatting go to SafeMarkdown.
@@ -26,14 +32,14 @@ interface HostedMessageProps {
 }
 
 export const HostedMessage = memo(function HostedMessage({
-  text: written,
+  text: sent,
   isUser,
   isHuman,
 }: HostedMessageProps) {
   if (isUser) {
     return (
       <ChatBubble
-        text={written}
+        text={sent}
         align="end"
         variant="default"
         className={BRAND_EDGE}
@@ -41,6 +47,7 @@ export const HostedMessage = memo(function HostedMessage({
     );
   }
 
+  const written = isHuman ? sent : withoutCitations(sent);
   const text = keepUnits(written);
   const variant = isHuman ? "outline" : "secondary";
   if (!written || SIMPLE_REPLY.test(written))
@@ -49,12 +56,7 @@ export const HostedMessage = memo(function HostedMessage({
   return (
     <Suspense
       fallback={
-        <ChatBubble
-          // Bold marks are not words: no flash of them while this loads.
-          text={text.replaceAll("**", "")}
-          variant={variant}
-          className={REPLY}
-        />
+        <PlainMessage text={text} variant={variant} className={REPLY} />
       }
     >
       <RichMessage
@@ -67,3 +69,21 @@ export const HostedMessage = memo(function HostedMessage({
     </Suspense>
   );
 });
+
+/** Bold marks are not words: none of them without the formatter. */
+function PlainMessage({
+  text,
+  variant,
+  className,
+}: Pick<
+  React.ComponentProps<typeof ChatBubble>,
+  "text" | "variant" | "className"
+>) {
+  return (
+    <ChatBubble
+      text={text.replaceAll("**", "")}
+      variant={variant}
+      className={className}
+    />
+  );
+}

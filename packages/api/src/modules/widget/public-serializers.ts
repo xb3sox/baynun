@@ -7,6 +7,7 @@ import {
   FOLLOW_UP_METADATA_KEY,
   readFollowUpSuggestions,
 } from "../chat/follow-ups";
+import { messageKeyOf } from "../chat/message-key";
 import { interactiveOf, quickRepliesOf } from "../chat/quick-replies";
 
 import type { InteractiveItem, QuickReply } from "../chat/quick-replies";
@@ -33,6 +34,8 @@ export interface PublicMessage {
   senderType: string;
   content: string;
   createdAt: Date;
+  /** The start of the key the visitor's browser sent this message with. */
+  messageKey?: string;
   /** The visitor message this reply answers, when known. */
   replyTo: string | null;
   sources: PublicMessageSource[];
@@ -69,11 +72,13 @@ export function serializePublicMessage(
   m: EnrichedMessage,
   options: { followUpSuggestions?: boolean } = {},
 ): PublicMessage {
+  const messageKey = messageKeyOf(m.providerMessageId);
   return {
     id: m.id,
     senderType: m.senderType,
     content: m.content,
     createdAt: m.createdAt,
+    ...(messageKey ? { messageKey } : {}),
     replyTo:
       typeof m.metadata?.replyTo === "string" ? m.metadata.replyTo : null,
     buttons: quickRepliesOf(m.metadata),
