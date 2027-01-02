@@ -62,7 +62,12 @@ export function PreviewStep({
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const facts = useStatusFacts(site, known, actions);
   const agent = agentQuery.data;
-  const [first] = facts;
+  // What is ready says more than a website that failed: a text just written
+  // must not look lost.
+  const first =
+    (facts[0]?.state === "failed" &&
+      facts.find((fact) => fact.id === "sources" && fact.state !== "failed")) ||
+    facts[0];
   const hasAnswers = summarizeKnowledge(known.sources.data ?? []).ready > 0;
   const hasFinishedHere = useFinishedHere(known.isReading);
 
