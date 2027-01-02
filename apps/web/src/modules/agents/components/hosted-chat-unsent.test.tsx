@@ -30,6 +30,8 @@ let stored: Stored[] = [];
 let sent: Sent[] = [];
 /** How the next messages end; reads work whenever the network does. */
 let network: "up" | "down" | "answer-lost" | "busy" = "up";
+/** Holds reads back until it resolves. */
+let gate: Promise<void> | undefined;
 let host: HTMLElement;
 let root: Root;
 
@@ -42,6 +44,7 @@ const store = (content: string) => {
 const api = async (url: string, init?: { body?: string }) => {
   if (network === "down") throw new TypeError("Failed to fetch");
   if (!url.includes("/chat/stream")) {
+    await gate;
     return Response.json({ status: "active", messages: stored });
   }
   const body = JSON.parse(init?.body ?? "{}") as {
@@ -84,7 +87,7 @@ const api = async (url: string, init?: { body?: string }) => {
 
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-const write = async (text: string) => {
+const type = async (text: string) => {
   const box = host.querySelector("textarea");
   await act(async () => {
     Object.getOwnPropertyDescriptor(
@@ -93,10 +96,16 @@ const write = async (text: string) => {
     )?.set?.call(box, text);
     box?.dispatchEvent(new Event("input", { bubbles: true }));
   });
+};
+
+const write = async (text: string) => {
+  await type(text);
   await act(async () => {
-    box?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-    );
+    host
+      .querySelector("textarea")
+      ?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
   });
   await settle();
 };
@@ -122,6 +131,7 @@ const tryAgain = async () => {
 
 describe("a message that did not reach the business", () => {
   beforeEach(async () => {
+    gate = undefined;
     vi.useFakeTimers();
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     Object.defineProperty(window, "localStorage", {
@@ -268,6 +278,35 @@ describe("a message that did not reach the business", () => {
 
     expect(sent.map((turn) => turn.text)).toEqual([QUESTION, "And to Riyadh?"]);
     expect(timesShown(QUESTION)).toBe(1);
+  });
+
+  it("goes first when both are too long for one message", async () => {
+    const long = `Order: ${"a".repeat(3000)}`;
+    const next = `Address: ${"b".repeat(3000)}`;
+    network = "down";
+    await write(long);
+    network = "up";
+    await write(next);
+
+    expect(sent.map((turn) => turn.text)).toEqual([long]);
+    expect(host.querySelector("textarea")?.value).toBe(next);
+  });
+
+  it("keeps what is typed while the message before it is checked", async () => {
+    network = "answer-lost";
+    await write(QUESTION);
+    network = "up";
+    const { promise, resolve } = Promise.withResolvers<void>();
+    gate = promise;
+    await write("And to Riyadh?");
+    await type("And to Riyadh? And Abha?");
+    resolve();
+    await settle();
+
+    expect(sent.map((turn) => turn.text)).toEqual([QUESTION, "And to Riyadh?"]);
+    expect(host.querySelector("textarea")?.value).toBe(
+      "And to Riyadh? And Abha?",
+    );
   });
 
   it("leaves the next message in the box while there is no connection", async () => {

@@ -335,9 +335,9 @@ export function useHostedChat({
   };
 
   /**
-   * Only the newest message is sent, so an unsent one goes along with it.
-   * With no connection to check that, nothing is sent: `onSending` is not
-   * called and the visitor keeps the text.
+   * Only the newest message is sent, so an unsent one goes along with it, or
+   * alone when both are too long for one message. `onSending` is called only
+   * when `text` goes out: otherwise the visitor keeps it.
    */
   const sendMessage = async (
     { text }: { text: string },
@@ -348,14 +348,17 @@ export function useHostedChat({
     if (status === "error" && retryTarget.isUnsent()) {
       if (!(await checkUnsent()) || !isChatIdle()) return;
       if (retryTarget.isUnsent()) {
+        let isTooLong = false;
         setMessages((shown) => {
           const unsent = shown.at(-1);
           if (unsent?.role !== "user") return shown;
           const both = `${messageText(unsent)}\n${text}`;
-          if (both.length > MAX_MESSAGE_CHARS) return shown;
+          isTooLong = both.length > MAX_MESSAGE_CHARS;
+          if (isTooLong) return shown;
           turn = both;
           return shown.slice(0, -1);
         });
+        if (isTooLong) return regenerate();
       }
     }
     onSending?.();

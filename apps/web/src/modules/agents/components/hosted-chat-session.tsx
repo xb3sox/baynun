@@ -82,7 +82,9 @@ export function HostedChatSession({
     if (!isTap) composerRef.current?.focus({ preventScroll: true });
     request.clearError();
     void chat.sendMessage({ text: value }, undefined, () => {
-      if (source === "composer") setDraft("");
+      // Anything typed while the message before it was checked stays.
+      if (source === "composer")
+        setDraft((draft) => (draft.trim() === value ? "" : draft));
     });
   };
   const pickSuggestion = (text: string) => submit(text, "suggestion");
