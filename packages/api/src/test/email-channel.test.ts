@@ -1093,6 +1093,57 @@ describe("Issue #108: email channel", () => {
     },
   );
 
+  const quote =
+    "On Thu, Dec 31, 2026 at 12:00 PM Shop <help@shop.example.com> wrote:\r\n> We open at 9.";
+
+  it("hands a file above quoted history to staff exactly once (#1284)", async () => {
+    const id = `file-reply-${RUN_ID}`;
+    const from = `${id}@example.com`;
+    const messageId = `<1-${id}@mail.example.com>`;
+    const { conversationId } = await json<{ conversationId: string }>(
+      postInbound(token, { from, messageId, text: "When do you open?" }),
+      200,
+    );
+    expect(spy.modelCalls).toHaveLength(1);
+    const reply = {
+      from,
+      messageId: `<2-${id}@mail.example.com>`,
+      inReplyTo: messageId,
+      text: `\r\n${quote}`,
+      hasAttachments: true,
+    };
+    await json(postInbound(token, reply), 200);
+    await json(postInbound(token, reply), 200);
+    expect(await staffStateOf(conversationId)).toEqual(handedOff("media_only"));
+    expect(await mediaNoticesOf(conversationId)).toHaveLength(1);
+    expect(spy.modelCalls).toHaveLength(1);
+    expect(
+      (await messagesOf(conversationId))
+        .filter((m) => m.senderType === "visitor")
+        .map((m) => m.content),
+    ).toEqual(["When do you open?", "[file]"]);
+  });
+
+  it("answers the customer's words above a quote with a file (#1284)", async () => {
+    const id = `file-words-${RUN_ID}`;
+    const words = "Can you check my invoice?";
+    const { conversationId } = await json<{ conversationId: string }>(
+      postInbound(token, {
+        from: `${id}@example.com`,
+        messageId: `<${id}@mail.example.com>`,
+        text: `${words}\r\n\r\n${quote}`,
+        hasAttachments: true,
+      }),
+      200,
+    );
+    expect((await messagesOf(conversationId))[0]?.content).toBe(words);
+    expect(spy.modelCalls).toHaveLength(1);
+    expect(await staffStateOf(conversationId)).toMatchObject({
+      status: "active",
+      alerts: [],
+    });
+  });
+
   it("answers the words beside an inline picture (issue #1062)", async () => {
     const id = `words-${RUN_ID}`;
     const text = "When do you open?\n\n[image: IMG_2041.jpg]";

@@ -12,6 +12,17 @@ import {
 } from "./parse";
 import { redactInboundToken } from "./router";
 
+const parseFileReply = (text: string, attachments = 1) =>
+  parseInboundEmail(
+    {
+      from: "customer@example.com",
+      headers: "Message-ID: <m@example.com>",
+      text,
+      attachments,
+    },
+    "form",
+  )?.text;
+
 describe("email channel parsing (#108)", () => {
   it("parses mailboxes with and without display names", () => {
     expect(parseMailbox('"Sara Ali" <Sara@Example.com>')).toEqual({
@@ -45,6 +56,25 @@ describe("email channel parsing (#108)", () => {
   const GMAIL_INTRO = "On Thu, Dec 31, 2026 at 12:00 PM Shop Support";
   const OUTLOOK_RULE = "________________________________";
   const OUTLOOK_HEADER = "From: Shop Support <help@shop.example.com>";
+
+  it.each([
+    "> We open at 9.",
+    "في الخميس، ٣١ ديسمبر ٢٠٢٦، كتب فريق خدمة العملاء <support@shop.example.com>:\r\n> أهلا",
+    `${GMAIL_INTRO} <help@shop.example.com> wrote:\r\n> Hi`,
+    "\u202bفي الخميس، ٣١ ديسمبر ٢٠٢٦، كتب المتجر <\r\nhelp@shop.example.com>:\u202c\r\n> أهلا",
+    `${OUTLOOK_RULE}\r\n${OUTLOOK_HEADER}\r\nSent: Thursday`,
+  ])("keeps quote-only text unless a file is attached (#1284): %j", (text) => {
+    expect(parseFileReply(text, 0)).toBe(text);
+    expect(parseFileReply(text)).toBe("");
+    expect(parseFileReply(`متى تفتحون؟\r\n\r\n${text}`)).toBe("متى تفتحون؟");
+  });
+
+  it("distinguishes a direction mark from typed words above a file (#1284)", () => {
+    expect(parseFileReply("\u200f\n> old")).toBe("");
+    const words = "From: Riyadh\nTo: Jeddah\nPlease quote this shipment";
+    expect(parseFileReply(words)).toBe(words);
+    expect(parseFileReply("\u200fأهلا\n> old")).toBe("\u200fأهلا");
+  });
 
   it.each([
     `${GMAIL_INTRO} <help@shop.example.com>\r\nwrote:\r\n\r\n> We open at 9.`,

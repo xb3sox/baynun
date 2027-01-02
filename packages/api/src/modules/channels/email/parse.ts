@@ -184,18 +184,28 @@ const BRACKETED_ADDRESS = /<\s?[^<>\s]+@[^<>\s]+>/;
 /** The line Outlook draws above the quoted header block. */
 const QUOTE_RULE = /^_{5,}$/;
 
+// Gmail can wrap an Arabic attribution in directional marks. Ignore them
+// only when recognizing a quote, preserving the customer's original text.
+const quoteLine = (line: string) =>
+  line.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+
 const isQuoteIntro = (line: string) =>
-  QUOTE_INTRO.some((pattern) => pattern.test(line));
+  QUOTE_INTRO.some((pattern) => pattern.test(line)) ||
+  (/^في .{1,300} كتب.{41,400}:$/.test(line) && BRACKETED_ADDRESS.test(line));
 
 /**
  * Whether an "On ... wrote:" line starts at `index` and goes on for one or two
  * more lines. It must name an address, so the customer's own lines stay.
  */
-function isWrappedAttribution(lines: string[], index: number): boolean {
-  let joined = (lines[index] ?? "").trim();
+function isWrappedAttribution(
+  lines: string[],
+  index: number,
+  first: string,
+): boolean {
+  let joined = first;
   if (!ATTRIBUTION_START.test(joined)) return false;
   for (const next of lines.slice(index + 1, index + 3)) {
-    const line = next.trim();
+    const line = quoteLine(next);
     if (!line || ATTRIBUTION_START.test(line)) return false;
     joined += ` ${line}`;
     if (isQuoteIntro(joined) && BRACKETED_ADDRESS.test(joined)) return true;
@@ -211,22 +221,32 @@ function dropQuoteRule(lines: string[]): void {
 
 /**
  * The new part of a reply: text above the quoted history ("On ... wrote:",
- * "> " lines, a forwarded header block). Falls back to the whole text when
- * nothing is left above the quote.
+ * "> " lines, a forwarded header block). Preserve a quote-only message
+ * unless there's a file to hand to staff instead.
  */
-export function stripQuotedReply(text: string): string {
+export function stripQuotedReply(text: string, hasAttachments = false): string {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const kept: string[] = [];
   for (const [index, line] of lines.entries()) {
-    if (isQuoteIntro(line.trim()) || isWrappedAttribution(lines, index)) {
+    const trimmed = quoteLine(line);
+    if (isQuoteIntro(trimmed) || isWrappedAttribution(lines, index, trimmed)) {
+      // "From: Riyadh" may start the customer's own message.
+      if (
+        trimmed.startsWith("From: ") &&
+        !trimmed.includes("@") &&
+        !/^Sent:/i.test(lines[index + 1]?.trim() ?? "") &&
+        !kept.some((part) => quoteLine(part))
+      )
+        return text.trim();
       dropQuoteRule(kept);
       break;
     }
-    if (line.trimStart().startsWith(">")) continue;
+    if (trimmed.startsWith(">")) continue;
     kept.push(line);
   }
   const stripped = kept.join("\n").trim();
-  return stripped || text.trim();
+  if (!quoteLine(stripped)) return hasAttachments ? "" : text.trim();
+  return stripped;
 }
 
 /**
@@ -267,7 +287,10 @@ function finish(input: {
     ? normalizeMessageId(input.messageId)
     : null;
   if (!mailbox || !messageId) return null;
-  const text = stripQuotedReply(input.text).slice(0, MAX_EMAIL_TEXT_CHARS);
+  const text = stripQuotedReply(input.text, input.hasAttachments).slice(
+    0,
+    MAX_EMAIL_TEXT_CHARS,
+  );
   const subject = (input.subject ?? "").trim().slice(0, MAX_SUBJECT_CHARS);
   // Without text, a subject or a file is still something staff must see. An
   // inline picture's stand-in is text here: it may be all that tells of one.
