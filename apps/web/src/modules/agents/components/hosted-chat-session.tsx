@@ -81,8 +81,9 @@ export function HostedChatSession({
       window.matchMedia?.("(pointer: coarse)").matches;
     if (!isTap) composerRef.current?.focus({ preventScroll: true });
     request.clearError();
-    void chat.sendMessage({ text: value });
-    if (source === "composer") setDraft("");
+    void chat.sendMessage({ text: value }, undefined, () => {
+      if (source === "composer") setDraft("");
+    });
   };
   const pickSuggestion = (text: string) => submit(text, "suggestion");
 

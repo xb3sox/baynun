@@ -313,24 +313,53 @@ export function useHostedChat({
     return () => window.removeEventListener("online", onOnline);
   }, [session, retryTarget, fetchHistory, showHistory, regenerate]);
 
-  const sendMessage = (
-    message: { text: string },
+  // While a new message waits to learn whether the one before it arrived.
+  const [isChecking, setIsChecking] = useState(false);
+
+  /** Whether an unsent message could be settled: it arrived, or it did not. */
+  const checkUnsent = async () => {
+    const active = session.get();
+    if (!active) return true;
+    setIsChecking(true);
+    try {
+      showHistory(
+        active.conversationId,
+        await fetchHistory(active.conversationId, active.token),
+      );
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setIsChecking(false);
+    }
+  };
+
+  /**
+   * Only the newest message is sent, so an unsent one goes along with it.
+   * With no connection to check that, nothing is sent: `onSending` is not
+   * called and the visitor keeps the text.
+   */
+  const sendMessage = async (
+    { text }: { text: string },
     options?: Parameters<typeof sendTurn>[1],
+    onSending?: () => void,
   ) => {
-    const unsent = messages.at(-1);
-    // Only the newest message is sent, so an unsent one goes along with it.
-    if (
-      status === "error" &&
-      unsent?.role === "user" &&
-      retryTarget.isUnsent()
-    ) {
-      const text = `${messageText(unsent)}\n${message.text}`;
-      if (text.length <= MAX_MESSAGE_CHARS) {
-        setMessages(messages.slice(0, -1));
-        return sendTurn({ text }, options);
+    let turn = text;
+    if (status === "error" && retryTarget.isUnsent()) {
+      if (!(await checkUnsent()) || !isChatIdle()) return;
+      if (retryTarget.isUnsent()) {
+        setMessages((shown) => {
+          const unsent = shown.at(-1);
+          if (unsent?.role !== "user") return shown;
+          const both = `${messageText(unsent)}\n${text}`;
+          if (both.length > MAX_MESSAGE_CHARS) return shown;
+          turn = both;
+          return shown.slice(0, -1);
+        });
       }
     }
-    return sendTurn(message, options);
+    onSending?.();
+    await sendTurn({ text: turn }, options);
   };
 
   const shownMessages = useMemo(
@@ -385,7 +414,7 @@ export function useHostedChat({
     status,
     /** The last turn failed; a refused pre-chat field is not a failure. */
     error: resendAfterForm ? undefined : error,
-    isLoading: status === "submitted" || status === "streaming",
+    isLoading: status === "submitted" || status === "streaming" || isChecking,
     /** Refused by the agent's country rule: retrying cannot help. */
     isCountryBlocked: isCountryBlockedError(error),
     needsPreChat,

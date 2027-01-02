@@ -252,11 +252,32 @@ describe("a message that did not reach the business", () => {
   it("goes along with the next message", async () => {
     network = "down";
     await write(QUESTION);
+    network = "up";
     await write("And to Riyadh?");
-    await reconnect();
 
     expect(sent).toEqual([
       { text: `${QUESTION}\nAnd to Riyadh?`, retryOf: undefined },
     ]);
+  });
+
+  it("is not sent again with the next message when it had arrived", async () => {
+    network = "answer-lost";
+    await write(QUESTION);
+    network = "up";
+    await write("And to Riyadh?");
+
+    expect(sent.map((turn) => turn.text)).toEqual([QUESTION, "And to Riyadh?"]);
+    expect(timesShown(QUESTION)).toBe(1);
+  });
+
+  it("leaves the next message in the box while there is no connection", async () => {
+    network = "down";
+    await write(QUESTION);
+    await write("And to Riyadh?");
+    expect(host.querySelector("textarea")?.value).toBe("And to Riyadh?");
+
+    await reconnect();
+    expect(sent.map((turn) => turn.text)).toEqual([QUESTION]);
+    expect(host.querySelector("textarea")?.value).toBe("And to Riyadh?");
   });
 });
