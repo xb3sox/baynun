@@ -2,8 +2,11 @@
 
 import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 
+import { connectionState } from "../lib/channel-status";
 import { modeKey, statusKey } from "../lib/state";
+import { STATE_TONES } from "./channel-page";
 
 export function ModeBadge({ sandbox }: { sandbox: boolean }) {
   const { t } = useTranslation("dashboard");
@@ -24,16 +27,8 @@ export function StatusBadge({ status }: { status: string }) {
   const { t } = useTranslation("dashboard");
   const key = statusKey(status);
   return (
-    <Badge
-      variant={
-        key === "connected"
-          ? "success"
-          : key === "disabled"
-            ? "outline"
-            : "secondary"
-      }
-    >
+    <StatusDot tone={STATE_TONES[connectionState(key)]}>
       {t(`channels.status.${key}`)}
-    </Badge>
+    </StatusDot>
   );
 }

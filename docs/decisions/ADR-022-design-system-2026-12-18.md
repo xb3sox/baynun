@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-18). Supersedes the brand B colour and type decisions of 2026-12-01 (#60). The logo is not covered here (#874); the saffron landing stage is unchanged (#875).
+Colour, type and shape superseded by [ADR-024](./ADR-024-design-system-2026-12-30.md) (2026-12-30). Accepted (2026-12-18). Supersedes the brand B colour and type decisions of 2026-12-01 (#60). The logo is not covered here (#874); the saffron landing stage is unchanged (#875).
 
 ## Context
 

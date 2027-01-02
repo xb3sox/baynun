@@ -2,12 +2,16 @@
 
 import { useState } from "react";
 
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
+
+import { ReplyChip } from "./follow-up-chips";
+import { SCROLLBAR } from "./hosted-layout";
 
 import type { HostedInteractive, QuickReply } from "../lib/hosted-chat";
 
-const CHOICE_CLASS =
-  "hover:bg-accent hover:text-accent-foreground h-auto min-h-8 max-w-full text-start whitespace-normal";
+// A choice stays neutral: the business's colour only fills the main button.
+const CHOICE_CLASS = "h-auto max-w-full text-start whitespace-normal";
 
 /**
  * A reply's choices under the newest message (issues #494, #510): quick
@@ -31,19 +35,23 @@ export function InteractiveChoices({
 }) {
   if (interactive?.type === "list") {
     return (
-      <div role="group" aria-label={label} className="flex flex-col gap-2">
+      <div
+        role="group"
+        aria-label={label}
+        className="flex w-full max-w-md flex-col divide-y overflow-hidden rounded-lg border"
+      >
         {interactive.items.map((item) => (
           <Button
             key={item.id}
             type="button"
-            variant="outline"
+            variant="ghost"
             dir="auto"
-            className={`${CHOICE_CLASS} w-full flex-col items-start gap-0.5 py-2`}
+            className={`${CHOICE_CLASS} min-h-11 w-full flex-col items-start gap-0.5 rounded-none px-3.5 py-2.5 focus-visible:-outline-offset-2 active:scale-100`}
             onClick={() => onPick(item.label)}
           >
             <span className="font-medium">{item.label}</span>
             {item.description ? (
-              <span className="text-muted-foreground text-xs font-normal">
+              <span className="text-muted-foreground text-sm font-normal">
                 {item.description}
               </span>
             ) : null}
@@ -57,25 +65,29 @@ export function InteractiveChoices({
       <div
         role="list"
         aria-label={label}
-        className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1"
+        // On a phone the cards slide from edge to edge of the screen.
+        className={cn(
+          SCROLLBAR,
+          "-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0",
+        )}
       >
         {interactive.items.map((item) => (
           <div
             key={item.id}
             role="listitem"
-            className="bg-card flex w-44 shrink-0 snap-start flex-col overflow-hidden rounded-lg border"
+            className="bg-card flex w-48 shrink-0 snap-start flex-col overflow-hidden rounded-lg border"
           >
             {item.imageUrl ? <CardImage src={item.imageUrl} /> : null}
             <Button
               type="button"
               variant="ghost"
               dir="auto"
-              className={`${CHOICE_CLASS} flex-1 flex-col items-start gap-0.5 rounded-none px-3 py-2`}
+              className={`${CHOICE_CLASS} min-h-11 flex-1 flex-col items-start justify-start gap-0.5 rounded-none px-3 py-2.5 focus-visible:-outline-offset-2 active:scale-100`}
               onClick={() => onPick(item.label)}
             >
               <span className="font-medium">{item.label}</span>
               {item.price ? (
-                <span className="text-primary text-sm">{item.price}</span>
+                <span className="text-sm font-semibold">{item.price}</span>
               ) : null}
               {item.description ? (
                 <span className="text-muted-foreground text-xs font-normal">
@@ -89,7 +101,7 @@ export function InteractiveChoices({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`${viewLabel}: ${item.label}`}
-                className="text-primary border-t px-3 py-2 text-xs hover:underline"
+                className="focus-visible:outline-ring inline-flex min-h-9 items-center border-bs px-3 py-2 text-sm underline underline-offset-2 outline-none hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid pointer-coarse:min-h-11"
               >
                 {viewLabel}
               </a>
@@ -101,19 +113,15 @@ export function InteractiveChoices({
   }
   if (buttons.length === 0) return null;
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+    <div
+      role="group"
+      aria-label={label}
+      className="flex flex-wrap justify-end gap-2"
+    >
       {buttons.map((button) => (
-        <Button
-          key={button.id}
-          type="button"
-          variant="outline"
-          size="sm"
-          dir="auto"
-          className={CHOICE_CLASS}
-          onClick={() => onPick(button.label)}
-        >
+        <ReplyChip key={button.id} onClick={() => onPick(button.label)}>
           {button.label}
-        </Button>
+        </ReplyChip>
       ))}
     </div>
   );

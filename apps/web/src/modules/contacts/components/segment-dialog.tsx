@@ -5,106 +5,184 @@ import { useId, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui-web/dialog";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
+import {
+  Modal,
+  ModalBody,
+  ModalClose,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from "@workspace/ui-web/modal";
 import { toast } from "@workspace/ui-web/toast";
 
 import { contacts } from "../lib/api";
 import { useContactError } from "../lib/use-contact-error";
 
 import type { ContactFilter } from "../lib/state";
+import type { ContactSegment } from "../lib/types";
 
 const MAX_NAME = 80;
 
-/** Saves the current toolbar filter as a named segment. */
-export function SegmentDialog({
-  organizationId,
-  filter,
-  open,
-  onOpenChange,
-  onSaved,
-}: {
+type SegmentDialogProps = {
   organizationId: string;
-  filter: ContactFilter;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: (segmentId: string) => void;
-}) {
+} & (
+  | {
+      /** Renames this segment. */
+      segment: ContactSegment;
+      filter?: undefined;
+      rules?: undefined;
+      onSaved?: undefined;
+    }
+  | {
+      segment?: undefined;
+      /** Saves these rules under a new name. */
+      filter: ContactFilter;
+      /** The same rules in words, one per line. */
+      rules: readonly string[];
+      onSaved: (segmentId: string) => void;
+    }
+);
+
+/** Names a segment: a new one from the rules in use, or one that exists. */
+export function SegmentDialog({
+  open,
+  onOpenChange,
+  ...props
+}: SegmentDialogProps) {
   const { t } = useTranslation("dashboard");
+  return (
+    <Modal
+      open={open}
+      dialog={{ onOpenChange: (next) => onOpenChange(next) }}
+      drawer={{ onOpenChange: (next) => onOpenChange(next) }}
+    >
+      <ModalContent>
+        <ModalHeader>
+          <ModalTitle>
+            {props.segment
+              ? t("contacts.segments.renameTitle")
+              : t("contacts.segments.saveTitle")}
+          </ModalTitle>
+        </ModalHeader>
+        {/* Inside the popup, so every opening starts with a fresh name. */}
+        <SegmentForm {...props} onClose={() => onOpenChange(false)} />
+      </ModalContent>
+    </Modal>
+  );
+}
+
+function SegmentForm({
+  organizationId,
+  segment,
+  filter,
+  rules,
+  onSaved,
+  onClose,
+}: Pick<
+  SegmentDialogProps,
+  "organizationId" | "segment" | "filter" | "rules" | "onSaved"
+> & { onClose: () => void }) {
+  const { t } = useTranslation(["dashboard", "common"]);
   const queryClient = useQueryClient();
   const contactError = useContactError();
-  const [name, setName] = useState("");
-  const nameId = useId();
-  const save = useMutation({
-    ...contacts.mutations.createSegment,
-    onSuccess: async (segment) => {
-      toast.add({ title: t("contacts.segments.saved"), type: "success" });
-      await queryClient.invalidateQueries({
-        queryKey: contacts.queries.segments(organizationId).queryKey,
-      });
-      onSaved(segment.id);
-      close();
-    },
-  });
-  const close = () => {
-    save.reset();
-    setName("");
-    onOpenChange(false);
+  const [name, setName] = useState(segment?.name ?? "");
+  const id = useId();
+  const finish = async (title: string, segmentId?: string) => {
+    toast.add({ title, type: "success" });
+    await queryClient.invalidateQueries({
+      queryKey: contacts.queries.segments(organizationId).queryKey,
+    });
+    if (segmentId) onSaved?.(segmentId);
+    onClose();
   };
+  const create = useMutation({
+    ...contacts.mutations.createSegment,
+    // Said in place, so the shared error message stays out.
+    onError: () => undefined,
+    onSuccess: ({ id: segmentId }) =>
+      finish(t("contacts.segments.saved"), segmentId),
+  });
+  const rename = useMutation({
+    ...contacts.mutations.updateSegment,
+    onError: () => undefined,
+    onSuccess: () => finish(t("contacts.segments.renamed")),
+  });
+  const error = create.error ?? rename.error;
+  const isPending = create.isPending || rename.isPending;
+  const text = name.trim();
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => (next ? onOpenChange(true) : close())}
+    <form
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!text || isPending) return;
+        if (segment) {
+          if (text === segment.name) return onClose();
+          rename.mutate({
+            organizationId,
+            segmentId: segment.id,
+            patch: { name: text },
+          });
+        } else if (filter) {
+          create.mutate({ organizationId, name: text, filter });
+        }
+      }}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("contacts.segments.saveTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("contacts.segments.saveDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim()) return;
-            save.mutate({ organizationId, name: name.trim(), filter });
-          }}
-        >
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={nameId}>{t("contacts.segments.name")}</Label>
-            <Input
-              id={nameId}
-              value={name}
-              required
-              maxLength={MAX_NAME}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          {save.error ? (
-            <p role="alert" className="text-destructive text-sm">
-              {contactError(save.error)}
+      <ModalBody className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={id}>{t("contacts.segments.name")}</Label>
+          <Input
+            id={id}
+            dir="auto"
+            value={name}
+            required
+            maxLength={MAX_NAME}
+            autoComplete="off"
+            aria-invalid={Boolean(error) || undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
+            onChange={(event) => setName(event.target.value)}
+          />
+          {error ? (
+            <p
+              id={`${id}-error`}
+              role="alert"
+              className="text-destructive text-sm"
+            >
+              {contactError(error)}
             </p>
           ) : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={close}>
+        </div>
+        {rules?.length ? (
+          <div className="flex flex-col gap-1.5 text-sm">
+            <p className="font-medium">{t("contacts.segments.rules")}</p>
+            <ul className="text-muted-foreground flex flex-col gap-1">
+              {rules.map((rule) => (
+                <li key={rule} className="wrap-anywhere">
+                  {rule}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </ModalBody>
+      <ModalFooter>
+        <ModalClose
+          render={
+            <Button type="button" variant="outline">
               {t("records.cancel")}
             </Button>
-            <Button type="submit" disabled={save.isPending || !name.trim()}>
-              {t("contacts.segments.save")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          }
+        />
+        <Button type="submit" disabled={isPending || !text}>
+          {t("common:save")}
+        </Button>
+      </ModalFooter>
+    </form>
   );
 }

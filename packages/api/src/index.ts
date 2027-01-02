@@ -4,7 +4,11 @@ import { cors } from "hono/cors";
 import { csrf } from "hono/csrf";
 import { logger as loggerMiddleware } from "hono/logger";
 
-import { auth, registerWorkspaceEraser } from "@workspace/auth/server";
+import {
+  auth,
+  registerTeamChangeRecorder,
+  registerWorkspaceEraser,
+} from "@workspace/auth/server";
 import { logger } from "@workspace/shared/logger";
 import { matchesPattern } from "@workspace/shared/utils";
 
@@ -13,22 +17,18 @@ import { requestBodyLimit } from "./modules/abuse/body-limit";
 import { createGlobalIpRateLimitMiddleware } from "./modules/abuse/rate-limiter";
 import { adminRouter } from "./modules/admin/router";
 import { aiRouter } from "./modules/ai/router";
+import { recordTeamChangeEvent } from "./modules/audit/team";
 import { authRouter } from "./modules/auth/router";
 import { avatarsRouter } from "./modules/avatars/router";
 import { billingRouter } from "./modules/billing/router";
-import {
-  mailboxOAuthRouter,
-  redactMailboxOAuthCode,
-} from "./modules/channels/email/mailbox/router";
+import { mailboxOAuthRouter } from "./modules/channels/email/mailbox/router";
 import {
   emailInboundRouter,
   redactInboundToken,
 } from "./modules/channels/email/router";
-import {
-  metaWebhookRouter,
-  redactMetaOAuthCode,
-} from "./modules/channels/meta/router";
+import { metaWebhookRouter } from "./modules/channels/meta/router";
 import { telegramWebhookRouter } from "./modules/channels/telegram/router";
+import { redactRequestLine } from "./modules/core/request-log";
 import { demoPublicRouter } from "./modules/demo/router";
 import {
   chatwootBotWebhookRouter,
@@ -48,10 +48,7 @@ import { mcpRouter } from "./modules/public-api/mcp";
 import { publicV1Router } from "./modules/public-api/v1";
 import { userRouter } from "./modules/user/router";
 import { waitlistPublicRouter } from "./modules/waitlist/router";
-import {
-  redactWebhookSecrets,
-  whatsappWebhookRouter,
-} from "./modules/whatsapp/webhook";
+import { whatsappWebhookRouter } from "./modules/whatsapp/webhook";
 import { widgetRouter } from "./modules/widget/router";
 import {
   healthRouter,
@@ -69,6 +66,8 @@ import type { Context } from "hono";
 // Issue #76: Better Auth's workspace delete erases files, rows and records
 // the surviving audit event through the API (refused if never registered).
 registerWorkspaceEraser(eraseWorkspaceForOwner);
+// Issue #1076: invitations, role changes and removals go in the audit log.
+registerTeamChangeRecorder(recordTeamChangeEvent);
 
 const appRouter = new Hono()
   .basePath("/api")
@@ -137,13 +136,7 @@ const appRouter = new Hono()
   .use(
     loggerMiddleware((line, ...rest) =>
       logger.info(
-        redactMailboxOAuthCode(
-          redactMetaOAuthCode(
-            redactChatwootBotToken(
-              redactInboundToken(redactWebhookSecrets(line)),
-            ),
-          ),
-        ),
+        redactRequestLine(redactChatwootBotToken(redactInboundToken(line))),
         ...rest,
       ),
     ),

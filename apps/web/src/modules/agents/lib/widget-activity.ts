@@ -9,6 +9,8 @@ const activitySchema = z.object({
     .optional(),
 });
 
+export type WidgetActivity = z.infer<typeof activitySchema>;
+
 /** "https://shop.example.com:8443" -> "shop.example.com:8443". */
 export function embedDomain(origin: string): string {
   try {

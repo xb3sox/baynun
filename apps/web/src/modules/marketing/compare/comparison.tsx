@@ -7,16 +7,6 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@workspace/ui-web/breadcrumb";
-import { buttonVariants } from "@workspace/ui-web/button";
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@workspace/ui-web/table";
 
 import { pathsConfig } from "~/config/paths";
 import { getSession } from "~/lib/auth/server";
@@ -27,12 +17,16 @@ import { toAbsoluteUrl } from "~/lib/seo";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
 import {
-  Section,
-  SectionBadge,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "~/modules/marketing/layout/section";
+  PageBand,
+  PageOpening,
+  PageSplit,
+  SitePage,
+} from "~/modules/marketing/layout/page";
+import pageStyles from "~/modules/marketing/layout/page.module.css";
+import reading from "~/modules/marketing/layout/reading.module.css";
+import site from "~/modules/marketing/layout/site.module.css";
+
+import styles from "./compare.module.css";
 
 import type { Comparison, LocalizedText } from "@workspace/cms";
 
@@ -89,75 +83,82 @@ export const ComparisonPage = async ({
   });
 
   return (
-    <Section>
+    <SitePage className={reading.reader}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: toJsonLdScript(jsonLd) }}
       />
-      <SectionHeader>
-        <Breadcrumb aria-label={common("breadcrumbLabel")}>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink render={<TurboLink href={pathsConfig.index} />}>
-                {t("compare.home")}
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbPage>{text(page.title)}</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-        <SectionBadge>
-          {t(
-            kind === "compare" ? "compare.badge" : "compare.alternativesBadge",
-          )}
-        </SectionBadge>
-        <SectionTitle as="h1">{text(page.title)}</SectionTitle>
-        <SectionDescription>{text(page.description)}</SectionDescription>
-      </SectionHeader>
+      <PageOpening
+        over={
+          <Breadcrumb
+            aria-label={common("breadcrumbLabel")}
+            className={reading.over}
+          >
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink render={<TurboLink href={pathsConfig.index} />}>
+                  {t("compare.home")}
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator>/</BreadcrumbSeparator>
+              <BreadcrumbItem>
+                <BreadcrumbPage>
+                  {t(
+                    kind === "compare"
+                      ? "compare.badge"
+                      : "compare.alternativesBadge",
+                  )}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        }
+        // "Arabic-first" stays on one line.
+        title={text(page.title).replaceAll("-", "\u2011")}
+        line={text(page.description)}
+      />
 
-      <div className="flex w-full max-w-5xl flex-col gap-3">
-        <Table className="block sm:table">
-          <TableCaption className="text-pretty">
-            {t("compare.table.caption", { name })}
-          </TableCaption>
-          <TableHeader className="max-sm:sr-only">
-            <TableRow>
-              <TableHead scope="col">{t("compare.table.feature")}</TableHead>
-              <TableHead scope="col">{t("product.title")}</TableHead>
-              <TableHead scope="col">{name}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="block sm:table-row-group">
+      {kind === "alternatives" && (
+        <PageSplit
+          titleId="compare-steps"
+          title={t("compare.migration.title", { name })}
+        >
+          <ol className={styles.steps}>
+            {comparison.migration.map((step) => (
+              <li key={step.en}>{text(step)}</li>
+            ))}
+          </ol>
+        </PageSplit>
+      )}
+
+      <PageBand className={styles.facts}>
+        <table className={styles.table}>
+          <caption>{t("compare.table.caption", { name })}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t("compare.table.feature")}</th>
+              <th scope="col">{t("product.title")}</th>
+              <th scope="col">{name}</th>
+            </tr>
+          </thead>
+          <tbody>
             {comparison.rows.map((row) => (
-              <TableRow
-                key={row.id}
-                className="block py-3 align-top sm:table-row sm:py-0"
-              >
-                <TableHead
-                  scope="row"
-                  className="block h-auto font-semibold whitespace-normal sm:table-cell"
-                >
-                  {text(row.label)}
-                </TableHead>
-                <TableCell className="block text-pretty whitespace-normal sm:table-cell sm:min-w-44">
-                  <span className="text-muted-foreground block text-sm sm:hidden">
-                    {t("product.title")}
-                  </span>
+              <tr key={row.id}>
+                <th scope="row">{text(row.label)}</th>
+                <td>
+                  <span className={styles.who}>{t("product.title")}</span>
                   {text(row.baynun)}
-                </TableCell>
-                <TableCell className="block text-pretty whitespace-normal sm:table-cell sm:min-w-44">
-                  <span className="text-muted-foreground block text-sm sm:hidden">
+                </td>
+                <td>
+                  <span className={styles.who}>
                     <bdi>{name}</bdi>
                   </span>
                   <p>{text(row.competitor.value)}</p>
-                  <p className="text-muted-foreground mt-1 text-xs">
+                  <p className={styles.source}>
                     <a
                       href={row.competitor.source.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-primary underline underline-offset-4"
                     >
                       {t("compare.table.source")}
                     </a>{" "}
@@ -171,62 +172,43 @@ export const ComparisonPage = async ({
                     </time>
                     )
                   </p>
-                </TableCell>
-              </TableRow>
+                </td>
+              </tr>
             ))}
-          </TableBody>
-        </Table>
-        <p className="text-muted-foreground text-xs text-pretty">
-          {t("compare.disclaimer", { name })}
-        </p>
-      </div>
+          </tbody>
+        </table>
+        <p className={styles.note}>{t("compare.disclaimer", { name })}</p>
+      </PageBand>
 
-      {kind === "alternatives" && (
-        <div className="flex w-full max-w-3xl flex-col gap-4">
-          <h2 className="text-2xl font-semibold tracking-tight">
-            {t("compare.migration.title", { name })}
-          </h2>
-          <ol className="list-decimal space-y-2 ps-6">
-            {comparison.migration.map((step) => (
-              <li key={step.en} className="text-pretty">
-                {text(step)}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-
-      <div id="faq" className="flex w-full max-w-3xl flex-col gap-4">
-        <h2 className="text-2xl font-semibold tracking-tight">
-          {t("compare.faqTitle")}
-        </h2>
-        <dl className="divide-y border-y">
+      <PageSplit id="faq" titleId="compare-faq" title={t("compare.faqTitle")}>
+        <dl className={reading.answers}>
           {faq.map((item) => (
-            <div key={item.id} className="py-4">
-              <dt className="font-semibold">{item.question}</dt>
-              <dd className="text-muted-foreground mt-1 text-pretty">
-                {item.answer}
-              </dd>
+            <div key={item.id}>
+              <dt>{item.question}</dt>
+              <dd>{item.answer}</dd>
             </div>
           ))}
         </dl>
-      </div>
+      </PageSplit>
 
-      <div className="flex flex-col items-center gap-4 sm:flex-row">
-        <CtaButton
-          initialSession={session}
-          label={t("landing.final.cta")}
-          className={buttonVariants({ className: "h-11 px-6" })}
-        />
-        <TurboLink
-          href={pathsConfig.marketing[other](comparison.slug)}
-          className="text-primary font-medium underline underline-offset-4"
-        >
-          {kind === "compare"
-            ? t("compare.toAlternatives", { name })
-            : t("compare.toCompare")}
-        </TurboLink>
-      </div>
-    </Section>
+      <PageBand className={styles.end}>
+        <div className={reading.acts}>
+          <CtaButton
+            data-button
+            initialSession={session}
+            label={t("landing.final.cta")}
+            className={site.btn}
+          />
+          <TurboLink
+            href={pathsConfig.marketing[other](comparison.slug)}
+            className={pageStyles.link}
+          >
+            {kind === "compare"
+              ? t("compare.toAlternatives", { name })
+              : t("compare.toCompare")}
+          </TurboLink>
+        </div>
+      </PageBand>
+    </SitePage>
   );
 };

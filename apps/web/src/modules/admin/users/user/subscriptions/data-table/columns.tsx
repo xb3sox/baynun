@@ -1,7 +1,10 @@
 import { findPlanByVariantId, SubscriptionStatus } from "@workspace/billing";
 import { isKey, useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
+
+import { DateCell } from "~/modules/admin/users/table/name-cell";
+import { CopyValue } from "~/modules/common/records/copy-value";
+import { formatDate } from "~/modules/common/records/format";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { Subscription } from "@workspace/billing";
@@ -20,6 +23,11 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Subscription>[] => {
       meta: {
         label: t("externalId"),
       },
+      cell: ({ row }) => (
+        <span className="text-[0.8125rem]">
+          <CopyValue value={row.original.externalId} label={t("externalId")} />
+        </span>
+      ),
     },
     {
       id: "plan",
@@ -34,11 +42,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Subscription>[] => {
           return <span>-</span>;
         }
 
-        return (
-          <Badge variant="secondary">
-            {isKey(plan.name, i18n, "billing") ? t(plan.name) : plan.name}
-          </Badge>
-        );
+        return isKey(plan.name, i18n, "billing") ? t(plan.name) : plan.name;
       },
       meta: {
         label: t("common:plan"),
@@ -54,11 +58,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Subscription>[] => {
       cell: ({ row }) => {
         const statusKey = `subscription.status.${row.original.status.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())}`;
 
-        return (
-          <Badge variant="secondary">
-            {isKey(statusKey, i18n, "billing") ? t(statusKey) : statusKey}
-          </Badge>
-        );
+        return isKey(statusKey, i18n, "billing") ? t(statusKey) : statusKey;
       },
       meta: {
         label: t("common:status"),
@@ -80,9 +80,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Subscription>[] => {
         <DataTableColumnHeader column={column} title={t("store")} />
       ),
       cell: ({ row }) => (
-        <code className="bg-muted text-muted-foreground rounded-md px-2 py-1 text-xs">
-          {row.original.store}
-        </code>
+        <span className="capitalize">{row.original.store}</span>
       ),
       meta: {
         label: t("store"),
@@ -92,17 +90,15 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Subscription>[] => {
       id: "createdAt",
       accessorKey: "createdAt",
       header: ({ column }) => (
-        <div className="ms-auto w-fit">
-          <DataTableColumnHeader column={column} title={t("createdAt")} />
-        </div>
+        <DataTableColumnHeader
+          column={column}
+          title={t("createdAt")}
+          data-fit=""
+        />
       ),
-      cell: ({ row }) => {
-        return (
-          <div className="ms-auto text-end">
-            {row.original.createdAt.toLocaleDateString(i18n.language)}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <DateCell>{formatDate(row.original.createdAt, i18n.language)}</DateCell>
+      ),
       meta: {
         label: t("createdAt"),
         variant: "dateRange",

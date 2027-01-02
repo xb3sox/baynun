@@ -3,7 +3,6 @@
 import { createContext, use, useEffect, useRef, useState } from "react";
 
 import { Button } from "@workspace/ui-web/button";
-import { Icons } from "@workspace/ui-web/icons";
 
 import { setupHiddenCookieString } from "../lib/setup-visibility";
 
@@ -53,7 +52,7 @@ export function SetupVisibility({
     return (
       <div
         data-testid="home-setup-hidden"
-        className="flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+        className="bg-card flex flex-wrap items-center justify-between gap-x-4 rounded-xl border px-4 py-2 md:px-5"
       >
         <p className="text-sm">
           <span className="font-medium">{title}</span>
@@ -64,9 +63,8 @@ export function SetupVisibility({
         </p>
         <Button
           ref={showRef}
-          size="sm"
-          variant="outline"
-          className="self-start sm:self-auto"
+          variant="link"
+          className="px-0"
           onClick={() => update(false)}
         >
           {showLabel}
@@ -93,12 +91,11 @@ export function SetupHideButton({
   return (
     <Button
       id={HIDE_BUTTON_ID}
-      size="sm"
       variant="ghost"
       aria-label={description}
+      className="text-muted-foreground -me-3.5 shrink-0"
       onClick={hide}
     >
-      <Icons.EyeOff aria-hidden />
       {label}
     </Button>
   );

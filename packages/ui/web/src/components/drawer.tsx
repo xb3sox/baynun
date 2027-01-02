@@ -44,7 +44,7 @@ function DrawerContent({
         >
           <div
             aria-hidden="true"
-            className="bg-muted mx-auto mt-4 h-2 w-[100px] shrink-0 rounded-full"
+            className="bg-input mx-auto mt-3 h-1 w-10 shrink-0 rounded-full"
           />
           <DrawerPrimitive.Content className="flex flex-col overflow-auto overscroll-contain">
             {children}
@@ -60,7 +60,7 @@ function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="drawer-header"
       className={cn(
-        "flex flex-col items-center gap-0.5 p-6 text-center md:gap-1.5",
+        "flex flex-col items-start gap-2 px-6 pt-6 pb-5 text-start",
         className,
       )}
       {...props}
@@ -68,11 +68,20 @@ function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/**
+ * Stays in view while the rest of the drawer scrolls under it. As in a dialog
+ * on a phone, the main button is on top and the way out is last.
+ */
 function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="drawer-footer"
-      className={cn("mt-auto flex flex-col gap-2 p-6", className)}
+      className={cn(
+        "bg-background sticky bottom-0 z-10 mt-auto flex flex-col-reverse gap-2 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]",
+        // Straight under the title: 24 px between the words and the buttons.
+        "[[data-slot=drawer-header]+&]:pt-1",
+        className,
+      )}
       {...props}
     />
   );
@@ -98,7 +107,7 @@ function DrawerDescription({
   return (
     <DrawerPrimitive.Description
       data-slot="drawer-description"
-      className={cn("text-muted-foreground text-sm", className)}
+      className={cn("text-muted-foreground text-sm text-balance", className)}
       {...props}
     />
   );

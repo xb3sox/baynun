@@ -42,7 +42,7 @@ describe("privacyAccess (mirrors the privacy API's role checks)", () => {
 
 describe("shortensRetention", () => {
   it("offers the API's windows plus keeping conversations", () => {
-    expect(RETENTION_OPTIONS).toEqual([null, 90, 180, 365]);
+    expect(RETENTION_OPTIONS).toEqual([90, 180, 365, null]);
   });
 
   it.each([

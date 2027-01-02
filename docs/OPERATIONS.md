@@ -18,6 +18,7 @@ During an incident, start with the [incident response runbook](runbooks/incident
 
 Sentry has an adapter in `packages/monitoring/web/src/providers/sentry` but is not wired. There is no metrics server (Prometheus, StatsD) and Langfuse is only proposed ([ADR-009](decisions/ADR-009-langfuse-ai-observability.md)).
 
+- **AI and email outages:** a failed model or mail call is one PostHog exception with `outage` set to `ai` or `email`, plus `provider`, `code` and `statusCode` when known (`packages/monitoring/web/src/outage.ts`). A failed email, short text or background call waits for its report (at most 2 seconds) before it returns; a chat reply sends its error first and closes after the report. Query rewriting, reranking and the search in a chat turn do not wait: the turn goes on. Left out: a visitor who leaves, and the short time limits of query rewriting. The speech services of voice calls are not covered.
 - **Spans, attributes and masking:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) section 6. Scores, per-step timings and cost are in the log line, not on the exported span.
 - **Latency, error and cost targets:** [`QUALITY_GATES.md`](QUALITY_GATES.md) section 3.3.
 - **Cost per call:** computed from `packages/api/src/modules/ai/pricing.ts` and `AI_MODEL_PRICES` (section 4), stored in `ai_cost_event`.
@@ -173,7 +174,7 @@ Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth provid
 **Invite-only sign-up** (`AUTH_INVITE_ONLY`, optional, read by the web app at start): while it is on, a new account needs an invited waitlist entry or a pending, unexpired workspace invitation for the same email (#1030). Everyone else gets the waitlist.
 
 - **Default:** unset means on when `NODE_ENV=production` (staging too) and off in development and tests. Only `true` and `false` are accepted.
-- **Open sign-up for the public launch:** set `AUTH_INVITE_ONLY=false` and restart or redeploy the web app. Do it before sending the launch email: that email does not count as an invitation.
+- **Open sign-up for the public launch:** set `AUTH_INVITE_ONLY=false` and restart or redeploy the web app. Do it before sending the launch email: that email does not count as an invitation, and Admin → Waitlist does not send it while sign-up is invite-only (#1141).
 - **Password sign-up needs the emailed link:** both invitation emails carry a signed token for that address, valid for 30 days (`packages/auth/src/lib/invite-token.ts`, keyed from `BETTER_AUTH_SECRET`; changing that secret ends every open link). The workspace link needs `URL` to be set. Magic link, one-time code and social sign-in need the invitation but not the link. For an email sent before this rule, use one of those or invite again.
 - **Invite a store:** Admin → Waitlist → **Invite**, on an entry whose email is confirmed. It sends the invitation email. A workspace owner or admin invites teammates from the team settings as before; that also lets the teammate create an account.
 - **Where it is enforced:** one place, the user-create hook (`packages/auth/src/lib/invite-only.ts`), which every sign-up method passes. Accounts made by an admin through the auth API need an invitation too. Guest accounts are always refused. The seed scripts write to the database directly and are not affected. People who already have an account always sign in.
@@ -194,7 +195,7 @@ Optional integrations (Chatwoot, OpenTelemetry, PostHog, analytics, OAuth provid
   - The store then sees its founding price, VAT, total and the 24-month lock on its Billing page. A store with no seat sees the list price and a link to ask for one.
   - A store that already has a checkout open keeps that checkout's list price, and can still pay it. After granting, ask the store to close it, reload Billing and choose the plan again, before it pays: the new checkout closes the old one.
   - A grant is worth something only until the offer ends (`FOUNDING_OFFER.signBefore`). After that the card says it expired and the store pays the list price.
-  - **Take back the seat** works until the store pays, and closes a checkout it has open at the founding price. If Stripe does not close it within 8 seconds the seat is kept and the card says so: try again in a minute.
+  - **Take back seat** works until the store pays, and closes a checkout it has open at the founding price. If Stripe does not close it within 8 seconds the seat is kept and the card says so: try again in a minute.
   - The store identity it proves (before or after the grant) is written on the seat, so the store cannot get a second seat from a new workspace. If that identity is on another seat already, payment still works and the log says `founding seats ... belong to one store`.
   - With Stripe, a store that cancels and subscribes again later pays the list price, and the Billing page says so before it pays.
   - Refused: all 50 seats are taken, the offer has ended, the store already pays for a plan, or the same connected store holds a seat in another workspace.
@@ -294,7 +295,7 @@ The worker (`runHandoffEmailLoop`, every 30 seconds) emails the team when a buil
 - **Once:** the due time is stored on the handoff's own `system` message (`message.next_attempt_at`) and cleared before the send, so several workers, or a restart, never send it twice. A send the mail server refused for everyone, or that never got past connecting to it, is retried, 5 tries in all; so is a handoff whose email could not be prepared, without holding up the others. A send whose outcome is unknown (a stall once connected, a crash) is not.
 - **Never:** playground chats, demo bots, child tickets, handoffs to an external help desk or Chatwoot (it alerts its own agents), handoffs over a day old, and conversations already waiting when this shipped.
 - **Business hours:** it is sent at any hour. There is no setting to turn it off.
-- **Needs:** email configured (`EMAIL_FROM`, `NODEMAILER_HOST`) and `URL` set on the worker. The log line `Handoff emails processed` counts `sent`, `failed` and `skipped` (nobody to email).
+- **Needs:** email configured (`EMAIL_FROM`, `NODEMAILER_HOST`) and `URL` set on the worker. The log line `Handoff emails processed` counts emails: `sent`, `failed` and `skipped` (paid or left while the pass ran).
 
 ## 9. Welcome email
 
@@ -305,3 +306,13 @@ Auth sends it (`packages/auth/src/lib/welcome-email.ts`, issue #1059), not the w
 - **Never:** guests, accounts created or confirmed by an admin, accounts from before this shipped, and a later change of address.
 - **If it fails:** sign-up goes on. The log says `Welcome email failed for user <id>`, or Better Auth's own background-task error. It is not sent again.
 - **Needs:** email configured. The link uses `URL`, else the address of the request.
+
+## 10. Trial-ending email
+
+The worker (`runTrialEndingLoop`, hourly, issue #1065) emails the owners and admins of a workspace in the last 3 days of its trial: the date and what changes on the Free plan.
+
+- **Who:** verified members who are not banned. Each gets it in their inbox language (Arabic or English), else their weekly report's, else the default. The date is in the workspace's time zone.
+- **Once:** each email is claimed in `quota_notice` (period `trial:<user id>`) before the send, so several workers, or a restart, never send it twice. An address the mail server refused is tried again every hour until the trial ends, after the addresses that were not tried yet; the others are left alone.
+- **Extended trial:** an end that moves but leaves 4 days or less sends nothing new. If more than 4 days are left, it is announced again 3 days before the new date.
+- **Never:** a workspace that pays for a plan, canceled or was refunded (extra AI credits are not a plan), one whose trial already ended, and the demo workspace.
+- **Needs:** email configured and `URL` set on the worker. The log line `Trial-ending email pass` counts emails: `sent`, `failed` and `skipped` (paid or left while the pass ran).

@@ -112,6 +112,19 @@ describe("PlanPicker (#590)", () => {
     await act(async () => root.unmount());
   });
 
+  it("says what each plan includes and fills only the recommended button", async () => {
+    const { host, root } = await render({ canCheckout: true });
+    const plans = plansIn(host);
+    expect(plans[0]).toContain('includes.conversations {"value":"500"}');
+    expect(plans[1]).toContain('includes.conversations {"value":"2,000"}');
+    expect(plans[0]).toContain('includes.members {"value":"5"}');
+    const filled = [
+      ...host.querySelectorAll("[data-testid='billing-plan'] button"),
+    ].map((button) => button.classList.contains("bg-primary"));
+    expect(filled).toEqual([true, false]);
+    await act(async () => root.unmount());
+  });
+
   it("switches to yearly: 10 x monthly with VAT, and checks out the year", async () => {
     const { host, root } = await render();
     const yearly = periodButton(host, "settings.plans.yearly");

@@ -265,7 +265,6 @@ function ConnectBody({
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <SheetHeader>
         <SheetTitle>{t("channels.connect.title")}</SheetTitle>
-        <SheetDescription>{t("channels.connect.description")}</SheetDescription>
       </SheetHeader>
 
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">

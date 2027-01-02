@@ -2,14 +2,15 @@
   "ci": {
     "collect": {
       "url": [
-        "http://localhost:3000/",
+        "http://localhost:3000/en",
         "http://localhost:3000/ar",
-        "http://localhost:3000/pricing",
-        "http://localhost:3000/chat/baynun-demo/support-guide"
+        "http://localhost:3000/en/pricing",
+        "http://localhost:3000/en/chat/baynun-demo/support-guide"
       ],
       "numberOfRuns": 3,
       "settings": {
         "chromeFlags": "--no-sandbox",
+        "throttlingMethod": "devtools",
         "onlyCategories": ["performance"]
       }
     },

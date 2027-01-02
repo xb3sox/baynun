@@ -29,6 +29,7 @@ import {
   getWorkspaceOverview,
   periodWindow,
 } from "../modules/overview/service";
+import { updateConversationRetentionDays } from "../modules/privacy/retention";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -99,6 +100,12 @@ let staff: Actor;
 let outsider: Actor;
 let orgA: string;
 let orgB: string;
+
+/** Whether Home shows the change from the period before. */
+async function isCompared(workspaceId: string, days: 30 | 90, now: Date) {
+  const overview = await getWorkspaceOverview(workspaceId, days, now);
+  return overview.previousTotals !== null;
+}
 
 describe("Issue #89: workspace overview", () => {
   beforeAll(async () => {
@@ -382,6 +389,109 @@ describe("Issue #89: workspace overview", () => {
       "Two weeks ago",
     ]);
     expect(services(after.todayAppointments)).toEqual(["Confirmed today"]);
+  }, 60_000);
+
+  it("lists the customers who have waited longest, not the newest five", async () => {
+    const workspaceId = await createOrg(owner, `overview-wait-${RUN_ID}`);
+    const now = new Date();
+    const [bot] = await db
+      .insert(agent)
+      .values({ workspaceId, name: "Wait", slug: `ov-wait-${RUN_ID}` })
+      .returning();
+    // Six customers, one more than Home lists; the first has waited longest.
+    const rows = await db
+      .insert(conversation)
+      .values(
+        [6, 5, 4, 3, 2, 1].map((hours) => ({
+          workspaceId,
+          agentId: bot!.id,
+          visitorId: `v-wait-${hours}`,
+          channel: "widget" as const,
+          status: "waiting" as const,
+          title: `${hours}h`,
+          lastMessageAt: new Date(now.getTime() - hours * 60 * 60 * 1000),
+        })),
+      )
+      .returning({ id: conversation.id });
+    expect(rows).toHaveLength(6);
+
+    const { attention } = await getWorkspaceOverview(workspaceId, 7, now);
+    expect(attention.waiting.count).toBe(6);
+    expect(attention.waiting.items.map((item) => item.title)).toEqual([
+      "6h",
+      "5h",
+      "4h",
+      "3h",
+      "2h",
+    ]);
+  }, 60_000);
+
+  it("compares with an earlier period only while its chats are kept (#1177)", async () => {
+    const workspaceId = await createOrg(owner, `overview-r-${RUN_ID}`);
+    const now = new Date("2030-06-15T12:00:00.000Z");
+    const comparable = async (days: 7 | 30 | 90) =>
+      (await getWorkspaceOverview(workspaceId, days, now)).previousTotals !==
+      null;
+
+    // New workspaces keep chats 90 days: the 90 days before are deleted.
+    expect(await comparable(90)).toBe(false);
+    expect(await comparable(30)).toBe(true);
+    expect(await comparable(7)).toBe(true);
+
+    // 180 days reach the first day of the earlier period; null keeps all.
+    for (const conversationRetentionDays of [180, 365, null]) {
+      await db
+        .update(organization)
+        .set({ conversationRetentionDays })
+        .where(eq(organization.id, workspaceId));
+      expect(await comparable(90)).toBe(true);
+    }
+  }, 60_000);
+
+  it("hides an earlier period deleted before retention was raised (#1221)", async () => {
+    const other = await createOrg(owner, `overview-rb-${RUN_ID}`);
+    const raisedAt = new Date();
+    const daysLater = (days: number) =>
+      new Date(raisedAt.getTime() + days * 24 * 60 * 60_000);
+
+    for (const [index, raised] of ([180, 365, null] as const).entries()) {
+      const workspaceId = await createOrg(
+        owner,
+        `overview-r${index}-${RUN_ID}`,
+      );
+      await updateConversationRetentionDays({
+        workspaceId,
+        actorId: owner.id,
+        retentionDays: raised,
+      });
+      expect(await isCompared(workspaceId, 90, raisedAt)).toBe(false);
+      expect(await isCompared(workspaceId, 30, raisedAt)).toBe(true);
+      // Until every day of the earlier period was kept under the new setting.
+      expect(await isCompared(workspaceId, 90, daysLater(80))).toBe(false);
+      expect(await isCompared(workspaceId, 90, daysLater(100))).toBe(true);
+    }
+
+    // Another workspace that always kept its chats still compares.
+    await db
+      .update(organization)
+      .set({ conversationRetentionDays: null })
+      .where(eq(organization.id, other));
+    expect(await isCompared(other, 90, raisedAt)).toBe(true);
+  }, 60_000);
+
+  it("keeps comparing after the first limit on chats that were all kept (#1221)", async () => {
+    const workspaceId = await createOrg(owner, `overview-rk-${RUN_ID}`);
+    await db
+      .update(organization)
+      .set({ conversationRetentionDays: null })
+      .where(eq(organization.id, workspaceId));
+    await updateConversationRetentionDays({
+      workspaceId,
+      actorId: owner.id,
+      retentionDays: 365,
+    });
+    const overview = await getWorkspaceOverview(workspaceId, 90, new Date());
+    expect(overview.previousTotals).not.toBeNull();
   }, 60_000);
 
   it("counts each number from its table within whole UTC days", async () => {

@@ -1,548 +1,439 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import * as z from "zod";
 
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
+import { EmptyState } from "@workspace/ui-web/empty-state";
+import { ErrorRetry } from "@workspace/ui-web/error-retry";
 import { Icons } from "@workspace/ui-web/icons";
-import { Skeleton } from "@workspace/ui-web/skeleton";
-import { Spinner } from "@workspace/ui-web/spinner";
-import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
-import { FilterChip } from "~/modules/common/layout/dashboard/filter-bar";
-import { SearchField } from "~/modules/common/records/search-field";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { Bone } from "~/modules/common/states/skeletons";
+import { neverLoaded } from "~/modules/inbox/lib/api";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { checkPermission } from "~/modules/organization/hooks/use-permission";
 
-import { useApiErrorText } from "../hooks/use-api-error-text";
+import { useAgentWorkspace } from "../hooks/use-agent-workspace";
 import { useKnowledgeUploads } from "../hooks/use-knowledge-uploads";
-import { useReasonText } from "../hooks/use-reason-text";
 import { useWebsiteReader } from "../hooks/use-website-reader";
-import { ApiError } from "../lib/api-error";
 import {
-  filterSources,
+  findDuplicateWebsite,
   isolate,
-  nextPollDelay,
-  parseAddParam,
-  processingKey,
-  SOURCE_KINDS,
   SOURCE_TABS,
+  sourceTitle,
 } from "../lib/knowledge";
-import {
-  deleteSource,
-  fetchSources,
-  requestProcessing,
-  sourcesKey,
-  setSourcePublished,
-  updateSourceSchedule,
-} from "../lib/knowledge-api";
-import { isActive } from "../lib/upload-queue";
-import { AgentEmptyState } from "./agent-empty-state";
+import { describeSource, filterRows } from "../lib/knowledge-state";
+import { hasSeasonPack, RAMADAN_EID_PACK } from "../lib/season-pack";
 import { KnowledgeAddSheet } from "./knowledge-add-sheet";
-import { KnowledgeConnectorsPanel } from "./knowledge-connectors-panel";
-import { KnowledgeHealthPanel } from "./knowledge-health-panel";
-import { KnowledgeQaEditSheet } from "./knowledge-qa-edit-sheet";
 import {
-  DeleteSourceDialog,
-  KnowledgeSourceList,
-} from "./knowledge-source-list";
+  ConnectedApps,
+  ConnectorAddRows,
+  useConnectedToast,
+} from "./knowledge-apps";
+import { useConnectorImport } from "./knowledge-import-dialog";
+import {
+  isReading,
+  KnowledgeNotices,
+  UnansweredLine,
+  useFinishedToasts,
+} from "./knowledge-notices";
+import { closePanel, useKnowledgePanel } from "./knowledge-panel";
+import { KnowledgeQaEditSheet } from "./knowledge-qa-edit-sheet";
+import { KnowledgeSkeleton } from "./knowledge-skeleton";
+import {
+  useCanSchedule,
+  useHealth,
+  useSourceActions,
+  useSources,
+} from "./knowledge-source-data";
+import { KnowledgeSourceList, sourceRowId } from "./knowledge-source-list";
+import { KnowledgeSourceSheet } from "./knowledge-source-sheet";
+import { KnowledgeToolbar } from "./knowledge-toolbar";
 
-import type {
-  SourceKindFilter,
-  SourceTab,
-  SyncSchedule,
-} from "../lib/knowledge";
 import type { KnowledgeSource } from "../lib/knowledge-api";
+import type { SourceState } from "../lib/knowledge-state";
+import type { FilterValue } from "@workspace/ui-web/filter-menu";
 
-/** `GET /billing/entitlements`, only the part this page reads. */
-const scheduleEntitlementSchema = z.object({
-  limits: z.object({ allowScheduledResync: z.boolean().optional() }),
-});
+/** Never everything at once: this many rows, and as many more on request. */
+const PAGE_SIZE = 20;
+
+/** What waits for a person: the notice counts both, and shows both. */
+const NEEDS_A_PERSON: readonly SourceState[] = ["attention", "failed"];
 
 /**
- * The agent's knowledge: the sources it answers from, and one sheet to add
- * more (website, files, text, Q&A). `?add=files` opens the sheet on a tab, so
- * the overview card and the create flow can link straight to it.
+ * The agent's knowledge: the sources it answers from, one sheet per source,
+ * and one sheet to add more. `?add=files` opens the adding on a tab and
+ * `?source=…` opens a source, so both can be linked and Back closes them.
  */
 export function KnowledgeView({ agentId }: { agentId: string }) {
-  const { t } = useTranslation("dashboard");
-  const { activeOrganization } = useActiveOrganization();
-  const queryClient = useQueryClient();
-  const errorText = useApiErrorText();
-  const reasonText = useReasonText();
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { t, i18n } = useTranslation("dashboard");
+  const organization = useActiveOrganization();
+  const { activeOrganization } = organization;
   const orgId = activeOrganization?.id ?? "";
-
-  const addParam = parseAddParam(searchParams.get("add"));
-  const [lastTab, setLastTab] = useState<SourceTab>(SOURCE_TABS[0]);
-  const tab = addParam ?? lastTab;
-  const open = addParam !== null;
-  const headerButton = useRef<HTMLButtonElement>(null);
-  const returnFocusTo = useRef<HTMLElement | null>(null);
-
-  const openSheet = (next: SourceTab, trigger?: HTMLElement | null) => {
-    returnFocusTo.current = trigger ?? headerButton.current;
-    setLastTab(next);
-    router.replace(`${pathname}?add=${next}`, { scroll: false });
+  const paths = pathsConfig.dashboard.organization(
+    activeOrganization?.slug ?? "",
+  );
+  const may = (action: "create" | "sync" | "delete") =>
+    checkPermission(organization, { knowledge: [action] }).allowed;
+  const rights = {
+    canAdd: may("create"),
+    canSync: may("sync"),
+    canDelete: may("delete"),
   };
-  const closeSheet = () => router.replace(pathname, { scroll: false });
-  // A deep link has no trigger: focus goes back to the page's own button.
-  useEffect(() => {
-    if (open && !returnFocusTo.current) {
-      returnFocusTo.current = headerButton.current;
-    }
-  }, [open]);
+  const uiLanguage = i18n.language === "ar" ? "ar" : "en";
+  const { detail, publishWaiting, openTest } = useAgentWorkspace();
 
+  const panel = useKnowledgePanel();
+  const isAdding = panel.add !== null && rights.canAdd;
+  const addButton = useRef<HTMLButtonElement>(null);
   const reader = useWebsiteReader(orgId, agentId);
   const uploads = useKnowledgeUploads(orgId, agentId);
-
-  // Polls only while a source is really processing, slower each time, and
-  // react-query pauses it while the tab is hidden.
-  const pollAttempt = useRef(0);
-  const pollKey = useRef("");
-  const sourcesQuery = useQuery({
-    queryKey: sourcesKey(orgId, agentId),
-    enabled: !!orgId && !!agentId,
-    queryFn: () => fetchSources(orgId, agentId),
-    retry: (count, error) =>
-      !(error instanceof ApiError && error.status < 500) && count < 2,
-    refetchInterval: (query) => {
-      const key = processingKey(query.state.data);
-      if (key !== pollKey.current) {
-        pollKey.current = key;
-        pollAttempt.current = 0;
-      }
-      const delay = nextPollDelay(query.state.data, pollAttempt.current);
-      pollAttempt.current += 1;
-      return delay;
-    },
-  });
-
-  const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set());
-  const retry = useMutation({
-    mutationFn: (source: KnowledgeSource) =>
-      requestProcessing(orgId, agentId, source.id),
-    onMutate: (source) => setRetrying((ids) => new Set(ids).add(source.id)),
-    onSuccess: () =>
-      toast.add({ title: t("agents.sources.list.retried"), type: "success" }),
-    onError: (error) =>
-      toast.add({
-        title:
-          error instanceof ApiError && error.status === 422
-            ? [
-                t("agents.sources.files.processFailed"),
-                reasonText(error.message),
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : errorText(error),
-        type: "error",
-      }),
-    onSettled: async (_data, _error, source) => {
-      await queryClient.invalidateQueries({
-        queryKey: sourcesKey(orgId, agentId),
-      });
-      setRetrying((ids) => {
-        const next = new Set(ids);
-        next.delete(source.id);
-        return next;
-      });
-    },
-  });
-
-  // Plan check for scheduled re-sync; the API enforces it too. Until it loads,
-  // or when it fails, the schedule control stays disabled with no upgrade
-  // hint: a failed request says nothing about the plan.
-  const entitlementsKey = ["billing-entitlements", orgId, "schedule"] as const;
-  const entitlements = useQuery({
-    queryKey: entitlementsKey,
-    enabled: !!orgId,
-    queryFn: async () => {
-      const res = await fetch(
-        `/api/billing/entitlements?referenceId=${encodeURIComponent(orgId)}`,
-        { credentials: "include" },
-      );
-      if (!res.ok) throw new Error(`Failed to load plan (${res.status})`);
-      return scheduleEntitlementSchema.parse(await res.json());
-    },
-  });
-  const canSchedule = entitlements.isSuccess
-    ? entitlements.data.limits.allowScheduledResync === true
-    : undefined;
-
-  const [savingSchedule, setSavingSchedule] = useState<ReadonlySet<string>>(
-    new Set(),
-  );
-  const schedule = useMutation({
-    mutationFn: ({
-      source,
-      syncSchedule,
-    }: {
-      source: KnowledgeSource;
-      syncSchedule: SyncSchedule;
-    }) => updateSourceSchedule(orgId, agentId, source.id, syncSchedule),
-    onMutate: ({ source }) =>
-      setSavingSchedule((ids) => new Set(ids).add(source.id)),
-    onSuccess: () =>
-      toast.add({ title: t("agents.sources.schedule.saved"), type: "success" }),
-    onError: async (error) => {
-      toast.add({ title: errorText(error), type: "error" });
-      // The plan changed since the page loaded: show the locked control.
-      if (
-        error instanceof ApiError &&
-        error.code === "billing.scheduled_resync_required"
-      ) {
-        await queryClient.invalidateQueries({ queryKey: entitlementsKey });
-      }
-    },
-    onSettled: async (_data, _error, { source }) => {
-      await queryClient.invalidateQueries({
-        queryKey: sourcesKey(orgId, agentId),
-      });
-      setSavingSchedule((ids) => {
-        const next = new Set(ids);
-        next.delete(source.id);
-        return next;
-      });
-    },
-  });
-
-  const [publishing, setPublishing] = useState<ReadonlySet<string>>(new Set());
-  const publish = useMutation({
-    mutationFn: ({
-      source,
-      published,
-    }: {
-      source: KnowledgeSource;
-      published: boolean;
-    }) => setSourcePublished(orgId, agentId, source.id, published),
-    onMutate: ({ source }) =>
-      setPublishing((ids) => new Set(ids).add(source.id)),
-    onSuccess: (_data, { published }) =>
-      toast.add({
-        title: published
-          ? t("agents.sources.publish.publishedToast")
-          : t("agents.sources.publish.unpublishedToast"),
-        type: "success",
-      }),
-    onError: (error) => toast.add({ title: errorText(error), type: "error" }),
-    onSettled: async (_data, _error, { source }) => {
-      await queryClient.invalidateQueries({
-        queryKey: sourcesKey(orgId, agentId),
-      });
-      setPublishing((ids) => {
-        const next = new Set(ids);
-        next.delete(source.id);
-        return next;
-      });
-    },
-  });
+  const imports = useConnectorImport(orgId, agentId);
+  const query = useSources(orgId, agentId);
+  const sources = query.data ?? [];
+  const health = useHealth(orgId, agentId, sources);
+  const actions = useSourceActions(orgId, agentId);
+  const canSchedule = useCanSchedule(orgId);
 
   const [search, setSearch] = useState("");
-  const [kindFilter, setKindFilter] = useState<SourceKindFilter>("all");
+  const [filters, setFilters] = useState<FilterValue>({});
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const [editing, setEditing] = useState<KnowledgeSource | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<KnowledgeSource | null>(
-    null,
-  );
-  const remove = useMutation({
-    mutationFn: (source: KnowledgeSource) =>
-      deleteSource(orgId, agentId, source.id),
-    onSuccess: async () => {
-      toast.add({ title: t("agents.sources.delete.done"), type: "success" });
-      setPendingDelete(null);
-      await queryClient.invalidateQueries({
-        queryKey: sourcesKey(orgId, agentId),
-      });
-    },
-    onError: (error) => {
-      setPendingDelete(null);
-      toast.add({
-        title:
-          error instanceof ApiError && error.status === 409
-            ? t("agents.sources.delete.busy")
-            : errorText(error),
-        type: "error",
-      });
-    },
-  });
+  const [deleting, setDeleting] = useState<{
+    source: KnowledgeSource;
+    /** Asked from the source's own sheet: the question sits over it. */
+    isInSheet: boolean;
+  } | null>(null);
+  const [isAskingDelete, setIsAskingDelete] = useState(false);
+  const [deletedId, setDeletedId] = useState<string | null>(null);
 
-  // A reading that finishes while the sheet is closed would otherwise be silent.
-  const crawlStatus = reader.crawl.status;
-  const previousCrawlStatus = useRef(crawlStatus);
-  useEffect(() => {
-    const before = previousCrawlStatus.current;
-    previousCrawlStatus.current = crawlStatus;
-    if (open || before === crawlStatus) return;
-    if (crawlStatus === "done") {
-      toast.add({
-        title: t("agents.sources.website.toastDone"),
-        type: "success",
-      });
-    } else if (crawlStatus === "failed") {
-      toast.add({
-        title: t("agents.sources.website.toastFailed"),
-        type: "error",
-      });
-    }
-  }, [crawlStatus, open, t]);
+  useConnectedToast();
+  useFinishedToasts({ isAdding, reader, uploads, onTest: openTest });
 
-  if (!orgId || sourcesQuery.isLoading) {
-    return (
-      <div className="flex flex-col gap-3" aria-busy="true">
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-20 w-full" />
-      </div>
-    );
-  }
-
-  const sources = sourcesQuery.data ?? [];
-  const visibleSources = filterSources(sources, {
-    query: search,
-    kind: kindFilter,
-  });
-  const busyUploads = uploads.items.filter(isActive).length;
-  const failedUploads = uploads.items.filter(
-    (item) => item.stage === "failed",
+  // The list learns of a source when its work ends. When the sheet closes, or
+  // a file has just arrived, it asks at once: the row then shows the progress.
+  const { refetch } = query;
+  const isWebsiteOnItsWay = isReading(reader) && !isAdding;
+  const arrived = uploads.items.filter(
+    (item) => item.stage === "processing",
   ).length;
-  const reading =
-    reader.crawl.status === "queued" || reader.crawl.status === "reading";
+  useEffect(() => {
+    if (isWebsiteOnItsWay || arrived > 0) void refetch();
+  }, [isWebsiteOnItsWay, arrived, refetch]);
+
+  // A source that is gone, or never was, leaves the address with its sheet.
+  const isGone =
+    panel.source !== null &&
+    query.isSuccess &&
+    !query.isFetching &&
+    !sources.some((source) => source.id === panel.source);
+  useEffect(() => {
+    if (isGone) closePanel();
+  }, [isGone]);
+
+  // Its row is gone, so the focus goes to the page's own button: once the
+  // list shows it, because with the last source that is another button.
+  const goneId = sources.some((source) => source.id === deletedId)
+    ? null
+    : deletedId;
+  useEffect(() => {
+    if (goneId) addButton.current?.focus();
+  }, [goneId]);
+
+  // The row whose sheet was open last: the focus goes back to it.
+  const lastRow = useRef<string | null>(null);
+  useEffect(() => {
+    if (panel.source) lastRow.current = panel.source;
+  }, [panel.source]);
+  // Unless another sheet takes its place: then the focus is in that one.
+  const backToRow = () =>
+    isAdding || editing
+      ? false
+      : (document.getElementById(sourceRowId(lastRow.current ?? "")) ??
+        addButton.current);
+
+  const isFailed = neverLoaded(query);
+  if (!orgId || (!query.data && !isFailed)) return <KnowledgeSkeleton />;
+
+  const rows = sources.map((source) => ({
+    source,
+    description: describeSource(source, {
+      now: query.dataUpdatedAt,
+      isRetrying: actions.retryingIds.has(source.id),
+      health,
+      rights,
+    }),
+  }));
+  const [origin] = filters.origin ?? [];
+  const states = filters.state ?? [];
+  const matching = filterRows(rows, { query: search, origin, states });
+  const flagged = rows.filter(({ description }) =>
+    NEEDS_A_PERSON.some((state) => state === description.state),
+  );
+  const flaggedStates = NEEDS_A_PERSON.filter((state) =>
+    flagged.some((row) => row.description.state === state),
+  );
+  // When every source has it, or only those are shown, each row says it.
+  const isFlagSaid =
+    flagged.length === rows.length ||
+    flaggedStates.every((state) => states.includes(state));
+  const flaggedCount = (state: SourceState) =>
+    isFlagSaid
+      ? 0
+      : flagged.filter((row) => row.description.state === state).length;
+  const openRow = rows.find((row) => row.source.id === panel.source) ?? null;
+  const isPackAdded = hasSeasonPack(RAMADAN_EID_PACK, sources);
+  const clearFilters = () => {
+    setSearch("");
+    setFilters({});
+  };
+
+  const askToDelete = (source: KnowledgeSource) => {
+    actions.remove.reset();
+    setDeleting({ source, isInSheet: openRow !== null });
+    setIsAskingDelete(true);
+  };
+  const edit = (source: KnowledgeSource) => {
+    lastRow.current = source.id;
+    closePanel();
+    setEditing(source);
+  };
+  const deleteDialog = (
+    <ConfirmDialog
+      open={isAskingDelete}
+      onOpenChange={setIsAskingDelete}
+      title={t("agents.sources.delete.title")}
+      description={`${isolate(deleting ? sourceTitle(deleting.source) : "")}\n${t("agents.sources.delete.description")}`}
+      confirmLabel={t("agents.sources.delete.confirm")}
+      destructive
+      keepOpen
+      pending={actions.remove.isPending}
+      error={actions.removeError}
+      onConfirm={() => {
+        if (!deleting) return;
+        const { source } = deleting;
+        actions.remove.mutate(source, {
+          onSuccess: () => {
+            setIsAskingDelete(false);
+            closePanel();
+            setDeletedId(source.id);
+          },
+        });
+      }}
+    />
+  );
+
+  // One button, on the toolbar or in the empty state: the sheets hand the
+  // focus back to it. Beside the search on a phone it is only its icon.
+  const addSources = (isCompact: boolean) =>
+    organization.isMemberLoading ? (
+      <Bone
+        className={cn(
+          "h-9 w-32 rounded-md max-md:h-11",
+          isCompact && "max-md:w-11",
+        )}
+      />
+    ) : rights.canAdd ? (
+      <Button
+        ref={addButton}
+        variant={publishWaiting ? "outline" : "default"}
+        className={isCompact ? "max-md:size-11 max-md:p-0" : undefined}
+        onClick={() =>
+          panel.open({
+            add:
+              panel.lastTab === "pack" && isPackAdded
+                ? SOURCE_TABS[0]
+                : panel.lastTab,
+          })
+        }
+      >
+        <Icons.Plus aria-hidden />
+        <span className={isCompact ? "max-md:sr-only" : undefined}>
+          {t("agents.addSources")}
+        </span>
+      </Button>
+    ) : null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h2 className="font-heading text-lg font-semibold">
-            {t("agents.sources.title")}
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            {t("agents.sources.description")}
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button
-            variant="outline"
-            className="w-full sm:w-auto"
-            nativeButton={false}
-            render={
-              <Link
-                href={pathsConfig.dashboard
-                  .organization(activeOrganization?.slug ?? "")
-                  .agents.unanswered(agentId)}
-              />
-            }
+    <div className="flex min-w-0 flex-col gap-4">
+      {sources.length > 0 ? (
+        <>
+          <h2 className="sr-only">{t("agents.sources.list.label")}</h2>
+          <KnowledgeToolbar
+            sources={sources}
+            matchCount={matching.length}
+            search={search}
+            onSearchChange={setSearch}
+            filters={filters}
+            onFiltersChange={setFilters}
+            onClear={clearFilters}
           >
-            <Icons.MessageCircleQuestion aria-hidden />
-            {t("agents.unanswered.open")}
-          </Button>
-          <Button
-            ref={headerButton}
-            className="w-full sm:w-auto"
-            onClick={(event) => openSheet(tab, event.currentTarget)}
-          >
-            <Icons.Plus />
-            {t("agents.addSources")}
-          </Button>
-        </div>
-      </div>
-
-      <KnowledgeHealthPanel orgId={orgId} agentId={agentId} sources={sources} />
-
-      {orgId ? (
-        <KnowledgeConnectorsPanel orgId={orgId} agentId={agentId} />
+            {addSources(true)}
+          </KnowledgeToolbar>
+        </>
       ) : null}
 
-      {(reading || busyUploads > 0 || failedUploads > 0) && (
-        <div role="status" aria-live="polite" className="flex flex-col gap-2">
-          {reading && (
-            <div className="bg-card flex items-center gap-3 rounded-lg border px-4 py-3 text-sm">
-              <Spinner aria-hidden className="text-primary shrink-0" />
-              <span className="min-w-0 break-words">
-                {t("agents.sources.website.reading", {
-                  host: reader.url ? isolate(new URL(reader.url).hostname) : "",
-                })}
-              </span>
-            </div>
-          )}
-          {busyUploads > 0 && (
-            <div className="bg-card flex items-center gap-3 rounded-lg border px-4 py-3 text-sm">
-              <Spinner aria-hidden className="text-primary shrink-0" />
-              <span>
-                {t("agents.sources.files.working", { count: busyUploads })}
-              </span>
-            </div>
-          )}
-          {failedUploads > 0 && (
-            <Alert variant="destructive">
-              <Icons.TriangleAlert />
-              <AlertTitle className="line-clamp-none">
-                {t("agents.sources.files.someFailed", {
-                  count: failedUploads,
-                })}
-              </AlertTitle>
-              <AlertDescription>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={(event) => openSheet("files", event.currentTarget)}
-                >
-                  {t("agents.sources.files.review")}
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-        </div>
-      )}
+      <KnowledgeNotices
+        attentionCount={flaggedCount("attention")}
+        failedCount={flaggedCount("failed")}
+        onShowAttention={() => {
+          const [first, ...others] = flagged;
+          if (first && others.length === 0) {
+            panel.open({ source: first.source.id });
+            return;
+          }
+          setSearch("");
+          setFilters({ state: flaggedStates });
+        }}
+        readingUrl={
+          isWebsiteOnItsWay &&
+          reader.url &&
+          !findDuplicateWebsite(sources, reader.url)
+            ? reader.url
+            : null
+        }
+        uploads={uploads}
+        onReviewUploads={() => panel.open({ add: "files" })}
+      >
+        {/* The first source comes first; the page list has the number too. */}
+        {sources.length > 0 || isFailed ? (
+          <UnansweredLine
+            orgId={orgId}
+            agentId={agentId}
+            href={paths.agents.unanswered(agentId)}
+          />
+        ) : null}
+      </KnowledgeNotices>
 
-      {sourcesQuery.isError ? (
-        <Alert variant="destructive">
-          <Icons.TriangleAlert />
-          <AlertTitle className="line-clamp-none">
-            {t("agents.knowledgeLoadError")}
-          </AlertTitle>
-          <AlertDescription>
-            <p>{t("loadError.fix")}</p>
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-2"
-              onClick={() => void sourcesQuery.refetch()}
-            >
-              {t("agents.retry")}
-            </Button>
-          </AlertDescription>
-        </Alert>
+      {isFailed ? (
+        <ErrorRetry
+          title={t("agents.knowledgeLoadError")}
+          description={t("loadError.fix")}
+          retryLabel={t("records.retry")}
+          onRetry={() => query.refetch()}
+        />
       ) : sources.length === 0 ? (
-        <AgentEmptyState
+        <EmptyState
           icon={<Icons.BookOpen />}
           title={t("agents.knowledgeEmptyTitle")}
-          description={t("agents.sources.empty.description")}
-        />
+          description={
+            rights.canAdd
+              ? t("agents.sources.empty.description")
+              : t("agents.sources.list.admin")
+          }
+        >
+          {addSources(false)}
+        </EmptyState>
+      ) : matching.length === 0 ? (
+        <EmptyState
+          icon={<Icons.Search />}
+          title={t("agents.sources.filter.noMatch")}
+        >
+          <Button variant="outline" onClick={clearFilters}>
+            {t("records.clearFilters")}
+          </Button>
+        </EmptyState>
       ) : (
-        <div className="flex flex-col gap-3">
-          <SourceFilters
-            search={search}
-            kind={kindFilter}
-            onSearchChange={setSearch}
-            onKindChange={setKindFilter}
+        <>
+          <KnowledgeSourceList
+            rows={matching.slice(0, limit)}
+            onOpen={(source) => panel.open({ source: source.id })}
+            onRetry={actions.retry}
+            onPasteText={
+              rights.canAdd ? () => panel.open({ add: "text" }) : undefined
+            }
+            onEdit={edit}
+            onDelete={askToDelete}
           />
-          {visibleSources.length === 0 ? (
-            <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed p-4">
-              <p className="text-muted-foreground text-sm">
-                {t("agents.sources.filter.noMatch")}
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setSearch("");
-                  setKindFilter("all");
-                }}
-              >
-                {t("agents.sources.filter.clear")}
-              </Button>
-            </div>
-          ) : (
-            <KnowledgeSourceList
-              sources={visibleSources}
-              now={sourcesQuery.dataUpdatedAt}
-              retryingIds={retrying}
-              canSchedule={canSchedule}
-              savingScheduleIds={savingSchedule}
-              onScheduleChange={(source, syncSchedule) =>
-                schedule.mutate({ source, syncSchedule })
-              }
-              publishingIds={publishing}
-              onPublishChange={(source, published) =>
-                publish.mutate({ source, published })
-              }
-              onRetry={(source) => retry.mutate(source)}
-              onEdit={setEditing}
-              onDelete={setPendingDelete}
-            />
-          )}
-        </div>
+          {matching.length > limit ? (
+            <Button
+              variant="outline"
+              className="self-center"
+              onClick={() => setLimit(limit + PAGE_SIZE)}
+            >
+              {t("records.loadMore")}
+            </Button>
+          ) : null}
+        </>
       )}
 
-      <KnowledgeAddSheet
-        open={open}
-        onOpenChange={(next) => (next ? openSheet(tab) : closeSheet())}
-        tab={tab}
-        onTabChange={(next) => openSheet(next, returnFocusTo.current)}
-        orgId={orgId}
-        agentId={agentId}
-        sources={sources}
-        reader={reader}
-        uploads={uploads}
-        returnFocusTo={returnFocusTo}
-      />
-      <KnowledgeQaEditSheet
-        orgId={orgId}
-        agentId={agentId}
-        source={editing}
-        onClose={() => setEditing(null)}
-      />
-      <DeleteSourceDialog
-        source={pendingDelete}
-        pending={remove.isPending}
-        onConfirm={(source) => remove.mutate(source)}
-        onClose={() => setPendingDelete(null)}
-      />
-    </div>
-  );
-}
-
-/** Search by name and narrow by type; both stay on this page only. */
-function SourceFilters({
-  search,
-  kind,
-  onSearchChange,
-  onKindChange,
-}: {
-  search: string;
-  kind: SourceKindFilter;
-  onSearchChange: (value: string) => void;
-  onKindChange: (value: SourceKindFilter) => void;
-}) {
-  const { t } = useTranslation("dashboard");
-  const items: { value: SourceKindFilter; label: string }[] = [
-    { value: "all", label: t("agents.sources.filter.all") },
-    ...SOURCE_KINDS.map((value) => ({
-      value,
-      label: t(`agents.sources.kind.${value}`),
-    })),
-  ];
-  return (
-    <div className="flex flex-col gap-3">
-      <SearchField
-        className="sm:max-w-sm"
-        label={t("agents.sources.filter.searchLabel")}
-        placeholder={t("agents.sources.filter.searchPlaceholder")}
-        value={search}
-        onChange={onSearchChange}
-      />
-      <div
-        role="toolbar"
-        aria-label={t("agents.sources.filter.typeLabel")}
-        className="flex flex-wrap items-center gap-1.5"
+      {rights.canAdd ? (
+        <>
+          <ConnectedApps
+            orgId={orgId}
+            agentId={agentId}
+            onChoose={imports.choose}
+            choosing={imports.choosing}
+          />
+          <KnowledgeAddSheet
+            open={isAdding}
+            onOpenChange={(open) => !open && closePanel()}
+            tabs={SOURCE_TABS.filter(
+              (tab) =>
+                tab !== "pack" || !isPackAdded || panel.lastTab === "pack",
+            )}
+            tab={panel.lastTab}
+            onTabChange={(tab) => panel.replace({ add: tab })}
+            orgId={orgId}
+            agentId={agentId}
+            language={detail?.language ?? uiLanguage}
+            sources={sources}
+            reader={reader}
+            uploads={uploads}
+            apps={
+              <ConnectorAddRows
+                orgId={orgId}
+                integrationsHref={paths.settings.integrations}
+                // Google Picker cannot sit over a sheet: this one goes first.
+                onChoose={(connector) => {
+                  closePanel();
+                  imports.choose(connector);
+                }}
+                choosing={imports.choosing}
+              />
+            }
+            onTest={openTest}
+            finalFocus={() => addButton.current}
+          />
+          <KnowledgeQaEditSheet
+            orgId={orgId}
+            agentId={agentId}
+            source={editing}
+            onClose={() => setEditing(null)}
+            onTest={openTest}
+            finalFocus={backToRow}
+          />
+          {imports.dialog}
+        </>
+      ) : null}
+      <KnowledgeSourceSheet
+        row={openRow}
+        rights={rights}
+        canSchedule={canSchedule}
+        billingHref={paths.settings.billing}
+        workspaceSlug={activeOrganization?.slug}
+        isSavingSchedule={
+          openRow !== null && actions.schedulingIds.has(openRow.source.id)
+        }
+        isPublishing={
+          openRow !== null && actions.publishingIds.has(openRow.source.id)
+        }
+        onScheduleChange={actions.schedule}
+        onPublishChange={actions.publish}
+        onRetry={actions.retry}
+        onEdit={edit}
+        onDelete={askToDelete}
+        onAdd={(add) => panel.open({ add })}
+        onOpenOther={(source) => panel.open({ source })}
+        onClose={closePanel}
+        finalFocus={backToRow}
       >
-        {items.map((item) => (
-          <FilterChip
-            key={item.value}
-            active={kind === item.value}
-            onClick={() => onKindChange(item.value)}
-          >
-            {item.label}
-          </FilterChip>
-        ))}
-      </div>
+        {deleting?.isInSheet ? deleteDialog : null}
+      </KnowledgeSourceSheet>
+      {deleting?.isInSheet ? null : deleteDialog}
     </div>
   );
 }

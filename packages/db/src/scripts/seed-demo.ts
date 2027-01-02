@@ -35,6 +35,10 @@ import { db } from "../server";
 type Status = "active" | "waiting" | "human_handling" | "escalated" | "closed";
 type Sender = "visitor" | "agent" | "human" | "note" | "system";
 
+/** What the server stores (`SYSTEM_MESSAGES.escalate`): the inbox translates it. */
+const HANDOFF_TEXT =
+  "Handoff requested: waiting for a teammate. AI replies paused.";
+
 interface Turn {
   from: Sender;
   text: string;
@@ -286,7 +290,7 @@ const convs: ConvSpec[] = [
         refusal: true,
         rating: "down",
       },
-      { from: "system", text: "تم تحويل المحادثة إلى فريق الدعم" },
+      { from: "system", text: HANDOFF_TEXT },
       {
         from: "human",
         text: "حياك الله أستاذ محمد، أنا ريم من الدعم. تواصلت مع شركة الشحن وشحنتك وصلت الفرز وبتوصلك غدًا قبل الظهر بإذن الله.",
@@ -332,7 +336,7 @@ const convs: ConvSpec[] = [
         refusal: true,
         rating: "down",
       },
-      { from: "system", text: "تم تحويل المحادثة إلى فريق الدعم" },
+      { from: "system", text: HANDOFF_TEXT },
       {
         from: "note",
         text: "عميل VIP، يشتري عادة بمبالغ كبيرة. نتأكد من المخزن ونرد عليه اليوم.",
@@ -458,7 +462,7 @@ const convs: ConvSpec[] = [
         text: "أعتذر عن الإزعاج، هذا يحتاج مراجعة من فريق المبيعات. حوّلت محادثتك لهم وبيردون عليك قريبًا.",
         refusal: true,
       },
-      { from: "system", text: "تم تحويل المحادثة إلى فريق الدعم" },
+      { from: "system", text: HANDOFF_TEXT },
     ],
   },
   {
@@ -592,7 +596,7 @@ const convs: ConvSpec[] = [
         refusal: true,
         rating: "down",
       },
-      { from: "system", text: "تم تحويل المحادثة إلى فريق الدعم" },
+      { from: "system", text: HANDOFF_TEXT },
     ],
   },
 ];
@@ -982,7 +986,10 @@ async function main(): Promise<void> {
           latencyMs: t.from === "agent" ? 1100 + i * 130 : null,
           createdAt: at,
         })
-        .onConflictDoUpdate({ target: message.id, set: { createdAt: at } });
+        .onConflictDoUpdate({
+          target: message.id,
+          set: { createdAt: at, content: t.text },
+        });
       if (t.cite) {
         await db
           .insert(messageSource)
@@ -1055,6 +1062,13 @@ async function main(): Promise<void> {
     const at = new Date(now + a.days * dayMs);
     at.setHours(a.hour, 0, 0, 0);
     const created = convTimes.get(a.conv) ?? new Date(now);
+    // The time agreed on, as the API stores it: not when it was agreed.
+    const confirmedAt =
+      a.status === "confirmed" ||
+      a.status === "rescheduled" ||
+      a.status === "completed"
+        ? at
+        : null;
     await db
       .insert(appointmentRequest)
       .values({
@@ -1069,16 +1083,18 @@ async function main(): Promise<void> {
         timezone: "Asia/Riyadh",
         notes: a.notes,
         status: a.status,
-        confirmedAt:
-          a.status === "confirmed" || a.status === "completed"
-            ? new Date(now - dayMs)
-            : null,
+        confirmedAt,
         staffUserId: a.status === "requested" ? null : staffId,
         createdAt: created,
       })
       .onConflictDoUpdate({
         target: appointmentRequest.id,
-        set: { requestedAt: at, createdAt: created },
+        set: {
+          requestedAt: at,
+          createdAt: created,
+          status: a.status,
+          confirmedAt,
+        },
       });
   }
 

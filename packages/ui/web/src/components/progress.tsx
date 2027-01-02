@@ -5,15 +5,22 @@ import * as React from "react";
 
 import { cn } from "@workspace/ui";
 
+/**
+ * `locale` only shapes the spoken value ("27%"). It is fixed rather than the
+ * browser's own: digits are 0-9 in both languages, and the server and the
+ * browser must write the same text.
+ */
 function Progress({
   className,
   children,
   value,
+  locale = "en",
   ...props
 }: ProgressPrimitive.Root.Props) {
   return (
     <ProgressPrimitive.Root
       value={value}
+      locale={locale}
       data-slot="progress"
       className={cn("flex w-full flex-wrap gap-3", className)}
       {...props}
@@ -47,7 +54,7 @@ function ProgressIndicator({
     <ProgressPrimitive.Indicator
       data-slot="progress-indicator"
       className={cn(
-        "bg-primary h-full rounded-full transition-all duration-300 ease-in-out",
+        "bg-primary h-full rounded-full transition-[width] duration-150 motion-reduce:transition-none",
         className,
       )}
       {...props}

@@ -1,13 +1,11 @@
 import { Suspense } from "react";
 
-import { Skeleton } from "@workspace/ui-web/skeleton";
-
 import { getMetadata } from "~/lib/metadata";
-import { AgentNav } from "~/modules/agents/components/agent-nav";
+import { AgentPageSkeleton } from "~/modules/agents/components/agent-page-skeleton";
 import { AgentFlowsView } from "~/modules/agents/flows/flows-view";
 
 export const generateMetadata = getMetadata({
-  title: "common:agents",
+  title: "dashboard:agents.tabs.flows",
   description: "dashboard:organization.home.description",
 });
 
@@ -19,13 +17,8 @@ export default async function AgentFlowsPage({
   const { agentId } = await params;
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
-        <AgentNav agentId={agentId} />
-      </Suspense>
-      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-        <AgentFlowsView agentId={agentId} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AgentPageSkeleton />}>
+      <AgentFlowsView agentId={agentId} />
+    </Suspense>
   );
 }

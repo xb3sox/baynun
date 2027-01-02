@@ -61,6 +61,19 @@ function fakeFetch(routes: Record<string, Route>): {
 
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
 
+function graphMessageWithoutText(hasAttachments: boolean) {
+  return {
+    body: {
+      isDraft: false,
+      subject: "",
+      hasAttachments,
+      from: { emailAddress: { address: "omar@customer.example" } },
+      body: { contentType: "text", content: "" },
+      internetMessageId: "<file@customer.example>",
+    },
+  };
+}
+
 function gmailMessage(overrides: Record<string, unknown> = {}) {
   return {
     id: "m1",
@@ -245,6 +258,33 @@ describe("Gmail mail client", () => {
     });
   });
 
+  it("reads a message that is only a file (#1062)", async () => {
+    const headers = gmailMessage().payload.headers.filter(
+      (h) => h.name !== "Subject",
+    );
+    const photo = gmailMessage({
+      payload: {
+        mimeType: "multipart/mixed",
+        headers,
+        parts: [{ mimeType: "image/jpeg", filename: "a.jpg", body: {} }],
+      },
+    });
+    const empty = gmailMessage({
+      payload: { mimeType: "text/plain", filename: "", headers, body: {} },
+    });
+    const { fetch } = fakeFetch({
+      [`GET ${GMAIL}/messages/f1`]: { body: photo },
+      [`GET ${GMAIL}/messages/e1`]: { body: empty },
+    });
+    const client = createMailboxMailClient(
+      "gmail",
+      { gmailTopic: TOPIC },
+      fetch,
+    );
+    expect(await client.getMessage("tok", "f1")).toMatchObject({ text: "" });
+    expect(await client.getMessage("tok", "e1")).toBe(null);
+  });
+
   it("falls back to the HTML part and skips sent mail", async () => {
     const htmlOnly = gmailMessage({
       payload: {
@@ -350,6 +390,16 @@ describe("Outlook mail client", () => {
     expect(recreated.clientState).not.toBe(null);
   });
 
+  it("reads a message that is only a file (#1062)", async () => {
+    const { fetch } = fakeFetch({
+      [`GET ${GRAPH}/me/messages/f1`]: graphMessageWithoutText(true),
+      [`GET ${GRAPH}/me/messages/e1`]: graphMessageWithoutText(false),
+    });
+    const client = createMailboxMailClient("outlook", {}, fetch);
+    expect(await client.getMessage("tok", "f1")).toMatchObject({ text: "" });
+    expect(await client.getMessage("tok", "e1")).toBe(null);
+  });
+
   it("reads a message as text with its internet headers", async () => {
     const { fetch, calls } = fakeFetch({
       [`GET ${GRAPH}/me/messages/AAMk%3D`]: {
@@ -383,6 +433,55 @@ describe("Outlook mail client", () => {
     expect(calls[0]?.headers.get("prefer")).toBe(
       'outlook.body-content-type="text"',
     );
+  });
+
+  it("reads what a bounce notice says about the returned email (#1094)", async () => {
+    const mime = [
+      'Content-Type: multipart/report; report-type=delivery-status; boundary="b"',
+      "",
+      "--b",
+      "Content-Type: message/delivery-status",
+      "",
+      "Reporting-MTA: dns;contoso.example",
+      "",
+      "Final-Recipient: rfc822;Omar@Customer.example",
+      "Action: failed",
+      "Status: 5.1.10",
+      "",
+      "--b",
+      "Content-Type: message/rfc822",
+      "",
+      "Message-ID:",
+      " <ours@contoso.example>",
+      "",
+      "--b--",
+    ].join("\r\n");
+    const notice = {
+      isDraft: false,
+      subject: "Undeliverable: Refund",
+      from: { emailAddress: { address: "postmaster@contoso.example" } },
+      body: { contentType: "text", content: "Not delivered." },
+      internetMessageId: "<notice@contoso.example>",
+      internetMessageHeaders: [
+        {
+          name: "Content-Type",
+          value: 'multipart/report; boundary="b"; report-type=delivery-status',
+        },
+      ],
+    };
+    const client = createMailboxMailClient("outlook", {}, async (url) =>
+      url === `${GRAPH}/me/messages/AAMk/$value`
+        ? new Response(mime)
+        : new Response(JSON.stringify(notice)),
+    );
+    expect(await client.getMessage("tok", "AAMk")).toMatchObject({
+      messageId: "<notice@contoso.example>",
+      bounce: {
+        recipients: ["omar@customer.example"],
+        status: "5.1.10",
+        messageId: "<ours@contoso.example>",
+      },
+    });
   });
 
   it("lists INBOX changes by delta, from connect time, to the delta link", async () => {

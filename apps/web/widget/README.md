@@ -19,7 +19,7 @@ TypeScript source for `apps/web/public/widget.js`, the script customers embed.
 `window.BaynunWidgetConfig = { agentId, host, lang, theme }` works too (the
 attributes win). `auto` follows the device's `prefers-color-scheme`. The agent's `branding` from `/api/widget/:id/config` sets the
 launcher side (`bottom-left` = inline start, so it mirrors in RTL), the brand
-colour (text colour is picked for contrast) and the "Powered by" line.
+colour and the "Powered by" line.
 
 **Logged-in users (#514):** sign the user id on your server with the
 workspace's identity secret (Deploy tab → Identity verification):
@@ -51,6 +51,22 @@ differs from the source, so always commit both.
 
 ## Design notes
 
+- **Look:** the twin of the hosted chat page (`hosted-*.tsx` in
+  `src/modules/agents/components`): change both together. One surface, hairline
+  borders, no text under 13 px, 44 px targets on touch. From top to bottom:
+  header (logo, name, AI tag, call, close), the conversation, one line on who
+  answers or on opening hours, the message box, then "Ask for a person" and
+  "Powered by". Suggestions, the vote and the rating stand in the conversation,
+  under the message they belong to.
+- **Launcher:** hidden while the chat is open; the header's X closes it. It
+  still answers a scripted `click()` (`support-widget-presence.tsx` uses it).
+- **Brand colour:** only ever a fill (launcher, logo mark, visitor bubble, send
+  and start buttons), never text or an outline. `brandFill` darkens it by 6%
+  when neither white nor ink reads on it, `textOn` picks the text, and a border
+  appears where it would melt into the panel (white on light, near-black on
+  dark). With a brand colour set, focus rings use the text colour.
+- **Phones:** opening the chat or tapping a suggestion does not open the
+  keyboard; a tap on the message box does.
 - **Isolation:** an _open_ shadow root on a fixed, zero-size host element.
   The shadow boundary is what blocks host CSS; closing it would only hide the
   tree from assistive tech tooling and tests. `:host { all: initial !important }`
@@ -75,9 +91,9 @@ differs from the source, so always commit both.
   conversation after 15 to 30 idle days. A random visitor id
   (`baynun_vis_<agentId>`) stays until the site's data is cleared. Staff replies arrive by polling the messages endpoint
   while the panel is open and visible (5 s, backing off to 30 s; 10 s while
-  a teammate is asked for or answering). The banner follows the
-  conversation status: `waiting` (a teammate was asked for), `human_handling`
-  / `escalated` (a teammate answers).
+  a teammate is asked for or answering). The line above the message box
+  follows the conversation status: `waiting` (a teammate was asked for),
+  `human_handling` / `escalated` (a teammate answers).
 - **Closed chat (#1025):** the launcher shows the number of staff replies the
   visitor has not seen, and says so in its name and once to screen readers.
   The count comes from `GET …/conversations/:id/unread` (no message text): 5 s
@@ -88,22 +104,33 @@ differs from the source, so always commit both.
   a teammate takes over a chat the AI was answering, the mark waits for the
   next of those first checks. Loading the messages with the panel open
   and visible marks them as seen in the inbox; other reads send `seen=0`.
+- **Opening hours:** while the business is closed (`businessHoursStatus` in the
+  config), its own out-of-hours text stands above the message box. It leaves
+  once the latest answer says the same, or a teammate answers. Every AI turn
+  says again whether it is closed (`X-Out-Of-Hours`), so a page left open keeps
+  up (`tail.ts`).
+- **Was this helpful?** Two thumbs under the newest stored AI answer
+  (`POST …/messages/:id/feedback`). The server does not send a vote back, so
+  after a reload the answer can be rated again; the last vote counts.
 - **CSAT:** once the team resolves the conversation (`closed`), the panel asks
-  "Did we help?" with two `aria-pressed` buttons; the answer is stored on the
-  conversation (`POST …/conversations/:id/csat`) and comes back on reload.
+  "Did you get the help you needed?" with two `aria-pressed` buttons; the answer
+  is stored on the conversation (`POST …/conversations/:id/csat`) and comes back
+  on reload.
 
-## Contrast (WCAG 2, tokens from `docs/BRAND.md`)
+## Contrast (WCAG 2)
 
-| Pair                               | Light | Dark  |
-| ---------------------------------- | ----- | ----- |
-| Text on page background            | 16.89 | 16.89 |
-| Text on assistant bubble           | 15.58 | 12.90 |
-| Text on staff bubble               | 15.58 | 12.90 |
-| Button text on indigo (user, send) | 11.02 | 7.48  |
-| Number on the unread mark          | 5.93  | 10.84 |
-| Muted text on card (footer)        | 6.39  | 7.26  |
-| Muted text on assistant bubble     | 5.90  | 6.00  |
-| Warning banner text on card        | 5.42  | 8.95  |
-| Error text on card                 | 5.93  | 10.00 |
-| Focus ring (indigo) on card        | 11.02 | 7.42  |
-| Selected rating (accent fill)      | 10.17 | 9.32  |
+`units.test.ts` reads the tokens from `styles.css` and holds these pairs to 4.5
+(text) and 3 (field border, focus ring).
+
+| Pair                                 | Light | Dark  |
+| ------------------------------------ | ----- | ----- |
+| Text on the panel (`--fg` on `--bg`) | 17.86 | 15.67 |
+| Text on an AI bubble (`--ai`)        | 15.84 | 13.45 |
+| Muted text on the panel (`--mfg`)    | 6.22  | 7.17  |
+| Muted text on the AI tag             | 5.52  | 6.15  |
+| Text on the default brand (`--p`)    | 12.01 | 7.48  |
+| Number on the unread mark            | 5.97  | 8.77  |
+| Offline line (`--warn`)              | 5.85  | 9.73  |
+| Error text (`--err`)                 | 5.97  | 8.77  |
+| Field border (`--in`)                | 3.29  | 4.01  |
+| Focus ring, no brand set (`--ring`)  | 6.80  | 6.88  |

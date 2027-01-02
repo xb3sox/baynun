@@ -16,6 +16,7 @@ import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -28,7 +29,7 @@ import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
 import { useApiErrorText } from "../hooks/use-api-error-text";
-import { agentModelsSchema, answeringModel } from "../lib/agent-models";
+import { agentModelsQuery, answeringModel } from "../lib/agent-models";
 import { toApiError } from "../lib/api-error";
 import { LanguageField } from "./language-field";
 import { ModelField } from "./model-field";
@@ -43,11 +44,14 @@ export function AgentSettingsSheet({
   agent,
   language,
   onLanguageSaved,
+  trigger,
 }: {
   orgId: string;
   agent: FlowAgent;
   language: AgentLanguage;
   onLanguageSaved: (language: AgentLanguage) => void;
+  /** The button that opens it, when the page needs its own words. */
+  trigger?: React.ReactElement;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -62,15 +66,8 @@ export function AgentSettingsSheet({
 
   const [open, setOpen] = useState(false);
   const modelsQuery = useQuery({
-    queryKey: ["agent-models", orgId],
+    ...agentModelsQuery(orgId),
     enabled: open && !!orgId,
-    queryFn: async () => {
-      const res = await fetch(`/api/organizations/${orgId}/agents/models`, {
-        credentials: "include",
-      });
-      if (!res.ok) throw await toApiError(res);
-      return agentModelsSchema.parse(await res.json());
-    },
   });
   // The draft's effective model: the stored one, or the plan default when
   // the stored one is off the plan or catalog.
@@ -130,7 +127,14 @@ export function AgentSettingsSheet({
     // questions that are still at a default; edited ones are kept.
     if (nextLanguage !== snapshot.language) body.language = nextLanguage;
     if (replyStyle !== snapshot.replyStyle) body.replyStyle = replyStyle;
-    if (model && model !== savedModel) body.modelName = model;
+    // Compared with the stored model, so that saving also replaces a model
+    // that is no longer offered (#1168).
+    const isStoredReplaced =
+      !!modelsQuery.data &&
+      answeringModel(storedModel, modelsQuery.data).replaced;
+    if (model && (model !== savedModel || isStoredReplaced)) {
+      body.modelName = model;
+    }
 
     if (Object.keys(body).length === 0) {
       setOpen(false);
@@ -177,14 +181,18 @@ export function AgentSettingsSheet({
         setOpen(next);
       }}
     >
-      <SheetTrigger render={<Button variant="outline" size="sm" />}>
-        <Icons.Settings2 />
-        {t("agents.create.settings.open")}
-      </SheetTrigger>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+      {trigger ? (
+        <SheetTrigger render={trigger} />
+      ) : (
+        <SheetTrigger render={<Button variant="outline" size="sm" />}>
+          <Icons.Settings2 />
+          {t("agents.create.settings.open")}
+        </SheetTrigger>
+      )}
+      <SheetContent size="md">
         <form
           noValidate
-          className="flex h-full flex-col"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
             if (!pending) void save();
@@ -194,7 +202,7 @@ export function AgentSettingsSheet({
             <SheetTitle>{t("agents.create.settings.title")}</SheetTitle>
             <SheetDescription>{t("agents.review.setup")}</SheetDescription>
           </SheetHeader>
-          <div className="flex flex-col gap-5 px-4">
+          <SheetBody>
             <Field data-invalid={!!nameError}>
               <FieldLabel htmlFor="agent-settings-name">
                 {t("agents.nameLabel")}
@@ -234,6 +242,13 @@ export function AgentSettingsSheet({
               />
               <FieldDescription id="agent-settings-instructions-hint">
                 {t("agents.create.settings.instructionsHint")}
+                {instructions.includes("{company_name}") && (
+                  <>
+                    {" "}
+                    <code dir="ltr">{"{{company_name}}"}</code>{" "}
+                    {t("agents.behaviour.variables.builtin")}
+                  </>
+                )}
               </FieldDescription>
             </Field>
             <LanguageField
@@ -252,6 +267,7 @@ export function AgentSettingsSheet({
               catalog={modelsQuery.data}
               hasError={modelsQuery.isError}
               liveModel={liveModel}
+              draftModel={storedModel}
               isPublished={!!agent.agent.currentReleaseId}
               value={model}
               onChange={setPickedModel}
@@ -262,8 +278,8 @@ export function AgentSettingsSheet({
                 <AlertDescription>{saveError}</AlertDescription>
               </Alert>
             )}
-          </div>
-          <SheetFooter>
+          </SheetBody>
+          <SheetFooter className="border-t">
             <Button type="submit" disabled={pending}>
               {pending && <Spinner aria-hidden />}
               {pending

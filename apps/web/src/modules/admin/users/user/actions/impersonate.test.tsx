@@ -23,8 +23,13 @@ vi.mock("@workspace/i18n", () => ({
 }));
 
 describe("Impersonate", () => {
-  it("opens the dashboard, where the impersonation banner (End) is mounted", async () => {
+  it("asks first, then opens the dashboard, where the impersonation banner (End) is mounted", async () => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const host = document.createElement("div");
     const root = createRoot(host);
@@ -37,6 +42,12 @@ describe("Impersonate", () => {
       ),
     );
     await act(async () => host.querySelector("button")?.click());
+    expect(open).not.toHaveBeenCalled();
+
+    const confirm = Array.from(document.body.querySelectorAll("button")).find(
+      (button) => button.textContent === "admin:users.user.impersonate.action",
+    );
+    await act(async () => confirm?.click());
 
     expect(open).toHaveBeenCalledWith("/dashboard", "_blank");
     await act(async () => root.unmount());

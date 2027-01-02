@@ -38,7 +38,7 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     await page.goto(localized(routes.index));
     const setup = page.getByTestId("home-setup");
     await expect(
-      setup.getByRole("heading", { name: "Get your agent live" }),
+      setup.getByRole("heading", { name: "Finish setting up your agent" }),
     ).toBeVisible();
     await expect(setup).toContainText("0 of 5 done");
     const progress = setup.getByRole("progressbar");
@@ -65,8 +65,9 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       "data-state",
       "todo",
     );
-    await expect(setup.locator(`a[href$="${routes.agents.new}"]`)).toHaveText(
-      "Create your agent",
+    // The set-up opens where the person left it.
+    await expect(setup.locator(`a[href$="/setup/${slug}"]`)).toHaveText(
+      "Continue setup",
     );
     // No numbers before there is an agent, and none of the template's demo.
     await expect(page.getByTestId("home-metrics")).toHaveCount(0);
@@ -77,6 +78,8 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
       headers: { origin },
     });
     expect(agent.status()).toBe(201);
+    const agentId = ((await agent.json()) as { agent: { id: string } }).agent
+      .id;
 
     await page.reload();
     await expect(setup).toContainText("1 of 5 done");
@@ -91,23 +94,42 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     await expect(setup.locator('a[href$="/knowledge"]')).toHaveText(
       "Add a source",
     );
-    // Issue #291: setup and "needs you" side by side, three numbers that
-    // Analytics does not repeat, and no trend chart (that is Analytics).
+    // Three numbers Analytics does not repeat, and no trend chart.
     await expect(page.getByTestId("home-needs-you")).toContainText(
-      "Nothing needs your attention right now.",
+      "Nothing needs you right now.",
     );
     const metrics = page.getByTestId("home-metrics");
     await expect(metrics.locator("dt")).toHaveText([
       "Leads captured",
       "Appointment requests",
-      "AI credits this month",
+      "AI credits used",
     ]);
+    // The steps lead until customers can reach the agent: all is zero so far.
+    const readOrder = async () => {
+      // Streamed in: in the page, not yet the hidden copy that waits for it.
+      await expect(metrics).toBeVisible();
+      await expect(page.getByTestId("home-needs-you")).toBeVisible();
+      await expect(setup).toBeVisible();
+      const strip = await metrics.boundingBox();
+      const queue = await page.getByTestId("home-needs-you").boundingBox();
+      const steps = await setup.boundingBox();
+      if (!strip || !queue || !steps) throw new Error("Home is not laid out");
+      return { strip, queue, steps };
+    };
+    const before = await readOrder();
+    expect(before.steps.y + before.steps.height).toBeLessThanOrEqual(
+      before.strip.y,
+    );
+    expect(before.queue.y + before.queue.height).toBeLessThanOrEqual(
+      before.strip.y,
+    );
     const details = metrics.getByRole("button", { name: "How credits work" });
     await expect(details).toHaveAttribute("aria-expanded", "false");
     await details.press("Enter");
-    await expect(
-      metrics.getByText(/including Playground replies/),
-    ).toBeVisible();
+    // A popover: it opens over the page, not inside the strip.
+    await expect(page.locator("[data-slot=popover-content]")).toContainText(
+      /test chats too/,
+    );
     await details.press("Space");
     await expect(details).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText("Conversations started")).toHaveCount(0);
@@ -117,12 +139,36 @@ test("a fresh workspace Home shows the setup steps, then tracks the agent", asyn
     await expect(page.locator("[data-slot=chart-frame]")).toHaveCount(0);
     await expect(page.locator(".recharts-wrapper")).toHaveCount(0);
 
+    // Asking about the workspace opens beside Home (no question is sent).
+    await page.getByRole("button", { name: "Ask a question" }).click();
+    await expect(
+      page.getByTestId("owner-assistant").getByRole("textbox"),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("owner-assistant")).toBeHidden();
+
     await page.getByRole("link", { name: "Last 30 days" }).click();
     await expect(page).toHaveURL(/\?period=30$/);
     await expect(
       page.getByRole("link", { name: "Last 30 days" }),
     ).toHaveAttribute("aria-current", "page");
     await expect(page.locator("main")).not.toContainText(DEMO_TEXT);
+
+    // Issue #291: once customers can reach the agent, the numbers come first.
+    const released = await page.request.post(
+      `/api/organizations/${id}/agents/${agentId}/releases`,
+      { data: {}, headers: { origin } },
+    );
+    expect(released.ok(), await released.text()).toBe(true);
+    await page.goto(localized(routes.index));
+    await expect(setup.locator('[data-step="live"]')).toHaveAttribute(
+      "data-done",
+      "true",
+    );
+    const live = await readOrder();
+    const stripEnd = live.strip.y + live.strip.height;
+    expect(stripEnd).toBeLessThanOrEqual(live.queue.y);
+    expect(stripEnd).toBeLessThanOrEqual(live.steps.y);
     await page.waitForTimeout(1_500);
     expect(health.errors).toEqual([]);
   } finally {
@@ -219,7 +265,7 @@ test.describe("mobile (375px), Arabic", () => {
       await expect(main.getByTestId("home-metrics").locator("dt")).toHaveText([
         "العملاء المحتملون",
         "طلبات المواعيد",
-        "رصيد الذكاء الاصطناعي هذا الشهر",
+        "المستخدم من رصيد الذكاء الاصطناعي",
       ]);
       // Conversations exist, so zero leads is a real 0, not "no data".
       await expect(

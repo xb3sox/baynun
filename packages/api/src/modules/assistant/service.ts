@@ -21,6 +21,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { assertWorkspaceSpendCap } from "../abuse/service";
+import { reportModelFailure } from "../ai/outage";
 import { aiConfig, resolveLanguageModel } from "../ai/provider";
 import { calculateModelCostUsd, estimateTokens } from "../chat/model-gateway";
 import { answerSources, linkReply } from "./reply";
@@ -192,9 +193,15 @@ export async function askOwnerAssistant(
       { errorName: error instanceof Error ? error.name : "Error" },
       "Owner assistant answer failed",
     );
-    throw new HttpException(HttpStatusCode.BAD_GATEWAY, {
+    const failure = new HttpException(HttpStatusCode.BAD_GATEWAY, {
       code: "assistant.failed",
       message: "The assistant could not answer. Please try again.",
     });
+    await reportModelFailure(error, {
+      model: modelName,
+      callerSignal: input.signal,
+      rethrownAs: failure,
+    });
+    throw failure;
   }
 }

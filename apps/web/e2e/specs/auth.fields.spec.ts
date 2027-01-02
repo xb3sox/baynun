@@ -25,16 +25,24 @@ test("ar: a field error is shown inline, in Arabic, and tied to its input", asyn
   });
   await page.goto(localized(pathsConfig.auth.login, "ar"));
 
+  // The password first: once it has hydrated, the form keeps the email too.
+  await fillPasswordWhenHydrated(
+    page,
+    page.locator("#password-login-password"),
+    "placeholder-only",
+    "إظهار كلمة المرور",
+  );
   const email = page.locator("#password-login-email");
   await email.fill("not-an-email");
-  await page.locator("#password-login-password").fill("placeholder-only");
   await page.locator("#password-login-form button[type='submit']").click();
 
   // The inline (localized) error, not the browser's own validation bubble.
   const error = page.locator("#password-login-email-error");
-  await expect(error).toHaveText("بريد إلكتروني غير مقبول");
+  await expect(error).toHaveText("تحقّق من صيغة البريد الإلكتروني.");
   await expect(email).toHaveAttribute("aria-invalid", "true");
-  await expect(email).toHaveAccessibleDescription("بريد إلكتروني غير مقبول");
+  await expect(email).toHaveAccessibleDescription(
+    "تحقّق من صيغة البريد الإلكتروني.",
+  );
   expect(signInRequests).toEqual([]);
 
   expect(health.errors).toEqual([]);
@@ -160,8 +168,12 @@ test("correct the reset address without resending to the same inbox", async ({
       page.getByText("first@example.com", { exact: true }),
     ).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: /Resend in/ })).toBeDisabled();
-  await page.getByRole("button", { name: "Edit email" }).click();
+  // Nothing to press until the wait is over.
+  await expect(page.getByText(/^Resend in \d+ seconds?$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resend link" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Use a different email" }).click();
   await expect(email).toHaveValue("first@example.com");
   await expect(submit).toBeDisabled();
   await email.fill("second@example.com");

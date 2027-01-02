@@ -12,7 +12,7 @@ import { LeaveOrganization } from "./leave-organization";
 
 /**
  * The workspace page's one danger zone, last on the page (#292). Nothing
- * renders until the workspace loads, so no empty bordered box shows first.
+ * renders until the workspace loads, so no lone title shows first.
  */
 export const WorkspaceDangerZone = ({
   organizationId,

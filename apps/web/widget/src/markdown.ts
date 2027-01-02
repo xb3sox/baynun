@@ -17,6 +17,12 @@ export function safeHref(raw: string): string | null {
   }
 }
 
+/** "14 days" stays on one line. Code is left as written: people copy it. */
+export const keepUnits = (text: string) =>
+  text.includes("`")
+    ? text
+    : text.replace(/(\d\**) (?=[a-zء-ي])/gi, "$1\u00a0");
+
 const INLINE =
   /`([^`\n]+)`|\[([^\]\n]+)\]\(([^()\s]+)\)|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|\[(\d{1,3})\]|(https?:\/\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"،؛؟])/g;
 const FENCE = /^\s*```/;
@@ -74,7 +80,7 @@ export function renderMarkdown(
   source: string,
 ): DocumentFragment {
   const frag = doc.createDocumentFragment();
-  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const lines = keepUnits(source).replace(/\r\n?/g, "\n").split("\n");
   let paragraph: string[] = [];
   let list: HTMLElement | null = null;
 

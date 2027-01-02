@@ -48,8 +48,20 @@ import {
   createEmailChannelRouter,
   createEmailInboundRouter,
 } from "../modules/channels/email/router";
+import {
+  recordVisitorMessage,
+  transitionConversation,
+} from "../modules/escalation/handoff";
 import { createEscalationRouter } from "../modules/escalation/webhook";
+import { retryMessageSend } from "../modules/inbox/service";
 import { onError } from "../utils/on-error";
+import {
+  handedOff,
+  MEDIA_NOTICE,
+  mediaNoticesOf,
+  staffStateOf,
+  withAgentStatus,
+} from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -173,7 +185,7 @@ const pendingTurns: Promise<void>[] = [];
 const send = async (email: Record<string, unknown>) => {
   if (spy.failNext) {
     spy.failNext = false;
-    throw new Error("SMTP unavailable");
+    throw refusal();
   }
   spy.sent.push(email);
 };
@@ -726,6 +738,380 @@ describe("Issue #108: email channel", () => {
       409,
     );
     expect(conflict.code).toBe("email.address_taken");
+  });
+
+  it("puts an email to an agent that is not live in the waiting list, once (issue #1061)", async () => {
+    const mail = {
+      from: `noura-${RUN_ID}@example.com`,
+      subject: "Hours",
+      text: "Open today?",
+      messageId: `<p1-${RUN_ID}@mail.example.com>`,
+    };
+    let stored: { conversationId: string } | undefined;
+    await withAgentStatus(agentA, "paused", async () => {
+      stored = await json<{ conversationId: string }>(
+        postInbound(token, mail),
+        200,
+      );
+      await postInbound(token, mail);
+    });
+    expect(await staffStateOf(stored!.conversationId)).toEqual(
+      handedOff("agent_not_live"),
+    );
+    expect(spy.modelCalls).toHaveLength(0);
+
+    // An out-of-office answer is never one to hand over.
+    await withAgentStatus(agentA, "paused", async () => {
+      stored = await json<{ conversationId: string }>(
+        postInbound(token, {
+          ...mail,
+          from: `away-${RUN_ID}@example.com`,
+          messageId: `<p2-${RUN_ID}@mail.example.com>`,
+          autoSubmitted: "auto-replied",
+        }),
+        200,
+      );
+    });
+    expect((await staffStateOf(stored!.conversationId)).alerts).toEqual([]);
+  });
+
+  it.each([
+    { title: "with only a subject", subject: "Invoice", content: "Invoice" },
+    { title: "with only a file", hasAttachments: true, content: "[file]" },
+  ])(
+    "hands an email $title to an agent that is not live to staff, once (issue #1061)",
+    async ({ title: _title, content, ...parts }) => {
+      const id = `file-paused-${content.length}-${RUN_ID}`;
+      const mail = {
+        ...parts,
+        from: `${id}@example.com`,
+        text: "",
+        messageId: `<${id}@mail.example.com>`,
+      };
+      let conversationId = "";
+      await withAgentStatus(agentA, "paused", async () => {
+        const stored = await json<{ conversationId: string }>(
+          postInbound(token, mail),
+          200,
+        );
+        conversationId = stored.conversationId;
+        await json(postInbound(token, mail), 200);
+      });
+      expect((await messagesOf(conversationId))[0]).toMatchObject({
+        senderType: "visitor",
+        content,
+      });
+      expect(await staffStateOf(conversationId)).toEqual(
+        handedOff("agent_not_live"),
+      );
+      expect(spy.modelCalls).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    { act: "approving", isMerged: false },
+    { act: "approving", isMerged: true },
+    { act: "re-sending", isMerged: false },
+    { act: "re-sending", isMerged: true },
+  ])(
+    "$act a draft clears the sender's alert, so the next message alerts again (issue #1061, merged: $isMerged)",
+    async ({ act, isMerged }) => {
+      const key = `alerts-${act}-${isMerged}-${RUN_ID}`;
+      const receive = async (from: string, id: string) => {
+        const { conversationId } = await json<{ conversationId: string }>(
+          postInbound(token, {
+            from: `${from}-${key}@example.com`,
+            subject: "Hours",
+            text: "When do you open?",
+            messageId: `<${from}-${id}-${key}@mail.example.com>`,
+          }),
+          200,
+        );
+        return conversationId;
+      };
+      const source = await receive("lama", "1");
+      const draft = (await messagesOf(source)).find(
+        (m) => m.senderType === "agent",
+      );
+      // The thread staff see: the merge target, once merged.
+      const target = isMerged ? await receive("lama2", "1") : source;
+      if (isMerged) {
+        await db
+          .update(conversation)
+          .set({ mergedIntoId: target })
+          .where(eq(conversation.id, source));
+      }
+      await db
+        .update(conversation)
+        .set({
+          status: "human_handling",
+          handlingMode: "human",
+          assignedUserId: member.id,
+        })
+        .where(eq(conversation.id, target));
+      const write = () =>
+        recordVisitorMessage({
+          workspaceId: orgA,
+          conversationId: source,
+          content: "Hello?",
+        });
+      const alerts = async () => {
+        const { notifications } = await json<{
+          notifications: Array<{ title: string; resourceRef: string | null }>;
+        }>(
+          appRouter.request(
+            `${ORIGIN}/api/organizations/${orgA}/inbox/notifications?unread=true&limit=100`,
+            { headers: { cookie: member.cookie, origin: ORIGIN } },
+          ),
+          200,
+        );
+        return notifications
+          .filter((row) => row.resourceRef === target)
+          .map((row) => row.title);
+      };
+      const replied = "A customer wrote in a conversation you handle";
+      await write();
+      expect(await alerts()).toEqual([replied]);
+      if (act === "approving") {
+        await json(call(member, "POST", approvePath(orgA, draft!.id), {}), 200);
+      } else {
+        await db
+          .update(message)
+          .set({ deliveryStatus: "failed" })
+          .where(eq(message.id, draft!.id));
+        await retryMessageSend(
+          { workspaceId: orgA, userId: member.id },
+          source,
+          draft!.id,
+        );
+      }
+      expect(await alerts()).toEqual([]);
+      await write();
+      expect(await alerts()).toEqual([replied]);
+    },
+  );
+
+  it.each([
+    { title: "with only a subject", subject: "Invoice", content: "Invoice" },
+    { title: "with only a file", hasAttachments: true, content: "[file]" },
+  ])(
+    "hands an email $title to staff once (issue #1062)",
+    async ({ title: _title, content, ...parts }) => {
+      const id = `file-live-${content.length}-${RUN_ID}`;
+      const mail = {
+        ...parts,
+        from: `${id}@example.com`,
+        text: "",
+        messageId: `<${id}@mail.example.com>`,
+      };
+      const { conversationId: live } = await json<{ conversationId: string }>(
+        postInbound(token, mail),
+        200,
+      );
+      await json(postInbound(token, mail), 200);
+      expect((await messagesOf(live))[0]).toMatchObject({
+        senderType: "visitor",
+        content,
+      });
+      expect(await staffStateOf(live)).toEqual(handedOff("media_only"));
+      expect(await mediaNoticesOf(live)).toHaveLength(1);
+      // Like any AI reply here, the notice is a draft until staff approve it.
+      const notice = (await messagesOf(live)).find(
+        (m) => m.senderType === "agent",
+      );
+      expect(notice!.metadata?.email).toMatchObject({ state: "draft" });
+      expect(Object.values(MEDIA_NOTICE)).toContain(notice!.content);
+      expect(spy.modelCalls).toHaveLength(0);
+      expect(spy.sent).toHaveLength(0);
+    },
+  );
+
+  it.each(["approving", "re-sending"])(
+    "%s a draft in a waiting chat: the customer's next message alerts again (issue #1061)",
+    async (act) => {
+      const key = `waiting-${act}-${RUN_ID}`;
+      const receive = (id: string) =>
+        json<{ conversationId: string }>(
+          postInbound(token, {
+            from: `${key}@example.com`,
+            subject: "Hours",
+            text: "When do you open?",
+            messageId: `<${id}-${key}@mail.example.com>`,
+            ...(id === "1" ? {} : { inReplyTo: `<1-${key}@mail.example.com>` }),
+          }),
+          200,
+        );
+      const { conversationId } = await receive("1");
+      const draft = (await messagesOf(conversationId)).find(
+        (m) => m.senderType === "agent",
+      );
+      await transitionConversation({
+        workspaceId: orgA,
+        conversationId,
+        event: "escalate",
+        actor: { type: "system" },
+      });
+      const alertsOf = async (actor: Actor) => {
+        const { notifications } = await json<{
+          notifications: Array<{ title: string; resourceRef: string | null }>;
+        }>(
+          appRouter.request(
+            `${ORIGIN}/api/organizations/${orgA}/inbox/notifications?unread=true&limit=100`,
+            { headers: { cookie: actor.cookie, origin: ORIGIN } },
+          ),
+          200,
+        );
+        return notifications
+          .filter((row) => row.resourceRef === conversationId)
+          .map((row) => row.title);
+      };
+      const handoff = "A conversation needs a person";
+      expect(await alertsOf(member)).toEqual([handoff]);
+      if (act === "approving") {
+        await json(call(member, "POST", approvePath(orgA, draft!.id), {}), 200);
+      } else {
+        await db
+          .update(message)
+          .set({ deliveryStatus: "failed" })
+          .where(eq(message.id, draft!.id));
+        await retryMessageSend(
+          { workspaceId: orgA, userId: member.id },
+          conversationId,
+          draft!.id,
+        );
+      }
+      expect(await alertsOf(member)).toEqual([]);
+      expect(await receive("2")).toMatchObject({ conversationId });
+      await receive("3");
+      expect(await alertsOf(member)).toEqual([
+        "A customer wrote in a conversation you handle",
+      ]);
+      // Who had not looked yet keeps the one alert they had.
+      expect(await alertsOf(owner)).toEqual([handoff]);
+      const [chat] = await db
+        .select({
+          status: conversation.status,
+          assignedUserId: conversation.assignedUserId,
+        })
+        .from(conversation)
+        .where(eq(conversation.id, conversationId));
+      expect(chat).toEqual({ status: "waiting", assignedUserId: null });
+    },
+  );
+
+  it.each([
+    { from: "Gmail", text: "[image: IMG_2041.jpg]" },
+    {
+      from: "Outlook",
+      text: "[cid:image001.png@01DC7A00.1B2C3D40]",
+      subject: "Invoice",
+    },
+  ])(
+    "hands an email with only an inline picture to staff once: $from (issue #1062)",
+    async ({ from, ...parts }) => {
+      const id = `inline-${from.toLowerCase()}-${RUN_ID}`;
+      const post = (n: number, text: string) =>
+        json<{ conversationId: string }>(
+          postInbound(token, {
+            ...parts,
+            text,
+            from: `${id}@example.com`,
+            messageId: `<${n}-${id}@mail.example.com>`,
+          }),
+          200,
+        );
+      await db
+        .update(agent)
+        .set({ branding: { language: "ar" } })
+        .where(eq(agent.id, agentA));
+      try {
+        const { conversationId } = await post(1, `${parts.text}\r\n`);
+        await post(1, `${parts.text}\r\n`);
+        // Staff see which picture it was.
+        expect((await messagesOf(conversationId))[0]).toMatchObject({
+          senderType: "visitor",
+          content: parts.text,
+        });
+        expect(await staffStateOf(conversationId)).toEqual(
+          handedOff("media_only"),
+        );
+        // A file name says nothing about the customer's language.
+        expect(await mediaNoticesOf(conversationId)).toEqual([MEDIA_NOTICE.ar]);
+        expect(spy.modelCalls).toHaveLength(0);
+      } finally {
+        await db
+          .update(agent)
+          .set({ branding: null })
+          .where(eq(agent.id, agentA));
+      }
+    },
+  );
+
+  it.each([
+    {
+      from: "Gmail",
+      picture: "[image: IMG_2041.jpg]",
+      quote:
+        "On Thu, Dec 31, 2026 at 12:00 PM Shop Support <help@shop.example.com>\r\nwrote:\r\n\r\n> We open at 9.",
+    },
+    {
+      from: "Outlook",
+      picture: "[cid:image001.png@01DC7A00.1B2C3D40]",
+      quote:
+        "________________________________\r\nFrom: Shop Support <help@shop.example.com>\r\nSent: Thursday\r\n\r\nWe open at 9.",
+    },
+  ])(
+    "hands a reply with only an inline picture to staff: $from (issue #1062)",
+    async ({ from, picture, quote }) => {
+      const id = `inline-reply-${from.toLowerCase()}-${RUN_ID}`;
+      const post = (n: number, parts: Record<string, unknown>) =>
+        json<{ conversationId: string }>(
+          postInbound(token, {
+            ...parts,
+            from: `${id}@example.com`,
+            messageId: `<${n}-${id}@mail.example.com>`,
+          }),
+          200,
+        );
+      const { conversationId } = await post(1, { text: "When do you open?" });
+      expect(spy.modelCalls).toHaveLength(1);
+      const reply = await post(2, {
+        text: `${picture}\r\n\r\n${quote}`,
+        inReplyTo: `<1-${id}@mail.example.com>`,
+        hasAttachments: true,
+      });
+      expect(reply.conversationId).toBe(conversationId);
+      expect(spy.modelCalls).toHaveLength(1);
+      expect(
+        (await messagesOf(conversationId))
+          .filter((m) => m.senderType === "visitor")
+          .map((m) => m.content),
+      ).toEqual(["When do you open?", picture]);
+      expect(await staffStateOf(conversationId)).toEqual(
+        handedOff("media_only"),
+      );
+    },
+  );
+
+  it("answers the words beside an inline picture (issue #1062)", async () => {
+    const id = `words-${RUN_ID}`;
+    const text = "When do you open?\n\n[image: IMG_2041.jpg]";
+    const { conversationId } = await json<{ conversationId: string }>(
+      postInbound(token, {
+        from: `${id}@example.com`,
+        text,
+        messageId: `<${id}@mail.example.com>`,
+      }),
+      200,
+    );
+    expect((await messagesOf(conversationId))[0]).toMatchObject({
+      content: text,
+    });
+    expect(await staffStateOf(conversationId)).toMatchObject({
+      status: "active",
+      alerts: [],
+    });
+    expect(spy.modelCalls).toHaveLength(1);
   });
 
   it("auto mode sends the reply right away; auto-replies are never answered", async () => {

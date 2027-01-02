@@ -31,3 +31,50 @@ test("agent navigation keeps whole words on narrow phones", async ({
     }
   });
 });
+
+test("on a phone the page list opens each page and the main tabs stay", async ({
+  page,
+}) => {
+  await installConsentBannerHandler(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await withWorkspace(page, "picker", async ({ routes, agentId }) => {
+    await page.goto(localized(routes.agents.behaviour(agentId), "en"));
+    const nav = page.getByRole("navigation", { name: "Agent sections" });
+    const list = nav.getByRole("combobox", { name: "Agent sections" });
+    await expect(list.locator("option:checked")).toHaveText("Behaviour");
+    // One entry for every page the agent has.
+    await expect(list.locator("option")).toHaveText([
+      "Test chat",
+      "Test customers",
+      "Sources",
+      "Unanswered questions",
+      "Behaviour",
+      "Flows",
+      "Actions",
+      "General",
+      "Install",
+      "Appearance",
+      "Access",
+      "Version history",
+    ]);
+
+    // The agent's name scrolls away, the main tabs do not.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.getByRole("heading", { level: 1 })).not.toBeInViewport();
+    await expect(
+      nav.getByRole("link", { name: "Configure", exact: true }),
+    ).toBeInViewport();
+
+    await list.selectOption({ label: "General" });
+    await expect(page).toHaveURL(
+      new RegExp(`${routes.agents.settings(agentId)}$`),
+    );
+
+    // Deploy's own pages are in the same list, each with its address.
+    await list.selectOption({ label: "Access" });
+    await expect(page).toHaveURL(
+      new RegExp(`${routes.agents.deploy(agentId)}\\?tab=access$`),
+    );
+    await expect(list.locator("option:checked")).toHaveText("Access");
+  });
+});

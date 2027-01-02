@@ -89,7 +89,7 @@ export function TranslationSettings({
   ];
 
   return (
-    <div className="flex flex-col gap-2 px-1">
+    <div className="flex flex-col gap-4">
       {canManage ? (
         <div className="flex items-center gap-2">
           <Switch

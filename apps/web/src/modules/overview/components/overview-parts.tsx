@@ -24,14 +24,18 @@ export type Overview = InferResponseType<
 
 export type T = Awaited<ReturnType<typeof getTranslation<"dashboard">>>["t"];
 
-/** A tile's delta against the previous equal period, or null when both are empty. */
+/**
+ * A tile's delta against the previous equal period, or null when both are empty
+ * or that period's chats are no longer kept (`previous` missing).
+ */
 export function metricDelta(
   t: T,
   current: number,
-  previous: number,
+  previous: number | undefined,
   period: OverviewPeriod,
   locale: string,
 ) {
+  if (previous === undefined) return null;
   const delta = computeDelta(current, previous, locale);
   if (!delta) return null;
   const label =
@@ -146,6 +150,7 @@ export function Metric({
   label,
   value,
   note,
+  hint,
   delta,
   empty,
   isVolatile,
@@ -155,6 +160,8 @@ export function Metric({
   label: string;
   value: string;
   note?: string | null;
+  /** A small control after the label that explains the number. */
+  hint?: React.ReactNode;
   delta?: { delta: Delta; label: string } | null;
   /** Shown instead of a zero when there is no data yet (never zeros as data). */
   empty?: string | null;
@@ -164,15 +171,18 @@ export function Metric({
   children?: React.ReactNode;
 }) {
   return (
-    <Card variant="flat" className={cn("flex flex-col gap-1 p-4", className)}>
-      <dt className="text-muted-foreground text-sm">{label}</dt>
+    <Card className={cn("flex flex-col gap-1 p-4", className)}>
+      <dt className="text-muted-foreground flex items-center justify-between gap-2 text-sm">
+        {label}
+        {hint}
+      </dt>
       {empty ? (
         <dd className="text-muted-foreground flex min-h-8 items-center text-sm">
           {empty}
         </dd>
       ) : (
         <dd
-          className="text-2xl font-semibold tabular-nums"
+          className="text-2xl font-semibold tracking-tight tabular-nums"
           data-volatile={isVolatile || undefined}
         >
           {value}

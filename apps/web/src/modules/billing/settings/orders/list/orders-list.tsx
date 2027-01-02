@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { BillingReference } from "@workspace/billing";
 import { useTranslation } from "@workspace/i18n";
+import { RecordList } from "@workspace/ui-web/record-list";
 
 import { billing } from "~/modules/billing/lib/api";
 import {
@@ -19,9 +20,12 @@ import { OrdersListItem } from "./orders-list-item";
 export const OrdersList = ({
   referenceType,
   referenceId,
+  canManage = true,
 }: {
   referenceType: BillingReference;
   referenceId: string;
+  /** They may open the billing portal (billing `update` and `delete`). */
+  canManage?: boolean;
 }) => {
   const { t } = useTranslation(["common", "billing"]);
 
@@ -43,15 +47,22 @@ export const OrdersList = ({
         </SettingsCardDescription>
       </SettingsCardHeader>
 
-      <SettingsCardContent className="bg-card divide-y rounded-lg border">
-        {orders.map((order) => (
-          <OrdersListItem
-            key={order.id}
-            order={order}
-            referenceType={referenceType}
-            referenceId={referenceId}
-          />
-        ))}
+      <SettingsCardContent>
+        <RecordList
+          columns="minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto"
+          // The section's own line closes it.
+          className="max-md:border-b-0"
+        >
+          {orders.map((order) => (
+            <OrdersListItem
+              key={order.id}
+              order={order}
+              referenceType={referenceType}
+              referenceId={referenceId}
+              canManage={canManage}
+            />
+          ))}
+        </RecordList>
       </SettingsCardContent>
     </SettingsCard>
   );

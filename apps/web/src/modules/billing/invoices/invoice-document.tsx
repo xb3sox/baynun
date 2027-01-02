@@ -117,7 +117,7 @@ export const InvoiceDocument = ({
       dir="rtl"
       lang="ar"
       aria-labelledby="invoice-title"
-      className="bg-background text-foreground mx-auto flex w-full max-w-3xl flex-col gap-6 rounded-lg border p-4 sm:p-8 print:max-w-none print:rounded-none print:border-0 print:bg-white print:p-0 print:text-black"
+      className="bg-card text-card-foreground mx-auto flex w-full max-w-3xl flex-col gap-6 rounded-xl border p-4 sm:p-8 print:max-w-none print:rounded-none print:border-0 print:bg-white print:p-0 print:text-black"
     >
       <header className="flex flex-col-reverse items-start justify-between gap-4 sm:flex-row print:break-inside-avoid print:flex-row">
         <div className="flex flex-col gap-1">

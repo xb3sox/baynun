@@ -49,7 +49,7 @@ export const BillingInfo = ({
   }
 
   return (
-    <SettingsCard>
+    <SettingsCard className="sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <SettingsCardHeader>
         <SettingsCardTitle>{t("settings.information.title")}</SettingsCardTitle>
         <SettingsCardDescription>
@@ -57,8 +57,8 @@ export const BillingInfo = ({
         </SettingsCardDescription>
       </SettingsCardHeader>
 
-      <SettingsCardContent className="flex flex-wrap items-center gap-2">
-        {stores.map((store, index) => {
+      <SettingsCardContent className="flex flex-wrap items-center gap-2 sm:shrink-0">
+        {stores.map((store) => {
           const isMobileStore = Object.values(MobileStore).includes(store);
           const Icon = isMobileStore
             ? MobileStoreIcon[store as keyof typeof MobileStoreIcon]
@@ -71,7 +71,7 @@ export const BillingInfo = ({
               className="w-full sm:w-fit"
               referenceId={referenceId}
               referenceType={referenceType}
-              {...(index > 0 && { variant: "outline" })}
+              variant="outline"
             >
               {Icon && <Icon className="size-4" />}
               {isMobileStore

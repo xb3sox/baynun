@@ -44,6 +44,10 @@ const mutations = {
       mutationFn: (id: string) =>
         handle(api.user.sessions[":id"].revoke.$post)({ param: { id } }),
     }),
+    revokeOthers: mutationOptions({
+      mutationKey: [KEY, "sessions", "revokeOthers"],
+      mutationFn: () => authClient.revokeOtherSessions(),
+    }),
   },
   delete: {
     user: mutationOptions({

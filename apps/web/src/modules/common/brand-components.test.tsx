@@ -17,35 +17,36 @@ const LABEL = "All";
 const PHONE_TARGET = "max-md:min-h-11";
 
 describe("buttons", () => {
-  it("are 40 px in the app, 48 px on the site and 44 px on phones", () => {
-    expect(classes(buttonVariants())).toContain("h-10");
-    expect(classes(buttonVariants({ size: "sm" }))).toContain("h-10");
+  it("are 36 px in the app, 32 px when small, 48 px on the site and 44 px on phones", () => {
+    expect(classes(buttonVariants())).toContain("h-9");
+    expect(classes(buttonVariants({ size: "sm" }))).toContain("h-8");
     expect(classes(buttonVariants({ size: "lg" }))).toContain("h-12");
     for (const size of ["default", "sm", "xs", "icon", "icon-sm"] as const) {
       expect(classes(buttonVariants({ size }))).toContain(PHONE_TARGET);
     }
   });
 
-  it("mix 10% paper into the main button on hover, at weight 600", () => {
+  it("mix 10% white into the main button on hover, at weight 500", () => {
     const main = classes(buttonVariants());
     expect(main).toContain("hover:bg-primary-hover");
-    expect(main).toContain("font-semibold");
+    expect(main).toContain("font-medium");
+    expect(main).toContain("shadow-sm");
   });
 
-  it("draw the second button with a control edge, no fill and sand hover", () => {
+  it("draw the second button white with a panel edge and a grey hover", () => {
     const second = classes(buttonVariants({ variant: "outline" }));
     expect(second).toEqual(
       expect.arrayContaining([
-        "border-input",
-        "bg-transparent",
+        "border-panel-edge",
+        "bg-card",
         "font-medium",
         "hover:bg-secondary",
+        "shadow-sm",
       ]),
     );
-    expect(second).not.toContain("shadow-xs");
   });
 
-  it("draw the band button in paper, 64 px tall and 56 px on phones", () => {
+  it("draw the band button in white, 64 px tall and 56 px on phones", () => {
     expect(classes(buttonVariants({ variant: "band", size: "band" }))).toEqual(
       expect.arrayContaining(["h-16", "max-md:h-14", "hover:bg-accent"]),
     );
@@ -88,14 +89,14 @@ describe("forced colours", () => {
 });
 
 describe("tags, chips and the source pill", () => {
-  it("draws a tag 22 px tall with a control edge and 4 px corners", () => {
+  it("draws a tag 22 px tall, round, with a panel edge", () => {
     const tag = classes(badgeVariants({ variant: "outline" }));
     expect(tag).toEqual(
       expect.arrayContaining([
         "min-h-5.5",
-        "rounded-sm",
-        "border-input",
-        "font-semibold",
+        "rounded-full",
+        "border-panel-edge",
+        "font-medium",
       ]),
     );
   });
@@ -104,8 +105,9 @@ describe("tags, chips and the source pill", () => {
     const chip = renderToStaticMarkup(<Chip aria-pressed>{LABEL}</Chip>);
     expect(chip).toContain('aria-pressed="true"');
     expect(chip).toContain("rounded-full");
-    expect(chip).toContain("border-input");
+    expect(chip).toContain("border-panel-edge");
     expect(chip).toContain("aria-pressed:bg-accent");
+    expect(chip).toContain("max-md:min-h-11");
   });
 
   it("shows only the page icon and the name in a source pill", () => {
@@ -123,7 +125,7 @@ describe("tags, chips and the source pill", () => {
 
 describe("chat bubble", () => {
   it.each(["start", "end"] as const)(
-    "%s: 14 px with the small corner at the top on the speaker's side",
+    "%s: 16 px with the small corner at the top on the speaker's side",
     (align) => {
       const markup = renderToStaticMarkup(
         <Bubble align={align}>

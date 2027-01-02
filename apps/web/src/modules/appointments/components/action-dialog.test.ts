@@ -36,6 +36,32 @@ describe("dialogReturnFocus (#289 review)", () => {
     }
   });
 
+  it("knows the shared row menu by the menu it opens", () => {
+    const root = document.createElement("div");
+    const line = row("a1", ["confirm"]);
+    const menu = document.createElement("button");
+    menu.setAttribute("aria-haspopup", "menu");
+    line.append(menu);
+    root.append(line);
+    expect(dialogReturnFocus("a1", "cancel", root)).toBe(menu);
+  });
+
+  it("returns to the open sheet, not to the row behind it", () => {
+    const root = document.createElement("div");
+    const sheet = row("a1", ["confirm"]);
+    root.append(row("a1", ["confirm"]), sheet);
+    expect(dialogReturnFocus("a1", "confirm", root)).toBe(sheet.firstChild);
+  });
+
+  it("falls back to the row's link when it has no such control", () => {
+    const root = document.createElement("div");
+    const line = row("a1", []);
+    const link = document.createElement("a");
+    line.append(link);
+    root.append(line);
+    expect(dialogReturnFocus("a1", "cancel", root)).toBe(link);
+  });
+
   it("falls back to the row, then to the default when the row is gone", () => {
     const root = document.createElement("div");
     const bare = row("a1", []);

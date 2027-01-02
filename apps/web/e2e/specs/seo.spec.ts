@@ -13,17 +13,17 @@ const cases = [
     locale: "ar",
     ogLocale: "ar_SA",
     alternateOgLocale: "en_US",
-    title: "بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك",
+    title: "بينون: وكيلك الذكي لخدمة عملائك",
     description:
-      "بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم.",
+      "وكيل ذكي على موقعك، يرد على عملائك من صفحات متجرك وياخذ طلبات المواعيد. جرّبه على متجرك بدون تسجيل.",
   },
   {
     locale: "en",
     ogLocale: "en_US",
     alternateOgLocale: "ar_SA",
-    title: "Baynun: AI customer agent for your website",
+    title: "Baynun: your AI agent for customer service",
     description:
-      "An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one.",
+      "An AI agent on your website that answers customers from your shop’s pages and takes appointment requests. Try it on your shop, no sign-up.",
   },
 ] as const;
 
@@ -202,7 +202,7 @@ for (const locale of ["ar", "en"] as const) {
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     await expect(
       page.getByRole("heading", {
-        name: locale === "ar" ? "لم نجد هذه الصفحة" : "Page not found",
+        name: locale === "ar" ? "ما لقينا هذي الصفحة" : "Page not found",
       }),
     ).toBeVisible();
   });

@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CollectionType, getContentItems } from "@workspace/cms";
+import { VAT_RATE_BASIS_POINTS } from "@workspace/billing";
+import { CollectionType, comparisons, getContentItems } from "@workspace/cms";
 
 import {
   COMPETITOR_NAMES,
   findCompetitorName,
 } from "../../e2e/helpers/competitor-names";
 import { isContentHidden } from "../lib/flagged-content";
+import { getPricingPlans } from "../modules/billing/pricing/plans";
 import { isComparisonsPublished } from "./comparisons";
 
 // The pages import the app env; this test needs routes, not real config.
@@ -17,6 +19,10 @@ vi.hoisted(() => {
 });
 
 vi.mock("next/root-params", () => ({ locale: () => Promise.resolve("en") }));
+
+vi.mock("~/modules/marketing/home/fonts", () => ({
+  preloadHeadlineFont: () => undefined,
+}));
 
 const NOT_FOUND = "NEXT_NOT_FOUND";
 
@@ -127,6 +133,26 @@ describe("blog posts that name a competitor", () => {
         slug: post.slug,
         hidden: isContentHidden(CollectionType.BLOG, post.slug),
       }).toEqual({ slug: post.slug, hidden: true });
+    }
+  });
+});
+
+/** The comparison is plain text, so a price change has to reach it too. */
+describe("Baynun's own prices in the comparison", () => {
+  const paid = getPricingPlans().filter(({ monthly }) => monthly > 0);
+
+  it.each(["ar", "en"] as const)("are those of the plans (%s)", (locale) => {
+    for (const { rows, faq } of comparisons) {
+      const texts = [
+        rows.find(({ id }) => id === "pricing")?.baynun[locale],
+        faq.find(({ id }) => id === "price")?.answer[locale],
+      ];
+      for (const text of texts) {
+        for (const { monthly } of paid) {
+          expect(text).toContain(String(monthly / 100));
+        }
+        expect(text).toContain(`${VAT_RATE_BASIS_POINTS / 100}%`);
+      }
     }
   });
 });

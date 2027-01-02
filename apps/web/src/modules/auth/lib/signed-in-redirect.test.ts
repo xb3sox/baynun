@@ -6,18 +6,18 @@ const user = { email: "me@baynun.test", isAnonymous: false };
 
 describe("signedInRedirect", () => {
   it.each([
-    [undefined, "/dashboard"],
-    ["", "/dashboard"],
+    [undefined, "/setup"],
+    ["", "/setup"],
     ["/dashboard/settings", "/dashboard/settings"],
     ["/en/dashboard/acme?tab=1", "/en/dashboard/acme?tab=1"],
     ["/en/auth/join?invitationId=1", "/en/auth/join?invitationId=1"],
     // Back to the login page would loop.
-    ["/auth/login", "/dashboard"],
-    ["/ar/auth/login?redirectTo=%2Fx", "/dashboard"],
-    ["/en/auth/register", "/dashboard"],
+    ["/auth/login", "/setup"],
+    ["/ar/auth/login?redirectTo=%2Fx", "/setup"],
+    ["/en/auth/register", "/setup"],
     // Off-site targets never leave the app.
-    ["//evil.com", "/dashboard"],
-    ["https://evil.com/path", "/dashboard"],
+    ["//evil.com", "/setup"],
+    ["https://evil.com/path", "/setup"],
   ])("sends %j to %j", (redirectTo, expected) => {
     expect(signedInRedirect({ user, redirectTo })).toBe(expected);
   });

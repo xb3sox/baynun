@@ -25,17 +25,17 @@ const read = (locale: string) =>
 /** The approved wording (BRAND §1.2). Changing it is an owner decision. */
 const APPROVED = {
   ar: {
-    headline: "وكيل ذكي يردّ على عملائك، ويضع أمامك ما ينتظر متابعتك",
-    title: "بَيْنُون: وكيل ذكي لخدمة العملاء على موقعك",
+    headline: "عميلك يسأل، وكيلك يرد",
+    title: "بينون: وكيلك الذكي لخدمة عملائك",
     description:
-      "بَيْنُون وكيل ذكي على موقعك، يجيب عملاءك ويسجّل طلبات مواعيدهم، وفريقك يؤكدها ويكمل معهم.",
+      "وكيل ذكي على موقعك، يرد على عملائك من صفحات متجرك وياخذ طلبات المواعيد. جرّبه على متجرك بدون تسجيل.",
     share: "وكيل ذكي على موقعك: يجيب، ويمكنه حفظ رقم الجوال وتسجيل طلب الموعد",
   },
   en: {
-    headline: "Your AI agent replies to customers. You see what needs you.",
-    title: "Baynun: AI customer agent for your website",
+    headline: "Customers ask. Your agent answers.",
+    title: "Baynun: your AI agent for customer service",
     description:
-      "An AI agent for your website. It answers from the information you add, can save contact details and take appointment requests, and your team confirms each one.",
+      "An AI agent on your website that answers customers from your shop’s pages and takes appointment requests. Try it on your shop, no sign-up.",
     share:
       "An AI agent for your website: it answers, and it can save a mobile number and take an appointment request",
   },

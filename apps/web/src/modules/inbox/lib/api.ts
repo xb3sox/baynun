@@ -10,7 +10,11 @@ import { NOTIFICATION_PAGE } from "./notifications";
 
 import type { SlaPolicyFields } from "./sla";
 import type { InboxView } from "./state";
-import type { TranslationLanguage } from "./types";
+import type {
+  ConversationFlags,
+  ConversationListFilters,
+  TranslationLanguage,
+} from "./types";
 import type { InferRequestType } from "hono/client";
 import type { TelegramExtras } from "~/modules/channels/lib/telegram";
 
@@ -54,14 +58,10 @@ export async function unwrap<T>(request: Promise<ApiResponse<T>>): Promise<T> {
   return body as T;
 }
 
-interface ListParams {
+interface ListParams extends ConversationListFilters {
+  organizationId: string;
   view: InboxView;
-  userId: string;
   search: string;
-  labelId?: string;
-  teamId?: string;
-  /** A workspace-defined status (issue #518). */
-  customStatusId?: string;
 }
 
 /** Maps a saved-view chip to the inbox API's filters. */
@@ -85,6 +85,43 @@ const conversationParam = (id: string, conversationId: string) => ({
   conversationId,
 });
 
+/** A refusal: "not found", or not (or no longer) for this reader. */
+export function isGone(error: Error | null): boolean {
+  return (
+    error instanceof InboxApiError &&
+    (error.status === 403 || error.status === 404)
+  );
+}
+
+/**
+ * A refusal is an answer: the screen says so at once. Everything else is
+ * tried three more times.
+ */
+export function shouldRetryRead(failures: number, error: Error): boolean {
+  return !isGone(error) && failures < 3;
+}
+
+/**
+ * The pace of a live read. It stops after a refusal: the next read would be
+ * refused too, and it would blink the screen that says so.
+ */
+export const pollEvery =
+  (ms: number) =>
+  (query: { state: { error: Error | null } }): number | false =>
+    query.state.error && !shouldRetryRead(0, query.state.error) ? false : ms;
+
+/**
+ * True from a failed first load until data comes. `isError` alone is not
+ * enough: each new poll without data turns the query back to "pending", and
+ * the screen would jump between the error and its skeleton.
+ */
+export function neverLoaded(query: {
+  data: unknown;
+  errorUpdateCount: number;
+}): boolean {
+  return query.data === undefined && query.errorUpdateCount > 0;
+}
+
 const queries = {
   conversations: ({
     organizationId,
@@ -93,7 +130,11 @@ const queries = {
     labelId,
     teamId,
     customStatusId,
-  }: Omit<ListParams, "userId"> & { organizationId: string }) =>
+    channel,
+    agentId,
+    assignee,
+    unread,
+  }: ListParams) =>
     infiniteQueryOptions({
       queryKey: [
         KEY,
@@ -104,6 +145,10 @@ const queries = {
         labelId,
         teamId,
         customStatusId,
+        channel,
+        agentId,
+        assignee,
+        unread,
       ],
       initialPageParam: undefined as string | undefined,
       queryFn: ({ pageParam }) =>
@@ -111,18 +156,24 @@ const queries = {
           api.organizations[":id"].inbox.conversations.$get({
             param: { id: organizationId },
             query: {
+              // First, so the Mine and Unassigned views keep their own person.
+              ...(assignee ? { assignee } : {}),
               ...viewQuery(view),
               ...(search ? { q: search } : {}),
               ...(labelId ? { labelId } : {}),
               ...(teamId ? { teamId } : {}),
               ...(customStatusId ? { customStatusId } : {}),
+              ...(channel ? { channel } : {}),
+              ...(agentId ? { agentId } : {}),
+              ...(unread ? { unread: "true" } : {}),
               ...(pageParam ? { cursor: pageParam } : {}),
               limit: String(LIST_LIMIT),
             },
           }),
         ),
       getNextPageParam: (last) => last.nextCursor ?? undefined,
-      refetchInterval: 20_000,
+      refetchInterval: pollEvery(20_000),
+      retry: shouldRetryRead,
     }),
   conversation: (organizationId: string, conversationId: string) =>
     queryOptions({
@@ -133,7 +184,8 @@ const queries = {
             param: conversationParam(organizationId, conversationId),
           }),
         ),
-      refetchInterval: 10_000,
+      refetchInterval: pollEvery(10_000),
+      retry: shouldRetryRead,
     }),
   messages: (organizationId: string, conversationId: string) =>
     infiniteQueryOptions({
@@ -152,7 +204,8 @@ const queries = {
           }),
         ),
       getNextPageParam: (last) => last.nextCursor ?? undefined,
-      refetchInterval: 5_000,
+      refetchInterval: pollEvery(5_000),
+      retry: shouldRetryRead,
     }),
   /**
    * Queue counts for the nav badge. Refreshed on a modest poll that TanStack
@@ -169,6 +222,7 @@ const queries = {
           }),
         ),
       refetchInterval: 30_000,
+      retry: shouldRetryRead,
       staleTime: 10_000,
     }),
   labels: (organizationId: string) =>
@@ -422,7 +476,7 @@ const mutations = {
     }: {
       organizationId: string;
       conversationId: string;
-      throughMessageId: string;
+      throughMessageId: string | null;
     }) =>
       unwrap(
         api.organizations[":id"].inbox.conversations[
@@ -789,6 +843,24 @@ const manageMutations = {
         api.organizations[":id"].inbox.conversations[":conversationId"].$patch({
           param: conversationParam(organizationId, conversationId),
           json: { ownerRating },
+        }),
+      ),
+  }),
+  /** Pin to the top of the list, or set how urgent it is. */
+  flagConversation: mutationOptions({
+    mutationKey: [KEY, "flag"],
+    mutationFn: ({
+      organizationId,
+      conversationId,
+      ...flags
+    }: {
+      organizationId: string;
+      conversationId: string;
+    } & ConversationFlags) =>
+      unwrap(
+        api.organizations[":id"].inbox.conversations[":conversationId"].$patch({
+          param: conversationParam(organizationId, conversationId),
+          json: flags,
         }),
       ),
   }),

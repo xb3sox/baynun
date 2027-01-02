@@ -4,7 +4,9 @@ import {
   canManageInbox,
   isLabelColor,
   LABEL_COLORS,
+  LABEL_SWATCHES,
   labelDotClass,
+  labelSwatch,
 } from "./labels";
 
 describe("label colours", () => {
@@ -13,6 +15,13 @@ describe("label colours", () => {
     expect(new Set(classes).size).toBe(LABEL_COLORS.length);
     expect(classes.every((c) => /^bg-[a-z0-9-]+$/.test(c))).toBe(true);
     expect(labelDotClass("chart-3")).toBe("bg-chart-3");
+  });
+
+  it("offers each colour once and still knows every stored one", () => {
+    expect(LABEL_SWATCHES.map(labelSwatch)).toEqual([...LABEL_SWATCHES]);
+    expect(new Set(LABEL_COLORS.map(labelSwatch))).toEqual(
+      new Set(LABEL_SWATCHES),
+    );
   });
 
   it("falls back to primary for an unknown value", () => {

@@ -4,13 +4,15 @@
  * WhatsApp and email ingest paths, against Postgres. No provider is called.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
+  allowedDomain,
   appointmentRequest,
+  auditEvent,
   channelConnection,
   contact,
   contactField,
@@ -33,6 +35,7 @@ import {
   storeInboundMessage,
   toInboundMessage,
 } from "../modules/whatsapp/service";
+import { issueVisitorToken } from "../modules/widget/visitor-token";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
@@ -122,12 +125,35 @@ async function insertAgent(workspaceId: string): Promise<string> {
   return id;
 }
 
+/** A widget contact whose lead holds the number the customer typed. */
+async function typedContact(
+  workspaceId: string,
+  leadAgentId: string,
+  phone: string,
+): Promise<string> {
+  const [row] = await db
+    .insert(contact)
+    .values({ workspaceId, name: `Typed ${phone}`, channel: "widget" })
+    .returning({ id: contact.id });
+  if (!row) throw new Error("contact not stored");
+  await db.insert(lead).values({
+    workspaceId,
+    agentId: leadAgentId,
+    contactId: row.id,
+    visitorId: `typed-${generateId()}`,
+    name: "Typed",
+    phone,
+  });
+  return row.id;
+}
+
 interface ContactDetail {
   id: string;
   name: string | null;
   email: string | null;
   emailTrusted: boolean;
   phone: string | null;
+  typedPhone: string | null;
   customFields: Record<string, string>;
   whatsappStatus: string;
   conversations: Array<{ id: string; channel: string }>;
@@ -345,6 +371,195 @@ describe("contacts (issue #480)", () => {
       409,
     );
     expect(refused.code).toBe("contact.merge_conflict");
+  });
+
+  it("shows a typed number as not confirmed and suggests the same person, 05 or +966 (#1131)", async () => {
+    const waContact = await contactOf(await whatsappFrom("966500000331"));
+    const local = await typedContact(ws, agentId, "0500000331");
+    const spaced = await typedContact(ws, agentId, "+966 50 000 0331");
+    const arabic = await typedContact(ws, agentId, "٠٥٠٠٠٠٠٣٣١");
+    const invalid = await typedContact(ws, agentId, "0331");
+    const sameInvalid = await typedContact(ws, agentId, "0331");
+    // Same last digits, another country: another person.
+    const foreignNumber = await typedContact(ws, agentId, "+971500000331");
+    const otherAgent = await insertAgent(otherWs);
+    const otherTenant = await typedContact(otherWs, otherAgent, "0500000331");
+
+    const detail = async (id: string) =>
+      (
+        await json<{ contact: ContactDetail }>(
+          call(staff, "GET", `${base()}/${id}`),
+          200,
+        )
+      ).contact;
+    const suggested = async (id: string | null) =>
+      (
+        await json<{ contacts: Array<{ id: string }> }>(
+          call(staff, "GET", `${base()}/${id}/duplicates`),
+          200,
+        )
+      ).contacts
+        .map((row) => row.id)
+        .sort();
+
+    // Shown as typed, never written to the phone WhatsApp identifies by.
+    expect(await detail(local)).toMatchObject({
+      phone: null,
+      typedPhone: "0500000331",
+    });
+    expect(await detail(invalid)).toMatchObject({
+      phone: null,
+      typedPhone: "0331",
+    });
+    expect(await detail(waContact ?? "")).toMatchObject({
+      phone: "+966500000331",
+      typedPhone: null,
+    });
+    const listed = await json<{
+      contacts: Array<{
+        id: string;
+        typedPhone: string | null;
+      }>;
+    }>(call(staff, "GET", `${base()}?limit=100`), 200);
+    expect(listed.contacts.find((row) => row.id === local)?.typedPhone).toBe(
+      "0500000331",
+    );
+
+    // From either side, and only the same whole number in this workspace.
+    const people = [waContact ?? "", local, spaced, arabic].sort();
+    for (const id of people) {
+      expect(await suggested(id)).toEqual(people.filter((row) => row !== id));
+    }
+    expect(await suggested(invalid)).toEqual([]);
+    expect(await suggested(sameInvalid)).toEqual([]);
+    expect(await suggested(foreignNumber)).toEqual([]);
+
+    // Only suggested: nothing is merged by itself.
+    const kept = await db
+      .select({ id: contact.id, phone: contact.phone })
+      .from(contact)
+      .where(inArray(contact.id, [...people, otherTenant]));
+    expect(kept).toHaveLength(5);
+    expect(kept.filter((row) => row.phone !== null)).toHaveLength(1);
+  });
+
+  it("shows the number typed into the widget form on the chat's contact (#1257)", async () => {
+    const site = "https://shop.contacts.example.com";
+    await db
+      .insert(allowedDomain)
+      .values({ agentId, domain: new URL(site).host });
+    const visitorId = `vis_form${RUN_ID}`;
+    const conversationId = generateId();
+    const [known] = await db
+      .insert(contact)
+      .values({ workspaceId: ws, name: "Noor", channel: "widget" })
+      .returning({ id: contact.id });
+    await db.insert(conversation).values({
+      id: conversationId,
+      workspaceId: ws,
+      agentId,
+      channel: "widget",
+      visitorId,
+      contactId: known?.id,
+    });
+    const submit = (body: Record<string, string>) =>
+      appRouter.request(
+        `${ORIGIN}/api/widget/${agentId}/conversations/${conversationId}/leads`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: site,
+            "x-visitor-token": issueVisitorToken(
+              { workspaceId: ws, agentId, conversationId },
+              visitorId,
+            ),
+          },
+          body: JSON.stringify(body),
+        },
+      );
+    const shown = async () =>
+      (
+        await json<{ contact: ContactDetail }>(
+          call(staff, "GET", `${base()}/${known?.id}`),
+          200,
+        )
+      ).contact;
+
+    await json(submit({ email: "noor@a.example", phone: "0500000841" }), 201);
+    expect(await shown()).toMatchObject({
+      phone: null,
+      typedPhone: "0500000841",
+    });
+
+    // A lead stored without the contact gets it on the next submit.
+    await db
+      .update(lead)
+      .set({ contactId: null })
+      .where(eq(lead.conversationId, conversationId));
+    await json(submit({ email: "noor@a.example" }), 200);
+    expect((await shown()).typedPhone).toBe("0500000841");
+
+    // A merge or an erase locks the contact, then its chats: while one runs,
+    // the form waits for the contact and holds no chat (#1118).
+    await db
+      .update(lead)
+      .set({ contactId: null })
+      .where(eq(lead.conversationId, conversationId));
+    let waiting: Promise<Response> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select 1 from contact where id = ${known?.id} for update`,
+      );
+      const [me] = await tx.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      );
+      waiting = Promise.resolve(submit({ email: "sara@a.example" }));
+      await vi.waitFor(async () => {
+        const blocked = await db.execute(
+          sql`select pid from pg_stat_activity where ${me?.pid}::int = any(pg_blocking_pids(pid))`,
+        );
+        expect(blocked.length).toBeGreaterThan(0);
+      }, 5000);
+      await tx.execute(
+        sql`select 1 from conversation where id = ${conversationId} for update nowait`,
+      );
+    });
+    expect((await waiting)?.status).toBe(200);
+  });
+
+  it("never identifies a WhatsApp sender by a typed number, or shows another workspace's lead (#1257)", async () => {
+    const typed = await typedContact(ws, agentId, "+966500000861");
+    const sender = await contactOf(await whatsappFrom("966500000861"));
+    expect(sender).not.toBeNull();
+    expect(sender).not.toBe(typed);
+    const [kept] = await db
+      .select({ phone: contact.phone })
+      .from(contact)
+      .where(and(eq(contact.id, typed), eq(contact.workspaceId, ws)));
+    expect(kept).toEqual({ phone: null });
+
+    // Another workspace's lead cannot even be tied to this contact, and the
+    // typed contact is not readable from over there.
+    const [bare] = await db
+      .insert(contact)
+      .values({ workspaceId: ws, name: "No lead", channel: "widget" })
+      .returning({ id: contact.id });
+    await expect(
+      db.insert(lead).values({
+        workspaceId: otherWs,
+        agentId: await insertAgent(otherWs),
+        contactId: bare?.id,
+        visitorId: `foreign-${generateId()}`,
+        phone: "0500000862",
+      }),
+    ).rejects.toThrow(/insert into "lead"/);
+    const res = await call(
+      outsider,
+      "GET",
+      `/api/organizations/${otherWs}/contacts/${typed}`,
+    );
+    expect(res.status).toBe(404);
   });
 
   it("rekeys a merged WhatsApp thread so the next message continues it", async () => {
@@ -837,6 +1052,66 @@ describe("contacts (issue #480)", () => {
     // thread there; Sara's latest thread wins; without threads the oldest
     // email-channel contact does. A typed address alone never counts.
     expect(trusted).toEqual(["mail-new", "quiet-old", "widget-owner"]);
+  });
+
+  it("names the segment or field in the activity log, for this workspace only", async () => {
+    const { segment } = await json<{ segment: { id: string } }>(
+      call(staff, "POST", `${base()}/segments`, {
+        name: "Named",
+        filter: {},
+      }),
+      201,
+    );
+    const { field } = await json<{ field: { id: string } }>(
+      call(owner, "POST", `${base()}/fields`, {
+        key: "named_field",
+        label: "Named",
+      }),
+      201,
+    );
+    const segmentPath = `${base()}/segments/${segment.id}`;
+    await json(call(staff, "PATCH", segmentPath, { name: "Renamed" }), 200);
+    await json(
+      call(owner, "PATCH", `${base()}/fields/${field.id}`, { label: "New" }),
+      200,
+    );
+    // Another workspace can neither change it nor read what was done to it.
+    await json(call(outsider, "PATCH", segmentPath, { name: "x" }), 403);
+    await json(call(outsider, "GET", `/api/organizations/${ws}/audit`), 403);
+    expect((await call(staff, "DELETE", segmentPath)).ok).toBe(true);
+    const fieldPath = `${base()}/fields/${field.id}`;
+    expect((await call(owner, "DELETE", fieldPath)).ok).toBe(true);
+
+    const rows = await db
+      .select({ action: auditEvent.action, diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, ws),
+          inArray(auditEvent.resourceId, [segment.id, field.id]),
+        ),
+      )
+      .orderBy(auditEvent.sequenceNumber);
+    expect(rows).toEqual([
+      { action: "contact_segment.create", diff: { name: "Named" } },
+      {
+        action: "contact_field.create",
+        diff: { name: "Named", key: "named_field", type: "text" },
+      },
+      {
+        action: "contact_segment.update",
+        diff: { name: "Renamed", fields: ["name"] },
+      },
+      {
+        action: "contact_field.update",
+        diff: { name: "New", key: "named_field", fields: ["label"] },
+      },
+      { action: "contact_segment.delete", diff: { name: "Renamed" } },
+      {
+        action: "contact_field.delete",
+        diff: { name: "New", key: "named_field" },
+      },
+    ]);
   });
 
   it("refuses another workspace's contacts, notes, fields and segments", async () => {

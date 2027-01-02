@@ -5,6 +5,13 @@ import { Icons } from "@workspace/ui-web/icons";
 import { getShownFeatures } from "~/modules/billing/pricing/plans";
 
 import type { BillingPlan } from "@workspace/billing";
+import type { ReactNode } from "react";
+
+/** "HUMAN_HANDOFF" to the key of its text, "feature.humanHandoff". */
+export const featureKeyOf = (feature: string) =>
+  `feature.${feature
+    .toLowerCase()
+    .replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())}`;
 
 export const FeaturesList = ({ planId }: { planId: BillingPlan }) => {
   const { t, i18n } = useTranslation("billing");
@@ -16,20 +23,26 @@ export const FeaturesList = ({ planId }: { planId: BillingPlan }) => {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <ul className="grid gap-x-10 gap-y-2 text-sm sm:grid-cols-2">
       {getShownFeatures(plan.features).map((feature) => {
-        const featureKey = `feature.${feature
-          .toLowerCase()
-          .replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())}`;
+        const featureKey = featureKeyOf(feature);
         return (
-          <div key={feature} className="flex items-center justify-start gap-2">
-            <Icons.Check className="size-4.5 shrink-0" />
-            <span className="truncate text-sm">
-              {isKey(featureKey, i18n, "billing") ? t(featureKey) : featureKey}
-            </span>
-          </div>
+          <CheckItem key={feature}>
+            {isKey(featureKey, i18n, "billing") ? t(featureKey) : featureKey}
+          </CheckItem>
         );
       })}
-    </div>
+    </ul>
   );
 };
+
+/** One thing a plan includes. */
+export const CheckItem = ({ children }: { readonly children: ReactNode }) => (
+  <li className="flex items-start gap-2">
+    <Icons.Check
+      aria-hidden
+      className="text-muted-foreground mt-0.5 size-4 shrink-0"
+    />
+    <span className="min-w-0">{children}</span>
+  </li>
+);

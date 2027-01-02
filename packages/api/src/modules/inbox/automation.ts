@@ -299,7 +299,7 @@ export async function updateRule(
         "automation_rule.update",
         ruleId,
         {
-          name: patch.name ?? null,
+          name: updated.name,
           event: patch.event ?? null,
           enabled: patch.enabled ?? null,
           conditionsChanged: patch.conditions !== undefined,
@@ -448,7 +448,7 @@ export async function updateMacro(
         "inbox_macro.update",
         macroId,
         {
-          name: patch.name ?? null,
+          name: updated.name,
           actionsChanged: patch.actions !== undefined,
         },
         tx,
@@ -537,6 +537,6 @@ export async function runMacro(
   return {
     status: runStatus(results),
     results,
-    conversation: await getConversation(actor.workspaceId, conversationId),
+    conversation: await getConversation(actor, conversationId),
   };
 }

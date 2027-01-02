@@ -28,16 +28,22 @@ const COPY = {
     sending: "Sending email…",
     sent: "Emailed to huda@example.com",
     failed: "Not delivered",
-    refused: "the mail server refused this email",
-    retry: "Retry",
+    refused: "the mail server refused it",
+    retry: "Try again",
+    unconfirmed: "Not confirmed by the mail server",
+    approve: "Approve & send",
+    draft: "Email draft",
   },
   ar: {
     queued: "في قائمة الإرسال",
     sending: "جارٍ إرسال البريد…",
     sent: "أُرسل إلى huda@example.com",
     failed: "لم تصل",
-    refused: "رفض خادم البريد هذه الرسالة",
+    refused: "رفضها خادم البريد",
     retry: "إعادة المحاولة",
+    unconfirmed: "لم يؤكدها خادم البريد",
+    approve: "اعتماد وإرسال",
+    draft: "مسودة بريد",
   },
 } as const;
 
@@ -45,11 +51,12 @@ const email = (emailState: string) => ({
   email: { state: emailState, to: "huda@example.com" },
 });
 
-describe.each(["en", "ar"] as const)("a staff email reply (%s)", (locale) => {
+describe.each(["en", "ar"] as const)("an email reply (%s)", (locale) => {
   const copy = COPY[locale];
   const show = async (
     deliveryStatus: InboxMessage["deliveryStatus"],
     metadata: InboxMessage["metadata"],
+    senderType: InboxMessage["senderType"] = "human",
   ) => {
     const { t } = await getTranslation({ locale, ns: "dashboard" });
     state.t = t;
@@ -60,8 +67,8 @@ describe.each(["en", "ar"] as const)("a staff email reply (%s)", (locale) => {
         message={{
           id: "reply-1",
           conversationId: "conv-1",
-          senderType: "human",
-          senderRef: "user-1",
+          senderType,
+          senderRef: senderType === "human" ? "user-1" : null,
           content: "Yes, on Friday.",
           deliveryStatus,
           providerMessageId: null,
@@ -110,6 +117,26 @@ describe.each(["en", "ar"] as const)("a staff email reply (%s)", (locale) => {
       copy.refused,
     );
     expect(host.querySelector("button")?.textContent).toContain(copy.retry);
+  });
+
+  it("offers to send a cut-off AI draft again, not to approve it (#1093)", async () => {
+    const waiting = await show("pending", email("draft"), "agent");
+    expect(waiting.textContent).toContain(copy.draft);
+    expect(waiting.textContent).toContain(copy.approve);
+
+    const cutOff = await show(
+      "failed",
+      { ...email("draft"), deliveryError: { code: "delivery_unconfirmed" } },
+      "agent",
+    );
+    expect(cutOff.querySelector('[role="note"]')?.textContent).toContain(
+      copy.unconfirmed,
+    );
+    // It may have been sent: "draft, not sent" would be untrue.
+    expect(cutOff.textContent).not.toContain(copy.draft);
+    expect(cutOff.textContent).not.toContain(copy.approve);
+    const buttons = [...cutOff.querySelectorAll("button")];
+    expect(buttons.map((button) => button.textContent)).toEqual([copy.retry]);
   });
 
   it("leaves an appointment notice's email to its own retries", async () => {

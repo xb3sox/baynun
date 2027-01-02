@@ -3,7 +3,13 @@ import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { hidesWaiting, holdOrder, joinPages, useHeldOrder } from "./held-order";
+import {
+  hidesWaiting,
+  holdOrder,
+  joinPages,
+  useHeldOrder,
+  useOpenRow,
+} from "./held-order";
 import { useRecentActivity } from "./use-recent-activity";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -124,6 +130,96 @@ describe("useHeldOrder", () => {
     expect(show("cd", true, "closed").rows).toBe("cd");
     expect(show("dc", true, "closed").rows).toBe("cd");
     expect(release()).toEqual({ rows: "dc", isStale: false });
+  });
+});
+
+type Open = ReturnType<typeof useOpenRow<{ id: string }>>;
+
+function OpenProbe({
+  list,
+  onRender,
+  ...options
+}: {
+  list: { id: string }[];
+  openId: string | undefined;
+  open: { id: string } | undefined;
+  listKey: string;
+  isWholeList: boolean;
+  onRender: (shown: Open) => void;
+}) {
+  const shown = useOpenRow(list, options);
+  useEffect(() => onRender(shown));
+  return null;
+}
+
+/** Renders the hook and returns the rows it shows, the kept one in brackets. */
+const renderOpen = ({ isWholeList = true } = {}) => {
+  const root = createRoot(document.createElement("div"));
+  const onRender = vi.fn<(shown: Open) => void>();
+  return (
+    order: string,
+    open: string | undefined,
+    { listKey = "open", isLoaded = true } = {},
+  ) => {
+    const list = rows(...order.split(""));
+    act(() =>
+      root.render(
+        <OpenProbe
+          list={list}
+          openId={open}
+          open={open && isLoaded ? { id: open } : undefined}
+          listKey={listKey}
+          isWholeList={isWholeList}
+          onRender={onRender}
+        />,
+      ),
+    );
+    const shown = onRender.mock.lastCall![0];
+    return shown.rows
+      .map(({ id }) => (id === shown.keptId ? `[${id}]` : id))
+      .join("");
+  };
+};
+
+describe("useOpenRow", () => {
+  it("keeps the row's last place after it left, until another one opens", () => {
+    const show = renderOpen();
+    expect(show("abc", "b")).toBe("abc");
+    expect(show("bac", "b")).toBe("bac");
+    expect(show("acb", "b")).toBe("acb");
+    expect(show("nac", "b")).toBe("na[b]c");
+    expect(show("nac", "c")).toBe("nac");
+    expect(show("nac", undefined)).toBe("nac");
+  });
+
+  it("knows the place of one that left before it had loaded", () => {
+    const show = renderOpen();
+    show("abc", "b", { isLoaded: false });
+    expect(show("ac", "b", { isLoaded: false })).toBe("ac");
+    expect(show("ac", "b")).toBe("a[b]c");
+  });
+
+  it("stays at the end when the list got shorter", () => {
+    const show = renderOpen();
+    show("abcd", "d");
+    expect(show("a", "d")).toBe("a[d]");
+  });
+
+  it("puts one opened from a link first, and only in the whole list", () => {
+    expect(renderOpen()("abc", "x")).toBe("[x]abc");
+    const show = renderOpen({ isWholeList: false });
+    expect(show("abc", "x")).toBe("abc");
+    // Seen in this view, then gone from it: it stays here as well.
+    expect(show("xabc", "x")).toBe("xabc");
+    expect(show("abc", "x")).toBe("[x]abc");
+  });
+
+  it("starts over in another view, and leaves an empty list empty", () => {
+    const show = renderOpen({ isWholeList: false });
+    show("abc", "b");
+    expect(show("ac", "b", { listKey: "mine" })).toBe("ac");
+    show("b", "b", { listKey: "waiting" });
+    expect(show("", "b", { listKey: "waiting" })).toBe("");
   });
 });
 

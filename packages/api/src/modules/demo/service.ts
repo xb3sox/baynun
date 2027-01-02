@@ -1,4 +1,10 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import * as z from "zod";
 
 import {
@@ -25,6 +31,7 @@ import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
+import { env } from "../../env";
 import { consumeDemoBotLimit } from "../../lib/contact-rate-limit";
 import {
   checkAndConsumeRateLimits,
@@ -85,12 +92,18 @@ export type DemoStatus =
 
 type DnsDeps = Pick<SafeHttpDeps, "resolveDns">;
 
-const urlPort = (value: string) => {
+const urlPart = (value: string, part: "hostname" | "port") => {
   try {
-    return new URL(value).port;
+    return new URL(value)[part];
   } catch {
     return "";
   }
+};
+
+/** A dotted name or an IPv6 literal: a bare word ("hello") is a typo. */
+const hasWebsiteHost = (value: string) => {
+  const host = urlPart(value, "hostname").replace(/\.+$/, "");
+  return host.includes(".") || host.startsWith("[");
 };
 
 /** A store address as typed: a scheme is optional ("mystore.com"). */
@@ -106,9 +119,10 @@ export const demoStoreUrlSchema = z
   .refine((value) => /^https?:\/\//i.test(value), {
     message: "Only http and https addresses",
   })
-  .refine((value) => ["", "80", "443"].includes(urlPort(value)), {
+  .refine((value) => ["", "80", "443"].includes(urlPart(value, "port")), {
     message: "Only ports 80 and 443",
-  });
+  })
+  .refine(hasWebsiteHost, { message: "Not a website address" });
 
 export const createDemoBotSchema = z.object({
   storeUrl: demoStoreUrlSchema,
@@ -117,6 +131,8 @@ export const createDemoBotSchema = z.object({
 export const createSalesDemoBotsSchema = z.object({
   urls: z.array(z.string()).min(1).max(DEMO_SALES_BATCH_MAX),
   locale: z.enum(["ar", "en"]).default("ar"),
+  /** The same for a list sent again after its answer was lost. */
+  batchId: z.string().min(16).max(64),
 });
 
 let demoWorkspaceReady = false;
@@ -172,7 +188,30 @@ interface CreateDemoInput {
   invitedEmail?: string | null;
   /** Public form: demos one store domain may get a day (checked atomically). */
   domainLimit?: number;
+  /**
+   * Sales mode: names this demo in its batch. The same key gives the same
+   * links, so a repeated request finds the demo instead of building another.
+   */
+  repeatKey?: string;
 }
+
+let repeatSecret: Buffer | null = null;
+
+/** A link secret nobody can work out from the key: nothing more is stored. */
+const secretFor = (use: "token" | "claim", repeatKey: string) => {
+  repeatSecret ??= Buffer.from(
+    hkdfSync(
+      "sha256",
+      env.BETTER_AUTH_SECRET,
+      "baynun-demo-batch",
+      "baynun-demo-batch-v1",
+      32,
+    ),
+  );
+  return createHmac("sha256", repeatSecret)
+    .update(`${use}:${repeatKey}`)
+    .digest("base64url");
+};
 
 const hashClaimToken = (claimToken: string) =>
   createHash("sha256").update(claimToken).digest();
@@ -201,11 +240,16 @@ const createDemoBot = async (
 
   const defaults = await getAgentLanguageDefaults("ar");
   const { t } = await getTranslation({ locale: "ar", ns: "marketing" });
-  const token = randomBytes(24).toString("base64url");
+  const { repeatKey } = input;
+  const token = repeatKey
+    ? secretFor("token", repeatKey)
+    : randomBytes(24).toString("base64url");
   // The claim secret: separate from the share link, shown only to the
   // creator. A sales demo with an invited email is claimed by that email.
   const invitedEmail = input.invitedEmail?.trim().toLowerCase() || null;
-  const claimToken = randomBytes(24).toString("base64url");
+  const claimToken = repeatKey
+    ? secretFor("claim", repeatKey)
+    : randomBytes(24).toString("base64url");
   const expiresAt = new Date(now.getTime() + DEMO_TTL_MS);
 
   // A longer suffix: the hosted chat link of a demo is not guessable.
@@ -232,6 +276,17 @@ const createDemoBot = async (
           if ((domainCount?.created ?? 0) >= input.domainLimit) {
             throw rateLimited();
           }
+        }
+        if (repeatKey) {
+          // The first request may still be running when the list comes again.
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtext(${`demo-bot:${token}`}))`,
+          );
+          const [built] = await tx
+            .select({ id: demoBot.id })
+            .from(demoBot)
+            .where(eq(demoBot.token, token));
+          if (built) return;
         }
         const agentId = generateId();
         await tx.insert(agent).values({
@@ -344,28 +399,35 @@ const invitedEmailSchema = z.string().trim().toLowerCase().email().max(320);
  * line is a store URL, optionally followed by the store owner's email: then
  * only that (verified) email may claim it; otherwise the returned claim
  * token is the key. No public limits (admin only); each address still
- * passes the SSRF guard. One failing line does not stop the others.
+ * passes the SSRF guard. One failing line does not stop the others. A list
+ * sent again with its `batchId` returns the demos it already built.
  */
 export const createSalesDemoBots = async (
-  input: { urls: string[]; locale: string; userId: string },
+  input: {
+    urls: string[];
+    locale: string;
+    userId: string;
+    batchId?: string;
+  },
   options: { now?: Date; deps?: DnsDeps } = {},
 ) => {
+  const batchId = input.batchId ?? generateId();
   const results: {
+    /** As typed, with its email: what goes back in the box to try again. */
+    line: string;
     url: string;
     token: string | null;
     claimToken: string | null;
     invitedEmail: string | null;
     error: string | null;
   }[] = [];
-  for (const raw of input.urls) {
-    const parts = raw
-      .trim()
-      .split(/[\s,;]+/)
-      .filter(Boolean);
+  for (const line of new Set(input.urls.map((raw) => raw.trim()))) {
+    const parts = line.split(/[\s,;]+/).filter(Boolean);
     const [url = "", email] = parts;
     if (!url) continue;
     const failed = (error: string) =>
       results.push({
+        line,
         url,
         token: null,
         claimToken: null,
@@ -390,10 +452,12 @@ export const createSalesDemoBots = async (
           origin: "sales",
           createdBy: input.userId,
           invitedEmail: invited?.data ?? null,
+          repeatKey: `${input.userId}:${batchId}:${line}`,
         },
         options,
       );
       results.push({
+        line,
         url,
         token: created.token,
         claimToken: created.claimToken,

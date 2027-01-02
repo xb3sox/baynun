@@ -16,6 +16,8 @@ import {
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
 import {
+  agent,
+  allowedDomain,
   auditEvent,
   organization,
   outboxEvent,
@@ -25,6 +27,7 @@ import {
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
+import { DEFAULT_WEBHOOK_EVENTS } from "../lib/webhook-defaults";
 import { setZapierEnabledForTest } from "../modules/public-api/zapier-flag";
 import {
   assertWebhookUrlAllowed,
@@ -284,6 +287,49 @@ describe("outbound webhooks (issue #75)", () => {
     expect(JSON.stringify(list)).not.toContain(created.secret);
     expect(listed).not.toHaveProperty("encryptedSecret");
     await call(owner, "DELETE", `${base(orgA)}/${created.endpoint.id}`);
+  });
+
+  it("refuses a second settings endpoint with the same address and events", async () => {
+    const url = `https://hooks.example.com/${RUN_ID}/twice`;
+    const add = (
+      events: string[],
+      { actor = owner, org = orgA }: { actor?: Actor; org?: string } = {},
+    ) => call(actor, "POST", base(org), { url, events });
+    const first = await json<{ endpoint: { id: string } }>(
+      add(["lead.created", "conversation.created"]),
+      201,
+    );
+    // The order of the events makes no difference, nor does asking at once.
+    const again = await Promise.all([
+      json<{ code: string }>(
+        add(["conversation.created", "lead.created"]),
+        409,
+      ),
+      json<{ code: string }>(
+        add(["lead.created", "conversation.created"]),
+        409,
+      ),
+    ]);
+    expect(again.map(({ code }) => code)).toEqual([
+      "webhooks.duplicate",
+      "webhooks.duplicate",
+    ]);
+    // Other events are another endpoint, and so is another workspace.
+    const other = await json<{ endpoint: { id: string } }>(
+      add(["lead.created"]),
+      201,
+    );
+    const elsewhere = await json<{ endpoint: { id: string } }>(
+      add(["lead.created"], { actor: stranger, org: orgB }),
+      201,
+    );
+    expect(await statusOf(add(["lead.created"], { actor: stranger }))).toBe(
+      403,
+    );
+    for (const { endpoint } of [first, other]) {
+      await call(owner, "DELETE", `${base(orgA)}/${endpoint.id}`);
+    }
+    await call(stranger, "DELETE", `${base(orgB)}/${elsewhere.endpoint.id}`);
   });
 
   it("scopes endpoints to the workspace", async () => {
@@ -619,10 +665,49 @@ describe("outbound webhooks (issue #75)", () => {
     await call(owner, "DELETE", path);
   });
 
+  it("sends the default selection an event for a real customer chat (#1082)", async () => {
+    const [bot] = await db
+      .insert(agent)
+      .values({
+        workspaceId: orgA,
+        name: "Default",
+        slug: `wh-default-${RUN_ID}`,
+        status: "active",
+      })
+      .returning({ id: agent.id });
+    const site = `https://${RUN_ID}.default-hook.example.com`;
+    await db
+      .insert(allowedDomain)
+      .values({ agentId: bot!.id, domain: new URL(site).host });
+    const { endpoint } = await createEndpoint([...DEFAULT_WEBHOOK_EVENTS]);
+
+    const res = await appRouter.request(
+      `${ORIGIN}/api/widget/${bot!.id}/chat/stream`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: site },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: "Are you open today?" }],
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    await res.text();
+
+    const queued = await db
+      .select({ type: outboxEvent.type })
+      .from(outboxEvent)
+      .where(eq(outboxEvent.endpointId, endpoint.id));
+    expect(queued).toEqual([{ type: "conversation.created" }]);
+  }, 30_000);
+
   it("only enqueues for enabled endpoints subscribed to the event", async () => {
     const subscribed = await createEndpoint(["message.created"]);
     const other = await createEndpoint(["webhook.test"]);
-    const disabled = await createEndpoint(["message.created"]);
+    const disabled = await createEndpoint(
+      ["message.created"],
+      `https://hooks.example.com/${RUN_ID}/disabled`,
+    );
     expect(
       await statusOf(
         call(owner, "PATCH", `${base(orgA)}/${disabled.endpoint.id}`, {

@@ -53,10 +53,5 @@
     "file": "packages/ui/web/src/components/sidebar.tsx",
     "class": "-translate-x-px",
     "reason": "1px nudge; rtl: counterpart on the same element"
-  },
-  {
-    "file": "packages/ui/web/src/components/navigation-menu.tsx",
-    "class": "rounded-tl-sm",
-    "reason": "Indicator arrow is rotate-45; its physical top-left corner is the visible tip in both directions"
   }
 ]

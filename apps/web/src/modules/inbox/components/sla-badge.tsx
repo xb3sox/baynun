@@ -1,14 +1,11 @@
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Badge } from "@workspace/ui-web/badge";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { formatSlaDuration, slaBadgeStyle } from "../lib/sla";
 
 import type { ConversationSummary } from "../lib/types";
-
-/** Same opaque tint as the badge's success and destructive variants. */
-const WARNING_TINT =
-  "text-warning border-transparent bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))] dark:bg-[color-mix(in_oklab,var(--warning)_15%,var(--card))]";
 
 /**
  * Business time left on the conversation's running SLA target (issue #521):
@@ -19,9 +16,12 @@ const WARNING_TINT =
 export function SlaBadge({
   sla,
   detailed = false,
+  isPlain = false,
 }: {
   sla: ConversationSummary["sla"];
   detailed?: boolean;
+  /** Icon and words without the pill, in a narrow row. */
+  isPlain?: boolean;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const current = sla?.current;
@@ -42,13 +42,15 @@ export function SlaBadge({
   ]
     .filter(Boolean)
     .join(" · ");
-  const style = slaBadgeStyle(current.state);
   const Icon = current.paused ? Icons.Moon : Icons.ClockFading;
 
   return (
     <Badge
-      variant={style === "warning" ? "outline" : style}
-      className={style === "warning" ? WARNING_TINT : undefined}
+      variant={slaBadgeStyle(current.state)}
+      className={cn(
+        isPlain &&
+          "min-h-0 shrink-0 border-0 bg-transparent p-0 dark:bg-transparent",
+      )}
       title={description}
       data-sla-state={current.state}
     >

@@ -6,9 +6,16 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
+import {
+  RecordActions,
+  RecordCell,
+  RecordList,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
 import {
   Select,
   SelectContent,
@@ -16,18 +23,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui-web/select";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
-import { CopyButton } from "~/modules/agents/components/copy-button";
-import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsCardDescription,
-  SettingsCardHeader,
-  SettingsCardTitle,
-} from "~/modules/common/layout/dashboard/settings-card";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { LeaveGuard } from "~/modules/common/forms/leave-guard";
+import { CopyRow } from "~/modules/common/records/copy-row";
+import { RowMenu } from "~/modules/common/records/row-menu";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
 import { channels } from "../lib/api";
@@ -36,21 +38,27 @@ import {
   EMAIL_REPLY_MODES,
   validateEmailInboxDraft,
 } from "../lib/email";
+import { isMailboxProviderReady } from "../lib/mailboxes";
 import { useChannelsErrorText } from "../lib/use-channels-error";
+import { AgentNotLive } from "./agent-not-live";
+import {
+  AddSheet,
+  ChannelPage,
+  fieldsClass,
+  formClass,
+  RowsSkeleton,
+} from "./channel-page";
 import { StatusBadge } from "./connection-badges";
 import { EmailMailboxesSection } from "./email-mailboxes-section";
+import { EmailAddress, SupportText } from "./row-parts";
 
-import type { EmailInbox } from "../lib/api";
+import type { EmailInbox, EmailInboxPatch } from "../lib/api";
 import type {
   EmailInboxDraft,
   EmailInboxErrors,
   EmailReplyMode,
 } from "../lib/email";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 const EMPTY: EmailInboxDraft = { agentId: "", address: "" };
 
@@ -79,6 +87,7 @@ export function EmailInboxesCard({
   agents,
   agentsReady,
   nameOf,
+  isMailboxOn = true,
 }: {
   organizationId: string;
   publicUrl: string;
@@ -87,95 +96,145 @@ export function EmailInboxesCard({
   agents: readonly AgentOption[];
   agentsReady: boolean;
   nameOf: (agentId: string) => string | undefined;
+  /** Off where this deployment has no Gmail or Outlook sign-in. */
+  isMailboxOn?: boolean;
 }) {
   const { t } = useTranslation("dashboard");
   const [inboundUrl, setInboundUrl] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
   const query = useQuery({
     ...channels.queries.emailInboxes(organizationId),
     enabled: canManage,
   });
+  const mailboxes = useQuery({
+    ...channels.queries.mailboxes(organizationId),
+    enabled: canManage && isMailboxOn,
+  });
   const inboxes = query.data?.inboxes ?? [];
+  const hasInboxes = inboxes.length > 0;
+  const hasAny = hasInboxes || (mailboxes.data?.mailboxes?.length ?? 0) > 0;
+  const hasSignIn = isMailboxProviderReady(mailboxes.data);
+
+  const mailboxSection = (part: "list" | "connect" | "all") =>
+    isMailboxOn ? (
+      <EmailMailboxesSection
+        organizationId={organizationId}
+        agents={agents}
+        agentsReady={agentsReady}
+        part={part}
+      />
+    ) : null;
+
+  const addForms = (inSheet: boolean) => (
+    <>
+      {inSheet ? mailboxSection("connect") : null}
+      <CreateInboxForm
+        organizationId={organizationId}
+        agents={agents}
+        agentsReady={agentsReady}
+        inSheet={inSheet}
+        title={
+          hasSignIn
+            ? t("channels.email.orForward")
+            : // The sheet's own title says it already.
+              inSheet
+              ? null
+              : t("channels.email.formTitle")
+        }
+        onCreated={(token) => {
+          setIsAdding(false);
+          setInboundUrl(buildEmailInboundUrl(publicUrl, token));
+        }}
+      />
+    </>
+  );
+  const isLoading = query.isPending || mailboxes.isLoading;
 
   return (
-    <SettingsCard id="channel-email" tabIndex={-1} className="scroll-mt-20">
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("channels.email.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("channels.email.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-      <SettingsCardContent className="flex flex-col gap-4">
-        {!roleKnown ? (
-          <Skeleton className="h-20 w-full" />
-        ) : !canManage ? (
-          <p className="text-muted-foreground text-sm">
-            {t("channels.email.restrictedBody")}
-          </p>
-        ) : (
-          <>
-            {query.data?.inboundConfigured === false ? (
-              <Alert variant="destructive">
-                <Icons.TriangleAlert aria-hidden="true" />
-                <AlertTitle>{t("channels.email.unconfiguredTitle")}</AlertTitle>
-                <AlertDescription>
-                  {t("channels.email.unconfiguredBody")}
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            <EmailMailboxesSection
-              organizationId={organizationId}
-              agents={agents}
-              agentsReady={agentsReady}
-            />
-            {inboundUrl ? (
-              <InboundUrl url={inboundUrl} onDone={() => setInboundUrl(null)} />
-            ) : (
-              <CreateInboxForm
-                organizationId={organizationId}
-                agents={agents}
-                agentsReady={agentsReady}
-                onCreated={(token) =>
-                  setInboundUrl(buildEmailInboundUrl(publicUrl, token))
-                }
-              />
-            )}
+    <ChannelPage
+      channel="email"
+      secretOpen={inboundUrl !== null}
+      gate={{
+        roleKnown,
+        canManage,
+        restricted: t("channels.email.restrictedBody"),
+      }}
+      action={
+        hasAny && !inboundUrl ? (
+          <Button type="button" onClick={() => setIsAdding(true)}>
+            <Icons.Plus aria-hidden="true" />
+            {t("channels.email.create")}
+          </Button>
+        ) : null
+      }
+    >
+      {query.data?.inboundConfigured === false ? (
+        <Alert>
+          <Icons.TriangleAlert aria-hidden="true" />
+          <AlertTitle>{t("channels.email.unconfiguredTitle")}</AlertTitle>
+          <AlertDescription>
+            {t("channels.email.unconfiguredBody")}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {inboundUrl ? (
+        <InboundUrl url={inboundUrl} onDone={() => setInboundUrl(null)} />
+      ) : null}
 
-            {query.isPending ? (
-              <Skeleton className="h-16 w-full" aria-hidden="true" />
-            ) : query.isError ? (
-              <LoadErrorRow
-                title={t("channels.email.loadError")}
-                retryLabel={t("channels.retry")}
-                onRetry={() => void query.refetch()}
+      {isLoading ? (
+        <RowsSkeleton />
+      ) : (
+        <>
+          {mailboxSection(hasAny ? "list" : "all")}
+          {query.isError ? (
+            <LoadErrorRow
+              title={t("channels.email.loadError")}
+              retryLabel={t("channels.retry")}
+              onRetry={() => query.refetch()}
+            />
+          ) : null}
+        </>
+      )}
+
+      {hasInboxes ? (
+        <div className="flex flex-col gap-3">
+          <RecordList
+            columns="minmax(0,1fr) 8rem 11rem 2rem"
+            headers={[
+              t("channels.columns.address"),
+              t("channels.columns.agent"),
+              t("channels.columns.replies"),
+              null,
+            ]}
+            aria-label={t("channels.email.listLabel")}
+          >
+            {inboxes.map((inbox) => (
+              <InboxRow
+                key={inbox.id}
+                organizationId={organizationId}
+                inbox={inbox}
+                agents={agents}
+                nameOf={nameOf}
               />
-            ) : inboxes.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                {t("channels.email.empty")}
-              </p>
-            ) : (
-              <>
-                <ul
-                  aria-label={t("channels.email.listLabel")}
-                  className="flex flex-col gap-2"
-                >
-                  {inboxes.map((inbox) => (
-                    <InboxRow
-                      key={inbox.id}
-                      organizationId={organizationId}
-                      inbox={inbox}
-                      agentName={nameOf(inbox.agentId)}
-                    />
-                  ))}
-                </ul>
-                <p className="text-muted-foreground text-xs">
-                  {t("channels.email.routingHint")}
-                </p>
-              </>
-            )}
-          </>
-        )}
-      </SettingsCardContent>
-    </SettingsCard>
+            ))}
+          </RecordList>
+          <p className="text-muted-foreground text-sm">
+            <SupportText i18nKey="channels.email.routingHint" />
+          </p>
+        </div>
+      ) : null}
+
+      {query.isSuccess && !isLoading && !hasAny && !inboundUrl
+        ? addForms(false)
+        : null}
+      <AddSheet
+        open={isAdding}
+        onOpenChange={setIsAdding}
+        title={t("channels.email.create")}
+      >
+        {addForms(true)}
+      </AddSheet>
+    </ChannelPage>
   );
 }
 
@@ -183,11 +242,15 @@ function CreateInboxForm({
   organizationId,
   agents,
   agentsReady,
+  inSheet,
+  title,
   onCreated,
 }: {
   organizationId: string;
   agents: readonly AgentOption[];
   agentsReady: boolean;
+  inSheet: boolean;
+  title: string | null;
   onCreated: (inboundToken: string) => void;
 }) {
   const { t } = useTranslation("dashboard");
@@ -267,12 +330,10 @@ function CreateInboxForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-labelledby="email-inbox-form-title"
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      aria-label={t("channels.email.formTitle")}
+      className={formClass(inSheet)}
     >
-      <h3 id="email-inbox-form-title" className="font-semibold">
-        {t("channels.email.formTitle")}
-      </h3>
+      {title ? <h2 className="text-base font-semibold">{title}</h2> : null}
       {formError ? (
         <p role="alert" className="text-destructive text-sm">
           {formError}
@@ -284,8 +345,8 @@ function CreateInboxForm({
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
+      <div className={fieldsClass(inSheet)}>
+        <div className="flex flex-col gap-2">
           <Label htmlFor="email-inbox-address">
             {t("channels.email.fields.address")}
           </Label>
@@ -316,7 +377,7 @@ function CreateInboxForm({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="email-inbox-agentId">
             {t("channels.fields.agent")}
           </Label>
@@ -327,6 +388,7 @@ function CreateInboxForm({
           >
             <SelectTrigger
               id="email-inbox-agentId"
+              className="w-full"
               aria-invalid={agentError ? true : undefined}
               aria-describedby={
                 agentError ? "email-inbox-agentId-error" : undefined
@@ -356,7 +418,7 @@ function CreateInboxForm({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         <Label htmlFor="email-inbox-replyMode">
           {t("channels.email.fields.replyMode")}
         </Label>
@@ -369,7 +431,7 @@ function CreateInboxForm({
         >
           <SelectTrigger
             id="email-inbox-replyMode"
-            className="sm:w-72"
+            className={inSheet ? "w-full" : "sm:w-72"}
             aria-describedby="email-inbox-replyMode-hint"
           >
             <SelectValue />
@@ -391,12 +453,8 @@ function CreateInboxForm({
       </div>
 
       <div>
-        <Button type="submit" size="sm" disabled={create.isPending}>
-          {create.isPending ? (
-            <Spinner aria-hidden="true" />
-          ) : (
-            <Icons.Plus aria-hidden="true" />
-          )}
+        <Button type="submit" disabled={create.isPending}>
+          {create.isPending ? <Spinner aria-hidden="true" /> : null}
           {t("channels.email.create")}
         </Button>
       </div>
@@ -409,45 +467,44 @@ function InboundUrl({ url, onDone }: { url: string; onDone: () => void }) {
   const { t } = useTranslation("dashboard");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
-  const label = t("channels.email.inboundUrl");
 
   return (
     <section
       aria-labelledby="email-inbound-title"
-      className="flex flex-col gap-3 rounded-lg border p-4"
+      className="bg-card flex flex-col gap-3 rounded-xl border p-4 sm:p-5"
     >
-      <h3
+      <LeaveGuard isDirty />
+      <h2
         id="email-inbound-title"
         ref={heading}
         tabIndex={-1}
-        className="font-semibold outline-none"
+        className="text-base font-semibold outline-none"
       >
         {t("channels.email.doneTitle")}
-      </h3>
+      </h2>
       <p className="text-muted-foreground text-sm">
         {t("channels.email.doneBody")}
       </p>
-      <p className="text-sm font-medium">{label}</p>
-      <bdi dir="ltr" className="block">
-        <code
-          dir="ltr"
-          aria-label={label}
-          className="bg-muted block rounded-lg border p-3 text-start font-mono text-xs break-all"
-        >
-          {url}
-        </code>
-      </bdi>
-      <div className="flex flex-wrap items-center gap-2">
-        <CopyButton text={url} label={t("channels.email.copyInboundUrl")} />
-        <Button type="button" size="sm" variant="outline" onClick={onDone}>
-          {t("channels.email.finish")}
-        </Button>
-      </div>
-      <Alert variant="primary">
-        <Icons.Info aria-hidden="true" />
-        <AlertTitle>{t("channels.email.onceTitle")}</AlertTitle>
-        <AlertDescription>{t("channels.email.onceBody")}</AlertDescription>
-      </Alert>
+      <CopyRow label={t("channels.email.inboundUrl")} value={url} />
+      <p className="text-warning flex items-start gap-2 text-sm">
+        <Icons.TriangleAlert
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0"
+        />
+        <span>
+          <span className="font-medium">{t("channels.email.onceTitle")}</span>
+          {". "}
+          {t("channels.email.onceBody")}
+        </span>
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        className="self-start"
+        onClick={onDone}
+      >
+        {t("channels.email.finish")}
+      </Button>
     </section>
   );
 }
@@ -455,19 +512,31 @@ function InboundUrl({ url, onDone }: { url: string; onDone: () => void }) {
 function InboxRow({
   organizationId,
   inbox,
-  agentName,
+  agents,
+  nameOf,
 }: {
   organizationId: string;
   inbox: EmailInbox;
-  agentName: string | undefined;
+  agents: readonly AgentOption[];
+  nameOf: (agentId: string) => string | undefined;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const errorText = useChannelsErrorText();
+  const [nextAgent, setNextAgent] = useState<string | null>(null);
   const update = useMutation({
     ...channels.mutations.updateEmailInbox,
-    onSuccess: async () => {
-      toast.add({ title: t("channels.email.modeSaved"), type: "success" });
+    onSuccess: async (_data, { patch }) => {
+      const done = patch.agentId
+        ? t("channels.email.agentSaved")
+        : patch.status
+          ? t(
+              patch.status === "connected"
+                ? "channels.email.turnedOn"
+                : "channels.email.turnedOff",
+            )
+          : t("channels.email.modeSaved");
+      toast.add({ title: done, type: "success" });
       await queryClient.invalidateQueries({
         queryKey: channels.queries.emailInboxes(organizationId).queryKey,
       });
@@ -476,30 +545,64 @@ function InboxRow({
       toast.add({ title: errorText(error), type: "error" });
     },
   });
+  const save = (patch: EmailInboxPatch) =>
+    update.mutate({ organizationId, inboxId: inbox.id, patch });
   const modeItems = EMAIL_REPLY_MODES.map((mode) => ({
     value: mode,
     label: t(MODE_LABEL[mode]),
   }));
-  const selectId = `email-inbox-mode-${inbox.id}`;
+  const agentItems = agents.map((agent) => ({
+    value: agent.id,
+    label: agent.name,
+  }));
+  const nameFor = (agentId: string) =>
+    "\u2068" +
+    (nameOf(agentId) ?? t("channels.whatsapp.unknownAgent")) +
+    "\u2069";
+  const isOff = inbox.status === "disabled";
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <bdi dir="ltr" className="font-medium break-all">
-            {inbox.address}
-          </bdi>
-          <StatusBadge status={inbox.status} />
-        </div>
-        <p className="text-muted-foreground text-sm">
-          {t("channels.whatsapp.routedTo")}{" "}
-          <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
-        </p>
+    <RecordRow>
+      <div className="flex min-w-0 flex-col">
+        <EmailAddress address={inbox.address} />
+        <StatusBadge status={inbox.status} />
       </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor={selectId} className="sr-only">
-          {t("channels.email.modeFor", { address: inbox.address })}
-        </Label>
+      <RecordCell
+        phone="below"
+        className="flex items-center gap-3 overflow-visible max-md:col-span-2 max-md:mt-1.5"
+      >
+        <PhoneLabel>{t("channels.columns.agent")}</PhoneLabel>
+        <Select
+          items={agentItems}
+          value={inbox.agentId}
+          disabled={update.isPending}
+          onValueChange={(next) => {
+            if (next && next !== inbox.agentId) setNextAgent(next);
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            className="text-foreground relative z-1 w-full min-w-0 max-md:flex-1"
+            aria-label={t("channels.email.agentFor", {
+              address: inbox.address,
+            })}
+          >
+            <SelectValue placeholder={t("channels.whatsapp.unknownAgent")} />
+          </SelectTrigger>
+          <SelectContent align="start">
+            {agentItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </RecordCell>
+      <RecordCell
+        phone="below"
+        className="flex items-center gap-3 overflow-visible max-md:col-span-2 max-md:mt-1.5"
+      >
+        <PhoneLabel>{t("channels.columns.replies")}</PhoneLabel>
         <Select
           items={modeItems}
           value={inbox.replyMode}
@@ -509,17 +612,19 @@ function InboxRow({
               (next === "draft" || next === "auto") &&
               next !== inbox.replyMode
             )
-              update.mutate({
-                organizationId,
-                inboxId: inbox.id,
-                patch: { replyMode: next },
-              });
+              save({ replyMode: next });
           }}
         >
-          <SelectTrigger id={selectId} size="sm" className="sm:w-56">
+          <SelectTrigger
+            size="sm"
+            className="text-foreground relative z-1 w-full min-w-0 max-md:flex-1"
+            aria-label={t("channels.email.modeFor", {
+              address: inbox.address,
+            })}
+          >
             <SelectValue />
           </SelectTrigger>
-          <SelectContent align="end">
+          <SelectContent align="start">
             {modeItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.label}
@@ -527,7 +632,44 @@ function InboxRow({
             ))}
           </SelectContent>
         </Select>
-      </div>
-    </li>
+      </RecordCell>
+      <RecordActions>
+        {update.isPending ? <Spinner aria-hidden="true" /> : null}
+        <RowMenu name={inbox.address}>
+          <DropdownMenuItem
+            disabled={update.isPending}
+            onClick={() => save({ status: isOff ? "connected" : "disabled" })}
+          >
+            {t(isOff ? "channels.email.turnOn" : "channels.email.turnOff")}
+          </DropdownMenuItem>
+        </RowMenu>
+      </RecordActions>
+      <ConfirmDialog
+        open={nextAgent !== null}
+        onOpenChange={(open) => {
+          if (!open) setNextAgent(null);
+        }}
+        title={t("channels.routeTitle")}
+        description={t("channels.routeBody", {
+          number: "\u2068" + inbox.address + "\u2069",
+          from: nameFor(inbox.agentId),
+          to: nameFor(nextAgent ?? inbox.agentId),
+        })}
+        confirmLabel={t("channels.manage.saveAgent")}
+        onConfirm={() => {
+          if (nextAgent) save({ agentId: nextAgent });
+        }}
+      />
+      <AgentNotLive agents={agents} agentId={inbox.agentId} kind="messages" />
+    </RecordRow>
+  );
+}
+
+/** The column's name, where a phone has no columns. The field says it aloud. */
+function PhoneLabel({ children }: { children: string }) {
+  return (
+    <span aria-hidden className="w-14 shrink-0 text-sm md:hidden">
+      {children}
+    </span>
   );
 }

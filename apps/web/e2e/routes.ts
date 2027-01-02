@@ -173,6 +173,8 @@ export const dashboardRoutes = ({
   {
     name: "user-security",
     path: pathsConfig.dashboard.user.settings.security,
+    // The device this session runs on.
+    latinNames: ["Chrome", "Firefox", "Safari", "Windows", "Linux", "macOS"],
   },
   { name: "user-billing", path: pathsConfig.dashboard.user.settings.billing },
   { name: "workspace-home", path: routes.index },
@@ -185,7 +187,7 @@ export const dashboardRoutes = ({
     ready: `[role='log'] :text("${INBOX_MESSAGE}")`,
   },
   { name: "agents", path: routes.agents.index },
-  { name: "agent-new", path: routes.agents.new },
+  { name: "agent-new", path: pathsConfig.setup.organization(slug) },
   { name: "agent", path: routes.agents.detail(agentId) },
   { name: "agent-knowledge", path: routes.agents.knowledge(agentId) },
   {
@@ -195,7 +197,12 @@ export const dashboardRoutes = ({
   { name: "agent-behaviour", path: routes.agents.behaviour(agentId) },
   { name: "agent-deploy", path: routes.agents.deploy(agentId) },
   { name: "agent-releases", path: routes.agents.releases(agentId) },
-  { name: "agent-settings", path: routes.agents.settings(agentId) },
+  {
+    name: "agent-settings",
+    path: routes.agents.settings(agentId),
+    // Who makes the chosen model.
+    latinNames: ["OpenAI"],
+  },
   { name: "contacts", path: routes.contacts.index },
   { name: "leads", path: routes.leads },
   { name: "appointments", path: routes.appointments },
@@ -204,6 +211,7 @@ export const dashboardRoutes = ({
   { name: "settings-channels", path: routes.channels },
   { name: "settings-team", path: routes.members },
   { name: "settings-privacy", path: routes.settings.privacy },
+  { name: "settings-audit", path: routes.settings.audit },
   {
     name: "join",
     path: `${pathsConfig.auth.join}?invitationId=e2e-missing-invitation`,
@@ -215,6 +223,14 @@ export const dashboardRoutes = ({
   },
   ...withoutTokens([
     { name: "analytics-team", path: routes.analyticsTeam },
+    {
+      name: "agent-deploy-appearance",
+      path: `${routes.agents.deploy(agentId)}?tab=appearance`,
+    },
+    {
+      name: "agent-deploy-access",
+      path: `${routes.agents.deploy(agentId)}?tab=access`,
+    },
     { name: "agent-flows", path: routes.agents.flows(agentId) },
     { name: "agent-actions", path: routes.agents.actions(agentId) },
     { name: "agent-evals", path: routes.agents.evals(agentId) },

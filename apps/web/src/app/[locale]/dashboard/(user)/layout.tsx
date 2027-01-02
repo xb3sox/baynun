@@ -6,12 +6,11 @@ import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
 import { Icons } from "@workspace/ui-web/icons";
 import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
-import { getSession } from "~/lib/auth/server";
-import { getLocale } from "~/lib/i18n";
+import { getOrganization, getSession } from "~/lib/auth/server";
+import { getLocale, getTranslation } from "~/lib/i18n";
 import { noindexMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
 import { getSidebarDefaultOpen } from "~/lib/sidebar";
@@ -19,26 +18,20 @@ import { billing } from "~/modules/billing/lib/api";
 import { getLatestChangelogAt } from "~/modules/changelog/entries";
 import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar";
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
+import { ShellSkeleton } from "~/modules/common/layout/dashboard/shell-skeleton";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
-import { DashboardSidebarSkeleton } from "~/modules/common/layout/dashboard/sidebar/skeleton";
 import { SkipLink } from "~/modules/common/skip-link";
 
 const menu = [
   {
-    label: "platform",
     items: [
       {
-        title: "home",
+        title: "yourWorkspaces",
         href: pathsConfig.dashboard.user.index,
-        icon: <Icons.Home />,
+        icon: <Icons.Building />,
       },
-    ],
-  },
-  {
-    label: "account",
-    items: [
       {
-        title: "settings",
+        title: "accountSettings",
         href: pathsConfig.dashboard.user.settings.index,
         icon: <Icons.Settings />,
         // Stays current (and keeps its breadcrumb) on Security and Billing.
@@ -46,7 +39,7 @@ const menu = [
         // Reached through the settings tabs below the page title (#292).
         pages: [
           {
-            title: "general",
+            title: "shell.profile",
             href: pathsConfig.dashboard.user.settings.index,
             icon: <Icons.Settings />,
           },
@@ -79,24 +72,16 @@ export default async function DashboardLayout({
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       <SkipLink />
-      <Suspense fallback={<WorkspaceSkeleton />}>
+      <Suspense
+        fallback={
+          <ShellSkeleton
+            menu={[{ items: 1 }, { items: 1 }, { items: 1, isFoot: true }]}
+          />
+        }
+      >
         <UserWorkspace>{children}</UserWorkspace>
       </Suspense>
     </SidebarProvider>
-  );
-}
-
-function WorkspaceSkeleton() {
-  return (
-    <>
-      <DashboardSidebarSkeleton />
-      <SidebarInset id="main" tabIndex={-1} className="outline-none">
-        <div className="h-14 border-b" />
-        <DashboardInset>
-          <Skeleton className="h-96 w-full" />
-        </DashboardInset>
-      </SidebarInset>
-    </>
   );
 }
 
@@ -114,6 +99,29 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
   }
 
   const { user } = session;
+  // Where they came from, so the account pages have a way back.
+  const lastId = session.session.activeOrganizationId;
+  const [lastWorkspace, { t }] = await Promise.all([
+    lastId ? getOrganization({ id: lastId }) : null,
+    getTranslation({ ns: "common" }),
+  ]);
+  const items = lastWorkspace
+    ? [
+        {
+          items: [
+            {
+              title: t("shell.backTo", {
+                name: `\u2068${lastWorkspace.name}\u2069`,
+              }),
+              href: pathsConfig.dashboard.organization(lastWorkspace.slug)
+                .index,
+              icon: <Icons.ArrowLeft className="rtl:-scale-x-100" />,
+            },
+          ],
+        },
+        ...menu,
+      ]
+    : menu;
 
   const queryClient = getQueryClient();
   // Awaited on purpose: a streamed (pending) summary can resolve before the
@@ -133,11 +141,13 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <DashboardSidebar menu={menu} />
+      <DashboardSidebar menu={items} />
       <SidebarInset id="main" tabIndex={-1} className="outline-none">
         <DashboardActionBar
-          menu={menu}
+          menu={items}
           user={user}
+          // No workspace is open here. The menu leads back to them.
+          switcher={false}
           latestChangelogAt={getLatestChangelogAt(await getLocale())}
         />
         <DashboardInset>{children}</DashboardInset>

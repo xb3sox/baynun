@@ -8,7 +8,8 @@ import { withWorkspace, type E2eWorkspace } from "../helpers/workspace";
 
 /**
  * First-visit consent card on the hosted chat link (#1052): a customer can
- * type at once, so the card stays off the message box and the email field.
+ * type at once, so the card stays off the message box, the button that asks
+ * for a person and the email field it opens.
  */
 const VIEWPORTS = [
   { width: 390, height: 844 },
@@ -79,6 +80,9 @@ for (const locale of ["ar", "en"] as const) {
         const box = visitor.getByRole("textbox", {
           name: t("agents.hostedMessageLabel"),
         });
+        const askForPerson = visitor.getByRole("button", {
+          name: t("agents.talkToHuman"),
+        });
         const email = visitor.getByRole("textbox", {
           name: t("agents.hostedEmailLabel"),
         });
@@ -88,9 +92,18 @@ for (const locale of ["ar", "en"] as const) {
             await visitor.goto(localized(path, locale));
             await expect(card).toBeVisible();
             expect.soft(await overlaps(card, box)).toBe(false);
-            expect.soft(await overlaps(card, email)).toBe(false);
-            // Nothing else is over it either: a real click lands.
+            expect.soft(await overlaps(card, askForPerson)).toBe(false);
+            // Nothing else is over them either: a real click lands. (A click
+            // before hydration does nothing, so it is tried again.)
             await box.click({ trial: true, timeout: 5_000 });
+            await expect(async () => {
+              if (await email.isHidden()) {
+                await askForPerson.click({ timeout: 5_000 });
+              }
+              await expect(email).toBeVisible({ timeout: 1_000 });
+            }).toPass({ timeout: 15_000 });
+            expect.soft(await overlaps(card, email)).toBe(false);
+            await email.click({ trial: true, timeout: 5_000 });
           });
         }
         // Tab does not reach buttons in WebKit unless the OS setting is on.
@@ -164,7 +177,9 @@ test("the consent card waits for the hosted chat to load", async ({
   browser,
 }) => {
   await withWorkspace(page, "consent-load", async (workspace) => {
-    await configureAndPublish(page, workspace, {});
+    // React sends a small chat whole. With starter questions the page is well
+    // over its limit (12.8 kB), so the loading shape comes first.
+    await configureAndPublish(page, workspace, { suggestedPrompts: PROMPTS });
     const path = `/chat/${workspace.slug}/${workspace.agentSlug}`;
     await asVisitor(browser, async (visitor) => {
       await visitor.setViewportSize(VIEWPORTS[0]);

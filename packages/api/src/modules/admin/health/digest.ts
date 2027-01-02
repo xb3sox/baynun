@@ -165,13 +165,15 @@ async function sendDigest({
   send: (email: HealthDigestEmail) => Promise<void>;
 }): Promise<number> {
   const needHelp = report.rows.filter((row) => row.level !== "healthy");
+  const admin = `${appUrl.replace(/\/$/, "")}/admin`;
   const variables: HealthDigestVariables = {
-    url: `${appUrl.replace(/\/$/, "")}/admin/health`,
+    url: `${admin}/health`,
     week,
     needHelp: needHelp.length,
     total: report.total,
     workspaces: needHelp.slice(0, HEALTH_DIGEST_SIZE).map((row) => ({
       name: row.name,
+      url: `${admin}/organizations/${row.workspaceId}`,
       score: row.score,
       reasons: row.contributions
         .filter((entry) => entry.points > 0)

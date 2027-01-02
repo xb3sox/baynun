@@ -8,28 +8,26 @@ export async function NotFound({ locale }: { locale?: string } = {}) {
   const { t } = await getTranslation({ ns: "common", locale });
 
   return (
-    <div className="mx-auto flex max-w-xl flex-1 flex-col items-center justify-center gap-8">
-      <div className="flex flex-col items-center justify-center gap-4">
-        <h1 className="text-center text-4xl font-semibold">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-10 text-center">
+      <div className="flex max-w-md flex-col gap-1">
+        <h1 className="text-xl font-semibold text-balance">
           {t("error.notFound")}
         </h1>
-        <p className="text-muted-foreground max-w-md text-center">
-          {t("error.resourceDoesNotExist")}{" "}
-          <TurboLink
-            className="text-primary underline underline-offset-4"
-            href={pathsConfig.marketing.docs.index}
-          >
-            {t("helpGuides")}
-          </TurboLink>
+        <p className="text-muted-foreground text-sm text-pretty">
+          {t("error.resourceDoesNotExist")}
         </p>
       </div>
-
-      <TurboLink
-        href={pathsConfig.index}
-        className={buttonVariants({ variant: "outline" })}
-      >
-        {t("goBackHome")}
-      </TurboLink>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <TurboLink href={pathsConfig.index} className={buttonVariants()}>
+          {t("goBackHome")}
+        </TurboLink>
+        <TurboLink
+          href={pathsConfig.marketing.docs.index}
+          className={buttonVariants({ variant: "outline" })}
+        >
+          {t("helpGuides")}
+        </TurboLink>
+      </div>
     </div>
   );
 }

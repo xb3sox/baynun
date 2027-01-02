@@ -9,12 +9,20 @@ import { getSession } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { createQueryClient } from "~/lib/query/utils";
+import {
+  SettingsCard,
+  SettingsCardContent,
+  SettingsCardHeader,
+  SettingsCardTitle,
+  SettingsForm,
+} from "~/modules/common/layout/dashboard/settings-card";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
 import { organization } from "~/modules/organization/lib/api";
 import { DeleteAccount } from "~/modules/user/settings/general/delete-account";
 import { EditAvatar } from "~/modules/user/settings/general/edit-avatar";
+import { EditEmail } from "~/modules/user/settings/general/edit-email";
 import { EditName } from "~/modules/user/settings/general/edit-name";
-import { LanguageSwitcher } from "~/modules/user/settings/general/language-switcher";
+import { Preferences } from "~/modules/user/settings/general/preferences";
 
 export const generateMetadata = getMetadata({
   title: "auth:account.settings.title",
@@ -52,12 +60,22 @@ export default async function SettingsPage() {
         title={t("account.settings.header.title")}
         description={t("account.settings.header.description")}
       />
-      <LanguageSwitcher />
-      <EditName user={user} />
-      <EditAvatar user={user} />
-      <div className="mt-6 border-t pt-8">
+      <SettingsForm>
+        <SettingsCard>
+          <SettingsCardHeader>
+            <SettingsCardTitle>
+              {t("account.settings.profile")}
+            </SettingsCardTitle>
+          </SettingsCardHeader>
+          <SettingsCardContent className="flex flex-col gap-6">
+            <EditAvatar user={user} />
+            <EditName user={user} />
+          </SettingsCardContent>
+        </SettingsCard>
+        <EditEmail user={user} />
+        <Preferences />
         <DeleteAccount user={user} />
-      </div>
+      </SettingsForm>
     </HydrationBoundary>
   );
 }

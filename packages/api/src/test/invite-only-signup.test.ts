@@ -48,6 +48,7 @@ const mail = vi.hoisted(() => {
         url?: string;
         otp?: string;
         inviter?: string;
+        inviterEmail?: string;
         organization?: string;
       };
     }[],
@@ -682,7 +683,7 @@ describe("password sign-up needs the link from the invitation email", () => {
     const res = await signIn(email, OTHER_PASSWORD);
     expect(res.status).toBe(403);
     expect(((await res.json()) as { message: string }).message).toContain(
-      "confirmation link again",
+      "sends the link again",
     );
     await vi.waitFor(() =>
       expect(mailTo(email)?.variables.url).toContain("token="),
@@ -832,9 +833,13 @@ describe("limits while sign-up is invite-only", () => {
     expect(second?.get("invitationId")).toBe(first?.get("invitationId"));
     const names = mail.sent.map(({ variables }) => ({
       inviter: variables.inviter,
+      inviterEmail: variables.inviterEmail,
       organization: variables.organization,
     }));
     expect(names[0]?.inviter).toBeTruthy();
+    // Who asked, by the address of the signed-in account.
+    expect(names[0]?.inviterEmail).toMatch(/@example\.com$/);
+    expect(names[0]?.inviterEmail).not.toBe(email);
     expect(names[0]?.organization).toBe("resend");
     expect(names[1]).toEqual(names[0]);
 
@@ -853,7 +858,7 @@ describe("limits while sign-up is invite-only", () => {
       ),
     );
     expect(messages[0]).toBe(
-      "Too many invitation emails were sent today. Try again tomorrow, or ask the person to look for the last one.",
+      "Too many invitations today. Try tomorrow, or ask them to find the last email.",
     );
     await vi.waitFor(() => expect(mail.sent).toHaveLength(5));
     expect(await openInvitations(workspace.id)).toHaveLength(1);

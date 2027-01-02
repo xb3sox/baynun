@@ -234,8 +234,11 @@ describe("translation namespaces shipped per segment", () => {
   );
 
   it("marketing pages read only the root and marketing namespaces", () => {
+    // The pages an emailed link opens get the same texts as the website.
     const { used, files } = collectNamespaces(
-      filesIn(join(APP, "(marketing)")),
+      ["(marketing)", "(focused)"].flatMap((group) =>
+        filesIn(join(APP, group)),
+      ),
     );
 
     expect(files.size).toBeGreaterThan(20);
@@ -244,5 +247,12 @@ describe("translation namespaces shipped per segment", () => {
     expect(
       missing(used, [...ROOT_NAMESPACES, ...MARKETING_NAMESPACES]),
     ).toEqual([]);
+  });
+
+  it("the help center reads only the root namespaces in the browser", () => {
+    const { used, files } = collectNamespaces(filesIn(join(APP, "help")));
+
+    expect(files.size).toBeGreaterThan(10);
+    expect(missing(used, ROOT_NAMESPACES)).toEqual([]);
   });
 });

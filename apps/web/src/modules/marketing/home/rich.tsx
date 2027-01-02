@@ -1,49 +1,31 @@
 import { Trans } from "@workspace/i18n";
-import { EvidenceWords } from "@workspace/ui-web/evidence-line";
 
 import { getTranslation } from "~/lib/i18n";
 
+import styles from "./home.module.css";
+
+import type { FilmId } from "./films";
 import type { ReactElement } from "react";
 
 /**
- * What the markup in landing copy draws: `<kept>` the words the product saved,
- * `<lead>` the same on the line above the last one, `<turn>` where a message
- * breaks on phones, `<phone>` a number that reads left to right.
+ * What the markup in the home texts draws: `<line>` a line of a headline,
+ * `<wide>` a mark that only shows while both lines are one, `<turn/>` where a
+ * message breaks.
  */
 const COMPONENTS: Readonly<Record<string, ReactElement>> = {
-  kept: <EvidenceWords>{null}</EvidenceWords>,
-  lead: <EvidenceWords isLead>{null}</EvidenceWords>,
-  turn: <br className="hidden max-md:inline" />,
-  phone: <bdi dir="ltr" />,
+  line: <span />,
+  wide: <i className={styles.wide} />,
+  turn: <br />,
 };
 
-/** The same copy where no line is drawn. */
-export const PLAIN: Readonly<Record<string, ReactElement>> = { kept: <span /> };
-
 type RichKey =
-  | "landing.hero.title"
-  | `landing.picture.rows.${"waiting" | "question" | "appointment" | "lead"}.message`
-  | `landing.picture.rows.${"question" | "appointment" | "lead"}.record`
-  | "landing.answers.record"
-  | `landing.steps.chat.${"details" | "person"}`
-  | "landing.steps.record"
-  | "landing.final.title";
+  | `landing.${"hero" | "gaps" | "steps" | "final"}.title`
+  | `landing.hero.films.${FilmId}.reply`
+  | `landing.answers.${"filter" | "open"}.reply`
+  | `landing.steps.talk.${"details" | "person" | "team"}`;
 
-/** A landing string with its markup drawn. */
-export const Rich = async ({
-  k,
-  components,
-}: {
-  k: RichKey;
-  components?: Readonly<Record<string, ReactElement>>;
-}) => {
+/** A home page text with its markup drawn. */
+export const Rich = async ({ k }: { k: RichKey }) => {
   const { t, i18n } = await getTranslation({ ns: "marketing" });
-  return (
-    <Trans
-      i18n={i18n}
-      t={t}
-      i18nKey={k}
-      components={{ ...COMPONENTS, ...components }}
-    />
-  );
+  return <Trans i18n={i18n} t={t} i18nKey={k} components={COMPONENTS} />;
 };

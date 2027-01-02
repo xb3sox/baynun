@@ -12,12 +12,14 @@ import {
   HANDOFF_ALERTS_KEY,
   parseAlertsSetting,
 } from "../lib/handoff-alerts";
+import { notificationKind } from "../lib/notifications";
 
 import type { NotificationType } from "../lib/notifications";
 
 interface AlertItem {
   id: string;
   type: NotificationType;
+  title: string;
   readAt: string | null;
   resourceRef: string | null;
 }
@@ -45,10 +47,14 @@ export function useHandoffAlerts(
       return;
     for (const item of fresh) {
       const ref = item.resourceRef;
+      const kind = notificationKind(item);
       showNotification(
-        t("inbox.notifications.kinds.escalation"),
+        t(`inbox.notifications.kinds.${kind}`),
         {
-          body: t("inbox.notifications.alerts.body"),
+          // Only a handoff still needs someone to take it over.
+          ...(kind === "escalation"
+            ? { body: t("inbox.notifications.alerts.body") }
+            : {}),
           tag: `handoff-${item.id}`,
         },
         () => {
@@ -77,16 +83,18 @@ export function HandoffAlertsToggle() {
   };
 
   return (
-    <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
-      <Label htmlFor={id} className="flex flex-col items-start gap-0.5">
+    <div className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-3">
+      <Label
+        htmlFor={id}
+        className="flex min-w-0 flex-col items-start gap-0.5 font-normal"
+      >
         <span className="text-sm">{t("inbox.notifications.alerts.label")}</span>
-        <span className="text-muted-foreground text-xs font-normal">
+        <span className="text-muted-foreground text-[0.8125rem] leading-snug">
           {t("inbox.notifications.alerts.description")}
         </span>
       </Label>
       <Switch
         id={id}
-        size="sm"
         checked={enabled}
         onCheckedChange={(next) => void onChange(next)}
       />

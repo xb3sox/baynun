@@ -1,0 +1,55 @@
+/* A page with one task, in the look of the site. Colours and sizes come from
+   `site.module.css`. */
+div.page {
+  align-items: center;
+  gap: 32px;
+  min-height: 100svh;
+  padding: 32px 24px 40px;
+}
+/* The logo, the task and the legal line start on one edge. */
+.page > * {
+  width: min(480px, 100%);
+}
+.page > header > div,
+.page > :last-child {
+  justify-content: flex-start;
+}
+.page > main {
+  margin-block: auto;
+}
+.task {
+  display: grid;
+  gap: 28px;
+}
+.task h1 {
+  font-size: 36px;
+}
+.check {
+  width: 26px;
+  height: 26px;
+  margin-block-end: 14px;
+  color: var(--success);
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 26px;
+}
+.acts button {
+  gap: 10px;
+}
+.acts > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+@media (max-width: 599px) {
+  .task h1 {
+    font-size: 31px;
+  }
+  .acts > button,
+  .acts > [data-button] {
+    width: 100%;
+  }
+}

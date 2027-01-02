@@ -9,35 +9,46 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 
+import { isolate } from "~/modules/agents/lib/knowledge";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
 import { formatRelativeTime } from "../lib/format";
-import { actionsFor, contactLabel, threadActionLayout } from "../lib/state";
+import { ONE_LINE } from "../lib/one-line";
+import { SLA_PRIORITIES } from "../lib/sla";
+import {
+  actionsFor,
+  contactLabel,
+  statusSentence,
+  threadActionLayout,
+} from "../lib/state";
+import { useInboxMutations } from "../lib/use-inbox-mutations";
 import { useNow } from "../lib/use-now";
 import { CONTACT_PANEL_ID } from "./contact-panel";
-import { ChannelIcon, HandlingStatus } from "./conversation-meta";
-import { LabelChip } from "./label-chip";
+import { HandlingStatus } from "./conversation-meta";
+import { HandBackDialog } from "./hand-back-dialog";
 import { MacroMenu } from "./macro-menu";
 import { SlaBadge } from "./sla-badge";
 import { LabelPicker } from "./thread-labels";
 import { RatingItems, SaveCaseDialog } from "./thread-rating";
 
 import type { HandoffAction } from "../lib/api";
-import type { ThreadAction } from "../lib/state";
-import type { ConversationSummary } from "../lib/types";
+import type { StatusSentence, ThreadAction } from "../lib/state";
+import type { ConversationDetail, ConversationSummary } from "../lib/types";
 
 /** `focusableWhenDisabled` keeps focus on a button that just became inert, but
  * the base button only styles the native `disabled` attribute. */
 const disabledStyle =
   "data-disabled:pointer-events-none data-disabled:opacity-50";
-
-/** Label chips beside the name; the record column shows them all. */
-const MAX_LABELS = 2;
 
 export function ThreadHeader({
   organizationId,
@@ -46,12 +57,14 @@ export function ThreadHeader({
   currentUserId,
   backHref,
   busy,
+  isQuiet = false,
   titleRef,
   panelOpen,
   onTogglePanel,
   onOpenSheet,
   onAction,
   onAssignMe,
+  onReply,
 }: {
   organizationId: string;
   canManage: boolean;
@@ -59,27 +72,23 @@ export function ThreadHeader({
   panelOpen: boolean;
   onTogglePanel: () => void;
   onOpenSheet: () => void;
-  conversation: ConversationSummary;
+  conversation: ConversationDetail;
   currentUserId: string | undefined;
   backHref: string;
   busy: boolean;
+  /** The filled button is elsewhere now: a draft is ready to send. */
+  isQuiet?: boolean;
   titleRef: React.Ref<HTMLHeadingElement>;
   onAction: (action: HandoffAction) => void;
   onAssignMe: () => void;
+  /** Moves the focus to the reply box; false when no reply is possible. */
+  onReply: () => boolean;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const actions = actionsFor(conversation.status, conversation.channel);
   const name = contactLabel(conversation, t("inbox.guest"));
   const assignedToMe =
     !!currentUserId && conversation.assignee?.id === currentUserId;
-  const assigneeName =
-    conversation.assignee?.name ?? conversation.assignee?.email;
-  const isHandledByMember =
-    conversation.status === "human_handling" && !!conversation.assignee?.id;
-  const assignee = conversation.assignee?.id
-    ? t("inbox.assignedTo", { name: assigneeName })
-    : t("inbox.unassigned");
-
   const layout = threadActionLayout(actions, assignedToMe);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const groupRef = useRef<HTMLDivElement>(null);
@@ -103,19 +112,24 @@ export function ThreadHeader({
     restoreFocus.current = true;
     run();
   };
+  const [handingBack, setHandingBack] = useState(false);
+  const giveBack = () => runAction(() => onAction("resume-ai"));
   const actionItems: Record<
     ThreadAction,
     { label: string; icon: React.ReactNode; run: () => void }
   > = {
     takeover: {
       label: t("inbox.actions.takeover"),
-      icon: <Icons.Headset aria-hidden />,
+      icon: <Icons.UserCheck aria-hidden />,
       run: () => runAction(() => onAction("takeover")),
     },
     "resume-ai": {
       label: t("inbox.actions.resumeAi"),
-      icon: <Icons.Bot aria-hidden />,
-      run: () => runAction(() => onAction("resume-ai")),
+      icon: <Icons.Undo2 aria-hidden className="rtl:-scale-x-100" />,
+      // The agent would never answer an open message: ask first (#1254).
+      run: conversation.lastMessageUnanswered
+        ? () => setHandingBack(true)
+        : giveBack,
     },
     resolve: {
       label: t("inbox.actions.resolve"),
@@ -124,12 +138,12 @@ export function ThreadHeader({
     },
     reopen: {
       label: t("inbox.actions.reopen"),
-      icon: <Icons.Undo2 aria-hidden />,
+      icon: <Icons.RotateCcw aria-hidden />,
       run: () => runAction(() => onAction("reopen")),
     },
     "assign-me": {
       label: t("inbox.actions.assignMe"),
-      icon: <Icons.UserCheck aria-hidden />,
+      icon: <Icons.UserRound aria-hidden />,
       run: () => runAction(onAssignMe),
     },
   };
@@ -138,107 +152,116 @@ export function ThreadHeader({
   // closed and given the focus back to its button, so it returns there too.
   const menuRef = useRef<HTMLButtonElement>(null);
   const afterMenu = useRef<(() => void) | null>(null);
+  const runFromMenu = (key: ThreadAction) => {
+    if (key === "resume-ai") afterMenu.current = actionItems[key].run;
+    else actionItems[key].run();
+  };
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [savingCase, setSavingCase] = useState(false);
   const now = useNow();
-  const waitingTime = conversation.waitingSince ? (
-    <time dateTime={conversation.waitingSince}>
-      {formatRelativeTime(
-        conversation.waitingSince,
-        i18n.language,
-        now,
-        "narrow",
-      )}
-    </time>
-  ) : null;
+  const sentence = statusSentence(conversation, currentUserId);
+  const assignee = isolate(
+    conversation.assignee?.name ?? conversation.assignee?.email ?? "",
+  );
+  // What the short word of the state does not say.
+  const statusWords: Partial<Record<StatusSentence, React.ReactNode>> = {
+    ai: t("inbox.status.ai"),
+    mine: (
+      <ShortWhenNarrow short={t("inbox.status.withYou")}>
+        {t("inbox.status.mine")}
+      </ShortWhenNarrow>
+    ),
+    // Isolated, so a name in the other script keeps its place.
+    other: (
+      <ShortWhenNarrow short={t("inbox.status.with", { name: assignee })}>
+        {t("inbox.status.other", { name: assignee })}
+      </ShortWhenNarrow>
+    ),
+    waiting: (
+      <ShortWhenNarrow
+        short={
+          // The list's word, down to the smallest phones.
+          <>
+            <span className="@max-[10.5rem]:hidden">
+              {t("inbox.handling.waitingShort")}
+            </span>
+            <span className="@[10.5rem]:hidden">
+              {t("inbox.status.waiting")}
+            </span>
+          </>
+        }
+      >
+        {t("inbox.handling.waiting")}
+      </ShortWhenNarrow>
+    ),
+  };
+  const slaState = conversation.sla?.current?.state;
 
   return (
     <ThreadBar backHref={backHref}>
       {/* The name keeps some width; larger text moves the actions below it. */}
-      <div className="flex min-w-0 flex-1 basis-20 flex-col">
-        {/* On a phone the waiting time goes below the name when both do not fit (#1183). */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 lg:flex-nowrap">
-          <h2
-            ref={titleRef}
-            tabIndex={-1}
-            dir="auto"
-            className="type-title max-w-max min-w-0 grow basis-25 truncate outline-none"
-          >
-            {name}
-          </h2>
-          {/* The record column lists and edits all labels. */}
-          {conversation.labels.slice(0, MAX_LABELS).map((label) => (
-            <LabelChip
-              key={label.id}
-              name={label.name}
-              color={label.color}
-              className="shrink-0 max-[90rem]:hidden"
-            />
-          ))}
-          {/* Beside the name, so the waiting state has a line of its own. */}
-          {waitingTime ? (
-            <span className="text-warning shrink-0 text-xs font-semibold whitespace-nowrap min-[90rem]:hidden">
-              {waitingTime}
-            </span>
-          ) : null}
-        </div>
-        <div className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
+      <div className="@container flex min-w-0 flex-1 basis-16 flex-col">
+        <h2
+          ref={titleRef}
+          tabIndex={-1}
+          dir="auto"
+          title={name}
+          className={cn(
+            ONE_LINE,
+            "type-title max-w-full self-start outline-none",
+          )}
+        >
+          {name}
+        </h2>
+        <div className="flex min-w-0 items-center gap-2 text-xs whitespace-nowrap">
           <HandlingStatus
             status={conversation.status}
-            className={cn(
-              "max-w-full shrink-0 text-xs",
-              // The words need the room of the icon.
-              conversation.waitingSince && "max-[90rem]:[&>svg]:hidden",
-            )}
+            className="max-w-full"
             detail={
-              !waitingTime && isHandledByMember ? (
-                <span dir="auto" className="truncate">
-                  {assigneeName}
-                </span>
+              conversation.waitingSince ? (
+                <time dateTime={conversation.waitingSince}>
+                  {formatRelativeTime(
+                    conversation.waitingSince,
+                    i18n.language,
+                    now,
+                    "narrow",
+                  )}
+                </time>
               ) : null
             }
           >
-            {waitingTime ? (
-              <>
-                <span className="max-[90rem]:hidden">
-                  {t("inbox.waitingSentence")} · {waitingTime}
-                </span>
-                <span className="min-[90rem]:hidden">
-                  {t("inbox.handling.waiting")}
-                </span>
-              </>
-            ) : undefined}
+            {statusWords[sentence]}
           </HandlingStatus>
-          {/* Also in the list row and the record column. */}
-          <span className="flex min-w-0 items-center gap-2 max-2xl:hidden">
-            {isHandledByMember ? null : (
-              <span dir="auto" className="truncate">
-                {assignee}
-              </span>
-            )}
-            <ChannelIcon channel={conversation.channel} />
-            <span dir="auto" className="truncate">
-              {conversation.agentName}
+          {/* Only when it asks for something; the record column has it too. */}
+          {slaState === "at_risk" || slaState === "breached" ? (
+            <span
+              className={cn(
+                "shrink-0 max-md:hidden",
+                panelOpen && "min-[90rem]:hidden",
+              )}
+            >
+              <SlaBadge sla={conversation.sla} />
             </span>
-            <SlaBadge sla={conversation.sla} />
-          </span>
+          ) : null}
         </div>
       </div>
-      {/* One primary action and, where they fit, two more. Everything else is
-          in the menu (#1058). */}
+      {/* One next step; everything else is in the menu (#1058). */}
       <div
         ref={groupRef}
         role="group"
         aria-label={t("inbox.actionsLabel")}
-        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 max-sm:gap-0 lg:gap-2"
+        className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 max-sm:gap-0"
       >
         {layout.primary ? (
           <Button
             ref={primaryRef}
             size="sm"
+            variant={
+              layout.primary === "takeover" && !isQuiet ? "default" : "outline"
+            }
             focusableWhenDisabled
             // On a phone the waiting state needs the room.
-            className={cn(disabledStyle, "max-sm:px-2.5")}
+            className={cn(disabledStyle, "max-sm:px-2 max-[25rem]:px-1.5")}
             disabled={busy}
             onClick={actionItems[layout.primary].run}
           >
@@ -248,27 +271,6 @@ export function ThreadHeader({
             {actionItems[layout.primary].label}
           </Button>
         ) : null}
-        {/* From 1280 px one more action fits beside the waiting state, from
-            1440 px two. */}
-        {layout.visible.map((key, index) => (
-          <Button
-            key={key}
-            size="sm"
-            variant="outline"
-            focusableWhenDisabled
-            className={cn(
-              disabledStyle,
-              index === 0 ? "max-xl:hidden" : "max-[90rem]:hidden",
-            )}
-            disabled={busy}
-            onClick={actionItems[key].run}
-          >
-            <span className="contents max-2xl:hidden">
-              {actionItems[key].icon}
-            </span>
-            {actionItems[key].label}
-          </Button>
-        ))}
         {/* Wide screens toggle the record column; narrower ones open a sheet,
             from the menu on a phone. */}
         <Button
@@ -313,27 +315,20 @@ export function ThreadHeader({
             }
           />
           <DropdownMenuContent align="end" className="w-60">
-            {layout.visible.map((key, index) => (
-              <DropdownMenuItem
-                key={key}
-                className={index === 0 ? "xl:hidden" : "min-[90rem]:hidden"}
-                disabled={busy}
-                onClick={actionItems[key].run}
-              >
-                {actionItems[key].icon}
-                {actionItems[key].label}
-              </DropdownMenuItem>
-            ))}
             {layout.overflow.map((key) => (
               <DropdownMenuItem
                 key={key}
                 disabled={busy}
-                onClick={actionItems[key].run}
+                onClick={() => runFromMenu(key)}
               >
                 {actionItems[key].icon}
                 {actionItems[key].label}
               </DropdownMenuItem>
             ))}
+            <FlagItems
+              organizationId={organizationId}
+              conversation={conversation}
+            />
             <DropdownMenuItem
               className="lg:hidden"
               onClick={() => (afterMenu.current = onOpenSheet)}
@@ -369,6 +364,14 @@ export function ThreadHeader({
         onOpenChange={setLabelsOpen}
         anchor={menuRef}
       />
+      <HandBackDialog
+        open={handingBack}
+        onOpenChange={setHandingBack}
+        onReply={() => {
+          if (!onReply()) primaryRef.current?.focus();
+        }}
+        onConfirm={giveBack}
+      />
       {savingCase ? (
         <SaveCaseDialog
           organizationId={organizationId}
@@ -378,6 +381,76 @@ export function ThreadHeader({
         />
       ) : null}
     </ThreadBar>
+  );
+}
+
+/** Fewer words where the header is narrow, so none of them is cut. */
+function ShortWhenNarrow({
+  short,
+  children,
+}: {
+  short: React.ReactNode;
+  children: string;
+}) {
+  return (
+    <>
+      <span className="@max-[17rem]:hidden">{children}</span>
+      <span className="@[17rem]:hidden">{short}</span>
+    </>
+  );
+}
+
+/** Pin and priority: the whole team sees them, and the list sorts by them. */
+function FlagItems({
+  organizationId,
+  conversation,
+}: {
+  organizationId: string;
+  conversation: Pick<ConversationSummary, "id" | "pinned" | "priority">;
+}) {
+  const { t } = useTranslation("dashboard");
+  const { flagConversation } = useInboxMutations(organizationId);
+  const target = { organizationId, conversationId: conversation.id };
+
+  return (
+    <>
+      <DropdownMenuItem
+        disabled={flagConversation.isPending}
+        onClick={() =>
+          flagConversation.mutate({ ...target, pinned: !conversation.pinned })
+        }
+      >
+        {conversation.pinned ? (
+          <Icons.PinOff aria-hidden />
+        ) : (
+          <Icons.Pin aria-hidden />
+        )}
+        {conversation.pinned ? t("inbox.unpin") : t("inbox.pin")}
+      </DropdownMenuItem>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger disabled={flagConversation.isPending}>
+          <Icons.Flag aria-hidden className="text-muted-foreground" />
+          {t("inbox.priority")}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-44">
+          <DropdownMenuRadioGroup
+            value={conversation.priority}
+            onValueChange={(next) => {
+              const priority = SLA_PRIORITIES.find((item) => item === next);
+              if (priority && priority !== conversation.priority) {
+                flagConversation.mutate({ ...target, priority });
+              }
+            }}
+          >
+            {SLA_PRIORITIES.map((priority) => (
+              <DropdownMenuRadioItem key={priority} value={priority}>
+                {t(`inbox.sla.priorities.${priority}`)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </>
   );
 }
 
@@ -399,7 +472,7 @@ export function ThreadBar({
   return (
     <header
       className={cn(
-        "flex min-h-16 shrink-0 flex-wrap items-center gap-1 border-b px-1 lg:gap-2 lg:px-5",
+        "flex min-h-16 shrink-0 flex-wrap items-center gap-1 border-b px-1 max-sm:gap-0.5 lg:gap-2 lg:px-5",
         className,
       )}
     >
@@ -408,7 +481,7 @@ export function ThreadBar({
         aria-label={t("inbox.back")}
         className={
           buttonVariants({ variant: "ghost", size: "icon-sm" }) +
-          " max-sm:-me-1 lg:hidden"
+          " max-sm:-ms-1 max-sm:-me-2 lg:hidden"
         }
       >
         <Icons.ArrowLeft aria-hidden className="rtl:-scale-x-100" />

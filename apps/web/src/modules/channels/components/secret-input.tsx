@@ -28,7 +28,7 @@ export function SecretInput({
   onChange: (value: string) => void;
   error?: string | undefined;
   saved?: boolean;
-  hint?: string;
+  hint?: React.ReactNode;
 }) {
   const { t } = useTranslation("dashboard");
   const [shown, setShown] = useState(false);
@@ -37,7 +37,7 @@ export function SecretInput({
   const note = saved ? t("channels.fields.savedHint") : hint;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
       <div className="relative">
         <Input
@@ -81,7 +81,10 @@ export function SecretInput({
         </Button>
       </div>
       {note ? (
-        <p id={hintId} className="text-muted-foreground text-xs">
+        <p
+          id={hintId}
+          className="text-muted-foreground text-xs rtl:leading-relaxed"
+        >
           {note}
         </p>
       ) : null}

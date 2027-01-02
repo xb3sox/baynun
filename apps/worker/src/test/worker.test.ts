@@ -46,6 +46,7 @@ import {
   runEmailOutboxLoop,
   runAiMarginAlertLoop,
   runHealthDigestLoop,
+  runTrialEndingLoop,
   runWinBackLoop,
   runAbandonedCartLoop,
   runWhatsAppOutboxTick,
@@ -1151,6 +1152,36 @@ describe("Win-back email loop (issue #585)", () => {
       maxIterations: 3,
       winBackIntervalMs: 1,
       winBack: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error("smtp down");
+        return { sent: calls === 1 ? 2 : 0, skipped: 1, failed: 0 };
+      },
+    });
+    expect(calls).toBe(3);
+    expect(sent).toBe(2);
+  });
+});
+
+describe("Trial-ending email loop (#1065)", () => {
+  it("is off when turned off, and by default in a workspace-scoped worker", async () => {
+    expect(
+      await runTrialEndingLoop({ trialEnding: null, maxIterations: 2 }),
+    ).toBe(0);
+    expect(
+      await runTrialEndingLoop({
+        workspaceId: `wrk_trial_${generateId()}`,
+        maxIterations: 2,
+        trialEndingIntervalMs: 1,
+      }),
+    ).toBe(0);
+  });
+
+  it("counts sent emails and keeps going after a failed pass", async () => {
+    let calls = 0;
+    const sent = await runTrialEndingLoop({
+      maxIterations: 3,
+      trialEndingIntervalMs: 1,
+      trialEnding: async () => {
         calls += 1;
         if (calls === 2) throw new Error("smtp down");
         return { sent: calls === 1 ? 2 : 0, skipped: 1, failed: 0 };

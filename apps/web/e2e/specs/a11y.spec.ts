@@ -31,6 +31,13 @@ for (const { locale, dir } of MATRIX_LOCALES) {
       test.describe(`${locale} ${theme} ${viewport.name}px`, () => {
         test.use({
           viewport: { width: viewport.width, height: viewport.height },
+          // WebKit stops refreshing a fade once it is off screen, so axe read
+          // the text at 77% of its colour. It is whole when scrolled to.
+          contextOptions: async ({ browserName }, use) => {
+            await use(
+              browserName === "webkit" ? { reducedMotion: "reduce" } : {},
+            );
+          },
         });
 
         test("public routes fit the viewport", async ({ page }, testInfo) => {
@@ -89,7 +96,7 @@ for (const { locale } of MATRIX_LOCALES) {
   }
 }
 
-const HERO_CTA = { ar: "اطلب دعوة للانضمام", en: "Request an invite" } as const;
+const HERO_CTA = { ar: "جربه على متجرك", en: "Try it on your shop" } as const;
 const MAX_TABS = 40;
 
 for (const { locale } of MATRIX_LOCALES) {
@@ -167,12 +174,15 @@ test.describe("mobile (375px)", () => {
       const trigger = page.locator("header [data-slot='sheet-trigger']");
       await expect(trigger).toBeVisible();
       // Where space is tight the header keeps one action, the invite; sign-in
-      // is in the sheet (#1057). English words are longer: there the opening's
-      // own button, on the first screen, does the job.
+      // is in the sheet (#1057). While the opening shows its own invite button,
+      // the header's one stays away; past the opening it is there.
       const invite = 'a[href$="#waitlist"]:visible';
-      const inHeader = locale === "en" ? 0 : 1;
-      await expect(page.locator(`header ${invite}`)).toHaveCount(inHeader);
+      await expect(page.locator(`header ${invite}`)).toHaveCount(0);
       await expect(page.locator(`main ${invite}`).first()).toBeInViewport();
+      await page.locator("#try").scrollIntoViewIfNeeded();
+      await expect(page.locator(`header ${invite}`)).toHaveCount(1);
+      await page.evaluate(() => window.scrollTo({ top: 0 }));
+      await expect(page.locator(`header ${invite}`)).toHaveCount(0);
       const signIn = page.locator('header a[href$="/auth/login"]');
       await expect(signIn).toBeHidden();
       await trigger.focus();
@@ -188,7 +198,7 @@ test.describe("mobile (375px)", () => {
       await expect(sheet).toHaveAccessibleName(/.+/);
       const links = navigation.getByRole("link");
       await expect(links).toHaveCount(4);
-      await expect(navigation.locator('a[href$="/pricing"]')).toBeVisible();
+      await expect(navigation.locator('a[href$="#pricing"]')).toBeVisible();
       for (const link of await links.all()) {
         // The sheet can be visible before the link reaches its full height.
         await expect

@@ -1,13 +1,12 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { Suspense } from "react";
 
-import { Skeleton } from "@workspace/ui-web/skeleton";
-
 import { firstPaint } from "~/lib/api/first-paint";
 import { api } from "~/lib/api/server";
 import { getOrganization } from "~/lib/auth/server";
 import { getMetadata } from "~/lib/metadata";
 import { getQueryClient } from "~/lib/query/server";
+import { AgentsSkeleton } from "~/modules/agents/components/agents-skeleton";
 import { AgentsView } from "~/modules/agents/components/agents-view";
 import { agents } from "~/modules/agents/lib/api";
 
@@ -22,7 +21,7 @@ export default function AgentsPage({
   params: Promise<{ organization: string }>;
 }) {
   return (
-    <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+    <Suspense fallback={<AgentsSkeleton />}>
       <AgentsList params={params} />
     </Suspense>
   );
@@ -30,7 +29,7 @@ export default function AgentsPage({
 
 /**
  * Reads the list and its stats on the server (#97), so the first paint has
- * the agent cards instead of a skeleton. On a failed read the client query
+ * the agents instead of a skeleton. On a failed read the client query
  * fetches them.
  */
 async function AgentsList({

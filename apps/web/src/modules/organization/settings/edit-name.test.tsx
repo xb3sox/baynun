@@ -4,6 +4,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnsavedChanges } from "~/modules/common/forms/unsaved";
+
 import { EditName } from "./edit-name";
 
 import type { Root } from "react-dom/client";
@@ -17,6 +19,14 @@ const member = vi.hoisted<{ state: MemberState }>(() => ({
   state: { activeMember: null, isMemberLoading: true },
 }));
 
+const update = vi.hoisted(() =>
+  vi.fn<() => Promise<object>>(() => Promise.resolve({})),
+);
+
+// Asks before leaving the page: needs the app router, which is not here.
+vi.mock("~/modules/common/forms/leave-guard", () => ({
+  LeaveGuard: () => null,
+}));
 vi.mock("../hooks/use-active-organization", () => ({
   useActiveOrganization: () => member.state,
 }));
@@ -36,7 +46,7 @@ vi.mock("~/modules/organization/lib/api", () => ({
         queryFn: () => ({ id, name: "Acme", slug: "acme" }),
       }),
     },
-    mutations: { update: { mutationFn: () => Promise.resolve({}) } },
+    mutations: { update: { mutationFn: update } },
   },
 }));
 vi.mock("@workspace/i18n", () => ({
@@ -64,13 +74,16 @@ describe("EditName permission state", () => {
 
   afterEach(async () => {
     await act(async () => root.unmount());
+    host.remove();
   });
 
   const render = () =>
     act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <EditName organizationId="org-1" />
+          <UnsavedChanges>
+            <EditName organizationId="org-1" />
+          </UnsavedChanges>
         </QueryClientProvider>,
       ),
     );
@@ -99,5 +112,64 @@ describe("EditName permission state", () => {
 
     expect(host.textContent).not.toContain(MISSING);
     expect(host.querySelector("input")?.disabled).toBe(false);
+  });
+
+  const button = (text: string) =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent === text);
+  const click = (text: string) =>
+    act(async () => {
+      button(text)?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  const type = (value: string) =>
+    act(async () => {
+      const input = host.querySelector("input");
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(input, value);
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const renderOwner = async () => {
+    member.state = { activeMember: { role: "owner" }, isMemberLoading: false };
+    document.body.append(host);
+    await render();
+  };
+
+  it("offers Save only while the name differs, and Discard brings it back", async () => {
+    await renderOwner();
+    expect(button("ui.saveChanges")).toBeUndefined();
+
+    await type("Acme Clinics");
+    expect(button("ui.saveChanges")).toBeDefined();
+
+    await click("ui.discard");
+    expect(host.querySelector("input")?.value).toBe("Acme");
+    expect(button("ui.saveChanges")).toBeUndefined();
+  });
+
+  it("keeps the bar and says why when the name is too short", async () => {
+    await renderOwner();
+    update.mockClear();
+    await type("A");
+    await click("ui.saveChanges");
+
+    expect(update).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("name.edit.length");
+    expect(button("ui.saveChanges")).toBeDefined();
+  });
+
+  it("keeps the text and the bar when saving fails, then saves", async () => {
+    await renderOwner();
+    update.mockRejectedValueOnce(new Error("offline"));
+    await type("Acme Clinics");
+    await click("ui.saveChanges");
+
+    expect(host.textContent).toContain("settings.saveError");
+    expect(host.querySelector("input")?.value).toBe("Acme Clinics");
+
+    await click("ui.saveChanges");
+    expect(host.textContent).not.toContain("settings.saveError");
+    expect(button("ui.saveChanges")).toBeUndefined();
   });
 });

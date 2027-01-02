@@ -52,6 +52,8 @@ export const getWaitlistResponseSchema = z.object({
   total: z.number(),
   confirmed: z.number(),
   launchPending: z.number(),
+  /** The launch email cannot be sent while this is on (#1141). */
+  isInviteOnly: z.boolean(),
 });
 
 export type GetWaitlistResponse = z.infer<typeof getWaitlistResponseSchema>;

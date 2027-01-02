@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { getTranslation } from "@workspace/i18n/server";
 
+import { unbroken } from "../../utils/personal";
 import { LifecycleEmail } from "../_components/lifecycle-email";
 
 import type {
@@ -22,7 +23,9 @@ export const ExportReady = async ({ url, expiresOn, locale }: Props) => {
       url={url}
       preview={t("lifecycleEmail.exportReady.preview")}
       heading={t("lifecycleEmail.exportReady.heading")}
-      body={t("lifecycleEmail.exportReady.body", { date: expiresOn })}
+      body={t("lifecycleEmail.exportReady.body", {
+        date: unbroken(expiresOn),
+      })}
       cta={t("lifecycleEmail.exportReady.cta")}
     />
   );

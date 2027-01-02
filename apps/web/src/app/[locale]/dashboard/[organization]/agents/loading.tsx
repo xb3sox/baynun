@@ -1,5 +1,5 @@
-import { SegmentLoading } from "~/modules/common/states/segment-loading";
+import { AgentsLoading } from "~/modules/agents/components/agents-skeleton";
 
 export default function Loading() {
-  return <SegmentLoading shape="agents" />;
+  return <AgentsLoading />;
 }

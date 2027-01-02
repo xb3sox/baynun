@@ -119,26 +119,11 @@ const queries = {
 };
 
 const mutations = {
-  getSlug: mutationOptions({
-    mutationKey: [KEY, "slug"],
-    mutationFn: (data: InferRequestType<typeof api.organizations.slug.$get>) =>
-      handle(api.organizations.slug.$get)(data),
-  }),
   setActive: mutationOptions({
     mutationKey: [KEY, "active"],
     mutationFn: (
       params: Parameters<typeof authClient.organization.setActive>[0],
     ) => authClient.organization.setActive(params),
-  }),
-  create: mutationOptions({
-    mutationKey: [KEY, "create"],
-    mutationFn: (
-      params: Parameters<typeof authClient.organization.create>[0],
-    ) =>
-      authClient.organization.create({
-        ...params,
-        fetchOptions: { throw: true },
-      }),
   }),
   update: mutationOptions({
     mutationKey: [KEY, "update"],

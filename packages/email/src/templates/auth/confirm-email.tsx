@@ -31,9 +31,8 @@ export const ConfirmEmail = async ({ url, locale }: Props) => {
       <Text>{t("account.email.confirm.email.body")}</Text>
 
       <Button href={url}>{t("account.email.confirm.email.cta")}</Button>
-      <CopyLink url={url} label={t("account.email.confirm.email.or")} />
-
       <Text muted>{t("account.email.confirm.email.disclaimer")}</Text>
+      <CopyLink url={url} label={t("account.email.confirm.email.or")} />
     </Layout>
   );
 };

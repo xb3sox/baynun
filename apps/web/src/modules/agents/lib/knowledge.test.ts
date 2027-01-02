@@ -23,7 +23,9 @@ import {
   parseAddParam,
   processingKey,
   sourceKind,
+  sourceOrigin,
   sourceStatus,
+  sourceTitle,
   summarizeKnowledge,
   STALE_PROCESSING_MS,
   toSyncSchedule,
@@ -96,6 +98,10 @@ describe("checkKnowledgeFile", () => {
   });
 });
 
+const origin = (type: string, integration?: string) =>
+  sourceOrigin({ type, metadata: integration ? { integration } : null });
+const title = (name: string, type: string) => sourceTitle({ name, type });
+
 describe("source status and kind", () => {
   it("maps API statuses to what the page shows", () => {
     expect(sourceStatus("ready")).toBe("ready");
@@ -110,6 +116,24 @@ describe("source status and kind", () => {
     expect(sourceKind("qa")).toBe("qa");
     expect(sourceKind("file")).toBe("file");
     expect(sourceKind("other")).toBe("text");
+  });
+
+  it("names the app a source came from", () => {
+    expect(origin("url")).toBe("url");
+    expect(origin("url", "salla")).toBe("salla");
+    expect(origin("url", "zid")).toBe("zid");
+    expect(origin("text", "notion")).toBe("notion");
+    expect(origin("file", "google_drive")).toBe("googleDrive");
+    expect(origin("file", "something-new")).toBe("file");
+  });
+
+  it("titles a website without its scheme, and nothing else", () => {
+    expect(title("https://example.com/", "url")).toBe("example.com");
+    expect(title("HTTP://example.com/ar/help", "url")).toBe(
+      "example.com/ar/help",
+    );
+    expect(title("https://example.com/", "text")).toBe("https://example.com/");
+    expect(title("menu.pdf", "file")).toBe("menu.pdf");
   });
 });
 
@@ -286,6 +310,11 @@ describe("formatBytes", () => {
     expect(formatBytes(23, "en")).toMatch(/^23\s*byte$/);
     expect(formatBytes(2048, "en")).toMatch(/^2\s*kB$/);
     expect(formatBytes(5 * 1024 * 1024, "en")).toMatch(/5\s*MB/);
+  });
+
+  it("writes the unit out in Arabic", () => {
+    expect(formatBytes(2048, "ar")).toMatch(/^2\s*كيلوبايت$/);
+    expect(formatBytes(5 * 1024 * 1024, "ar")).toMatch(/^5\s*ميغابايت$/);
   });
 });
 

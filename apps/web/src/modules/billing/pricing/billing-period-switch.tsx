@@ -2,6 +2,8 @@
 
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 
+import styles from "./pricing.module.css";
+
 import type { Currency } from "@workspace/billing";
 import type { ReactNode } from "react";
 
@@ -24,12 +26,14 @@ interface BillingPeriodSwitchProps {
   readonly label: string;
   readonly monthly: string;
   readonly yearly: string;
-  /** Server-rendered cards: they read the period from `data-period`. */
+  /** The page's title, which the switches stand beside. */
+  readonly head: ReactNode;
+  /** Server-rendered plans: they read the period from `data-period`. */
   readonly children: ReactNode;
 }
 
 /**
- * Monthly / yearly switch for the pricing cards. Both prices are rendered on
+ * Monthly / yearly switch for the plans. Both prices are rendered on
  * the server. A shallow URL update switches the visible prices immediately
  * and keeps the period when sharing a link or changing currency or locale.
  */
@@ -38,6 +42,7 @@ export const BillingPeriodSwitch = ({
   label,
   monthly,
   yearly,
+  head,
   children,
 }: BillingPeriodSwitchProps) => {
   const [period, setPeriod] = useQueryState(
@@ -52,42 +57,38 @@ export const BillingPeriodSwitch = ({
   ] as const;
 
   return (
-    <div data-period={period} className="group/period">
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8 sm:gap-5">
-        {currency && (
-          <nav aria-label={currency.label} className={switchStyle}>
-            {Object.entries(currency.names).map(([code, name]) => (
-              <a
-                key={code}
-                href={`?currency=${code}${period === BillingPeriod.YEAR ? "&period=year" : ""}`}
-                aria-current={code === currency.current ? "true" : undefined}
-                className={optionStyle}
+    <div data-period={period}>
+      <div className={styles.top}>
+        {head}
+        <div className={styles.switches}>
+          <div role="group" aria-label={label} className={styles.switch}>
+            {options.map(({ value, text }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={period === value}
+                onClick={() => void setPeriod(value)}
               >
-                {name}
-              </a>
+                {text}
+              </button>
             ))}
-          </nav>
-        )}
-        <div role="group" aria-label={label} className={switchStyle}>
-          {options.map(({ value, text }) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={period === value}
-              onClick={() => void setPeriod(value)}
-              className={optionStyle}
-            >
-              {text}
-            </button>
-          ))}
+          </div>
+          {currency && (
+            <nav aria-label={currency.label} className={styles.switch}>
+              {Object.entries(currency.names).map(([code, name]) => (
+                <a
+                  key={code}
+                  href={`?currency=${code}${period === BillingPeriod.YEAR ? "&period=year" : ""}`}
+                  aria-current={code === currency.current ? "true" : undefined}
+                >
+                  {name}
+                </a>
+              ))}
+            </nav>
+          )}
         </div>
       </div>
       {children}
     </div>
   );
 };
-
-const switchStyle =
-  "bg-muted flex max-w-full items-stretch gap-1 rounded-full p-1";
-const optionStyle =
-  "text-muted-foreground aria-[current]:bg-background aria-[current]:text-foreground aria-pressed:bg-background aria-pressed:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center justify-center rounded-full px-3 text-center text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none aria-[current]:shadow-sm aria-pressed:shadow-sm sm:px-4";

@@ -1,29 +1,25 @@
 "use client";
 
-import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "#components/dropdown-menu";
 import { Icons } from "#components/icons";
 
 import type { DataTableFeatures } from "./data-table-features";
 import type { Column, RowData } from "@tanstack/react-table";
+import type * as React from "react";
 
 interface DataTableColumnHeaderProps<
   TData extends RowData,
   TValue = unknown,
-> extends React.ComponentProps<typeof DropdownMenuTrigger> {
+> extends React.ComponentProps<"button"> {
   column: Column<DataTableFeatures, TData, TValue>;
   title: string;
 }
 
+/**
+ * A column title. One that sorts is a button: first up, then down, then as it
+ * was. `DataTable` says the order to screen readers with `aria-sort`.
+ */
 export function DataTableColumnHeader<TData extends RowData, TValue = unknown>({
   column,
   title,
@@ -32,75 +28,35 @@ export function DataTableColumnHeader<TData extends RowData, TValue = unknown>({
 }: DataTableColumnHeaderProps<TData, TValue>) {
   "use no memo";
 
-  const { t } = useTranslation("common");
+  if (!column.getCanSort()) return <span className={className}>{title}</span>;
 
-  if (!column.getCanSort() && !column.getCanHide()) {
-    return <div className={cn(className)}>{title}</div>;
-  }
+  const sorted = column.getIsSorted();
+  const SortIcon =
+    sorted === "asc"
+      ? Icons.ChevronUp
+      : sorted === "desc"
+        ? Icons.ChevronDown
+        : Icons.ChevronsUpDown;
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className={cn(
-          "hover:bg-accent focus:ring-ring data-[state=open]:bg-accent [&_svg]:text-muted-foreground -ms-1.5 flex h-8 items-center gap-1.5 rounded-md px-2 py-1.5 focus:ring-1 focus:outline-none [&_svg]:size-4 [&_svg]:shrink-0",
-          className,
-        )}
-        {...props}
-      >
-        {title}
-        {column.getCanSort() &&
-          (column.getIsSorted() === "desc" ? (
-            <Icons.ChevronDown />
-          ) : column.getIsSorted() === "asc" ? (
-            <Icons.ChevronUp />
-          ) : (
-            <Icons.ChevronsUpDown />
-          ))}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-28 font-normal">
-        {column.getCanSort() && (
-          <>
-            <DropdownMenuCheckboxItem
-              className="[&_svg]:text-muted-foreground relative ps-2 pe-8 [&>span:first-child]:start-auto [&>span:first-child]:end-2"
-              checked={column.getIsSorted() === "asc"}
-              onClick={() => column.toggleSorting(false)}
-            >
-              <Icons.ChevronUp />
-              {t("asc")}
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              className="[&_svg]:text-muted-foreground relative ps-2 pe-8 [&>span:first-child]:start-auto [&>span:first-child]:end-2"
-              checked={column.getIsSorted() === "desc"}
-              onClick={() => column.toggleSorting(true)}
-            >
-              <Icons.ChevronDown />
-              {t("desc")}
-            </DropdownMenuCheckboxItem>
-            {column.getIsSorted() && (
-              <DropdownMenuItem
-                className="[&_svg]:text-muted-foreground ps-2"
-                onClick={() => column.clearSorting()}
-              >
-                <Icons.X />
-                {t("reset")}
-              </DropdownMenuItem>
-            )}
-          </>
-        )}
-        {column.getCanSort() && column.getCanHide() && (
-          <DropdownMenuSeparator />
-        )}
-        {column.getCanHide() && (
-          <DropdownMenuCheckboxItem
-            className="[&_svg]:text-muted-foreground relative ps-2 pe-8 [&>span:first-child]:start-auto [&>span:first-child]:end-2"
-            checked={!column.getIsVisible()}
-            onClick={() => column.toggleVisibility(false)}
-          >
-            <Icons.EyeOff />
-            {t("hide")}
-          </DropdownMenuCheckboxItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <button
+      type="button"
+      onClick={() => {
+        if (sorted === "desc") column.clearSorting();
+        else column.toggleSorting(sorted === "asc");
+      }}
+      className={cn(
+        "hover:text-foreground focus-visible:outline-ring -mx-1.5 inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-1.5 transition-colors outline-none focus-visible:outline-2 focus-visible:outline-solid max-md:min-h-11",
+        sorted && "text-foreground",
+        className,
+      )}
+      {...props}
+    >
+      {title}
+      <SortIcon
+        aria-hidden
+        className={cn("size-3.5", !sorted && "opacity-50")}
+      />
+    </button>
   );
 }

@@ -1,11 +1,13 @@
 import * as React from "react";
+import * as z from "zod";
 
 import { getTranslation } from "@workspace/i18n/server";
 import { getOrigin } from "@workspace/shared/utils";
 
-import { personal, withoutOverrides } from "../utils/personal";
+import { personal } from "../utils/personal";
+import { Facts } from "./_components/facts";
 import { Layout } from "./_components/layout/layout";
-import { Heading, Text } from "./_components/text";
+import { Heading, Message } from "./_components/text";
 
 import type { CommonEmailProps, EmailTemplate, EmailVariables } from "../types";
 
@@ -23,6 +25,8 @@ export const ContactForm = async ({
     locale,
     ns: ["common", "marketing"],
   });
+  // Only a plain address becomes a link; anything else stays text.
+  const address = z.email().safeParse(email).data;
 
   return (
     <Layout
@@ -31,19 +35,18 @@ export const ContactForm = async ({
       preview={personal(message)}
     >
       <Heading>{t("contact.email.body")}</Heading>
-      <Text className="my-1">
-        <strong>{t("common:name")}:</strong> {personal(name)}
-      </Text>
-      <Text className="my-1">
-        <strong>{t("common:email")}:</strong> {personal(email)}
-      </Text>
-      <Text className="mb-0">
-        <strong>{t("common:message")}:</strong>
-      </Text>
-      {/* The sender's own line breaks and direction. */}
-      <Text dir="auto" className="mt-1 whitespace-pre-line">
-        {withoutOverrides(message)}
-      </Text>
+      <Facts
+        locale={i18n.language}
+        items={[
+          { label: t("common:name"), value: personal(name) },
+          {
+            label: t("common:email"),
+            value: address ?? personal(email),
+            href: address && `mailto:${address}`,
+          },
+        ]}
+      />
+      <Message>{message}</Message>
     </Layout>
   );
 };

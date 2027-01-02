@@ -187,7 +187,8 @@ describe("Issue #1058: waiting customers first", () => {
 
 describe("Issue #1058: when the wait started", () => {
   const since = async (id: string) =>
-    (await getConversation(ORG, id)).waitingSince;
+    (await getConversation({ workspaceId: ORG, userId: "nobody" }, id))
+      .waitingSince;
 
   it("is the handoff, not the last message, and null when nobody waits", async () => {
     const waiting = await page({ status: "waiting", limit: 1 });

@@ -39,7 +39,6 @@ import {
   dbClockUtc,
   label,
   message,
-  notification,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
@@ -62,6 +61,7 @@ import {
   storeEscalationNotice,
   teammateWillReplyText,
 } from "../escalation/notice";
+import { lockChatAfterContact } from "../privacy/contact-links";
 import { extractConversationAnalysis } from "./extract";
 import { deriveConversationOutcome, lastReplyRefused } from "./outcome";
 import { analysisRuleValues, triageFromRules } from "./rules";
@@ -398,6 +398,9 @@ async function storeAnalysis(input: {
   handoffNotice: string | null;
 }): Promise<{ handedOff: boolean } | null> {
   return db.transaction(async (tx) => {
+    // The contact first (issue #1220): the reflection stored below points at
+    // it, and a contact merge locks it before its chats.
+    await lockChatAfterContact(tx, input);
     const [conv] = await tx
       .select({
         status: conversation.status,
@@ -411,8 +414,7 @@ async function storeAnalysis(input: {
           eq(conversation.workspaceId, input.workspaceId),
         ),
       )
-      .limit(1)
-      .for("no key update");
+      .limit(1);
     if (!conv) return null;
     const [previous] = await tx
       .select()
@@ -549,13 +551,6 @@ async function storeAnalysis(input: {
         input.workspaceId,
         notice,
       );
-      await tx.insert(notification).values({
-        workspaceId: input.workspaceId,
-        type: "escalation",
-        title: "A conversation needs a person",
-        body: `Reason: ${NEGATIVE_SENTIMENT_REASON}`,
-        resourceRef: input.conversationId,
-      });
     }
     return { handedOff: handsOff };
   });

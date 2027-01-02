@@ -12,6 +12,8 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { recordAuditEvent } from "../audit/service";
 import { transitionConversation } from "../escalation/handoff";
+import { lockChatAfterContact } from "../privacy/contact-links";
+import { alertAssignment } from "./alerts";
 import { autoAssignInTeam } from "./assignment";
 import { assertAssignableMember, assertTeam } from "./guards";
 
@@ -317,7 +319,10 @@ export async function createChildTicket(
 ): Promise<string> {
   const { workspaceId } = actor;
   return db.transaction(async (tx) => {
-    // Key share: a concurrent merge of the parent (FOR UPDATE) waits.
+    // The contact, then the parent (issue #1220): the ticket points at both,
+    // and a merge or an erase of the contact locks them in that order. Holds
+    // off a merge of the parent into another conversation too.
+    await lockChatAfterContact(tx, { workspaceId, conversationId: parentId });
     const [parent] = await tx
       .select({
         id: conversation.id,
@@ -336,8 +341,7 @@ export async function createChildTicket(
           eq(conversation.workspaceId, workspaceId),
         ),
       )
-      .limit(1)
-      .for("key share");
+      .limit(1);
     if (!parent) throw notFound();
     if (parent.parentConversationId) {
       throw refused(
@@ -418,12 +422,22 @@ export async function createChildTicket(
         tx,
       );
     }
-    if (teamId && !input.assigneeId) {
-      await autoAssignInTeam(tx, {
+    const assigneeId =
+      input.assigneeId ??
+      (teamId
+        ? await autoAssignInTeam(tx, {
+            workspaceId,
+            conversationId: child.id,
+            teamId,
+            actor: { type: "user", id: actor.userId },
+          })
+        : null);
+    if (assigneeId) {
+      await alertAssignment(tx, {
         workspaceId,
         conversationId: child.id,
-        teamId,
-        actor: { type: "user", id: actor.userId },
+        assigneeId,
+        actorId: actor.userId,
       });
     }
     return child.id;

@@ -5,7 +5,10 @@ import type { EmailVariables } from "../types";
 const APP = "https://app.baynun.example";
 const URL = `${APP}/dashboard`;
 
-/** Sample variables for every template: the brand test and previews. */
+/**
+ * Sample variables for every template, written as its sender writes them: the
+ * brand test and previews. The scores and their reasons add up to 100.
+ */
 export const fixtures: EmailVariables = {
   [EmailTemplate.RESET_PASSWORD]: { url: `${APP}/api/auth/reset?token=abc` },
   [EmailTemplate.MAGIC_LINK]: { url: `${APP}/api/auth/magic-link?token=abc` },
@@ -21,6 +24,7 @@ export const fixtures: EmailVariables = {
   [EmailTemplate.ORGANIZATION_INVITATION]: {
     url: `${APP}/auth/join?invitationId=abc`,
     inviter: "سارة",
+    inviterEmail: "sara@reef.example",
     organization: "Al Reef Store",
   },
   [EmailTemplate.CONTACT_FORM]: {
@@ -30,7 +34,12 @@ export const fixtures: EmailVariables = {
     message: "هل يعمل الوكيل على موقعي؟\nShop: reef.example",
   },
   [EmailTemplate.APPOINTMENT_NOTICE]: {
-    body: "Your appointment is confirmed for 3 January 2030, 1:30 AM.",
+    body: "Your appointment is confirmed for Thursday, 3 January 2030 at 1:30 pm (Riyadh time).",
+  },
+  [EmailTemplate.VISITOR_REPLY]: {
+    store: "Al Reef Store",
+    message: "نعم، المقاس متوفر.\nWe ship it tomorrow.",
+    unsubscribeUrl: `${APP}/api/escalation/unsubscribe/abc?token=def`,
   },
   [EmailTemplate.AI_MARGIN_ALERT]: {
     url: `${APP}/admin/margins`,
@@ -56,13 +65,55 @@ export const fixtures: EmailVariables = {
     workspaces: [
       {
         name: "Al Reef Store",
-        score: 15,
+        score: 25,
         reasons: [
+          {
+            signal: "activation",
+            reason: "notActivated",
+            points: 20,
+            values: {},
+          },
+          {
+            signal: "conversations",
+            reason: "none",
+            points: 20,
+            values: { count: 0, previous: 0 },
+          },
           {
             signal: "payments",
             reason: "failed",
             points: 20,
             values: { count: 1 },
+          },
+          {
+            signal: "ownerLogin",
+            reason: "idleLong",
+            points: 15,
+            values: { days: 41 },
+          },
+        ],
+      },
+      {
+        name: "متجر نور",
+        score: 70,
+        reasons: [
+          {
+            signal: "handover",
+            reason: "high",
+            points: 15,
+            values: { percent: 60, count: 12, total: 20 },
+          },
+          {
+            signal: "conversations",
+            reason: "dropped",
+            points: 10,
+            values: { count: 20, previous: 52 },
+          },
+          {
+            signal: "quota",
+            reason: "near",
+            points: 5,
+            values: { percent: 86, used: 86, limit: 100 },
           },
         ],
       },
@@ -72,13 +123,13 @@ export const fixtures: EmailVariables = {
   [EmailTemplate.WAITLIST_INVITE]: { url: URL, unsubscribeUrl: `${URL}/out` },
   [EmailTemplate.WAITLIST_LAUNCH]: { url: URL, unsubscribeUrl: `${URL}/out` },
   [EmailTemplate.WELCOME]: { url: URL },
-  [EmailTemplate.TRIAL_ENDING]: { url: URL, endsOn: "12/01/2030" },
+  [EmailTemplate.TRIAL_ENDING]: { url: URL, endsOn: "12 January 2027" },
   [EmailTemplate.QUOTA_WARNING]: {
     url: URL,
     kind: "conversations",
     used: "400",
     limit: "500",
-    resetsOn: "01/01/2027",
+    resetsOn: "1 January 2027",
     hasHigherPlan: true,
   },
   [EmailTemplate.QUOTA_REACHED]: {
@@ -86,46 +137,50 @@ export const fixtures: EmailVariables = {
     kind: "conversations",
     used: "500",
     limit: "500",
-    resetsOn: "01/01/2027",
+    resetsOn: "1 January 2027",
     hasHigherPlan: true,
   },
   [EmailTemplate.HANDOFF_WAITING]: { url: URL, agent: "Al Reef Store" },
-  [EmailTemplate.PAYMENT_FAILED]: { url: URL, amount: "SAR 449", plan: "Pro" },
+  [EmailTemplate.PAYMENT_FAILED]: {
+    url: URL,
+    amount: "449.00 SAR",
+    plan: "Pro",
+  },
   [EmailTemplate.PAYMENT_RECEIPT]: {
     url: URL,
-    amount: "SAR 449",
+    amount: "449.00 SAR",
     plan: "Pro",
-    paidOn: "05/12/2026",
+    paidOn: "5 December 2026",
   },
   [EmailTemplate.PRICE_CHANGE]: {
     url: URL,
-    previousAmount: "SAR 89.00",
-    amount: "SAR 99.00",
-    renewsOn: "05/01/2027",
+    previousAmount: "89.00 SAR",
+    amount: "99.00 SAR",
+    renewsOn: "5 January 2027",
   },
   [EmailTemplate.RENEWAL_NOTICE]: {
     url: URL,
-    amount: "SAR 1,713.50",
-    renewsOn: "05/01/2027",
+    amount: "1,713.50 SAR",
+    renewsOn: "5 January 2027",
   },
   [EmailTemplate.RENEWAL_OVERDUE]: {
     url: URL,
-    amount: "SAR 99.00",
-    downgradesOn: "12/01/2027",
+    amount: "99.00 SAR",
+    downgradesOn: "12 January 2027",
     stage: "first",
   },
   [EmailTemplate.PLAN_DOWNGRADED]: { url: URL },
-  [EmailTemplate.EXPORT_READY]: { url: URL, expiresOn: "12/12/2026" },
+  [EmailTemplate.EXPORT_READY]: { url: URL, expiresOn: "12 December 2026" },
   [EmailTemplate.SECURITY_ALERT]: {
     url: URL,
     device: "Chrome on macOS",
-    time: "05/12/2026 10:00",
+    time: "5 December 2026, 10:00",
   },
   [EmailTemplate.WEEKLY_REPORT]: {
     url: URL,
     settingsUrl: `${URL}/settings`,
     workspace: "Al Reef Store",
-    period: "29/11/2026 - 05/12/2026",
+    period: "29 November - 5 December 2026",
     conversations: "128",
     previousConversations: "97",
     resolutionRate: "82%",

@@ -47,8 +47,14 @@ describe("landing FAQ", () => {
     expect(CLAIMS.some((claim) => claim.test(sentence))).toBe(true);
   });
 
-  it("asks the four approved questions, in order (BRAND, #1057)", () => {
-    expect(FAQ_ITEMS).toEqual(["handoff", "booking", "wrong", "whatsapp"]);
+  it("asks the five approved questions, in order (BRAND §1.2)", () => {
+    expect(FAQ_ITEMS).toEqual([
+      "whatsapp",
+      "dialect",
+      "install",
+      "wrong",
+      "booking",
+    ]);
   });
 
   it("whatsapp answer follows whatsappLive", () => {

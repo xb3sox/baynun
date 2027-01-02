@@ -2,6 +2,7 @@ import { generateText } from "ai";
 
 import { logger } from "@workspace/shared/logger";
 
+import { reportModelFailure } from "../ai/outage";
 import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
 import { screenRetrievedChunks } from "./injection-guard";
 import { calculateModelCostUsd, estimateTokens } from "./model-gateway";
@@ -196,7 +197,7 @@ function isAddressLike(token: string): boolean {
   return /[@/]|\.\w/.test(token);
 }
 
-function isArabizi(text: string): boolean {
+export function isArabizi(text: string): boolean {
   if (ARABIC_LETTER.test(text)) return false;
   const words = wordsOf(text.toLowerCase());
   const digitWords = words.filter(
@@ -416,9 +417,11 @@ export async function rewriteFirstTurnQuery(input: {
         res.usage.inputTokens ?? estimateTokens(`${REWRITE_SYSTEM}\n${prompt}`),
       completionTokens: res.usage.outputTokens ?? estimateTokens(res.text),
     };
-  } catch {
+  } catch (error) {
     // Timed out or failed: the original query; the prompt may be billed.
     usageStatus = timeout.aborted ? "aborted" : "errored";
+    // Not waited for: the turn goes on. Its short time limit is no outage.
+    if (!timeout.aborted) void reportModelFailure(error, { model });
     result = {
       queries: [query],
       status: usageStatus,
@@ -741,7 +744,7 @@ const MIN_TOPIC_WORDS = 2;
  * they do not say what a follow-up is about, so they never count as its
  * topic. "How long does recovery take?" names one topic word: rewritten.
  */
-const NON_TOPIC_WORDS = new Set([
+export const NON_TOPIC_WORDS = new Set([
   // English function words.
   "a",
   "an",

@@ -1,3 +1,4 @@
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -20,17 +21,14 @@ import { claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { authClient } from "~/lib/auth/client";
-import {
-  getMemberByUserId,
-  getOrganization,
-  getSession,
-} from "~/lib/auth/server";
+import { getOrganization } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { InvoicesList } from "~/modules/billing/invoices/invoices-list";
 import { getRequestCurrency } from "~/modules/billing/pricing/currency";
 import { getPricingPlans } from "~/modules/billing/pricing/plans";
 import { BillingEmpty } from "~/modules/billing/settings/billing-empty";
+import { BillingLoading } from "~/modules/billing/settings/billing-loading";
 import { OrdersList } from "~/modules/billing/settings/orders/list/orders-list";
 import { PlanPicker } from "~/modules/billing/settings/plan-picker";
 import { getPlanPickerState } from "~/modules/billing/settings/plan-picker-state";
@@ -43,7 +41,8 @@ import {
   UsageUnavailable,
 } from "~/modules/billing/settings/usage-meters";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
-import { SegmentLoading } from "~/modules/common/states/segment-loading";
+import { getSettingsAccess } from "~/modules/organization/lib/settings-access";
+import { TwoFactorBlockNotice } from "~/modules/organization/settings/edit-two-factor-policy";
 
 export const generateMetadata = getMetadata({
   title: "organization:billing.title",
@@ -58,21 +57,17 @@ export default async function BillingPage({
   const { organization } = await params;
   const activeOrganization = await getOrganization({ slug: organization });
   const { t } = await getTranslation({ ns: "organization" });
-  const session = await getSession();
-
   if (!activeOrganization) {
     return notFound();
   }
 
-  const member = await getMemberByUserId({
-    organizationId: activeOrganization.id,
-    userId: session?.user?.id ?? "",
-  });
+  const access = await getSettingsAccess(activeOrganization.id);
+  const role = toMemberRole(access.role);
   const canRead = authClient.organization.checkRolePermission({
     permissions: {
       billing: ["read"],
     },
-    role: toMemberRole(member?.role),
+    role,
   });
 
   if (!canRead) {
@@ -85,24 +80,39 @@ export default async function BillingPage({
     permissions: {
       billing: ["create"],
     },
-    role: toMemberRole(member?.role),
+    role,
+  });
+
+  // Opening the billing portal and cancelling: owners only.
+  const canChange = authClient.organization.checkRolePermission({
+    permissions: {
+      billing: ["update", "delete"],
+    },
+    role,
   });
 
   // The heading paints at once; the billing reads stream in below it (#97).
   return (
-    <>
+    <HydrationBoundary state={dehydrate(access.queryClient)}>
       <SettingsHeading
         title={t("billing.title")}
         description={t("billing.description")}
       />
-      <Suspense fallback={<SegmentLoading shape="settings" />}>
-        <BillingSections
-          organizationId={activeOrganization.id}
-          organizationSlug={organization}
-          canManage={canManage}
-        />
-      </Suspense>
-    </>
+      {access.isBlocked ? (
+        <TwoFactorBlockNotice organizationId={activeOrganization.id} />
+      ) : (
+        <div className="flex w-full max-w-218 min-w-0 flex-col gap-6 pt-2">
+          <Suspense fallback={<BillingLoading hasPlans={canManage} />}>
+            <BillingSections
+              organizationId={activeOrganization.id}
+              organizationSlug={organization}
+              canManage={canManage}
+              canChange={canChange}
+            />
+          </Suspense>
+        </div>
+      )}
+    </HydrationBoundary>
   );
 }
 
@@ -110,11 +120,14 @@ async function BillingSections({
   organizationId,
   organizationSlug,
   canManage,
+  canChange,
 }: {
   organizationId: string;
   organizationSlug: string;
   canManage: boolean;
+  canChange: boolean;
 }) {
+  const { t } = await getTranslation({ ns: "billing" });
   const [summary, entitlements] = await Promise.all([
     handle(api.billing.summary.$get, {
       schema: getBillingSummaryResponseSchema,
@@ -212,7 +225,10 @@ async function BillingSections({
   ) {
     return (
       <>
-        <BillingEmpty workspace={entitlements} />
+        <BillingEmpty
+          workspace={entitlements}
+          note={canManage ? undefined : t("settings.access.choose")}
+        />
         {usageMeters}
         {planPicker}
         {topUpPacks}
@@ -227,19 +243,23 @@ async function BillingSections({
       <SubscriptionsList
         referenceId={organizationId}
         referenceType={BillingReference.ORGANIZATION}
+        canManage={canChange}
       />
-      {planPicker}
       {usageMeters ?? <UsageUnavailable />}
+      {invoicesList}
+      {planPicker}
       {topUpPacks}
       <OrdersList
         referenceId={organizationId}
         referenceType={BillingReference.ORGANIZATION}
+        canManage={canChange}
       />
-      <BillingInfo
-        referenceId={organizationId}
-        referenceType={BillingReference.ORGANIZATION}
-      />
-      {invoicesList}
+      {canChange ? (
+        <BillingInfo
+          referenceId={organizationId}
+          referenceType={BillingReference.ORGANIZATION}
+        />
+      ) : null}
     </>
   );
 }

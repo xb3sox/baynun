@@ -1,14 +1,18 @@
 import { parseAsArrayOf, parseAsInteger, parseAsString } from "nuqs/server";
 import { createSearchParamsCache } from "nuqs/server";
+import { Suspense } from "react";
 
 import { getCustomersResponseSchema } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
 import { pickBy } from "@workspace/shared/utils";
+import { TableSkeleton } from "@workspace/ui-web/table-skeleton";
 
 import { api } from "~/lib/api/server";
+import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { CustomersDataTable } from "~/modules/admin/customers/data-table/customers-data-table";
 import { getSortingStateParser } from "~/modules/common/hooks/use-data-table/common";
+import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 
 export const generateMetadata = getMetadata({
   title: "admin:customers.header.title",
@@ -46,5 +50,23 @@ export default async function CustomersPage(props: {
     },
   });
 
-  return <CustomersDataTable promise={promise} perPage={perPage} />;
+  const { t } = await getTranslation({ ns: ["common", "admin"] });
+
+  return (
+    <>
+      <PageHeader
+        title={t("admin:customers.header.title")}
+        description={t("admin:customers.header.description")}
+      />
+      <Suspense
+        fallback={
+          <div className="bg-card w-full overflow-hidden rounded-xl border">
+            <TableSkeleton rows={8} columns={5} label={t("common:loading")} />
+          </div>
+        }
+      >
+        <CustomersDataTable promise={promise} perPage={perPage} />
+      </Suspense>
+    </>
+  );
 }

@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
-import { and, asc, desc, eq, gt, lt, sql } from "@workspace/db";
+import { and, asc, desc, eq, gt, gte, lt, sql } from "@workspace/db";
 import { auditEvent, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { HttpStatusCode, NodeEnv } from "@workspace/shared/constants";
@@ -51,7 +51,19 @@ export interface RecordAuditEventInput {
   ipAddress?: string | null;
   userAgent?: string | null;
   diff?: Record<string, unknown> | null;
+  /**
+   * Baynun's staff did it (#1076): the workspace sees "Baynun support", also
+   * after the person leaves. `onBehalfOf` is the user whose account support
+   * was signed in to. Stored in the diff, and only from here.
+   */
+  support?: { onBehalfOf?: string };
 }
+
+const withSupportMark = ({ diff, support }: RecordAuditEventInput) => {
+  if (!diff && !support) return null;
+  const { isSupport: _mark, onBehalfOf: _user, ...details } = diff ?? {};
+  return support ? { ...details, isSupport: true, ...support } : details;
+};
 
 export interface AuditChainFailure {
   eventId: string;
@@ -77,6 +89,12 @@ export interface ListAuditEventsInput {
   limit?: number;
   action?: string;
   resourceType?: string;
+  /** A user: what the system did on their behalf is not theirs. */
+  actorId?: string;
+  /** Inclusive. */
+  from?: Date;
+  /** Exclusive. */
+  to?: Date;
   order?: "asc" | "desc";
   cursorSequence?: number;
 }
@@ -224,17 +242,7 @@ export async function acquireWorkspaceAuditLock(
   workspaceId: string,
   options: AuditLockOptions = {},
 ): Promise<void> {
-  const [gate] = options.holdsEraseGate
-    ? [{ isOpen: true }]
-    : await executor.execute<{ isOpen: boolean }>(
-        sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${eraseGateKey(workspaceId)}, 0)) AS "isOpen"`,
-      );
-  if (!gate?.isOpen) {
-    throw new HttpException(HttpStatusCode.CONFLICT, {
-      code: WORKSPACE_ERASING_CODE,
-      message: "The workspace is being erased",
-    });
-  }
+  if (!options.holdsEraseGate) await shareEraseGate(executor, workspaceId);
   const lockKey = `audit_chain:${workspaceId}`;
   await executor.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
@@ -263,6 +271,39 @@ export async function acquireWorkspaceEraseGate(
   await executor.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${eraseGateKey(workspaceId)}, 0))`,
   );
+}
+
+/**
+ * Takes the workspace's erase gate shared until the transaction ends, so an
+ * erase that starts later waits holding none of its rows. Never waits: false
+ * means an erase is running or queued. For a transaction that locks rows an
+ * erase deletes and then needs the organization row (deleting a chat keeps
+ * its usage, migration 0116): call it before the first row lock and leave
+ * the workspace alone on false (#1237).
+ */
+export async function tryShareEraseGate(
+  executor: AuditTx,
+  workspaceId: string,
+): Promise<boolean> {
+  const [gate] = await executor.execute<{ isOpen: boolean }>(
+    sql`SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${eraseGateKey(workspaceId)}, 0)) AS "isOpen"`,
+  );
+  return gate?.isOpen ?? false;
+}
+
+/**
+ * `tryShareEraseGate` for a write to one workspace: refuses with the 409 of
+ * an audited write while the workspace is being erased (#1265).
+ */
+export async function shareEraseGate(
+  executor: AuditTx,
+  workspaceId: string,
+): Promise<void> {
+  if (await tryShareEraseGate(executor, workspaceId)) return;
+  throw new HttpException(HttpStatusCode.CONFLICT, {
+    code: WORKSPACE_ERASING_CODE,
+    message: "The workspace is being erased",
+  });
 }
 
 function eraseGateKey(workspaceId: string): string {
@@ -339,10 +380,8 @@ async function insertChainedAuditEvent(
   const actorId = input.actorId ?? null;
   const ipAddress = input.ipAddress ?? null;
   const userAgent = input.userAgent ?? null;
-  const normalizedDiff =
-    input.diff === undefined || input.diff === null
-      ? null
-      : canonicalizeRecord(input.diff);
+  const diff = withSupportMark(input);
+  const normalizedDiff = diff && canonicalizeRecord(diff);
 
   const entryHash = computeAuditEntryHash({
     id,
@@ -830,6 +869,14 @@ export async function listWorkspaceAuditEvents(
   if (input.resourceType) {
     conditions.push(eq(auditEvent.resourceType, input.resourceType));
   }
+  if (input.actorId) {
+    conditions.push(
+      eq(auditEvent.actorType, "user"),
+      eq(auditEvent.actorId, input.actorId),
+    );
+  }
+  if (input.from) conditions.push(gte(auditEvent.createdAt, input.from));
+  if (input.to) conditions.push(lt(auditEvent.createdAt, input.to));
   if (input.cursorSequence !== undefined) {
     conditions.push(
       order === "asc"

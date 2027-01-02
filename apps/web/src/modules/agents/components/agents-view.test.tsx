@@ -11,6 +11,11 @@ const state = vi.hoisted(() => ({
   statsError: null as Error | null,
   statsRows: [] as StatsRow[],
   statsRefetch: vi.fn<() => void>(),
+  hasAgents: true,
+  listError: false,
+  mayCreate: false,
+  role: "member",
+  connections: undefined as readonly object[] | undefined,
 }));
 
 vi.mock("@workspace/i18n", () => ({
@@ -22,9 +27,13 @@ vi.mock("@workspace/i18n", () => ({
 vi.mock("~/modules/organization/hooks/use-active-organization", () => ({
   useActiveOrganization: () => ({
     activeOrganization: { id: "org_1", slug: "acme", name: "Acme" },
-    activeMember: { role: "member" },
+    activeMember: { role: state.role },
   }),
 }));
+vi.mock("~/modules/organization/hooks/use-permission", () => ({
+  usePermission: () => ({ allowed: state.mayCreate, isLoading: false }),
+}));
+vi.mock("next/navigation", () => ({ usePathname: () => "/agents" }));
 vi.mock("~/config/paths", () => ({
   pathsConfig: {
     dashboard: {
@@ -33,6 +42,8 @@ vi.mock("~/config/paths", () => ({
           new: "/agents/new",
           detail: (id: string) => `/agents/${id}`,
           knowledge: (id: string) => `/agents/${id}/knowledge`,
+          behaviour: (id: string) => `/agents/${id}/behaviour`,
+          deploy: (id: string) => `/agents/${id}/deploy`,
         },
       }),
     },
@@ -68,6 +79,8 @@ vi.mock("@tanstack/react-query", () => ({
   queryOptions: <T,>(options: T) => options,
   useQuery: ({ queryKey }: { queryKey: readonly string[] }) => {
     if (queryKey[0] === "agents") {
+      if (state.listError) return { isError: true, data: undefined };
+      if (!state.hasAgents) return { isError: false, data: { agents: [] } };
       return {
         isLoading: false,
         isError: false,
@@ -99,7 +112,11 @@ vi.mock("@tanstack/react-query", () => ({
             data: { days: 30, agents: state.statsRows },
           };
     }
-    return { isPending: false, isError: false, data: undefined };
+    return {
+      isPending: false,
+      isError: false,
+      data: state.connections && { connections: state.connections },
+    };
   },
 }));
 
@@ -120,6 +137,11 @@ describe("AgentsView activity (#128)", () => {
     state.statsError = null;
     state.statsRows = [];
     state.statsRefetch.mockReset();
+    state.hasAgents = true;
+    state.listError = false;
+    state.mayCreate = false;
+    state.role = "member";
+    state.connections = undefined;
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -141,7 +163,7 @@ describe("AgentsView activity (#128)", () => {
     expect(retry?.textContent).toBe("agents.retry");
     act(() => retry?.click());
     expect(state.statsRefetch).toHaveBeenCalledOnce();
-    // The card still says its own numbers are missing.
+    // The row still says its own numbers are missing.
     expect(host.textContent).toContain("agents.activityUnavailable");
   });
 
@@ -174,7 +196,53 @@ describe("AgentsView activity (#128)", () => {
     act(() => root.render(<AgentsView />));
     const volatile = host.querySelectorAll("[data-volatile]");
     expect(volatile).toHaveLength(1);
-    expect(volatile[0]?.tagName).toBe("DD");
+    // Block: as wide as its cell, and the date is all that the cell shows.
+    expect(volatile[0]?.classList.contains("block")).toBe(true);
     expect(volatile[0]?.querySelector("time")).not.toBeNull();
+  });
+
+  it("offers a new agent only to people who may create one", () => {
+    const button = () => host.querySelector('a[href="/agents/new"]');
+    act(() => root.render(<AgentsView />));
+    expect(button()).toBeNull();
+    state.mayCreate = true;
+    act(() => root.render(<AgentsView key="again" />));
+    expect(button()?.textContent).toBe("agents.newAgent");
+  });
+
+  it("tells a member who has no agents yet, without a dead button", () => {
+    state.hasAgents = false;
+    act(() => root.render(<AgentsView />));
+    expect(host.textContent).toContain("agents.emptyMember");
+    expect(host.querySelector('a[href="/agents/new"]')).toBeNull();
+  });
+
+  it("says the list did not load instead of saying it is empty", () => {
+    state.listError = true;
+    act(() => root.render(<AgentsView />));
+    expect(host.textContent).toContain("agents.loadError");
+    expect(host.textContent).not.toContain("agents.emptyTitle");
+  });
+
+  it("names WhatsApp only when its number really answers customers", () => {
+    const number = {
+      agentId: "agent_1",
+      status: "connected",
+      sandbox: false,
+      hasAccessToken: true,
+      hasAppSecret: true,
+    };
+    state.role = "owner";
+    state.connections = [
+      { ...number, sandbox: true },
+      { ...number, hasAppSecret: false },
+      { ...number, agentId: "agent_other" },
+    ];
+    act(() => root.render(<AgentsView />));
+    expect(host.textContent).toContain("agents.hostedChatChannel");
+    expect(host.textContent).not.toContain("channels.whatsapp.title");
+    state.connections = [number];
+    act(() => root.render(<AgentsView key="again" />));
+    expect(host.textContent).toContain("channels.whatsapp.title");
   });
 });

@@ -63,7 +63,8 @@ test("signed in on /ar: Arabic dashboard and inbox render right-to-left without 
   health.resetDocumentLoads();
   await page.locator("#password-login-form button[type='submit']").click();
 
-  await expect(page).toHaveURL(/\/ar\/dashboard\/?$/, { timeout: 15_000 });
+  // The only workspace of this person, or the list when there are more.
+  await expect(page).toHaveURL(/\/ar\/dashboard(\/|$)/, { timeout: 15_000 });
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("html")).toHaveAttribute("lang", "ar");
 

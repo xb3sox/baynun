@@ -30,9 +30,8 @@ for (const { name, width, height } of MATRIX_VIEWPORTS) {
         await page.goto(localized(routes.inbox.index, locale));
         await tabTo(
           page,
-          page.locator(
-            `a[href$="${routes.inbox.conversation(conversationId)}"]`,
-          ),
+          // The row in the list: "Open the longest wait" leads there too.
+          page.locator(`a[data-conversation-id="${conversationId}"]`),
           { fromStart: true },
         );
         await page.keyboard.press("Enter");

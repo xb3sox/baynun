@@ -31,7 +31,8 @@ export const SignInOtp = async ({ url, otp, locale }: Props) => {
 
       <code
         dir="ltr"
-        className="e-box border-border bg-muted my-6 block rounded-md border border-solid px-4 py-8 text-center font-mono text-3xl font-bold tracking-widest"
+        // 6 px more at the left, for the space after the last digit.
+        className="e-box bg-muted mb-4 block rounded-lg py-5 pr-4 pl-[22px] text-center font-mono text-[28px] leading-[36px] font-semibold tracking-[6px] whitespace-nowrap"
       >
         {otp}
       </code>

@@ -160,12 +160,12 @@ export function VerifyNumberPanel({
   return (
     <section
       aria-labelledby="voice-verify-title"
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      className="bg-card flex flex-col gap-4 rounded-xl border p-4 sm:p-5"
     >
       <div className="flex flex-col gap-1">
-        <h3 id="voice-verify-title" className="font-semibold">
+        <h2 id="voice-verify-title" className="text-base font-semibold">
           {t("channels.voice.verify.title")}
-        </h3>
+        </h2>
         <p className="font-medium tabular-nums">
           <bdi dir="ltr">{target.phoneNumber}</bdi>
         </p>
@@ -221,7 +221,7 @@ export function VerifyNumberPanel({
           </p>
         ) : null}
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={isBusy}>
+          <Button type="submit" disabled={isBusy}>
             {verify.isPending ? (
               <Spinner aria-hidden="true" />
             ) : (
@@ -231,7 +231,6 @@ export function VerifyNumberPanel({
           </Button>
           <Button
             type="button"
-            size="sm"
             variant="outline"
             disabled={isBusy || secondsLeft > 0}
             onClick={requestCode}
@@ -241,7 +240,7 @@ export function VerifyNumberPanel({
               ? t("channels.voice.verify.resendIn", { seconds: secondsLeft })
               : t("channels.voice.verify.resend")}
           </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={onClose}>
             {t("channels.voice.verify.close")}
           </Button>
         </div>

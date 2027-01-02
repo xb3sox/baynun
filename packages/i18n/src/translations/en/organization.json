@@ -1,9 +1,9 @@
 {
   "create": {
-    "title": "Create organization",
-    "description": "Create a new organization to manage your team and projects.",
-    "cta": "Create organization",
-    "info": "Your organization name should be unique and descriptive."
+    "title": "New workspace",
+    "description": "For another business, with its own agents and team.",
+    "cta": "Create workspace",
+    "name": "Business name"
   },
   "agreement": {
     "title": "Review the beta agreement",
@@ -12,136 +12,184 @@
     "later": "Later"
   },
   "join": {
-    "title": "Join organization",
-    "description": "Join an organization to collaborate with your team, manage projects efficiently, and access shared resources."
+    "title": "Join a workspace",
+    "description": "Join your team's workspace on Baynun."
   },
   "settings": {
     "title": "Settings",
     "header": {
       "title": "Workspace settings",
       "description": "Your workspace name, logo, time zone and security."
-    }
+    },
+    "details": {
+      "title": "Name and logo"
+    },
+    "loadError": "This setting didn't load",
+    "saveError": "This change wasn't saved. Try again."
   },
   "invitations": {
     "title": "Invitations",
     "disclaimer": {
-      "title": "You have been invited to join an organization",
-      "description": "Sign in or create an account to accept the invitation and join the organization."
+      "title": "You’re invited to a workspace",
+      "description": "Use the email that received the invitation."
     },
     "resend": {
-      "success": "Invitation resent successfully!"
+      "success": "Invitation sent again"
     },
     "cancel": {
-      "success": "Invitation canceled successfully!"
+      "success": "Invitation cancelled",
+      "cta": "Cancel invitation"
     },
     "accept": {
-      "success": "You're now a member of {{organization}}!"
+      "success": "You joined {{organization}}"
     },
     "reject": {
-      "success": "You have rejected to join {{organization}}."
+      "success": "Invitation declined"
     },
     "expired": {
-      "title": "Invitation not found or expired",
-      "description": "The invitation you are looking for is either expired or does not exist. Please contact the organization owner to renew the invite.",
+      "title": "This invitation no longer works",
+      "description": "Ask whoever invited you for a new one.",
       "cta": "Back to dashboard"
     },
     "emailMismatch": {
-      "title": "You're currently logged in with a different account",
-      "description": "The email you are trying to use does not match the invitation email. Please sign in as <bold>{{email}}</bold> or contact the organization owner to update the invitation.",
-      "cta": "Sign in as {{email}}",
-      "skip": "Skip to dashboard"
+      "title": "You’re signed in with another account",
+      "description": "This invitation is for another email. Sign in as <bold>{{email}}</bold> to see it.",
+      "cta": "Switch account",
+      "skip": "Not now",
+      "invited": "This invitation is for <bold>{{email}}</bold>."
     },
     "emailUnverified": {
-      "title": "Verify your email to join",
-      "description": "You need to verify <bold>{{email}}</bold> before you can view and accept this invitation. We'll send you a link that brings you back here.",
-      "cta": "Send verification email",
-      "skip": "Skip to dashboard"
+      "title": "Confirm your email to join",
+      "description": "We’ll send a link to <bold>{{email}}</bold>.",
+      "cta": "Send link",
+      "skip": "Not now",
+      "sent": "Open it to come back to this invitation."
     },
     "invitation": {
       "title": "Join {{organizationName}}",
-      "description": "<bold>{{inviterEmail}}</bold> has invited you to join <bold>{{organizationName}}</bold> on Baynun.",
-      "skip": "Skip to dashboard"
+      "description": "<bold>{{inviterEmail}}</bold> invited you.",
+      "skip": "Not now",
+      "role": "Your role: {{role}}",
+      "endsOn": "Ends {{date}}",
+      "accept": "Accept",
+      "decline": "Decline"
     },
     "user": {
       "banner": {
-        "title_one": "You have pending invitation",
-        "title_other": "You have {{count}} pending invitations",
-        "description": "Click to review the details and accept or reject the invitation."
+        "title_one": "You have an invitation",
+        "title_other": "You have {{count}} invitations",
+        "cta": "Review"
       },
       "list": {
-        "title": "Pending invitations",
-        "description": "View and manage your pending invitations."
+        "title": "Invitations"
       }
-    }
+    },
+    "start": {
+      "useEmail": "Continue with <email>{{email}}</email> to see who invited you.",
+      "create": "Create an account",
+      "signIn": "I already have an account",
+      "anyEmail": "Use the invited email to see who invited you."
+    },
+    "expiredTag": "Expired",
+    "expires": "Expires",
+    "expiresOn": "{{role}} · expires {{date}}",
+    "expiredOn": "{{role}} · expired {{date}}",
+    "empty": "No pending invitations",
+    "noMatch": "No invitations match",
+    "loadError": "Unable to load invitations",
+    "search": "Search by email",
+    "status": {
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "canceled": "Cancelled",
+      "rejected": "Declined"
+    },
+    "showAll": "Show all invitations"
   },
   "members": {
     "title": "Members",
     "header": {
       "title": "Organization members",
-      "description": "Members, invitations and roles in this workspace."
+      "description": "Who works here and what each person can do.",
+      "readOnly": "Owners and admins manage the team."
     },
     "invite": {
-      "title": "Invite member",
-      "description": "Send an invitation to add someone to this workspace.",
-      "info": "You can invite multiple members at once.",
-      "missingPermission": "You need additional permissions to invite members to this organization.",
-      "success_one": "Member invited successfully!",
-      "success_other": "Members invited successfully!",
+      "title": "Invite members",
+      "success_one": "Invitation sent",
+      "success_other": "{{count}} invitations sent",
       "email": {
         "subject": "You're invited to a workspace on Baynun",
         "preview": "{{inviter}} sent you this invitation.",
-        "body": "<bold>{{inviter}}</bold> invited you to join the workspace <bold>{{organization}}</bold> on Baynun.",
-        "or": "Or copy this link into your browser:",
+        "body": "{{inviter}} invited you to work with the team on customer conversations. The invitation works for two days.",
+        "or": "Button not working? Copy this link into your browser:",
         "cta": "Open the invitation",
         "disclaimer": "If you were not expecting this invitation, ignore this email."
-      }
+      },
+      "person": "Person {{number}}",
+      "addRow": "Add another person",
+      "removeRow": "Remove person {{number}}",
+      "submit_one": "Send invitation",
+      "submit_other": "Send invitations",
+      "sendError": "This invitation wasn't sent. Try again."
     },
     "update": {
       "role": {
-        "title": "Update {{name}}'s role",
-        "description": "Change the role of the selected member by selecting it from the dropdown menu.",
-        "info": "The role determines the permissions of the member.",
-        "success": "Member's role updated successfully!"
+        "title": "Change {{name}}'s role",
+        "description": "The new role applies right away.",
+        "success": "Role changed",
+        "cta": "Change role"
       }
     },
     "remove": {
-      "success": "Member removed successfully!",
+      "success": "Member removed",
       "title": "Remove {{name}}",
-      "description": "{{name}} loses access to this workspace right away. To bring them back, you will need to invite them again."
+      "description": "They lose access now. To come back, they need a new invitation.",
+      "cta": "Remove from workspace"
     },
-    "inviteCta": "Invite members"
+    "inviteCta": "Invite members",
+    "tabs": {
+      "availability": "Availability"
+    },
+    "joined": "Joined",
+    "summary": "{{role}} · joined {{date}}",
+    "search": "Search by name or email",
+    "noMatch": "No members match",
+    "loadError": "Unable to load members"
   },
   "name": {
     "edit": {
       "description": "The name your team and your customers see.",
       "success": "Workspace name updated.",
-      "info": "Up to 32 characters.",
-      "missingPermission": "Only owners and admins can change the workspace name."
+      "info": "Your team and customers see it. Up to 32 characters.",
+      "missingPermission": "Only owners and admins can change the name and logo.",
+      "length": "Use 2 to 32 characters."
     }
   },
   "twoFactorPolicy": {
     "edit": {
       "title": "Two-factor authentication",
-      "label": "Require 2FA for owners and admins",
-      "description": "Owners and admins without two-factor authentication are blocked from workspace settings and data until they enable it. Members are not affected.",
+      "label": "Require for owners and admins",
+      "description": "Those without it can't open workspace settings or data.",
       "enabled": "Two-factor authentication is now required for owners and admins.",
       "disabled": "Two-factor authentication is no longer required.",
-      "enableYourselfFirst": "Enable two-factor authentication on your own account first.",
-      "blocked": "This workspace requires two-factor authentication for owners and admins. Enable it to continue.",
-      "enableLink": "Enable two-factor authentication",
+      "enableYourselfFirst": "Turn it on for your own account first.",
+      "blocked": "This workspace requires two-factor authentication for owners and admins.",
+      "enableLink": "Turn it on for your account to continue.",
       "info": "Every change is recorded in the audit log.",
-      "missingPermission": "You need additional permissions to change this setting."
+      "missingPermission": "Only owners and admins can change this."
     }
   },
   "timeZone": {
     "edit": {
       "title": "Time zone",
       "label": "Workspace time zone",
-      "description": "Appointment times use this zone when an appointment has none of its own.",
+      "description": "Appointments use this time zone, unless the appointment or its agent has its own.",
       "success": "Time zone updated.",
       "info": "Agents with business hours keep their own zone.",
-      "missingPermission": "You need additional permissions to change the time zone."
-    }
+      "missingPermission": "Only owners and admins can change the time zone."
+    },
+    "search": "Search time zones",
+    "noMatch": "No time zone matches"
   },
   "logo": {
     "description": "Shown next to the workspace name in the dashboard.\nClick the logo to upload an image.",
@@ -152,11 +200,12 @@
     },
     "remove": {
       "success": "Logo removed."
-    }
+    },
+    "upload": "Upload logo"
   },
   "leave": {
     "title": "Leave workspace",
-    "description": "You lose access to this workspace. Agents, sources and conversations you added stay.",
+    "description": "You lose access. The agents, sources and conversations you added stay.",
     "cta": "Leave workspace",
     "disclaimer": "Leave this workspace?\n\nYou lose access to it right away. To come back, someone must invite you again.",
     "success": "You left the workspace.",
@@ -173,8 +222,8 @@
       "subscriptions": {
         "title_one": "Active subscription",
         "title_other": "Active subscriptions",
-        "description_one": "This workspace has 1 active subscription. Cancel it before you delete the workspace.",
-        "description_other": "This workspace has {{count}} active subscriptions. Cancel them before you delete the workspace."
+        "description_one": "This workspace has 1 active subscription. Cancel it first.",
+        "description_other": "This workspace has {{count}} active subscriptions. Cancel them first."
       }
     }
   },
@@ -183,7 +232,6 @@
       "title": "Data & privacy",
       "description": "Export workspace data and choose how long to keep conversations."
     },
-    "retry": "Try again",
     "export": {
       "title": "Export workspace data",
       "description": "Download a copy of your workspace data and store it securely.",
@@ -205,10 +253,10 @@
       "description": "New workspaces delete conversations automatically after 90 days without activity. You can choose a longer window, or keep conversations while the workspace is active.",
       "label": "Keep conversations",
       "options": {
-        "off": "While the workspace is active",
         "90": "Delete after 90 days without activity (default)",
         "180": "Delete after 180 days without activity",
-        "365": "Delete after 365 days without activity"
+        "365": "Delete after 365 days without activity",
+        "off": "While the workspace is active"
       },
       "warningTitle": "This deletes conversations permanently",
       "warningBody": "Within about an hour of saving, every conversation with no activity in the last {{days}} days is deleted with its messages, attachments and appointment requests. Leads stay, without the conversation. This cannot be undone.",
@@ -248,22 +296,22 @@
   },
   "error": {
     "slugAlreadyTaken": "The slug is already taken.",
-    "cannotCreateNew": "You cannot create a new organization.",
+    "cannotCreateNew": "You cannot create a new workspace.",
     "maximumNumberOfOrganizations": "You have reached the maximum number of workspaces for one account.",
-    "alreadyExists": "An organization with this name already exists.",
-    "notFound": "We couldn't find the organization.",
-    "userNotMember": "You are not a member of this organization.",
-    "cannotUpdate": "You cannot update this organization.",
-    "cannotDelete": "You cannot delete this organization.",
-    "noActive": "No active organization found.",
-    "userAlreadyMember": "You are already a member of this organization.",
+    "alreadyExists": "A workspace with this name already exists.",
+    "notFound": "We couldn't find the workspace.",
+    "userNotMember": "You are not a member of this workspace.",
+    "cannotUpdate": "You cannot update this workspace.",
+    "cannotDelete": "You cannot delete this workspace.",
+    "noActive": "No active workspace found.",
+    "userAlreadyMember": "You are already a member of this workspace.",
     "memberNotFound": "We couldn't find the member.",
-    "cannotLeaveAsOnlyOwner": "You cannot leave the organization as the only owner.",
-    "cannotLeaveWithoutOwner": "You cannot leave the organization without an owner.",
+    "cannotLeaveAsOnlyOwner": "You cannot leave the workspace as the only owner.",
+    "cannotLeaveWithoutOwner": "You cannot leave the workspace without an owner.",
     "cannotDeleteMember": "You cannot delete this member.",
     "cannotUpdateMember": "You cannot update this member.",
-    "membershipLimitReached": "You have reached the membership limit for this organization.",
-    "cannotAccess": "You cannot access this organization.",
+    "membershipLimitReached": "You have reached the membership limit for this workspace.",
+    "cannotAccess": "You cannot access this workspace.",
     "slugNotAvailable": "The slug is not available.",
     "role": {
       "notFound": "We couldn't find the role."
@@ -275,35 +323,35 @@
       "invalidId": "The team ID is invalid.",
       "maximumNumberOfTeams": "You have reached the maximum number of teams.",
       "unableToRemoveLastTeam": "You cannot remove the last team.",
-      "cannotCreate": "You cannot create a team in this organization.",
-      "cannotDelete": "You cannot delete a team in this organization.",
-      "cannotUpdate": "You cannot update a team in this organization.",
+      "cannotCreate": "You can't create a team here.",
+      "cannotDelete": "You can't delete a team here.",
+      "cannotUpdate": "You cannot update a team in this workspace.",
       "cannotAccessMembers": "You cannot access the members of this team.",
       "memberLimitReached": "You have reached the member limit for this team.",
       "userNotMember": "You are not a member of this team.",
       "noActive": "No active team found.",
       "cannotCreateNewMember": "You cannot create a new member.",
       "cannotRemoveMember": "You cannot remove this member.",
-      "cannotAccess": "You cannot access this organization."
+      "cannotAccess": "You cannot access this workspace."
     },
     "invitation": {
-      "cannotInviteUsers": "You cannot invite users to this organization.",
-      "userAlreadyInvited": "This user is already invited to this organization.",
+      "cannotInviteUsers": "You cannot invite users to this workspace.",
+      "userAlreadyInvited": "This user is already invited to this workspace.",
       "notFound": "We couldn't find the invitation.",
       "notRecipient": "You are not the recipient of this invitation.",
-      "cannotCancel": "You cannot cancel this invitation.",
-      "inviterNoLongerMember": "The inviter is no longer a member of the organization.",
+      "cannotCancel": "You can't cancel this invitation.",
+      "inviterNoLongerMember": "The inviter is no longer a member of the workspace.",
       "cannotInviteUserWithRole": "You cannot invite a user with this role.",
       "emailVerificationRequired": "Email verification is required before accepting or rejecting an invitation.",
       "emailVerificationRequiredForInvitation": "Email verification is required to accept this invitation.",
       "failedToRetrieve": "We couldn't retrieve the invitation.",
-      "limitReached": "Members and open invitations fill your plan's member limit. Cancel an invitation, remove a member or upgrade your plan.",
-      "emailLimitReached": "Too many invitation emails were sent today. Try again tomorrow, or ask the person to look for the last one."
+      "limitReached": "Your plan's member limit is full. Cancel an invitation, remove a member or upgrade.",
+      "emailLimitReached": "Too many invitations today. Try tomorrow, or ask them to find the last email."
     },
     "ac": {
       "roleAssignedToMembers": "The role is assigned to members.",
       "missingAcInstance": "Missing AC instance.",
-      "mustBeInOrganizationToCreateRole": "You must be in an organization to create a role.",
+      "mustBeInOrganizationToCreateRole": "You must be in a workspace to create a role.",
       "cannotCreateRole": "You cannot create a role.",
       "cannotUpdateRole": "You cannot update a role.",
       "cannotDeleteRole": "You cannot delete a role.",
@@ -458,7 +506,7 @@
     "dangerToast": "All data deleted",
     "pdpl": "PDPL principles: data minimization, retention limits, deletion rights — final legal text under review.",
     "colEvent": "Event",
-    "colActor": "Actor",
+    "colActor": "Who",
     "colRef": "Reference",
     "colTime": "Time",
     "actorSystem": "System",
@@ -476,29 +524,60 @@
         "archive": "Agent archived",
         "duplicate": "Agent duplicated",
         "delete": "Agent deleted",
-        "rollback": "Agent version restored"
+        "rollback": "Agent version restored",
+        "demo_claimed": "Demo agent moved to this workspace",
+        "eval_gate_update": "Release check setting changed",
+        "onboarding_completed": "Agent setup completed",
+        "version_restore": "Agent version restored",
+        "web_search_updated": "Web search setting changed",
+        "default_team": "Default team of an agent changed"
       },
       "knowledge": {
         "create": "Knowledge source added",
         "add": "Knowledge source added",
         "reprocess": "Knowledge source reprocessed",
         "update": "Knowledge source updated",
-        "delete": "Knowledge source deleted"
+        "delete": "Knowledge source deleted",
+        "source_removed": "Knowledge source deleted",
+        "source_purged": "Deleted knowledge source erased",
+        "source_published": "Help article published",
+        "source_unpublished": "Help article unpublished",
+        "schedule_updated": "Knowledge refresh schedule changed",
+        "job_enqueued": "Knowledge source queued for processing",
+        "website_crawled": "Website read",
+        "embeddings_migrated": "Knowledge reindexed"
       },
       "conversation": {
         "escalate": "Person requested",
         "assign": "Conversation assigned",
         "takeover": "Conversation taken over",
         "resume_ai": "Automatic replies resumed",
-        "resolve": "Conversation resolved"
+        "resolve": "Conversation resolved",
+        "auto_assign": "Conversation assigned automatically",
+        "unassign": "Conversation unassigned",
+        "bulk": "Several conversations changed",
+        "export": "Conversations exported",
+        "merge": "Conversations merged",
+        "note": "Internal note added",
+        "reply": "Reply sent",
+        "team": "Conversation moved to a team",
+        "template_send": "Template message sent",
+        "update": "Conversation updated",
+        "create": "Conversation started",
+        "retention_deleted": "Old conversations deleted",
+        "label_add": "Label added to a conversation",
+        "label_remove": "Label removed from a conversation"
       },
       "lead": {
         "create": "Lead captured",
-        "update": "Lead updated"
+        "update": "Lead updated",
+        "captured": "Lead captured",
+        "updated": "Lead updated"
       },
       "appointment": {
         "create": "Appointment requested",
-        "update": "Appointment updated"
+        "update": "Appointment updated",
+        "requested": "Appointment requested"
       },
       "channel": {
         "connect": "Channel connected",
@@ -509,14 +588,24 @@
         "invite": "Member invited",
         "role_change": "Member role changed",
         "remove": "Member removed",
-        "revoke": "Invite revoked"
+        "revoke": "Invitation canceled",
+        "join": "Invitation accepted",
+        "leave": "Member left"
       },
       "org": {
         "update": "Workspace settings updated"
       },
       "billing": {
         "subscribe": "Plan activated",
-        "plan_change": "Plan changed"
+        "plan_change": "Plan changed",
+        "checkout": {
+          "created": "Checkout opened"
+        },
+        "subscription": {
+          "cancel_requested": "Plan cancellation requested",
+          "canceled": "Plan canceled",
+          "downgraded": "Plan downgraded"
+        }
       },
       "data": {
         "export": "Data exported",
@@ -528,7 +617,117 @@
       "auth": {
         "login": "Signed in",
         "register": "Account created"
+      },
+      "member": {
+        "availability": "Availability in the inbox changed",
+        "capacity": "Conversation limit of a member changed",
+        "language": "Inbox language of a member changed"
+      },
+      "api_key": {
+        "created": "API key created",
+        "revoked": "API key revoked"
+      },
+      "webhook_endpoint": {
+        "created": "Webhook added",
+        "deleted": "Webhook deleted"
+      },
+      "workspace_secret": {
+        "created": "Secret added",
+        "deleted": "Secret deleted",
+        "rotated": "Secret replaced",
+        "hosts_updated": "Allowed sites of a secret changed"
+      },
+      "widget_identity": {
+        "secret_rotated": "Widget identity key replaced"
+      },
+      "workspace": {
+        "abuse_controls_updated": "Usage protection settings changed",
+        "data_exported": "Workspace data exported",
+        "retention_updated": "Conversation retention changed",
+        "spend_cap_blocked": "Replies stopped at the spending cap",
+        "time_zone_updated": "Time zone changed",
+        "translation_updated": "Inbox translation setting changed",
+        "two_factor_policy_updated": "Two-factor sign-in rule changed"
+      },
+      "contact": {
+        "create": "Contact added",
+        "update": "Contact updated",
+        "merge": "Contacts merged",
+        "erased": "Contact data deleted",
+        "export": "Contacts exported",
+        "import": "Contacts imported",
+        "memory_delete": "Saved detail of a contact deleted",
+        "note_create": "Contact note added",
+        "note_delete": "Contact note deleted"
+      },
+      "source": {
+        "upload_initiated": "File upload started"
+      },
+      "tool": {
+        "created": "Action added",
+        "updated": "Action updated",
+        "deleted": "Action deleted",
+        "executed": "Action run",
+        "failed": "Action failed",
+        "approval_requested": "Approval asked for an action",
+        "invocation_approved": "Action approved",
+        "invocation_rejected": "Action rejected",
+        "invocation_blocked": "Action blocked"
+      },
+      "inquiry": {
+        "dismissed": "Unanswered question dismissed",
+        "resolved_to_knowledge": "Unanswered question added to knowledge"
       }
+    },
+    "auditArea": {
+      "agent": "Change to an agent",
+      "knowledge": "Change to knowledge",
+      "source": "Change to knowledge",
+      "conversation": "Change to a conversation",
+      "message": "Change to a message",
+      "notification": "Change to notifications",
+      "label": "Change to labels",
+      "canned_response": "Change to canned replies",
+      "custom_status": "Change to conversation statuses",
+      "automation_rule": "Change to automation rules",
+      "inbox_macro": "Change to macros",
+      "contact": "Change to a contact",
+      "contact_field": "Change to contact fields",
+      "contact_segment": "Change to contact segments",
+      "lead": "Change to a lead",
+      "appointment": "Change to an appointment",
+      "mission": "Change to a mission",
+      "channel": "Change to a channel",
+      "whatsapp": "Change to WhatsApp",
+      "meta": "Change to Messenger or Instagram",
+      "telegram": "Change to Telegram",
+      "email": "Change to the email channel",
+      "voice": "Change to phone calls",
+      "integration": "Change to an integration",
+      "helpdesk": "Change to the help desk connection",
+      "chatwoot_bot": "Change to the Chatwoot connection",
+      "escalation": "Request for a person updated",
+      "tool": "Change to an action",
+      "mcp": "Workspace data read through MCP",
+      "eval": "Change to agent tests",
+      "inquiry": "Change to unanswered questions",
+      "workspace": "Workspace settings changed",
+      "billing": "Change to billing",
+      "member": "Change to a member",
+      "team": "Change to the team",
+      "other": "Other change"
+    },
+    "actorStaff": "Baynun support",
+    "actorStaffFor": "Baynun support, for {{name}}",
+    "actorGone": "Unknown person",
+    "auditDescription": "Who changed what in this workspace, newest first.",
+    "auditTeamChange": "{{event}}: {{details}}",
+    "auditOlder": "Older events",
+    "auditNewest": "Newest events",
+    "auditError": {
+      "title": "The audit log did not load",
+      "description": "Reload the page. If it keeps happening, contact support.",
+      "retry": "Reload"
     }
   },
   "settingsfix": {
@@ -554,45 +753,44 @@
       "label": "Team name",
       "placeholder": "For example: Sales",
       "submit": "Create team",
-      "success": "Team created"
+      "success": "Team created",
+      "required": "Enter a team name."
     },
-    "empty": "No teams yet.",
-    "emptyAdminHint": "Create a team, add members and choose it for requests for a person.",
-    "emptyMemberHint": "Ask a workspace owner or admin to create teams.",
+    "empty": "No teams yet",
+    "emptyAdminHint": "Available members share requests for a person.",
+    "emptyMemberHint": "An owner or admin can create one.",
     "members": "Members",
-    "noMembers": "No members yet.",
+    "noMembers": "No members yet",
     "addMember": "Add member",
     "addMemberLabel": "Add a member to {{team}}",
     "added": "Member added to the team",
     "removeMember": "Remove {{name}} from {{team}}",
     "removed": "Member removed from the team",
-    "rename": "Rename",
-    "renameLabel": "New name for {{team}}",
     "save": "Save",
     "cancel": "Cancel",
     "renamed": "Team renamed",
-    "delete": "Delete",
-    "deleteLabel": "Delete {{team}}",
-    "deleteConfirm": "Delete “{{team}}”? Its conversations stay in the inbox without a team.",
     "deleteSubmit": "Delete team",
     "deleted": "Team deleted",
     "loadError": "Unable to load teams",
     "staff": {
       "title": "Availability and capacity",
-      "description": "Members set availability in the inbox. Capacity limits how many open conversations are assigned automatically to each person. Leave it blank for no limit.",
+      "description": "Requests go to available members, up to their capacity. Each sets their own status in Inbox.",
       "member": "Member",
       "status": "Status",
       "online": "Available",
       "offline": "Away",
       "open": "Open conversations",
       "capacity": "Capacity",
-      "capacityLabel": "Capacity for {{name}}",
       "noLimit": "No limit",
-      "saved": "Capacity saved"
+      "loadError": "Unable to load availability",
+      "noTeams": "This starts once there is a team.",
+      "invalid": "Enter a whole number from 0 to {{max}}, or leave it blank.",
+      "done": "Saved",
+      "openCount_one": "{{count}} open conversation",
+      "openCount_other": "{{count}} open conversations"
     },
     "routing": {
       "title": "Who receives requests for a person",
-      "description": "Conversations where a person is requested go to members of the agent’s team.",
       "agent": "AI agent",
       "team": "Team",
       "teamLabel": "Team for {{agent}}",
@@ -600,12 +798,17 @@
       "saved": "Team saved",
       "noAgents": "No AI agents yet."
     },
-    "retry": "Retry"
+    "manage": "Manage team",
+    "manageLabel": "Manage {{team}}",
+    "deleteTitle": "Delete “{{team}}”?",
+    "deleteDescription": "Its conversations stay in the inbox without a team.",
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members"
   },
   "weeklyReport": {
     "edit": {
-      "title": "Weekly report email",
-      "description": "Get a Sunday summary of conversations, resolution rate and top topics. Each owner and admin opts in separately.",
+      "title": "Your weekly report",
+      "description": "A summary every Sunday: conversations, resolution rate and top topics.",
       "enabled": "Email me the weekly report",
       "language": "Report language",
       "languages": {
@@ -617,8 +820,317 @@
     }
   },
   "roleSummary": {
-    "member": "Answers customer chats, manages contacts and leads, and can view agents and knowledge sources.",
-    "admin": "Does everything a member can, manages knowledge and members, and edits agents. Only owners can publish.",
-    "owner": "Can publish and delete agents and manage billing and API keys."
+    "member": "Answers chats and manages contacts and leads. Views agents and knowledge.",
+    "admin": "Everything a member can, plus agents, knowledge and members. Can't publish.",
+    "owner": "Everything an admin can, plus publishing, deleting agents, billing and API keys."
+  },
+  "list": {
+    "label": "Your workspaces",
+    "failed": "We couldn't load your workspaces.",
+    "empty": "No workspaces yet",
+    "emptyHint": "One workspace for each business."
+  },
+  "activity": {
+    "title": "Audit log",
+    "description": "Who changed what in this workspace.",
+    "open": "View audit log",
+    "actions": {
+      "agent": {
+        "onboarding_completed": "Agent created",
+        "demo_claimed": "Demo agent added",
+        "publish": "Agent published",
+        "version_restore": "Agent version restored",
+        "delete": "Agent deleted",
+        "default_team": "Agent's team changed",
+        "web_search_updated": "Web search changed",
+        "eval_gate_update": "Publishing rule changed"
+      },
+      "knowledge": {
+        "job_enqueued": "Source added or updated",
+        "website_crawled": "Website read",
+        "schedule_updated": "Source schedule changed",
+        "source_published": "Source added to the help center",
+        "source_unpublished": "Source removed from the help center",
+        "source_removed": "Source removed",
+        "source_purged": "Source deleted",
+        "embeddings_migrated": "Knowledge search updated"
+      },
+      "inquiry": {
+        "resolved_to_knowledge": "Unanswered question answered",
+        "dismissed": "Unanswered question dismissed"
+      },
+      "tool": {
+        "created": "Action created",
+        "updated": "Action changed",
+        "deleted": "Action deleted",
+        "executed": "Action completed",
+        "failed": "Action failed",
+        "approval_requested": "Approval asked for an action",
+        "invocation_approved": "Action approved",
+        "invocation_rejected": "Action rejected",
+        "invocation_blocked": "Action blocked"
+      },
+      "workspace_secret": {
+        "created": "Key for actions added",
+        "rotated": "Key for actions replaced",
+        "hosts_updated": "Allowed hosts of a key changed",
+        "deleted": "Key for actions deleted"
+      },
+      "widget_identity": {
+        "secret_rotated": "Identity secret rotated"
+      },
+      "conversation": {
+        "assign": "Conversation assigned",
+        "unassign": "Conversation unassigned",
+        "auto_assign": "Conversation assigned automatically",
+        "team": "Conversation's team changed",
+        "update": "Conversation details changed",
+        "custom_status": "Conversation status changed",
+        "label_add": "Label added to a conversation",
+        "label_remove": "Label removed from a conversation",
+        "reply": "Reply sent",
+        "template_send": "Template message sent",
+        "retry_send": "Message sent again",
+        "note": "Internal note added",
+        "attachment_uploaded": "File added to a conversation",
+        "create": "Internal ticket created",
+        "child_add": "Internal ticket linked to a conversation",
+        "merge": "Conversations merged",
+        "merged_into": "Conversation merged into another",
+        "bulk": "Several conversations changed",
+        "export": "Conversation exported",
+        "read": "Conversation read",
+        "escalate": "Person requested",
+        "external_escalate": "Conversation sent to the helpdesk",
+        "takeover": "Conversation taken over",
+        "resume_ai": "Conversation given back to the agent",
+        "close": "Conversation resolved",
+        "reopen": "Conversation reopened",
+        "reopen_merged": "Conversation reopened",
+        "retention_deleted": "Old conversations deleted"
+      },
+      "contact": {
+        "update": "Contact changed",
+        "merge": "Contacts merged",
+        "import": "Contacts imported",
+        "export": "Contacts exported",
+        "note_create": "Contact note added",
+        "note_delete": "Contact note deleted",
+        "memory_delete": "Remembered detail deleted",
+        "erased": "Contact erased"
+      },
+      "contact_field": {
+        "create": "Contact field created",
+        "update": "Contact field changed",
+        "delete": "Contact field deleted"
+      },
+      "contact_segment": {
+        "create": "Segment created",
+        "update": "Segment changed",
+        "delete": "Segment deleted"
+      },
+      "label": {
+        "create": "Label created",
+        "update": "Label changed",
+        "delete": "Label deleted"
+      },
+      "canned_response": {
+        "create": "Saved reply created",
+        "update": "Saved reply changed",
+        "delete": "Saved reply deleted"
+      },
+      "custom_status": {
+        "create": "Status created",
+        "update": "Status changed",
+        "delete": "Status deleted"
+      },
+      "automation_rule": {
+        "create": "Automation rule created",
+        "update": "Automation rule changed",
+        "delete": "Automation rule deleted"
+      },
+      "inbox_macro": {
+        "create": "Quick action created",
+        "update": "Quick action changed",
+        "delete": "Quick action deleted"
+      },
+      "sla_policy": {
+        "create": "Response time created",
+        "update": "Response time changed",
+        "delete": "Response time deleted"
+      },
+      "lead": {
+        "captured": "Lead captured",
+        "update": "Lead changed",
+        "updated": "Lead changed"
+      },
+      "appointment": {
+        "requested": "Appointment requested",
+        "confirm": "Appointment confirmed",
+        "reschedule": "Appointment moved",
+        "reject": "Appointment declined",
+        "cancel": "Appointment cancelled",
+        "complete": "Appointment completed"
+      },
+      "mission": {
+        "created": "Mission created",
+        "started": "Mission started",
+        "cancelled": "Mission cancelled",
+        "failed": "Mission failed",
+        "draft_approved": "Mission message approved",
+        "draft_rejected": "Mission message rejected"
+      },
+      "member": {
+        "availability": "Availability changed",
+        "capacity": "Capacity changed",
+        "language": "Translation language changed"
+      },
+      "notification": {
+        "read": "Notifications read"
+      },
+      "workspace": {
+        "time_zone_updated": "Time zone changed",
+        "two_factor_policy_updated": "Two-factor requirement changed",
+        "retention_updated": "Conversation retention changed",
+        "data_exported": "Workspace data exported",
+        "abuse_controls_updated": "Usage limits changed",
+        "spend_cap_blocked": "AI spending limit reached"
+      },
+      "api_key": {
+        "created": "API key created",
+        "revoked": "API key revoked"
+      },
+      "webhook_endpoint": {
+        "created": "Webhook created",
+        "deleted": "Webhook deleted"
+      },
+      "mcp": {
+        "tool_called": "Request from a connected app"
+      },
+      "whatsapp": {
+        "connection_created": "WhatsApp number connected",
+        "connection_updated": "WhatsApp number changed",
+        "connection_disabled": "WhatsApp number turned off",
+        "template_created": "WhatsApp template created",
+        "template_updated": "WhatsApp template changed",
+        "template_deleted": "WhatsApp template deleted",
+        "event_template_saved": "Automatic message saved",
+        "event_template_removed": "Automatic message removed",
+        "abandoned_cart_settings_saved": "Abandoned cart settings saved",
+        "campaign_created": "Campaign created",
+        "campaign_started": "Campaign started",
+        "campaign_cancelled": "Campaign cancelled",
+        "contact_opted_out": "Customer opted out of WhatsApp",
+        "contact_opted_in": "Customer opted in to WhatsApp"
+      },
+      "channel": {
+        "contact_opted_out": "Customer opted out of messages",
+        "contact_opted_in": "Customer opted in to messages"
+      },
+      "telegram": {
+        "bot_connected": "Telegram bot connected",
+        "bot_disconnected": "Telegram bot disconnected"
+      },
+      "meta": {
+        "page_connected": "Facebook Page connected",
+        "page_disconnected": "Facebook Page disconnected",
+        "page_released": "Facebook Page moved to another workspace",
+        "page_disabled": "Facebook Page turned off",
+        "instagram_moved": "Instagram account moved"
+      },
+      "email": {
+        "inbox_created": "Email inbox created",
+        "inbox_updated": "Email inbox changed",
+        "mailbox_connected": "Mailbox connected",
+        "mailbox_reconnected": "Mailbox reconnected",
+        "mailbox_disconnected": "Mailbox disconnected",
+        "draft_approved": "Email draft approved"
+      },
+      "voice": {
+        "number_connected": "Phone number connected",
+        "number_claimed": "Phone number added",
+        "number_verified": "Phone number verified",
+        "number_disconnected": "Phone number disconnected",
+        "recording_updated": "Call recording changed",
+        "call_recorded": "Call recorded",
+        "contact_opted_out": "Customer opted out of calls",
+        "campaign_created": "Call campaign created",
+        "campaign_started": "Call campaign started",
+        "campaign_cancelled": "Call campaign cancelled",
+        "campaign_failed": "Call campaign failed"
+      },
+      "chatwoot_bot": {
+        "created": "Chatwoot connected",
+        "updated": "Chatwoot connection changed",
+        "disabled": "Chatwoot turned off"
+      },
+      "helpdesk": {
+        "connected": "Helpdesk connected",
+        "credentials_updated": "Helpdesk sign-in changed",
+        "enabled": "Helpdesk turned on",
+        "disabled": "Helpdesk turned off",
+        "disconnected": "Helpdesk disconnected"
+      },
+      "escalation": {
+        "webhook_received": "Update from Chatwoot",
+        "status_changed": "Status changed in Chatwoot",
+        "helpdesk_webhook_received": "Update from the helpdesk",
+        "email_fallback_sent": "Request for a person emailed"
+      },
+      "integration": {
+        "salla_connected": "Salla store connected",
+        "salla_disconnected": "Salla store disconnected",
+        "salla_uninstalled": "Baynun removed from a Salla store",
+        "zid_connected": "Zid store connected",
+        "zid_disconnected": "Zid store disconnected",
+        "zid_uninstalled": "Baynun removed from a Zid store",
+        "shopify_connected": "Shopify store connected",
+        "shopify_disconnected": "Shopify store disconnected",
+        "shopify_data_erased": "Shopify customer data erased",
+        "shopify_data_requested": "Shopify customer data requested",
+        "notion_connected": "Notion connected",
+        "notion_disconnected": "Notion disconnected",
+        "google_drive_connected": "Google Drive connected",
+        "google_drive_disconnected": "Google Drive disconnected"
+      },
+      "billing": {
+        "checkout": {
+          "created": "Payment started"
+        },
+        "payment": {
+          "confirmed": "Payment received",
+          "failed": "Payment failed",
+          "rejected": "Payment rejected",
+          "expired": "Payment expired",
+          "refunded": "Payment refunded",
+          "voided": "Payment cancelled"
+        },
+        "subscription": {
+          "canceled": "Plan cancelled",
+          "downgraded": "Plan changed to a lower one",
+          "cancel_requested": "Plan cancellation requested"
+        },
+        "founding_seat": {
+          "granted": "Founding seat given",
+          "withdrawn": "Founding seat withdrawn"
+        }
+      }
+    },
+    "back": "Data & privacy",
+    "what": "What",
+    "who": "Who",
+    "when": "When",
+    "at": "{{day}}, {{time}}",
+    "automatic": "Automatic",
+    "baynun": "Baynun",
+    "teammate": "Teammate",
+    "formerTeammate": "Former teammate",
+    "empty": "No activity yet",
+    "loading": "Loading activity",
+    "loadError": "Unable to load activity",
+    "namesError": "Unable to load names",
+    "noAccess": "For owners and admins only",
+    "anyone": "Everyone",
+    "noMatch": "No matching changes"
   }
 }

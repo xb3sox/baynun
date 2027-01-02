@@ -13,6 +13,8 @@ import {
   toNavRole,
 } from "~/modules/common/layout/dashboard/nav/config";
 
+import env from "../../../../../../../env.config";
+
 export const generateMetadata = getMetadata({
   title: "common:channels",
   description: "dashboard:channels.description",
@@ -43,5 +45,8 @@ export default async function ChannelsPage({
     return redirect(pathsConfig.dashboard.organization(organization).index);
   }
 
-  return <ChannelsView />;
+  // Off, the mailbox routes answer 404: do not ask them.
+  return (
+    <ChannelsView isMailboxOn={env.EMAIL_MAILBOX_OAUTH_ENABLED === true} />
+  );
 }

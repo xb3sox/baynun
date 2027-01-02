@@ -1,640 +1,457 @@
 "use client";
 
-import { useChat } from "@ai-sdk/react";
 import { useQuery } from "@tanstack/react-query";
-import { DefaultChatTransport } from "ai";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import * as z from "zod";
+import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui-web/card";
-import { Chip } from "@workspace/ui-web/chip";
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+} from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from "@workspace/ui-web/input-group";
-import { Label } from "@workspace/ui-web/label";
-import { Message, MessageContent } from "@workspace/ui-web/message";
-import {
-  MessageScroller,
-  MessageScrollerButton,
-  MessageScrollerContent,
-  MessageScrollerItem,
-  MessageScrollerProvider,
-  MessageScrollerViewport,
-} from "@workspace/ui-web/message-scroller";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui-web/popover";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui-web/sheet";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 import { SourcePill } from "@workspace/ui-web/source-pill";
-import { Switch } from "@workspace/ui-web/switch";
 
+import { RowMenu } from "~/modules/common/records/row-menu";
 import { useActiveOrganization } from "~/modules/organization/hooks/use-active-organization";
+import { usePermission } from "~/modules/organization/hooks/use-permission";
 
 import { agentBehaviourQuery } from "../behaviour/behaviour";
-import { useApiErrorText } from "../hooks/use-api-error-text";
-import { apiErrorFromChatError } from "../lib/api-error";
+import { fetchVersions, versionsKey } from "../flows/flows-api";
+import { useAgentWorkspace } from "../hooks/use-agent-workspace";
+import { usePlaygroundChat } from "../hooks/use-playground-chat";
+import { useTestDraft } from "../hooks/use-test-draft";
 import { citationLabel } from "../lib/hosted-chat";
 import { correctionDraft } from "../lib/playground";
-import { ChatMessage, ChatReplyAnnouncer, lastReply } from "./chat-message";
+import { ChatSkeleton } from "./agent-page-skeleton";
 import { KnowledgeQaTab } from "./knowledge-qa-tab";
-import { LanguageField } from "./language-field";
+import { PlaygroundChat } from "./playground-chat";
+import { PlaygroundPanel, SourcePassage } from "./playground-panel";
 
+import type {
+  CitationSource,
+  PlaygroundChat as Chat,
+} from "../hooks/use-playground-chat";
 import type { AgentLanguage } from "../lib/create-flow";
-import type { UIMessage } from "ai";
-import type { KeyboardEvent } from "react";
+import type { ReactNode, Ref } from "react";
 
-const messageSourceSchema = z.object({
-  id: z.string(),
-  citationIndex: z.number(),
-  quotedContent: z.string(),
-  similarityScore: z.number(),
-  sourceName: z.string().nullable(),
-  pageNumber: z.number().nullable(),
-});
+interface PlaygroundViewProps {
+  readonly agentId: string;
+  /**
+   * - `page`: the agent's Test page, with sources, controls and health
+   *   beside the chat (a sheet on small screens).
+   * - `dock`: beside any other page of the agent, or in a sheet.
+   * - `setup`: the first run, before the agent has pages.
+   */
+  readonly variant: "page" | "dock" | "setup";
+  /**
+   * Starter questions shown while the conversation is empty. Left out, the
+   * agent's saved ones show (issue #101).
+   */
+  readonly suggestions?: readonly string[];
+  /** Which version answers. The page reads it from the address instead. */
+  readonly version?: "live" | "draft";
+  /** Where the conversation is kept; a new key starts a new conversation. */
+  readonly conversationKey?: string;
+  readonly className?: string;
+  /** The panel's own close button. */
+  readonly closeButton?: ReactNode;
+  /** Under the panel's title: which version answers. */
+  readonly statusLine?: ReactNode;
+  readonly emptyNote?: string;
+  readonly chatNote?: string;
+  readonly composerRef?: Ref<HTMLTextAreaElement>;
+  readonly onAsk?: () => void;
+}
 
-const conversationDetailSchema = z.object({
-  messages: z.array(
-    z.object({
-      id: z.string(),
-      senderType: z.enum(["visitor", "agent", "human"]),
-      content: z.string(),
-      sources: z.array(messageSourceSchema).optional(),
-    }),
-  ),
-});
-
-type CitationSource = z.infer<typeof messageSourceSchema>;
-
+/** The operator's private test chat. No message goes to a customer. */
 export function PlaygroundView({
   agentId,
-  suggestions: suggestionsProp,
-  withPanel = false,
+  variant,
+  suggestions: givenSuggestions,
+  version = "live",
+  conversationKey,
   className,
-}: {
-  agentId: string;
-  /**
-   * Starter questions shown while the conversation is empty. The Test tab
-   * leaves it out and shows the agent's saved ones (issue #101).
-   */
-  suggestions?: string[];
-  /**
-   * The agent's Test tab: sources and quick settings beside the chat (a
-   * sheet on small screens), a visitor language switcher and "Fix this
-   * answer" corrections.
-   */
-  withPanel?: boolean;
-  className?: string;
-}) {
+  closeButton,
+  statusLine,
+  emptyNote,
+  chatNote,
+  composerRef,
+  onAsk,
+}: PlaygroundViewProps) {
   const { t, i18n } = useTranslation("dashboard");
-  const errorText = useApiErrorText();
-  // Server notices (a timed-out turn) follow the visitor's language: this
-  // page's, unless the Test tab switches it.
-  const [visitorLanguage, setVisitorLanguage] = useState<AgentLanguage>(
+  const isPage = variant === "page";
+  // Server notices (a timed-out turn) follow the customer's language: this
+  // page's, unless the Test page switches it.
+  const [customerLanguage, setCustomerLanguage] = useState<AgentLanguage>(
     i18n.language === "ar" ? "ar" : "en",
   );
-  const locale = withPanel ? visitorLanguage : i18n.language;
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [fixIndex, setFixIndex] = useState<number | null>(null);
+  const [fixing, setFixing] = useState<string | null>(null);
   const { activeOrganization } = useActiveOrganization();
   const orgId = activeOrganization?.id ?? "";
-  const storageKey = `baynun:playground:${orgId}:${agentId}`;
-  const behaviourQuery = useQuery({
+  const { detail } = useAgentWorkspace();
+  const canAddKnowledge = usePermission({ knowledge: ["create"] }).allowed;
+  const [wantsDraft] = useTestDraft();
+  const isDraft = isPage ? wantsDraft : version === "draft";
+  // Each has its own conversation: one is never answered by two versions.
+  const liveKey = `baynun:playground:${orgId}:${agentId}`;
+  const draftKey = `${liveKey}:draft`;
+  const storageKey = conversationKey ?? (isDraft ? draftKey : liveKey);
+
+  const behaviour = useQuery({
     ...agentBehaviourQuery(orgId, agentId),
-    enabled: withPanel && !suggestionsProp && !!orgId,
+    enabled: !givenSuggestions && !!orgId,
   });
   const suggestions =
-    suggestionsProp ?? behaviourQuery.data?.agent.suggestedPrompts ?? [];
+    givenSuggestions ??
+    // The agent's own copy fills the first paint, so nothing jumps in.
+    (behaviour.data ?? detail)?.agent.suggestedPrompts ??
+    [];
 
-  const [input, setInput] = useState("");
-  const [strictGrounding, setStrictGrounding] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [turnSources, setTurnSources] = useState<CitationSource[][]>([]);
-  const [selectedCitation, setSelectedCitation] =
-    useState<CitationSource | null>(null);
-
-  const fetchConversationDetails = useCallback(
-    async (convId: string): Promise<UIMessage[]> => {
-      if (!orgId) return [];
-      const res = await fetch(
-        `/api/organizations/${orgId}/agents/${agentId}/chat/conversations/${convId}`,
-        { credentials: "include" },
-      );
-      if (!res.ok) return [];
-      const parsed = conversationDetailSchema.safeParse(await res.json());
-      if (!parsed.success) return [];
-
-      const byAssistantTurn: CitationSource[][] = [];
-      const uiMsgs: UIMessage[] = parsed.data.messages.map((m) => {
-        if (m.senderType !== "visitor") {
-          byAssistantTurn.push(m.sources ?? []);
-        }
-        return {
-          id: m.id,
-          role: m.senderType === "visitor" ? "user" : "assistant",
-          parts: [{ type: "text", text: m.content }],
-        };
-      });
-      setTurnSources(byAssistantTurn);
-      const latestTurnSources =
-        [...byAssistantTurn].reverse().find((list) => list.length > 0) ?? [];
-      setSelectedCitation((prev) => prev ?? latestTurnSources[0] ?? null);
-      return uiMsgs;
-    },
-    [orgId, agentId],
-  );
-
-  const transport = useMemo(() => {
-    const customFetch: typeof fetch = async (url, init) => {
-      const currentConvId =
-        conversationId ??
-        (typeof window !== "undefined"
-          ? window.sessionStorage.getItem(storageKey)
-          : null);
-      let nextInit = init;
-      if (init?.body && typeof init.body === "string" && currentConvId) {
-        try {
-          const parsedBody = z
-            .record(z.string(), z.unknown())
-            .parse(JSON.parse(init.body));
-          nextInit = {
-            ...init,
-            body: JSON.stringify({
-              ...parsedBody,
-              conversationId: currentConvId,
-            }),
-          };
-        } catch {
-          nextInit = init;
-        }
-      }
-      const res = await fetch(url, nextInit);
-      const headerConvId = res.headers.get("X-Conversation-Id");
-      if (headerConvId) {
-        setConversationId(headerConvId);
-        if (typeof window !== "undefined") {
-          window.sessionStorage.setItem(storageKey, headerConvId);
-        }
-      }
-      return res;
-    };
-
-    return new DefaultChatTransport({
-      api: `/api/organizations/${orgId}/agents/${agentId}/chat/stream`,
-      fetch: customFetch,
-      body: {
-        minScoreThreshold: strictGrounding ? 0.75 : 0.25,
-        locale,
-      },
-    });
-  }, [orgId, agentId, strictGrounding, storageKey, conversationId, locale]);
-
-  const { messages, setMessages, sendMessage, status, error, regenerate } =
-    useChat({
-      transport,
-      onFinish: () => {
-        const activeConvId =
-          conversationId ??
-          (typeof window !== "undefined"
-            ? window.sessionStorage.getItem(storageKey)
-            : null);
-        if (activeConvId) {
-          void fetchConversationDetails(activeConvId);
-        }
-      },
-    });
-
-  useEffect(() => {
-    if (!orgId || typeof window === "undefined") return;
-    const saved = window.sessionStorage.getItem(storageKey);
-    if (!saved) return;
-
-    let cancelled = false;
-    async function hydrate() {
-      const hydrated = await fetchConversationDetails(saved!);
-      if (cancelled) return;
-      setConversationId(saved);
-      if (hydrated.length > 0) {
-        setMessages(hydrated);
-      }
-    }
-    void hydrate();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [orgId, storageKey, fetchConversationDetails, setMessages]);
+  const chat = usePlaygroundChat({
+    orgId,
+    agentId,
+    isDraft,
+    locale: isPage ? customerLanguage : i18n.language,
+    storageKey,
+    topic: conversationKey ?? (isDraft ? "draft" : "live"),
+    ownKeys: conversationKey ? [conversationKey] : [liveKey, draftKey],
+  });
 
   if (!orgId) {
-    return <Skeleton className="h-96 w-full" />;
-  }
-
-  const messagesToDisplay = messages.filter((m) =>
-    ["assistant", "user"].includes(m.role),
-  );
-  const isLoading = ["submitted", "streaming"].includes(status);
-
-  const submit = (text: string) => {
-    const value = text.trim();
-    if (!value || isLoading) return;
-    void sendMessage({ text: value });
-    setInput("");
-  };
-
-  const resetConversation = () => {
-    setConversationId(null);
-    setMessages([]);
-    setTurnSources([]);
-    setSelectedCitation(null);
-    if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(storageKey);
-    }
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      submit(input);
-    }
-  };
-
-  const turns = messagesToDisplay.map((msg) => ({
-    role: msg.role,
-    text: messageText(msg),
-  }));
-
-  const selectCitation = (src: CitationSource) => {
-    setSelectedCitation(src);
-    // The passage shows in the side panel; small screens open it as a sheet.
-    if (withPanel && !window.matchMedia("(min-width: 64rem)").matches) {
-      setPanelOpen(true);
-    }
-  };
-
-  const strictToggle = (id: string) => (
-    <div className="flex items-center justify-between gap-3">
-      <div className="flex flex-col">
-        <Label htmlFor={id} className="font-medium">
-          {t("agents.strictToggle")}
-        </Label>
-        <span className="text-muted-foreground text-xs">
-          {t("agents.strictHint")}
-        </span>
-      </div>
-      <Switch
-        id={id}
-        checked={strictGrounding}
-        onCheckedChange={setStrictGrounding}
-      />
-    </div>
-  );
-
-  const passage = selectedCitation && (
-    <blockquote className="bg-muted text-muted-foreground rounded border-s-2 p-2 text-xs">
-      {selectedCitation.quotedContent}
-    </blockquote>
-  );
-
-  // Rendered in the aside and in the small-screen sheet: ids need a prefix.
-  const panel = (idPrefix: string) => (
-    <div className="flex flex-col gap-5">
-      <Button
-        type="button"
-        variant="outline"
-        disabled={!conversationId && messagesToDisplay.length === 0}
-        onClick={resetConversation}
-      >
-        <Icons.RotateCcw />
-        {t("agents.newConversation")}
-      </Button>
-      <LanguageField
-        idPrefix={`${idPrefix}-visitor`}
-        value={visitorLanguage}
-        onChange={setVisitorLanguage}
-        label={t("agents.playgroundLanguage.label")}
-        hint={t("agents.playgroundLanguage.hint")}
-      />
-      {strictToggle(`${idPrefix}-strict`)}
-      <section
-        aria-labelledby={`${idPrefix}-sources`}
-        className="flex flex-col gap-2"
-      >
-        <h2 id={`${idPrefix}-sources`} className="text-sm font-medium">
-          {t("agents.citationsHeading")}
-        </h2>
-        {selectedCitation ? (
-          <>
-            <p className="text-xs font-medium">
-              <bdi>{`[${selectedCitation.citationIndex}] ${selectedCitation.sourceName ?? ""}`}</bdi>
-            </p>
-            {passage}
-          </>
-        ) : (
-          <p className="text-muted-foreground text-xs">
-            {t("agents.playgroundSourcesEmpty")}
-          </p>
-        )}
-      </section>
-    </div>
-  );
-
-  const chat = (
-    <>
-      {error && (
-        <div
-          role="alert"
-          className="border-destructive/50 bg-destructive/10 text-destructive flex items-center justify-between rounded-lg border px-4 py-2 text-sm"
-        >
-          <span>{chatErrorText(error, errorText)}</span>
-          <Button variant="outline" size="sm" onClick={() => void regenerate()}>
-            {t("agents.retry")}
-          </Button>
-        </div>
-      )}
-
-      <ChatReplyAnnouncer
-        reply={lastReply(messagesToDisplay)}
-        isStreaming={isLoading}
-        hasError={status === "error"}
-      />
-
-      <MessageScrollerProvider autoScroll>
-        <MessageScroller>
-          <MessageScrollerViewport>
-            <MessageScrollerContent className="gap-4 py-2">
-              {messagesToDisplay.length === 0 && !isLoading ? (
-                <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center text-sm">
-                  <span className="bg-accent text-accent-foreground grid size-11 place-items-center rounded-xl">
-                    <Icons.MessageCircle aria-hidden className="size-5" />
-                  </span>
-                  <p className="max-w-md text-pretty">
-                    {t("agents.playgroundEmpty")}
-                  </p>
-                  {suggestions.length > 0 && (
-                    <div className="mt-2 flex flex-col items-center gap-2">
-                      <p className="text-foreground text-xs font-medium">
-                        {t("agents.suggestionsLabel")}
-                      </p>
-                      <ul className="flex flex-wrap justify-center gap-2">
-                        {suggestions.map((question) => (
-                          <li key={question}>
-                            <Chip
-                              dir="auto"
-                              className="max-w-full text-start whitespace-normal"
-                              onClick={() => submit(question)}
-                            >
-                              {question}
-                            </Chip>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                messagesToDisplay.map((msg, msgIdx) => {
-                  const isUser = msg.role === "user";
-                  const assistantTurnIndex = isUser
-                    ? -1
-                    : messagesToDisplay
-                        .slice(0, msgIdx + 1)
-                        .filter((m) => m.role !== "user").length - 1;
-                  const msgSources =
-                    assistantTurnIndex >= 0
-                      ? (turnSources[assistantTurnIndex] ?? [])
-                      : [];
-                  const text = turns[msgIdx]?.text ?? "";
-                  const isStreaming =
-                    isLoading && msgIdx === messagesToDisplay.length - 1;
-                  const canFix = withPanel && !isUser && !isStreaming && !!text;
-
-                  return (
-                    <MessageScrollerItem
-                      key={msg.id}
-                      messageId={msg.id}
-                      scrollAnchor={isUser}
-                    >
-                      <Message align={isUser ? "end" : "start"}>
-                        <MessageContent>
-                          <ChatMessage
-                            text={text}
-                            align={isUser ? "end" : "start"}
-                            variant={isUser ? "secondary" : "ai"}
-                            markdown={!isUser}
-                            streaming={!isUser}
-                          />
-                          {!isUser && msgSources.length > 0 && (
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {msgSources.map((src) => (
-                                <SourcePill
-                                  key={src.id}
-                                  name={
-                                    src.sourceName ?? t("inbox.sources.heading")
-                                  }
-                                  aria-label={citationLabel(
-                                    src,
-                                    (page) =>
-                                      t("agents.hostedCitationPage", { page }),
-                                    t("inbox.sources.heading"),
-                                  )}
-                                  aria-pressed={selectedCitation?.id === src.id}
-                                  onClick={() => selectCitation(src)}
-                                />
-                              ))}
-                            </div>
-                          )}
-                          {canFix && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="mt-1 self-start"
-                              onClick={() => setFixIndex(msgIdx)}
-                            >
-                              <Icons.Pencil />
-                              {t("agents.fixAnswer.action")}
-                            </Button>
-                          )}
-                        </MessageContent>
-                      </Message>
-                    </MessageScrollerItem>
-                  );
-                })
-              )}
-            </MessageScrollerContent>
-          </MessageScrollerViewport>
-          <MessageScrollerButton label={t("agents.scrollToLatest")} />
-        </MessageScroller>
-      </MessageScrollerProvider>
-
-      {!withPanel && selectedCitation && (
-        <Card>
-          <CardHeader className="py-3">
-            <CardTitle className="text-sm font-medium">
-              {t("agents.citationsHeading")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 pb-3">
-            {passage}
-          </CardContent>
-        </Card>
-      )}
-
-      <InputGroup>
-        <InputGroupTextarea
-          aria-label={t("agents.messageLabel")}
-          placeholder={t("agents.messagePlaceholder")}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            aria-label={t("agents.sendMessage")}
-            variant="default"
-            size="icon-sm"
-            disabled={!input.trim() || isLoading}
-            onClick={() => submit(input)}
-          >
-            <Icons.SendHorizontal className="size-4 rtl:-scale-x-100" />
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-    </>
-  );
-
-  if (!withPanel) {
     return (
-      <div
+      <ChatSkeleton
         className={cn(
-          "mx-auto flex h-[calc(100svh-14rem)] w-full max-w-3xl flex-col gap-4",
+          variant !== "dock" && "rounded-xl border",
+          variant === "setup" && "h-96",
           className,
         )}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2">
-          <div className="flex flex-col">
-            <Label htmlFor="strict-grounding-toggle" className="font-medium">
-              {t("agents.strictToggle")}
-            </Label>
-            <span className="text-muted-foreground text-xs">
-              {t("agents.strictHint")}
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            {conversationId && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={resetConversation}
-              >
-                {t("agents.newConversation")}
-              </Button>
-            )}
-            <Switch
-              id="strict-grounding-toggle"
-              checked={strictGrounding}
-              onCheckedChange={setStrictGrounding}
-            />
-          </div>
-        </div>
-        {chat}
-      </div>
+      />
     );
   }
 
+  const canFix = variant !== "setup" && canAddKnowledge;
+  const fixIndex = chat.messages.findIndex((message) => message.id === fixing);
+
+  const shared = {
+    chat,
+    suggestions,
+    emptyNote,
+    chatNote,
+    composerRef,
+    onAsk,
+    onFix: canFix ? setFixing : undefined,
+  };
+
   return (
-    <div
-      className={cn(
-        "grid w-full gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start",
-        className,
-      )}
-    >
-      <div className="flex h-[calc(100svh-14rem)] min-w-0 flex-col gap-4">
-        <div className="flex justify-end lg:hidden">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setPanelOpen(true)}
-          >
-            <Icons.Settings2 />
-            {t("agents.playgroundPanel")}
-          </Button>
+    <>
+      {isPage ? (
+        <TestPage
+          agentId={agentId}
+          className={className}
+          customerLanguage={customerLanguage}
+          onCustomerLanguageChange={setCustomerLanguage}
+          {...shared}
+        />
+      ) : (
+        <div
+          className={cn(
+            "bg-card flex min-h-0 flex-col",
+            variant === "setup" && "overflow-hidden rounded-xl border",
+            className,
+          )}
+        >
+          {variant === "dock" ? (
+            <div className="flex flex-col gap-0.5 border-b py-1.5 ps-4 pe-2">
+              <div className="flex min-h-9 items-center gap-1 max-md:min-h-11">
+                <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+                  {t("agents.review.testChat")}
+                </h2>
+                <NewChat chat={chat} />
+                {closeButton}
+              </div>
+              {statusLine}
+            </div>
+          ) : (
+            <SetupBar chat={chat} />
+          )}
+          <PlaygroundChat
+            {...shared}
+            renderSource={(source) => <SourcePopover source={source} />}
+          />
         </div>
-        {chat}
-      </div>
-
-      <aside
-        aria-label={t("agents.playgroundPanel")}
-        className="bg-muted/60 hidden rounded-xl p-4 lg:block"
-      >
-        {panel("playground-aside")}
-      </aside>
-
-      <Sheet open={panelOpen} onOpenChange={setPanelOpen}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-sm lg:hidden">
-          <SheetHeader>
-            <SheetTitle>{t("agents.playgroundPanel")}</SheetTitle>
-          </SheetHeader>
-          <div className="px-4 pb-4">{panel("playground-sheet")}</div>
-        </SheetContent>
-      </Sheet>
+      )}
 
       <Sheet
-        open={fixIndex !== null}
+        open={fixIndex >= 0}
         onOpenChange={(open) => {
-          if (!open) setFixIndex(null);
+          if (!open) setFixing(null);
         }}
       >
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetContent size="sm">
           <SheetHeader>
             <SheetTitle>{t("agents.fixAnswer.title")}</SheetTitle>
             <SheetDescription>
               {t("agents.fixAnswer.description")}
             </SheetDescription>
           </SheetHeader>
-          <div className="px-4 pb-4">
-            {fixIndex !== null && (
+          <SheetBody className="pb-6">
+            {fixIndex >= 0 && (
               <KnowledgeQaTab
-                key={fixIndex}
+                key={fixing}
                 orgId={orgId}
                 agentId={agentId}
-                initial={correctionDraft(turns, fixIndex)}
-                onAdded={() => setFixIndex(null)}
+                initial={correctionDraft(chat.messages, fixIndex)}
+                onAdded={() => setFixing(null)}
               />
             )}
-          </div>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
+
+function TestPage({
+  agentId,
+  chat,
+  className,
+  customerLanguage,
+  onCustomerLanguageChange,
+  ...shared
+}: Omit<Parameters<typeof PlaygroundChat>[0], "renderSource"> & {
+  agentId: string;
+  className?: string;
+  customerLanguage: AgentLanguage;
+  onCustomerLanguageChange: (language: AgentLanguage) => void;
+}) {
+  const { t } = useTranslation("dashboard");
+  const { activeOrganization } = useActiveOrganization();
+  const orgId = activeOrganization?.id ?? "";
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const {
+    detail,
+    liveVersion,
+    newestVersion,
+    hasDraft: hasTwoVersions,
+  } = useAgentWorkspace();
+  const versions = useQuery({
+    queryKey: versionsKey(orgId, agentId),
+    queryFn: () => fetchVersions(orgId, agentId),
+    enabled: !!orgId,
+  });
+  const [wantsDraft, setWantsDraft] = useTestDraft();
+  // The newest version is a draft while another one is live. Before the
+  // first publish there is only one version to test: nothing to switch.
+  const newest = versions.data?.versions[0];
+  const hasDraft =
+    !!newest && !newest.isLive && !(detail && liveVersion === null);
+  const testing = wantsDraft ? newestVersion : (liveVersion ?? newestVersion);
+
+  const panel = {
+    agentId,
+    chat,
+    hasDraft,
+    customerLanguage,
+    onCustomerLanguageChange,
+  };
+  const testChanges = (className: string) => (
+    <Button
+      type="button"
+      variant="link"
+      className={className}
+      disabled={chat.isBusy}
+      onClick={() => void setWantsDraft(true)}
+    >
+      {t("agents.testChanges")}
+    </Button>
+  );
+
+  return (
+    <div className={cn("flex min-h-0 w-full gap-6", className)}>
+      <section
+        aria-label={t("agents.review.testChat")}
+        className="bg-card flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border"
+      >
+        <div className="flex min-h-14 items-center gap-2 border-b py-1.5 ps-4 pe-2 max-lg:pe-4">
+          <p className="text-muted-foreground min-w-0 flex-1 text-sm text-pretty">
+            {/* Which version answers matters only while there are two. */}
+            {hasTwoVersions && testing !== null && (
+              <>
+                <span className="text-foreground font-medium">
+                  {testing === liveVersion
+                    ? t("agents.review.testingLive", { number: testing })
+                    : t("agents.review.testingDraft", { number: testing })}
+                </span>
+                <span aria-hidden className="max-sm:hidden">
+                  {" · "}
+                </span>
+              </>
+            )}
+            {/* A phone has no room for the sentence beside "New chat". */}
+            <span
+              className={cn(
+                "max-sm:text-[0.8125rem] max-sm:leading-5",
+                hasTwoVersions && "max-sm:block",
+                chat.canReset && "max-sm:hidden",
+              )}
+            >
+              {t("agents.review.preview")}
+            </span>
+            {chat.canReset && !hasTwoVersions && (
+              <span className="sm:hidden">{t("agents.dock.privateShort")}</span>
+            )}
+          </p>
+          {/* From `lg` the panel beside it has the same switch in view. */}
+          {hasDraft &&
+            !wantsDraft &&
+            testChanges("px-1.5 max-sm:hidden lg:hidden")}
+          <NewChat chat={chat} />
+          <Button
+            type="button"
+            variant="outline"
+            className="lg:hidden"
+            onClick={() => setIsPanelOpen(true)}
+          >
+            <Icons.Settings2 aria-hidden />
+            {t("agents.dock.options")}
+          </Button>
+        </div>
+        {hasDraft && !wantsDraft && (
+          <div className="border-b px-2 sm:hidden">{testChanges("px-2")}</div>
+        )}
+        <PlaygroundChat
+          chat={chat}
+          {...shared}
+          renderSource={(source) => (
+            <SourcePill
+              size="sm"
+              {...sourceNames(source, t)}
+              aria-pressed={chat.selectedSource?.id === source.id}
+              onClick={() => {
+                chat.setSelectedSource(source);
+                // The passage shows in the side panel; small screens open it
+                // as a sheet.
+                if (!window.matchMedia("(min-width: 64rem)").matches) {
+                  setIsPanelOpen(true);
+                }
+              }}
+            />
+          )}
+        />
+      </section>
+
+      <aside
+        aria-label={t("agents.playgroundPanel")}
+        // One column that scrolls when both cards do not fit. Its scrollbar
+        // stands in the page's margin, beside the cards.
+        className="-me-4 hidden w-84 shrink-0 overflow-y-auto overscroll-contain pe-4 lg:block"
+      >
+        <PlaygroundPanel
+          {...panel}
+          idPrefix="playground-aside"
+          // How to test, and how the agent does.
+          className="flex flex-col gap-4"
+          groupClassName="bg-card rounded-xl border p-4"
+        />
+      </aside>
+
+      <Sheet open={isPanelOpen} onOpenChange={setIsPanelOpen}>
+        <SheetContent size="sm" className="lg:hidden">
+          <SheetHeader>
+            <SheetTitle>{t("agents.playgroundPanel")}</SheetTitle>
+          </SheetHeader>
+          <SheetBody className="pb-6">
+            <PlaygroundPanel
+              {...panel}
+              idPrefix="playground-sheet"
+              className="flex flex-col divide-y"
+              groupClassName="py-4 first:pt-0 last:pb-0"
+            />
+          </SheetBody>
         </SheetContent>
       </Sheet>
     </div>
   );
 }
 
-function messageText(msg: UIMessage): string {
-  return msg.parts
-    .filter((part) => part.type === "text")
-    .map((part) => part.text)
-    .join("");
+/** There from the first message: before it, there is nothing to start over. */
+function NewChat({ chat }: { chat: Chat }) {
+  const { t } = useTranslation("dashboard");
+  if (!chat.canReset) return null;
+  return (
+    <Button type="button" variant="ghost" onClick={chat.reset}>
+      <Icons.RotateCcw aria-hidden className="max-sm:hidden" />
+      {t("agents.dock.newChat")}
+    </Button>
+  );
 }
 
-/** A refused request (spend cap, quota) in the page's language. */
-function chatErrorText(error: Error, errorText: (error: unknown) => string) {
-  const apiError = apiErrorFromChatError(error);
-  return apiError ? errorText(apiError) : error.message;
+/** The first run keeps the rarely used controls out of the way. */
+function SetupBar({ chat }: { chat: Chat }) {
+  const { t } = useTranslation("dashboard");
+  const title = t("agents.review.testChat");
+  return (
+    <div className="flex min-h-12 items-center justify-between gap-2 border-b py-1 ps-4 pe-2">
+      <h2 className="min-w-0 truncate text-sm font-semibold">{title}</h2>
+      <RowMenu name={title}>
+        <DropdownMenuCheckboxItem
+          checked={chat.isStrict}
+          onCheckedChange={chat.setIsStrict}
+        >
+          {t("agents.strictToggle")}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuItem disabled={!chat.canReset} onClick={chat.reset}>
+          {t("agents.dock.newChat")}
+        </DropdownMenuItem>
+      </RowMenu>
+    </div>
+  );
+}
+
+/** Where there is no side panel, the passage opens beside its button. */
+function SourcePopover({ source }: { source: CitationSource }) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<SourcePill size="sm" {...sourceNames(source, t)} />}
+      />
+      <PopoverContent
+        align="start"
+        className="max-h-72 w-80 max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto"
+      >
+        <SourcePassage source={source} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function sourceNames(
+  source: CitationSource,
+  t: ReturnType<typeof useTranslation<"dashboard">>["t"],
+) {
+  const fallback = t("inbox.sources.heading");
+  return {
+    name: source.sourceName ?? fallback,
+    "aria-label": citationLabel(
+      source,
+      (page) => t("agents.hostedCitationPage", { page }),
+      fallback,
+    ),
+  };
 }

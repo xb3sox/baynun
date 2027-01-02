@@ -1,20 +1,21 @@
 import { UserRole } from "@workspace/auth";
-import { isKey, useTranslation } from "@workspace/i18n";
-import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
+import { useTranslation } from "@workspace/i18n";
 import { Badge } from "@workspace/ui-web/badge";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
-import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
-import { TurboLink } from "~/modules/common/turbo-link";
+import { formatDate } from "~/modules/common/records/format";
+import { MemberAvatar } from "~/modules/organization/members/member-name";
+
+import { DateCell, NameCell } from "../table/name-cell";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { User } from "@workspace/auth";
 import type { DataTableFeatures } from "@workspace/ui-web/data-table/data-table-features";
 
 export const useColumns = (): ColumnDef<DataTableFeatures, User>[] => {
-  const { t, i18n } = useTranslation("common");
+  const { t, i18n } = useTranslation(["common", "admin"]);
   const { data: session } = authClient.useSession();
 
   return [
@@ -22,7 +23,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, User>[] => {
       id: "q",
       accessorKey: "q",
       meta: {
-        placeholder: `${t("search")}...`,
+        placeholder: t("admin:list.searchNameEmail"),
         variant: "text",
       },
       enableHiding: false,
@@ -34,32 +35,32 @@ export const useColumns = (): ColumnDef<DataTableFeatures, User>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("name")} />
       ),
-      cell: ({ row }) => {
-        return (
-          <TurboLink
-            href={pathsConfig.admin.users.user(row.original.id)}
-            className="group flex items-center gap-3"
-          >
-            <Avatar>
-              <AvatarImage
-                src={row.original.image ?? undefined}
-                alt={row.original.name}
-              />
-              <AvatarFallback>
-                <Icons.UserRound className="w-5" />
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex items-center gap-2">
-              <span className="group-hover:text-primary truncate font-medium underline underline-offset-4">
-                {row.original.name}
-              </span>
-              {row.original.id === session?.user.id && (
-                <Badge variant="outline">{t("you")}</Badge>
-              )}
-            </div>
-          </TurboLink>
-        );
-      },
+      cell: ({ row }) => (
+        <NameCell
+          href={pathsConfig.admin.users.user(row.original.id)}
+          name={row.original.name}
+          picture={
+            <MemberAvatar
+              name={row.original.name}
+              image={row.original.image}
+              size="sm"
+            />
+          }
+        >
+          {row.original.id === session?.user.id && (
+            <Badge variant="outline">{t("you")}</Badge>
+          )}
+          {row.original.banned && (
+            <Badge variant="destructive">{t("banned")}</Badge>
+          )}
+          {!row.original.emailVerified && (
+            <Badge variant="outline" className="ms-auto md:hidden">
+              {t("unverified")}
+            </Badge>
+          )}
+        </NameCell>
+      ),
+      meta: { label: t("name") },
       enableHiding: false,
     },
     {
@@ -68,22 +69,22 @@ export const useColumns = (): ColumnDef<DataTableFeatures, User>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("email")} />
       ),
-      cell: ({ row }) => {
-        return (
-          <div className="flex items-center gap-2">
+      cell: ({ row }) => (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 md:justify-between">
+          <bdi
+            dir="ltr"
+            className="min-w-0 wrap-anywhere whitespace-normal max-md:truncate"
+          >
             {row.original.email}
-
-            <Badge
-              variant={row.original.emailVerified ? "success" : "destructive"}
-            >
-              {row.original.emailVerified ? t("verified") : t("unverified")}
+          </bdi>
+          {!row.original.emailVerified && (
+            <Badge variant="outline" className="max-md:hidden">
+              {t("unverified")}
             </Badge>
-          </div>
-        );
-      },
-      meta: {
-        label: t("email"),
-      },
+          )}
+        </span>
+      ),
+      meta: { label: t("email") },
     },
     {
       id: "role",
@@ -91,21 +92,17 @@ export const useColumns = (): ColumnDef<DataTableFeatures, User>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("role")} />
       ),
-      cell: ({ row }) => {
-        if (!row.original.role) {
-          return <Badge variant="outline">{t(UserRole.USER)}</Badge>;
-        }
-
-        return (
-          <div className="flex items-center gap-1">
-            {row.original.role.split(",").map((role) => (
-              <Badge variant="outline" key={role}>
-                {isKey(role, i18n, "common") ? t(role) : role}
-              </Badge>
-            ))}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <span className="flex flex-wrap gap-x-2">
+          {(row.original.role ?? UserRole.USER).split(",").map((role) => (
+            <span key={role}>
+              {role === UserRole.ADMIN || role === UserRole.USER
+                ? t(role)
+                : role}
+            </span>
+          ))}
+        </span>
+      ),
       meta: {
         label: t("role"),
         variant: "multiSelect",
@@ -120,75 +117,58 @@ export const useColumns = (): ColumnDef<DataTableFeatures, User>[] => {
       id: "twoFactorEnabled",
       accessorKey: "twoFactorEnabled",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={"2FA"} />
+        <DataTableColumnHeader
+          column={column}
+          title={t("admin:users.twoFactor")}
+        />
       ),
-      cell: ({ row }) => {
-        return row.original.twoFactorEnabled ? (
-          <>
-            <span className="sr-only">{t("enabled")}</span>
-            <Icons.Check className="size-4" />
-          </>
+      cell: ({ row }) =>
+        row.original.twoFactorEnabled ? (
+          t("admin:users.twoFactorOn")
         ) : (
-          <>
-            <span className="sr-only">{t("disabled")}</span>
-            <Icons.X className="size-4" />
-          </>
-        );
-      },
+          <span className="text-muted-foreground">
+            {t("admin:users.twoFactorOff")}
+          </span>
+        ),
       meta: {
-        label: "2FA",
+        label: t("admin:users.twoFactor"),
         variant: "multiSelect",
         options: [
-          { label: t("enabled"), value: "true" },
-          { label: t("disabled"), value: "false" },
+          { label: t("admin:users.twoFactorOn"), value: "true" },
+          { label: t("admin:users.twoFactorOff"), value: "false" },
         ],
       },
       enableColumnFilter: true,
     },
     {
+      // Never a column: the name carries the mark. Here for its filter.
       id: "banned",
       accessorKey: "banned",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("banned")} />
-      ),
-      cell: ({ row }) => {
-        return row.original.banned ? (
-          <>
-            <span className="sr-only">{t("banned")}</span>
-            <Icons.Check className="size-4" />
-          </>
-        ) : (
-          <>
-            <span className="sr-only">{t("notBanned")}</span>
-            <Icons.X className="size-4" />
-          </>
-        );
-      },
       meta: {
-        label: t("banned"),
+        label: t("admin:users.banStatus"),
         variant: "multiSelect",
         options: [
           { label: t("banned"), value: "true" },
           { label: t("notBanned"), value: "false" },
         ],
       },
+      enableHiding: false,
+      enableSorting: false,
       enableColumnFilter: true,
     },
     {
       id: "createdAt",
       accessorKey: "createdAt",
       header: ({ column }) => (
-        <div className="ms-auto w-fit">
-          <DataTableColumnHeader column={column} title={t("createdAt")} />
-        </div>
+        <DataTableColumnHeader
+          column={column}
+          title={t("createdAt")}
+          data-fit=""
+        />
       ),
-      cell: ({ row }) => {
-        return (
-          <div className="ms-auto text-end">
-            {row.original.createdAt.toLocaleDateString(i18n.language)}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <DateCell>{formatDate(row.original.createdAt, i18n.language)}</DateCell>
+      ),
       meta: {
         label: t("createdAt"),
         variant: "dateRange",

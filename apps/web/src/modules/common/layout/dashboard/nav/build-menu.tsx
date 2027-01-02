@@ -17,7 +17,12 @@ const toItem = (
   return {
     title: entry.label,
     href: entry.href(paths),
-    icon: <Icon />,
+    // The paper plane flies the way people read.
+    icon: (
+      <Icon
+        className={entry.icon === "Send" ? "rtl:-scale-x-100" : undefined}
+      />
+    ),
     exact: entry.exact,
     badge: entry.badge,
     ...(entry.children &&

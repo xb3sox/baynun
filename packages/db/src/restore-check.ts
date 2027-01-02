@@ -10,10 +10,10 @@ import type { PgvectorVersionCheck } from "./pgvector";
 
 /**
  * Every trigger of the schema: they keep tax documents and the audit log
- * append-only, the data region fixed (#659) and usage after a delete (#1034),
- * start automations and clean up. A restore must bring every one of them back
- * enabled (#703, #1134, go-live G5). A test compares this list with a freshly
- * migrated database.
+ * append-only, the data region fixed (#659), usage (#1034) and WhatsApp fees
+ * (#1101) after a delete, start automations and clean up. A restore must bring
+ * every one of them back enabled (#703, #1134, go-live G5). A test compares
+ * this list with a freshly migrated database.
  */
 export const SCHEMA_TRIGGERS = [
   { name: "tax_invoice_append_only", table: "tax_invoice" },
@@ -24,6 +24,8 @@ export const SCHEMA_TRIGGERS = [
   { name: "organization_region_fixed", table: "organization" },
   { name: "conversation_usage_kept", table: "conversation" },
   { name: "message_usage_kept", table: "message" },
+  { name: "conversation_template_sends_kept", table: "conversation" },
+  { name: "message_template_sends_kept", table: "message" },
   { name: "ai_cost_event_agent_deleted", table: "agent" },
   { name: "ai_cost_event_late_insert", table: "ai_cost_event" },
   { name: "automation_conversation_created", table: "conversation" },

@@ -12,6 +12,7 @@ import { conversation, message } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { recordVisitorMessage } from "../escalation/handoff";
+import { OUT_OF_HOURS_REASON } from "../escalation/notice";
 
 import type {
   CallTransport,
@@ -54,6 +55,8 @@ export interface CallHandoffState {
   /** The conversation left AI handling: a person should take the call. */
   needsHuman: boolean;
   assignedUserId: string | null;
+  /** The business is closed: no one is there to ring. */
+  isAfterHours: boolean;
 }
 
 /** The call's conversation handoff state; null when it has none. */
@@ -65,6 +68,7 @@ export async function getCallHandoffState(
     .select({
       handlingMode: conversation.handlingMode,
       assignedUserId: conversation.assignedUserId,
+      reason: conversation.escalationReason,
     })
     .from(conversation)
     .where(
@@ -78,6 +82,7 @@ export async function getCallHandoffState(
   return {
     needsHuman: row.handlingMode === "human",
     assignedUserId: row.assignedUserId,
+    isAfterHours: row.reason === OUT_OF_HOURS_REASON,
   };
 }
 

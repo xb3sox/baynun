@@ -17,6 +17,7 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 import { inbox, InboxApiError } from "~/modules/inbox/lib/api";
@@ -25,7 +26,6 @@ import { errorKeyFor, failureReasonKey } from "~/modules/inbox/lib/state";
 
 import { channels } from "../lib/api";
 import { stuckSendAction, stuckStateKey } from "../lib/state";
-import { ConfirmAction } from "./confirm-action";
 
 import type { Connection, StuckSend } from "../lib/api";
 
@@ -190,7 +190,7 @@ function StuckSendRow({
             {retryLabel}
           </Button>
         ) : action === "confirm" ? (
-          <ConfirmAction
+          <ConfirmDialog
             trigger={
               <Button
                 type="button"

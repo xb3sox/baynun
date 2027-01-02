@@ -21,6 +21,39 @@ const LOAD_MARGIN = "600px";
  * viewport (perf budget, issue #97).
  */
 export function LazyWaitlistForm(props: WaitlistFormProps) {
+  const [ref, isNear] = useNear();
+
+  return (
+    <div ref={ref} className="min-h-[30rem] w-full">
+      {isNear ? <WaitlistForm {...props} /> : <FormSkeleton />}
+    </div>
+  );
+}
+
+const InviteForm = dynamic(
+  () => import("./invite-form").then((mod) => mod.InviteForm),
+  { ssr: false, loading: () => <InviteSkeleton /> },
+);
+
+/** The page keeps the form's own height, so the bars must not add to it. */
+const InviteSkeleton = () => (
+  <div className="h-0">
+    <FormSkeleton />
+  </div>
+);
+
+/** The same request on the home page, fetched the same way. */
+export function LazyInviteForm({ className }: { className?: string }) {
+  const [ref, isNear] = useNear();
+
+  return (
+    <div ref={ref} className={className}>
+      {isNear ? <InviteForm /> : <InviteSkeleton />}
+    </div>
+  );
+}
+
+const useNear = () => {
   const ref = useRef<HTMLDivElement>(null);
   const [isNear, setIsNear] = useState(false);
 
@@ -40,12 +73,8 @@ export function LazyWaitlistForm(props: WaitlistFormProps) {
     return () => observer.disconnect();
   }, [isNear]);
 
-  return (
-    <div ref={ref} className="min-h-[30rem] w-full">
-      {isNear ? <WaitlistForm {...props} /> : <FormSkeleton />}
-    </div>
-  );
-}
+  return [ref, isNear] as const;
+};
 
 function FormSkeleton() {
   return (

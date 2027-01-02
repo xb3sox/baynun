@@ -1,19 +1,15 @@
-import { Suspense } from "react";
+import { redirect } from "next/navigation";
 
-import { Skeleton } from "@workspace/ui-web/skeleton";
+import { setupAddress } from "~/modules/setup/address";
 
-import { getMetadata } from "~/lib/metadata";
-import { CreateAgentFlow } from "~/modules/agents/components/create-agent-flow";
-
-export const generateMetadata = getMetadata({
-  title: "dashboard:agents.create.title",
-  description: "dashboard:agents.create.subtitle",
-});
-
-export default function NewAgentPage() {
-  return (
-    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-      <CreateAgentFlow />
-    </Suspense>
-  );
+/** Creating an agent moved out of the dashboard; old links still arrive. */
+export default async function NewAgentPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ organization: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const [{ organization }, query] = await Promise.all([params, searchParams]);
+  return redirect(setupAddress(organization, query));
 }

@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
+import { ChoiceChips } from "@workspace/ui-web/choice-chips";
 import {
   Dialog,
   DialogContent,
@@ -13,7 +14,7 @@ import {
   DialogTitle,
 } from "@workspace/ui-web/dialog";
 import { Icons } from "@workspace/ui-web/icons";
-import { Label } from "@workspace/ui-web/label";
+import { SettingRow } from "@workspace/ui-web/setting-row";
 import { Switch } from "@workspace/ui-web/switch";
 
 import { useErrorMessage, useInboxMutations } from "../lib/use-inbox-mutations";
@@ -37,7 +38,7 @@ export function ExportDialog({
   const message = useErrorMessage();
   const [format, setFormat] = useState<(typeof FORMATS)[number]>("json");
   const [notes, setNotes] = useState(false);
-  const formatName = useId();
+  const formatId = useId();
   const notesId = useId();
   const notesHintId = useId();
   const errorId = useId();
@@ -59,7 +60,7 @@ export function ExportDialog({
           <DialogDescription>{t("inbox.export.description")}</DialogDescription>
         </DialogHeader>
         <form
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-5"
           onSubmit={(e) => {
             e.preventDefault();
             exportConversation.mutate(
@@ -68,39 +69,34 @@ export function ExportDialog({
             );
           }}
         >
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm leading-none font-medium">
+          <div className="flex flex-col gap-2">
+            <span id={formatId} className="text-sm leading-none font-medium">
               {t("inbox.export.format")}
-            </legend>
-            {FORMATS.map((value) => (
-              <label key={value} className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name={formatName}
-                  value={value}
-                  checked={format === value}
-                  onChange={() => setFormat(value)}
-                  className="accent-primary size-4"
-                />
-                {t(`inbox.export.${value}`)}
-              </label>
-            ))}
-          </fieldset>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-3">
-              <Label htmlFor={notesId}>{t("inbox.export.notes")}</Label>
-              <Switch
-                id={notesId}
-                size="sm"
-                checked={notes}
-                onCheckedChange={setNotes}
-                aria-describedby={notesHintId}
-              />
-            </div>
-            <p id={notesHintId} className="text-muted-foreground text-xs">
-              {t("inbox.export.notesHint")}
-            </p>
+            </span>
+            <ChoiceChips
+              labelledBy={formatId}
+              value={format}
+              onChange={setFormat}
+              options={FORMATS.map((value) => ({
+                value,
+                label: t(`inbox.export.${value}`),
+              }))}
+            />
           </div>
+          <SettingRow
+            className="min-h-0 py-0 not-last:border-b-0"
+            label={t("inbox.export.notes")}
+            description={t("inbox.export.notesHint")}
+            htmlFor={notesId}
+            descriptionId={notesHintId}
+          >
+            <Switch
+              id={notesId}
+              checked={notes}
+              onCheckedChange={setNotes}
+              aria-describedby={notesHintId}
+            />
+          </SettingRow>
           {error ? (
             <p id={errorId} role="alert" className="text-destructive text-sm">
               {message(error)}

@@ -15,6 +15,7 @@ interface MemberState {
 
 const state = vi.hoisted(() => ({
   member: { activeMember: null, isMemberLoading: true } as MemberState,
+  isBlocked: false,
   saveBlob: vi.fn<(blob: Blob, filename: string) => void>(),
   toast: vi.fn<(toast: unknown) => void>(),
 }));
@@ -23,6 +24,9 @@ const state = vi.hoisted(() => ({
 vi.mock("../../../../env.client", () => ({ default: {} }));
 vi.mock("../hooks/use-active-organization", () => ({
   useActiveOrganization: () => state.member,
+}));
+vi.mock("./use-two-factor-block", () => ({
+  useTwoFactorBlock: () => state.isBlocked,
 }));
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
@@ -35,6 +39,11 @@ vi.mock("@workspace/ui-web/toast", () => ({
   toast: { add: state.toast },
 }));
 vi.mock("~/modules/common/save-blob", () => ({ saveBlob: state.saveBlob }));
+// Asks before leaving the page: needs the app router, which is not here.
+vi.mock("~/modules/common/forms/leave-guard", () => ({
+  LeaveGuard: ({ isDirty }: { isDirty: boolean }) =>
+    isDirty ? <i data-testid="asks-before-leaving" /> : null,
+}));
 vi.mock("~/modules/common/turbo-link", () => ({
   TurboLink: ({
     href,
@@ -91,6 +100,7 @@ describe("DataPrivacySettings", () => {
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     fetchMock.mockReset();
+    state.isBlocked = false;
     state.saveBlob.mockReset();
     state.toast.mockReset();
     vi.stubGlobal("fetch", fetchMock);
@@ -117,7 +127,11 @@ describe("DataPrivacySettings", () => {
     vi.unstubAllGlobals();
   });
 
-  const render = async (role: string | null, routes: Routes) => {
+  const render = async (
+    role: string | null,
+    routes: Routes,
+    props: Partial<React.ComponentProps<typeof DataPrivacySettings>> = {},
+  ) => {
     state.member =
       role === null
         ? { activeMember: null, isMemberLoading: true }
@@ -130,17 +144,26 @@ describe("DataPrivacySettings", () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <DataPrivacySettings organizationId="org-1" organizationSlug="acme" />
+          <DataPrivacySettings
+            organizationId="org-1"
+            organizationSlug="acme"
+            {...props}
+          />
         </QueryClientProvider>,
       ),
     );
     await vi.waitFor(() =>
-      expect(host.querySelector("input[type='radio']")).not.toBeNull(),
+      expect(calls("GET", `${PRIVACY}/retention`)).toHaveLength(
+        state.isBlocked ? 0 : 1,
+      ),
     );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   };
 
   const button = (label: string, scope: ParentNode = host) =>
     findButton(label, scope);
+  const controls = () =>
+    host.querySelectorAll("button:not([aria-expanded]), [role='radio']");
   const radio = (value: string) => {
     const found = host.querySelector<HTMLInputElement>(
       `input[type='radio'][value='${value}']`,
@@ -148,6 +171,8 @@ describe("DataPrivacySettings", () => {
     if (!found) throw new Error(`No radio "${value}"`);
     return found;
   };
+  const asksBeforeLeaving = () =>
+    !!host.querySelector("[data-testid='asks-before-leaving']");
   const calls = (method: string, path: string) =>
     fetchMock.mock.calls.filter(
       ([input, init]) =>
@@ -159,7 +184,18 @@ describe("DataPrivacySettings", () => {
 
     expect(host.textContent).not.toContain("privacy.export.ownerOnly");
     expect(host.textContent).not.toContain("privacy.retention.ownerOnly");
-    expect(host.querySelector("section[data-disabled]")).toBeNull();
+    expect(
+      host.querySelector("[data-disabled], [disabled], [aria-disabled='true']"),
+    ).toBeNull();
+    // Nor the saved window as plain text: that is the answer for the others.
+    expect(host.textContent).not.toContain("privacy.retention.options");
+  });
+
+  it("knows the role the server read before the browser's own answer", async () => {
+    await render(null, retentionIs(180), { role: "owner" });
+
+    expect(button("privacy.export.cta").disabled).toBe(false);
+    expect(radio("180").checked).toBe(true);
   });
 
   it.each(["member", "admin"])(
@@ -167,14 +203,80 @@ describe("DataPrivacySettings", () => {
     async (role) => {
       await render(role, retentionIs(180));
 
-      expect(button("privacy.export.cta").disabled).toBe(true);
       expect(host.textContent).toContain("privacy.export.ownerOnly");
-      expect(radio("180").checked).toBe(true);
-      expect(radio("90").disabled).toBe(true);
+      expect(host.textContent).toContain("privacy.retention.options.180");
+      expect(host.textContent).not.toContain("privacy.retention.options.90");
       expect(host.textContent).toContain("privacy.retention.ownerOnly");
       expect(host.querySelectorAll("section[data-disabled]")).toHaveLength(2);
+      // Not a single control they cannot use, not even a disabled one.
+      expect(controls()).toHaveLength(0);
+      expect(host.textContent).not.toContain("privacy.export.cta");
+      expect(host.textContent).not.toContain("privacy.retention.save");
     },
   );
+
+  it("hides what the 2FA policy locks, without asking the API", async () => {
+    state.isBlocked = true;
+    await render("owner", retentionIs(180), { activityHref: "/activity" });
+
+    expect(host.textContent).not.toContain("privacy.export.title");
+    expect(host.textContent).not.toContain("privacy.retention");
+    expect(host.textContent).not.toContain("activity.title");
+    expect(host.textContent).toContain("privacy.erase.title");
+  });
+
+  it("links to the activity log only for who may read it", async () => {
+    const hrefs = () =>
+      [...host.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+
+    await render("admin", retentionIs(180), { activityHref: "/activity" });
+    expect(hrefs()).toContain("/activity");
+    // Read aloud as links: they lead somewhere, they do not do anything.
+    expect(host.querySelector("a[role]")).toBeNull();
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    fetchMock.mockReset();
+    await render("member", retentionIs(180));
+    expect(host.textContent).not.toContain("activity.");
+  });
+
+  it("offers Save only after a change, and Cancel brings the window back", async () => {
+    await render("owner", retentionIs(180));
+    expect(host.textContent).not.toContain("privacy.retention.save");
+    expect(host.textContent).not.toContain("common:cancel");
+    expect(asksBeforeLeaving()).toBe(false);
+
+    await act(async () => radio("365").click());
+    expect(button("privacy.retention.save").disabled).toBe(false);
+    // Picked is not saved: going away now would lose it.
+    expect(asksBeforeLeaving()).toBe(true);
+
+    await act(async () => button("common:cancel").click());
+    expect(asksBeforeLeaving()).toBe(false);
+    expect(radio("180").checked).toBe(true);
+    expect(host.textContent).not.toContain("privacy.retention.save");
+    expect(calls("PUT", `${PRIVACY}/retention`)).toHaveLength(0);
+  });
+
+  it("keeps the page when the window cannot be read, and reads it again", async () => {
+    let isDown = true;
+    await render("owner", {
+      [`GET ${PRIVACY}/retention`]: () =>
+        isDown
+          ? Response.json({}, { status: 500 })
+          : Response.json({ retentionDays: 180 }),
+    });
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain("privacy.retention.loadError"),
+    );
+    expect(button("privacy.export.cta").disabled).toBe(false);
+    expect(host.textContent).toContain("privacy.erase.title");
+
+    isDown = false;
+    await act(async () => button("dashboard:records.retry").click());
+    await vi.waitFor(() => expect(radio("180").checked).toBe(true));
+  });
 
   it("downloads the export for the owner under the API's file name", async () => {
     await render("owner", {

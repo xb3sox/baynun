@@ -1,5 +1,5 @@
-<!-- Baynun mark "Rotational Relay" (docs/BRAND.md): two half-turn arms handing over. Arm 1 follows the text colour, arm 2 is the primary colour. -->
+<!-- Baynun mark "Rotational Relay" (docs/BRAND.md): two half-turn arms handing over. Arm 1 follows the text colour, arm 2 is the brand indigo. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="10 10 80 80" fill="none">
   <path d="M14.2 46A36 36 0 0 1 64 16.9V26h14v20H56V33a18 18 0 0 0-23.5 13Z" fill="currentColor"/>
-  <path d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z" fill="var(--primary)"/>
+  <path d="M85.8 54A36 36 0 0 1 36 83.1V74H22V54h22v13a18 18 0 0 0 23.5-13Z" fill="var(--brand)"/>
 </svg>

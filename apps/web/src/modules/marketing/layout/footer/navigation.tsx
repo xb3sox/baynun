@@ -1,11 +1,15 @@
 "use client";
 
 import { ConsentDialogLink } from "@c15t/nextjs";
+import { usePathname } from "next/navigation";
 
-import { useTranslation } from "@workspace/i18n";
+import { getPathname, useTranslation } from "@workspace/i18n";
 
 import { pathsConfig } from "~/config/paths";
+import { ThemeControls } from "~/modules/common/theme";
 import { TurboLink } from "~/modules/common/turbo-link";
+
+import styles from "../site.module.css";
 
 const links = [
   {
@@ -13,30 +17,38 @@ const links = [
     items: [
       { title: "marketing:nav.how", href: `${pathsConfig.index}#how` },
       { title: "marketing:nav.pricing", href: pathsConfig.marketing.pricing },
-      { title: "marketing:nav.faq", href: `${pathsConfig.index}#faq` },
-      { title: "docs.label", href: pathsConfig.marketing.docs.index },
-      {
-        title: "marketing:changelog.label",
-        href: pathsConfig.marketing.changelog.index,
-      },
+      { title: "marketing:nav.try", href: `${pathsConfig.index}#try` },
       {
         title: "marketing:security.label",
         href: pathsConfig.marketing.security,
+      },
+    ],
+  },
+  {
+    label: "marketing:landing.footer.help",
+    items: [
+      {
+        title: "marketing:landing.footer.helpCenter",
+        href: pathsConfig.marketing.docs.index,
       },
       {
         title: "marketing:contact.label",
         href: pathsConfig.marketing.contact,
       },
-    ],
-  },
-  {
-    label: "marketing:landing.footer.account",
-    items: [
-      { title: "marketing:nav.signIn", href: pathsConfig.auth.login },
-      { title: "marketing:nav.signUp", href: pathsConfig.auth.register },
+      { title: "marketing:blog.label", href: pathsConfig.marketing.blog.index },
+      {
+        title: "marketing:changelog.label",
+        href: pathsConfig.marketing.changelog.index,
+      },
     ],
   },
 ] as const;
+
+/** Shorter names, where the column is already called "Legal". */
+const SHORT = {
+  "legal.terms": "marketing:landing.footer.terms",
+  "legal.cookies": "marketing:landing.footer.cookies",
+} as const;
 
 /** A legal page is listed only while it is published. */
 const LEGAL_PAGES = [
@@ -54,7 +66,7 @@ interface LegalLink {
   href: string;
 }
 
-const getLegalColumn = (published: readonly string[]) => {
+export const getLegalColumn = (published: readonly string[]) => {
   const pages: LegalLink[] = LEGAL_PAGES.filter(({ slug }) =>
     published.includes(slug),
   ).map(({ title, slug }) => ({
@@ -80,42 +92,78 @@ const getLegalColumn = (published: readonly string[]) => {
 
 export const FooterNavigation = ({
   publishedLegal,
+  hasPosts,
 }: {
   publishedLegal: readonly string[];
+  /** An empty blog gets no link. */
+  hasPosts: boolean;
 }) => {
-  const { t } = useTranslation(["common", "marketing"]);
+  const { t, i18n } = useTranslation(["common", "marketing"]);
+  const pathname = usePathname();
+  const legal = getLegalColumn(publishedLegal);
+  /** The page itself, or the list an open article belongs to. */
+  const current = (href: string) => {
+    const path = getPathname({ locale: i18n.language, path: href });
+    if (pathname === path) return "page";
+    return pathname.startsWith(`${path}/`) ? "true" : undefined;
+  };
 
   return (
-    <div className="grid w-full max-w-2xl grid-cols-2 gap-8 sm:grid-cols-3">
-      {[...links, getLegalColumn(publishedLegal)].map((link) => (
-        <nav
-          key={link.label}
-          aria-label={t(link.label)}
-          className="flex flex-col gap-2"
-        >
-          <h2 className="text-foreground text-sm font-semibold">
-            {t(link.label)}
-          </h2>
-          <ul className="flex flex-col">
-            {link.items.map((item) => (
-              <li key={item.title} className="text-sm">
-                {"component" in item ? (
-                  <item.component className="text-muted-foreground hover:text-foreground inline-flex min-h-11 cursor-pointer items-center text-start transition-colors">
-                    {t(item.title)}
-                  </item.component>
-                ) : (
-                  <TurboLink
-                    href={item.href}
-                    className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center transition-colors"
-                  >
-                    {t(item.title)}
-                  </TurboLink>
-                )}
+    <>
+      {links.map((link) => (
+        <Column key={link.label} label={t(link.label)}>
+          {link.items
+            .filter(
+              ({ href }) =>
+                hasPosts || href !== pathsConfig.marketing.blog.index,
+            )
+            .map((item) => (
+              <li key={item.title}>
+                <TurboLink href={item.href} aria-current={current(item.href)}>
+                  {t(item.title)}
+                </TurboLink>
               </li>
             ))}
-          </ul>
-        </nav>
+        </Column>
       ))}
-    </div>
+      <Column label={t(legal.label)}>
+        {legal.items.map((item) => {
+          const title = t(
+            item.title === "legal.terms" || item.title === "legal.cookies"
+              ? SHORT[item.title]
+              : item.title,
+          );
+          return (
+            <li key={item.title}>
+              {"component" in item ? (
+                <item.component>{title}</item.component>
+              ) : (
+                <TurboLink href={item.href} aria-current={current(item.href)}>
+                  {title}
+                </TurboLink>
+              )}
+            </li>
+          );
+        })}
+        <li>
+          <ThemeControls
+            link={{ label: t("marketing:landing.footer.theme") }}
+          />
+        </li>
+      </Column>
+    </>
   );
 };
+
+const Column = ({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) => (
+  <nav aria-label={label} className={styles.column}>
+    <h2>{label}</h2>
+    <ul>{children}</ul>
+  </nav>
+);

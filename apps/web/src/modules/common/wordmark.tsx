@@ -15,7 +15,7 @@ const ARABIC = /[؀-ۿ]/;
  * vowel marks) and Albert Sans 600, both SIL OFL 1.1 (BRAND §1.1). `em` is
  * the face's line box, which keeps the size and baseline of the live text.
  */
-const OUTLINES = {
+export const OUTLINES = {
   ar: {
     viewBox: "0 -1085 2092 1500",
     em: 1.5,

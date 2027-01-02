@@ -13,6 +13,7 @@ export default function robots(): MetadataRoute.Robots {
     pathsConfig.admin.index,
     "/auth",
     pathsConfig.dashboard.user.index,
+    pathsConfig.setup.index,
     "/chat", // hosted agent chat pages (per customer, noindex)
     "/invoice", // printable tax invoices
   ]);

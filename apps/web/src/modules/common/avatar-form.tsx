@@ -228,13 +228,18 @@ const AvatarFormInput = ({
     ...mutations.upload,
     onError: (error) => {
       setPreviewUrl(image ?? null);
-      toast.add({ title: error.message || t("error.general"), type: "error" });
+      toast.add({
+        title: readable(error) ?? t("error.general"),
+        type: "error",
+      });
     },
     onSuccess: async ({ publicUrl, oldImage }) => {
       await new Promise((resolve) => {
         const img = new Image();
         img.src = publicUrl;
         img.addEventListener("load", resolve);
+        // Saved all the same: never leave the spinner on.
+        img.addEventListener("error", resolve);
       });
 
       if (oldImage) {
@@ -302,13 +307,14 @@ const AvatarFormInput = ({
         className="sr-only"
         aria-label={t("update")}
         onClick={(e) => "value" in e.target && (e.target.value = "")}
-        disabled={disabled ?? (upload.isPending || removeStatus === "pending")}
+        disabled={disabled || upload.isPending || removeStatus === "pending"}
         {...props}
       />
     </label>
   );
 };
 
+/** Round by default. `fallback` stands in whole for the missing picture. */
 const AvatarFormPreview = ({
   className,
   fallback,
@@ -327,9 +333,8 @@ const AvatarFormPreview = ({
     select: (mutation) => mutation.state.status,
   });
 
-  const hasError =
-    Boolean(errors.avatar) ||
-    mutationStatues.some((status) => status === "error");
+  // The latest try only: a later success clears an earlier failure.
+  const hasError = Boolean(errors.avatar) || mutationStatues.at(-1) === "error";
 
   return (
     <Avatar
@@ -345,20 +350,26 @@ const AvatarFormPreview = ({
     >
       {previewUrl && <AvatarImage src={previewUrl} />}
       {mutationStatues.some((status) => status === "pending") && (
-        <div className="bg-background/60 absolute inset-0 flex items-center justify-center rounded-full backdrop-blur-sm">
+        <div className="bg-background/60 absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] backdrop-blur-sm">
           <Spinner className="text-muted-foreground size-7" />
         </div>
       )}
-      <AvatarFallback>
-        {fallback ?? <Icons.UserRound className="size-10" />}
-      </AvatarFallback>
+      {fallback ? (
+        <AvatarFallback className="border-0">{fallback}</AvatarFallback>
+      ) : (
+        <AvatarFallback>
+          <Icons.UserRound className="size-10" />
+        </AvatarFallback>
+      )}
     </Avatar>
   );
 };
 
+/** A small cross on the picture, or a plain button when it has `children`. */
 const AvatarFormRemoveButton = ({
   className,
   onRemove,
+  children,
   ...props
 }: React.ComponentProps<typeof Button> & { onRemove?: () => void }) => {
   const { t } = useTranslation("common");
@@ -376,6 +387,13 @@ const AvatarFormRemoveButton = ({
     onMutate: () => {
       setPreviewUrl(null);
     },
+    onError: (error) => {
+      setPreviewUrl(image ?? null);
+      toast.add({
+        title: readable(error) ?? t("error.general"),
+        type: "error",
+      });
+    },
     onSuccess: () => {
       setPreviewUrl(null);
       onRemove?.();
@@ -389,7 +407,8 @@ const AvatarFormRemoveButton = ({
         variant="outline"
         size="icon"
         className={cn(
-          "bg-background dark:bg-background hover:bg-muted dark:hover:bg-muted absolute -end-1 -top-1 size-6 rounded-full",
+          !children &&
+            "bg-background dark:bg-background hover:bg-muted dark:hover:bg-muted absolute -end-1 -top-1 size-6 rounded-full",
           className,
         )}
         disabled={remove.isPending}
@@ -404,8 +423,12 @@ const AvatarFormRemoveButton = ({
         }}
         {...props}
       >
-        <Icons.X className="size-3.5" />
-        <span className="sr-only">{t("remove")}</span>
+        {children ?? (
+          <>
+            <Icons.X className="size-3.5" />
+            <span className="sr-only">{t("remove")}</span>
+          </>
+        )}
       </Button>
     )
   );
@@ -430,6 +453,10 @@ const AvatarFormErrorMessage = ({
     </span>
   );
 };
+
+/** The server's own words. The browser's "Failed to fetch" helps nobody. */
+const readable = (error: Error) =>
+  error instanceof TypeError ? undefined : error.message || undefined;
 
 export {
   AvatarForm,

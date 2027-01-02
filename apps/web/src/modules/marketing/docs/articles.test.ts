@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { claims } from "~/config/claims";
+
 /** Help articles (#353): `packages/cms/src/collections/docs/content/<id>/<locale>.mdx`. */
 const CONTENT = new URL(
   "../../../../../../packages/cms/src/collections/docs/content/",
@@ -22,7 +24,11 @@ const ids = readdirSync(CONTENT, { withFileTypes: true })
   .sort();
 
 const read = (id: string, locale: string): Article => {
-  const raw = readFileSync(new URL(`${id}/${locale}.mdx`, CONTENT), "utf8");
+  // A Windows checkout can end its lines with \r\n.
+  const raw = readFileSync(
+    new URL(`${id}/${locale}.mdx`, CONTENT),
+    "utf8",
+  ).replaceAll("\r\n", "\n");
   const [, frontmatter = "", body = ""] =
     /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw) ?? [];
   return { frontmatter, body };
@@ -84,5 +90,21 @@ describe("help articles", () => {
       const { frontmatter, body } = read(id, "ar");
       expect(`${frontmatter}\n${body}`).not.toMatch(BANNED_AR);
     });
+  });
+});
+
+/** A channel that is not open yet says so before its first step (#1161). */
+describe.each([
+  ["salla-store", claims.orderStatusLive],
+  ["connect-whatsapp", claims.whatsappLive],
+] as const)("%s", (id, isLive) => {
+  it.each(LOCALES)("opens with a not-open notice until live (%s)", (locale) => {
+    // A Windows checkout can end its lines with \r\n.
+    const raw = readFileSync(
+      new URL(`${id}/${locale}.mdx`, CONTENT),
+      "utf8",
+    ).replaceAll("\r\n", "\n");
+    const body = raw.replace(/\r\n/g, "\n").split("\n---\n")[1] ?? "";
+    expect(body.trimStart().startsWith("> ")).toBe(!isLive);
   });
 });

@@ -3,21 +3,82 @@
 @source "../../../../../packages/ui";
 @source "../../../../../node_modules/streamdown/dist/*.js";
 
-/* Brand type stack (fonts load in modules/common/layout/base.tsx).
-   One stack for both languages (BRAND §4.2): Commissioner is Latin only, so
-   it draws Latin text and every number, and Arabic letters fall through to
-   IBM Plex Sans Arabic.
+/* Arabic letters. Our own files, not next/font, so BaseLayout can preload them
+   on Arabic pages only. `optional`: a late swap re-wraps the Arabic headline
+   (CLS 0.24, #97). There is no 600: Arabic text at 600 draws at 700. */
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 400;
+  font-display: optional;
+  src: url("../fonts/IBMPlexSansArabic-Regular.woff2") format("woff2");
+  unicode-range:
+    U+6??, U+750-77F, U+870-891, U+897-8E1, U+8E3-8FF, U+200C-200E, U+2010-2011,
+    U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB,
+    U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF?, U+1EE00-1EE03,
+    U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32,
+    U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B,
+    U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D,
+    U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72,
+    U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B,
+    U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 500;
+  font-display: optional;
+  src: url("../fonts/IBMPlexSansArabic-Medium.woff2") format("woff2");
+  unicode-range:
+    U+6??, U+750-77F, U+870-891, U+897-8E1, U+8E3-8FF, U+200C-200E, U+2010-2011,
+    U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB,
+    U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF?, U+1EE00-1EE03,
+    U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32,
+    U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B,
+    U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D,
+    U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72,
+    U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B,
+    U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 700;
+  font-display: optional;
+  src: url("../fonts/IBMPlexSansArabic-Bold.woff2") format("woff2");
+  unicode-range:
+    U+6??, U+750-77F, U+870-891, U+897-8E1, U+8E3-8FF, U+200C-200E, U+2010-2011,
+    U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB,
+    U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF?, U+1EE00-1EE03,
+    U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32,
+    U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B,
+    U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D,
+    U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72,
+    U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B,
+    U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
 
-   The real faces are named first, before the next/font variables: each
-   variable is '"Face", "Face Fallback"', and the generated fallback is
-   local(Arial) with no unicode-range (Next ignores adjustFontFallback:false
-   here). In 'var(--font-latin), var(--font-arabic)' that Arial fallback sat
-   ahead of Plex and drew every Arabic glyph on /en (#271 audit, P0). The
-   variables stay after the names as the metric-adjusted fallbacks. */
+/* Geist's less common Latin letters, for names. Fetched only when one is on the
+   page. The everyday letters are in modules/common/layout/base.tsx. */
+@font-face {
+  font-family: "Geist";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/Geist-LatinExt.woff2") format("woff2");
+  unicode-range:
+    U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+/* Brand type stack. One stack for both languages (BRAND §4.2): Geist has no
+   Arabic, so it draws Latin text and every number, and Arabic letters fall
+   through to IBM Plex Sans Arabic.
+
+   The real faces are named before the next/font variable: that variable is
+   '"Geist", "Geist Fallback"', and the generated fallback is local(Arial) with
+   no unicode-range. Ahead of Plex it would draw every Arabic glyph (#271). */
 html {
   --font-sans:
-    "Commissioner", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
-    var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+    "Geist", "IBM Plex Sans Arabic", "System Arabic", var(--font-latin),
+    ui-sans-serif, system-ui, sans-serif;
 }
 /* Arabic text on any page, first visit included. Plex loads
    with `optional`, so a first visit keeps the fallback, and the generated
@@ -59,10 +120,8 @@ html:root[data-theme] {
   --legal-links-text-decoration: underline;
   --legal-links-text-decoration-hover: none;
 
-  /* Space reserved above small auth forms for the consent card. */
-  --consent-auth-reserve: 19rem;
-  /* The same at lg+, where the card is wider and shorter. */
-  --consent-auth-reserve-lg: 17rem;
+  /* Space reserved above the auth and setup cards for the consent card. */
+  --consent-auth-reserve: 17.5rem;
   /* Under the hosted chat's header, above its content. */
   --consent-chat-reserve: 17.75rem;
   /* Above the demo page, and below every other public page. */
@@ -72,8 +131,121 @@ html:root[data-theme] {
 @media (width >= 40rem) {
   /* From 40rem the card has one fixed width and is shorter. */
   html:root[data-theme] {
+    --consent-auth-reserve: 15.5rem;
     --consent-chat-reserve: 14.75rem;
     --consent-page-reserve: 17rem;
+  }
+}
+
+/* The website's card is shorter: its tallest is 246px, at 320px wide. */
+html:root[data-theme]:has(:is([data-home], [data-page])) {
+  --consent-page-reserve: 17.5rem;
+}
+@media (width >= 40rem) {
+  html:root[data-theme]:has(:is([data-home], [data-page])) {
+    --consent-page-reserve: 14rem;
+  }
+}
+
+/* On the website the card wears the website's look (`site.module.css`): its
+   paper, quiet edge and round buttons. Reject and accept stay equal, and
+   "Customize" is a plain link beside them. */
+html:has(:is([data-home], [data-page])) [data-testid^="consent-"] {
+  --card-paper: #fff;
+  --card-ink: #15133a;
+  --card-mid: #3f3d5a;
+  --card-edge: rgb(21 19 58 / 14%);
+  --card-shade: 0 24px 60px -24px rgb(20 12 4 / 45%);
+  --consent-banner-background-color: var(--card-paper);
+  --consent-banner-background-color-dark: var(--card-paper);
+  --consent-banner-border-color: var(--card-edge);
+  --consent-banner-border-color-dark: var(--card-edge);
+  --consent-banner-border-radius: 16px;
+  --button-border-radius: 99px;
+  --consent-banner-shadow: var(--card-shade);
+  --consent-banner-shadow-dark: var(--card-shade);
+  --consent-banner-title-color: var(--card-ink);
+  --consent-banner-title-color-dark: var(--card-ink);
+  --consent-banner-description-color: var(--card-mid);
+  --consent-banner-description-color-dark: var(--card-mid);
+  --consent-banner-footer-background-color: transparent;
+  --consent-banner-footer-background-color-dark: transparent;
+  --legal-links-color: var(--card-ink);
+  --legal-links-focus-color-dark: var(--card-ink);
+}
+html.dark:has(:is([data-home], [data-page])) [data-testid^="consent-"] {
+  --card-paper: #1b1a25;
+  --card-ink: #f2efe8;
+  --card-mid: #cfccda;
+  --card-edge: rgb(242 239 232 / 17%);
+  --card-shade: 0 24px 60px -24px rgb(0 0 0 / 80%);
+}
+html:has(:is([data-home], [data-page]))
+  [data-testid="consent-banner-root"]
+  [data-testid="consent-banner-card"] {
+  > [data-testid="consent-banner-header"] {
+    padding: 18px 20px 0;
+  }
+
+  /* On a phone the page's own opening text stays the biggest text on screen:
+     the card's comes only once scripts have run. */
+  @media (width < 40rem) {
+    [data-testid="consent-banner-description"] {
+      font-size: 13px;
+      line-height: 18px;
+      text-wrap: balance;
+    }
+  }
+
+  > [data-testid="consent-banner-footer"] {
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0 14px;
+    padding: 12px 20px 14px;
+    border-block-start: 0;
+  }
+
+  [data-testid="consent-banner-footer-sub-group"] {
+    flex: 0 1 auto;
+    gap: 8px;
+    width: auto;
+  }
+
+  [data-testid^="consent-banner-"][data-variant][data-mode] {
+    flex: none;
+    width: auto;
+    min-height: 44px;
+    padding: 0 17px 1px;
+    border: 0;
+    border-radius: 99px;
+    background: var(--card-paper);
+    box-shadow: inset 0 0 0 1px var(--card-edge);
+    color: var(--card-ink);
+    font-size: 15px;
+    font-weight: 500;
+
+    &:hover {
+      box-shadow: inset 0 0 0 1px var(--card-mid);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--primary);
+      outline-offset: 2px;
+    }
+  }
+
+  [data-testid="consent-banner-customize-button"][data-variant][data-mode] {
+    padding-inline: 4px;
+    border-radius: 6px;
+    box-shadow: none;
+    text-decoration: underline 1px;
+    text-underline-offset: 5px;
+
+    &:hover {
+      box-shadow: none;
+      text-decoration-thickness: 2px;
+    }
   }
 }
 
@@ -91,37 +263,45 @@ html:root[data-theme] {
   visibility: hidden;
 }
 
-/* Auth pages (#92): keep the first-visit consent card off the sign-in form. */
-@media (width >= 64rem) {
-  /* The form is the inline-start column: while the card is shown, put it at
-     the top of the inline-end panel and push the chat example below it. It
-     scrolls with the page, so it never covers either column at any height. */
-  html:has([data-consent-placement="auth"])
-    [data-testid="consent-banner-root"][data-variant="floating"] {
-    position: absolute;
-    inset-block: 0 auto;
-    inset-inline: auto 0;
+/* Auth pages (#92) and setup: one 400 px card in the middle of the page. The
+   first-visit consent card never sits over a field or the main button. */
+@media (width >= 75rem) {
+  /* It fits beside the card: float it at the bottom of the inline-end side,
+     no wider than the space there. */
+  html:root[data-theme]:has([data-consent-placement="auth"]) {
+    --consent-banner-max-width: min(27.5rem, 50vw - 15rem);
   }
 
-  html:has([data-testid="consent-banner-root"][data-variant="floating"])
-    [data-consent-placement="auth"]
-    > aside {
-    padding-block-start: var(--consent-auth-reserve-lg);
+  /* In setup the questions are on the start side and a picture on the end
+     side: the card goes over the picture. */
+  html:has([data-consent-placement="auth"], [data-consent-placement="setup"])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-inline: auto 0;
   }
 }
 
-@media (width < 64rem) {
-  /* The form fills the viewport: while the card is shown, put it in space
-     reserved above the form and let it scroll with the page, so it never
-     sits over a field or the submit button. */
-  html:has([data-consent-placement="auth"])
+/* The sign-up example starts at 80rem. In a low window it gives way while the
+   consent card is over its place. */
+@media (width >= 80rem) and (height < 50rem) {
+  html:has([data-testid="consent-banner-root"][data-variant="floating"])
+    [data-testid="auth-chat-vignette"] {
+    visibility: hidden;
+  }
+}
+
+@media (width < 75rem) {
+  /* No room beside it: put it in space reserved above and let it scroll with
+     the page. */
+  html:has([data-consent-placement="auth"], [data-consent-placement="setup"])
     [data-testid="consent-banner-root"][data-variant="floating"] {
     position: absolute;
     inset-block: 0 auto;
+    inset-inline: 0;
+    margin-inline: auto;
   }
 
   html:has([data-testid="consent-banner-root"][data-variant="floating"])
-    [data-consent-placement="auth"] {
+    :is([data-consent-placement="auth"], [data-consent-placement="setup"]) {
     padding-block-start: var(--consent-auth-reserve);
   }
 }
@@ -153,7 +333,6 @@ html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
 @media (width >= 40rem) {
   html:has([data-consent-placement="chat"] [data-slot="hosted-chat-body"])
     [data-testid="consent-banner-root"][data-variant="floating"] {
-    inset-block-start: 3rem;
     width: fit-content;
   }
 }
@@ -215,12 +394,39 @@ html:has([data-testid="consent-banner-root"][data-variant="floating"])
   padding-block-start: var(--consent-page-reserve);
 }
 
+/* Home: the opening film shows a chat at its left end, in both languages. The
+   card keeps to the other side of it, and is narrow enough beside it. */
+@media (width >= 48rem) {
+  html:has([data-home])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-inline: auto 0;
+  }
+}
+
+@media (width >= 62.5rem) {
+  html:root[data-theme]:has([data-home]) {
+    --consent-banner-max-width: 22rem;
+    /* Narrower, so taller: 270px in English. */
+    --consent-page-reserve: 18rem;
+  }
+}
+
+/* Wide enough to clear the chat of all four films from the right. */
+@media (width >= 84rem) {
+  html[dir="rtl"]:has([data-home])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    inset-inline: 0 auto;
+  }
+}
+
 /* Every other public page keeps the card at the bottom of the window. Focus
-   scrolls clear of it, and the last links have room to (WCAG 2.4.11). */
+   scrolls clear of it, and the last links have room to (WCAG 2.4.11). The
+   start is written out: left at `auto`, Linux WebKit moves the page by 15% of
+   the window as a button is pressed, and the press misses it. */
 html:has([data-testid="consent-banner-root"][data-variant="floating"]):not(
     :has([data-consent-placement])
   ) {
-  scroll-padding-block-end: var(--consent-page-reserve);
+  scroll-padding-block: 0 var(--consent-page-reserve);
 
   body {
     padding-block-end: var(--consent-page-reserve);
@@ -235,5 +441,14 @@ html:has([data-testid="consent-banner-root"][data-variant="floating"]):not(
     position: fixed;
     inset-block: 0 auto;
     inset-inline: 0;
+  }
+}
+
+/* An invoice prints on white paper, whatever theme the person reads in. */
+@media print {
+  html:has([aria-labelledby="invoice-title"]),
+  html:has([aria-labelledby="invoice-title"]) body {
+    background: #fff;
+    color-scheme: light;
   }
 }

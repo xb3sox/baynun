@@ -1,80 +1,86 @@
 "use client";
 
-import { findPlanByVariantId, PaymentStatus } from "@workspace/billing";
-import { isKey, useTranslation } from "@workspace/i18n";
-import { Badge } from "@workspace/ui-web/badge";
+import {
+  config as billingConfig,
+  findPlanByVariantId,
+  PaymentStatus,
+} from "@workspace/billing";
+import { formatDate, isKey, useTranslation } from "@workspace/i18n";
 import { Icons } from "@workspace/ui-web/icons";
+import {
+  RecordActions,
+  RecordCell,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 
-import { FeaturesList } from "~/modules/billing/features-list";
 import { PortalLink } from "~/modules/billing/settings/portal/portal-link";
+import { formatCount } from "~/modules/overview/lib/format";
 
 import type { BillingReference, Order } from "@workspace/billing";
+import type { StatusDotTone } from "@workspace/ui-web/status-dot";
+
+const STATUS_TONES: Partial<Record<PaymentStatus, StatusDotTone>> = {
+  [PaymentStatus.SUCCEEDED]: "success",
+  [PaymentStatus.FAILED]: "danger",
+};
 
 export const OrdersListItem = ({
   order,
   referenceId,
   referenceType,
+  canManage,
 }: {
   order: Order;
   referenceId: string;
   referenceType: BillingReference;
+  canManage: boolean;
 }) => {
   const { t, i18n } = useTranslation(["common", "billing"]);
   const { plan } = findPlanByVariantId(order.variantId);
 
-  const name = plan?.name;
-  const description = plan?.description;
+  const pack = billingConfig.topUpPacks.find(
+    ({ id }) => id === order.variantId,
+  );
+
+  const name = plan
+    ? isKey(plan.name, i18n, "billing")
+      ? t(plan.name)
+      : plan.name
+    : pack
+      ? t("settings.topUp.credits", {
+          credits: formatCount(pack.credits, i18n.language),
+        })
+      : null;
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex flex-col items-start justify-start gap-1">
-        <div className="flex items-center justify-start gap-2">
-          {order.status === PaymentStatus.SUCCEEDED ? (
-            <Icons.BadgeCheck className="size-5" />
-          ) : (
-            <Icons.BadgeX className="size-5" />
-          )}
-          {name && (
-            <span className="text-lg font-medium capitalize">
-              {isKey(name, i18n, "billing") ? t(name) : name}
-            </span>
-          )}
-          <Badge
-            variant={
-              order.status === PaymentStatus.SUCCEEDED
-                ? "success"
-                : order.status === PaymentStatus.FAILED
-                  ? "destructive"
-                  : "secondary"
-            }
+    <RecordRow>
+      <span className="min-w-0 truncate font-medium">
+        {name ?? <bdi dir="ltr">{order.variantId}</bdi>}
+      </span>
+      <RecordCell phone="below">
+        <StatusDot tone={STATUS_TONES[order.status]} className="max-md:text-xs">
+          {t(`order.status.${order.status}`)}
+        </StatusDot>
+      </RecordCell>
+      <RecordCell phone="below" className="tabular-nums">
+        {formatDate(order.createdAt, i18n.language)}
+      </RecordCell>
+      {canManage && (
+        <RecordActions className="max-md:row-span-3 max-md:me-0">
+          <PortalLink
+            store={order.store}
+            variantId={order.variantId}
+            variant="outline"
+            size="sm"
+            referenceId={referenceId}
+            referenceType={referenceType}
           >
-            {t(`order.status.${order.status}`)}
-          </Badge>
-        </div>
-        {description && (
-          <p className="text-muted-foreground text-sm">
-            {isKey(description, i18n, "billing") ? t(description) : description}
-          </p>
-        )}
-      </div>
-
-      {plan?.id && (
-        <div className="flex flex-col gap-4">
-          <FeaturesList planId={plan.id} />
-        </div>
+            <span>{t("order.cta")}</span>
+            <Icons.ArrowUpRight className="size-4 rtl:-scale-x-100" />
+          </PortalLink>
+        </RecordActions>
       )}
-
-      <PortalLink
-        store={order.store}
-        variantId={order.variantId}
-        className="w-full gap-1"
-        variant="outline"
-        referenceId={referenceId}
-        referenceType={referenceType}
-      >
-        <span>{t("order.cta")}</span>
-        <Icons.ArrowUpRight className="size-4 rtl:-scale-x-100" />
-      </PortalLink>
-    </div>
+    </RecordRow>
   );
 };

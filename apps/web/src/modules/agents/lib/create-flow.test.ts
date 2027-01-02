@@ -12,6 +12,7 @@ import {
   crawlKey,
   crawlReducer,
   crawlStateFor,
+  freeName,
   normalizeWebsiteUrl,
   parseFlowParams,
   websiteReadingState,
@@ -60,6 +61,17 @@ describe("normalizeWebsiteUrl", () => {
     `https://example.com/${"a".repeat(2100)}`,
   ])("rejects %s", (raw) => {
     expect(normalizeWebsiteUrl(raw)).toEqual({ ok: false, reason: "invalid" });
+  });
+});
+
+describe("freeName", () => {
+  it.each([
+    [[], "About us"],
+    [["Return policy"], "About us"],
+    [["About us"], "About us 2"],
+    [["About us 2", "About us", "About us 3"], "About us 4"],
+  ])("beside %j it is %j", (taken, name) => {
+    expect(freeName("About us", taken)).toBe(name);
   });
 });
 
@@ -190,58 +202,6 @@ describe("crawlReducer", () => {
     // Viewing another agent shows idle, not this agent's state.
     expect(crawlStateFor(reading, otherKey)).toEqual({ status: "idle" });
     expect(crawlStateFor(reading, key)).toBe(reading);
-    // And that agent can be restored even while this one is reading.
-    expect(
-      crawlReducer(reading, { type: "restore", key: otherKey, source: null }),
-    ).toEqual({ status: "unknown", key: otherKey });
-  });
-
-  it("restores after a refresh from the stored source", () => {
-    const idle: CrawlState = { status: "idle" };
-    expect(crawlReducer(idle, { type: "restore", key, source: null })).toEqual({
-      status: "unknown",
-      key,
-    });
-    expect(
-      crawlReducer(
-        { status: "unknown", key },
-        {
-          type: "restore",
-          key,
-          source: { status: "ready", pagesCount: 7, errorMessage: null },
-        },
-      ),
-    ).toEqual({ status: "done", key, pagesCount: 7, skippedCount: 0 });
-    expect(
-      crawlReducer(idle, {
-        type: "restore",
-        key,
-        source: { status: "indexing", pagesCount: null, errorMessage: null },
-      }),
-    ).toEqual({ status: "reading", key, slow: false, restored: true });
-  });
-
-  it("keeps updating a restored reading state until it is final", () => {
-    const restored: CrawlState = {
-      status: "reading",
-      key,
-      slow: false,
-      restored: true,
-    };
-    expect(
-      crawlReducer(restored, {
-        type: "restore",
-        key,
-        source: { status: "ready", pagesCount: 3, errorMessage: null },
-      }),
-    ).toEqual({ status: "done", key, pagesCount: 3, skippedCount: 0 });
-  });
-
-  it("never lets a restore override a request running in this tab", () => {
-    const reading: CrawlState = { status: "reading", key, slow: false };
-    expect(crawlReducer(reading, { type: "restore", key, source: null })).toBe(
-      reading,
-    );
   });
 
   it("matches the crawler's seed canonicalisation", () => {
