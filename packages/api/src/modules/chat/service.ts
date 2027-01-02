@@ -146,6 +146,7 @@ import {
   SHOW_CHOICES_TOOL,
   wantsInteractiveChoices,
 } from "./interactive";
+import { firstConversationId, webMessageId } from "./message-key";
 import {
   createDefaultModelGateway,
   createStaticStreamResponse,
@@ -953,7 +954,7 @@ async function adoptLegacyInquiry(
   }
 }
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
   for (const candidate of [
     error,
     (error as { cause?: unknown } | null)?.cause,
@@ -1166,6 +1167,8 @@ interface GroundedChatTurnInput {
     | "chatwoot"
     | "voice";
   conversationId?: string;
+  /** Names the visitor message, so a repeat is not stored again. */
+  messageKey?: string;
   /**
    * Channel webhooks (WhatsApp) store the visitor message themselves, with
    * the provider message id, before the turn runs. History then comes from
@@ -1468,7 +1471,14 @@ async function runGroundedChatTurn(
         : (existingConv.status === "closed" && !existingConv.mergedIntoId) ||
           aiMayAnswer(existingConv));
   } else {
-    convId = generateId();
+    convId =
+      input.messageKey && input.visitorId
+        ? firstConversationId(
+            input.foundAgent.id,
+            input.visitorId,
+            input.messageKey,
+          )
+        : generateId();
     effectiveVisitorId = input.visitorId || `vis_${generateId()}`;
   }
 
@@ -1720,14 +1730,20 @@ async function runGroundedChatTurn(
 
   if (!input.conversationId) {
     await db.transaction(async (tx) => {
-      await tx.insert(conversation).values({
-        id: convId,
-        workspaceId: input.workspaceId,
-        agentId: input.foundAgent.id,
-        visitorId: effectiveVisitorId,
-        channel: input.channel,
-        status: "active",
-      });
+      const [started] = await tx
+        .insert(conversation)
+        .values({
+          id: convId,
+          workspaceId: input.workspaceId,
+          agentId: input.foundAgent.id,
+          visitorId: effectiveVisitorId,
+          channel: input.channel,
+          status: "active",
+        })
+        .onConflictDoNothing({ target: conversation.id })
+        .returning({ id: conversation.id });
+      // The same first message, sent twice at once, started it just now.
+      if (!started) return;
       await enqueueConversationCreated(tx, {
         workspaceId: input.workspaceId,
         conversationId: convId,
@@ -1754,6 +1770,9 @@ async function runGroundedChatTurn(
       workspaceId: input.workspaceId,
       conversationId: convId,
       content: latestUserMessage.content,
+      providerMessageId: input.messageKey
+        ? webMessageId(input.foundAgent.id, convId, input.messageKey)
+        : undefined,
       beforeAiTurn: () => {
         // Under the row lock: also covers an AI resume since the pre-read.
         if (providerError) throw providerError;
@@ -1956,7 +1975,8 @@ async function runGroundedChatTurn(
   if (
     input.requestHandoff &&
     input.channel === "hosted" &&
-    !input.conversationId &&
+    // A repeat of that first message comes with its conversation.
+    (!input.conversationId || recorded) &&
     ingest.aiAnswers
   ) {
     const res = createStaticStreamResponse("");

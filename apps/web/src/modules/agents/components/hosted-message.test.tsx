@@ -68,10 +68,10 @@ it("upgrades a streamed reply to safe Markdown without interpreting visitor text
   }
 });
 
-const read = (text: string, isUser: boolean) => {
+const read = (text: string, isUser: boolean, isHuman = false) => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
-    <HostedMessage text={text} isUser={isUser} isHuman={false} />,
+    <HostedMessage text={text} isUser={isUser} isHuman={isHuman} />,
   );
   return host.querySelector('[dir="auto"]')?.textContent;
 };
@@ -81,4 +81,10 @@ it("keeps a number and its unit on one line, in answers only", () => {
     "خلال 14\u00a0يومًا من التوصيل",
   );
   expect(read("Within 14 days", true)).toBe("Within 14 days");
+});
+
+it("leaves out source markers in an AI answer only", () => {
+  expect(read("Open daily [1].", false)).toBe("Open daily.");
+  expect(read("Open daily [1].", true)).toBe("Open daily [1].");
+  expect(read("Open daily [1].", false, true)).toBe("Open daily [1].");
 });

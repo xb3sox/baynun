@@ -237,3 +237,242 @@ for (const primaryColor of ["#facc15", "#777777"]) {
     await expect.poll(() => violations(page)).toEqual([]);
   });
 }
+
+type Loss = "none" | "request" | "answer" | "busy";
+
+/**
+ * A business that stores what reaches it, each message key once, as the
+ * server does. `lose` cuts the connection before or after that; `busy` is
+ * still writing the answer.
+ */
+const openShop = async (page: Page) => {
+  const stored: {
+    id: string;
+    senderType: string;
+    content: string;
+    messageKey?: string;
+    replyTo?: string;
+  }[] = [];
+  const shop = { lose: "none" as Loss, chats: 0 };
+  /** The ids first messages came with: one person has one. */
+  const visitors = new Set<string>();
+  const answer = (question: { id: string; content: string }) =>
+    stored.push({
+      id: `a${stored.length}`,
+      senderType: "agent",
+      content: `Answer to ${question.content}`,
+      replyTo: question.id,
+    });
+  const finish = () => {
+    const last = stored.at(-1);
+    if (last) answer(last);
+  };
+  await stubSiteAndApi(page, {
+    preChat: false,
+    onStream: async (route) => {
+      if (shop.lose === "request") {
+        await route.abort();
+        return true;
+      }
+      const body = JSON.parse(route.request().postData() ?? "{}") as {
+        conversationId?: string;
+        visitorId: string;
+        messageKey?: string;
+        messages: { content: string }[];
+      };
+      const content = body.messages[0]?.content ?? "";
+      const messageKey = body.messageKey?.slice(0, 16);
+      if (!body.conversationId) visitors.add(body.visitorId);
+      let question = stored.find(
+        (m) => messageKey && m.messageKey === messageKey,
+      );
+      if (!question) {
+        if (!body.conversationId) shop.chats += 1;
+        const id = `m${stored.length}`;
+        question = { id, senderType: "visitor", content, messageKey };
+        stored.push(question);
+        if (shop.lose !== "busy") answer(question);
+      }
+      if (shop.lose === "answer") {
+        await route.abort();
+        return true;
+      }
+      const delta = `Answer to ${question.content}`;
+      await route.fulfill({
+        ...(shop.lose === "busy" ? { status: 409 } : {}),
+        headers: {
+          ...CORS,
+          "access-control-expose-headers": `${CORS["access-control-expose-headers"]}, X-Visitor-Message-Id`,
+          "X-Conversation-Id": "conv-1",
+          "X-Visitor-Token": "token-1",
+          "X-Visitor-Message-Id": question.id,
+        },
+        body:
+          shop.lose === "busy"
+            ? JSON.stringify({ code: "chat.retry_in_flight" })
+            : `data: ${JSON.stringify({ type: "text-delta", delta })}\n\ndata: [DONE]\n\n`,
+      });
+      return true;
+    },
+    onRead: async (route) => {
+      const url = new URL(route.request().url());
+      if (!url.pathname.endsWith("/messages")) return false;
+      const after = stored.findIndex(
+        (m) => m.id === url.searchParams.get("afterMessageId"),
+      );
+      await route.fulfill({
+        headers: CORS,
+        json: { status: "active", messages: stored.slice(after + 1) },
+      });
+      return true;
+    },
+  });
+  const questions = () =>
+    stored.filter((m) => m.senderType === "visitor").map((m) => m.content);
+  return { shop, questions, finish, visitors };
+};
+
+const shown = (page: Page) => page.locator(".msg:not(.greet, .typing) .b");
+
+const setOffline = async (page: Page, isOffline: boolean) =>
+  page.context().setOffline(isOffline);
+
+for (const start of ["a new visitor", "a visitor with a chat"]) {
+  test(`both messages ${start} wrote offline go out by themselves, in order`, async ({
+    page,
+  }) => {
+    const { shop, questions } = await openShop(page);
+    await openChat(page);
+    const before = start === "a new visitor" ? [] : ["zero"];
+    for (const text of before) {
+      await sendMessage(page, text);
+      await expect(shown(page)).toHaveCount(2);
+    }
+    shop.lose = "request";
+    await setOffline(page, true);
+    await sendMessage(page, "one");
+    await expect(page.locator(".failed")).toHaveCount(1);
+    await sendMessage(page, "two");
+    await expect(page.locator(".failed")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: t.retry })).toBeVisible();
+
+    shop.lose = "none";
+    await setOffline(page, false);
+    const all = [...before, "one", "two"];
+    await expect(shown(page)).toHaveText(
+      all.flatMap((text) => [text, `Answer to ${text}`]),
+    );
+    expect(questions()).toEqual(all);
+    expect(shop.chats).toBe(1);
+    await expect(page.locator(".failed")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: t.retry })).toBeHidden();
+  });
+}
+
+test("Try again sends every message that waits", async ({ page }) => {
+  const { shop, questions } = await openShop(page);
+  await openChat(page);
+  shop.lose = "request";
+  await sendMessage(page, "one");
+  await expect(page.locator(".failed")).toHaveCount(1);
+  await sendMessage(page, "two");
+  await expect(page.locator(".failed")).toHaveCount(2);
+
+  shop.lose = "none";
+  await page.getByRole("button", { name: t.retry }).click();
+  await expect(shown(page)).toHaveText([
+    "one",
+    "Answer to one",
+    "two",
+    "Answer to two",
+  ]);
+  expect(questions()).toEqual(["one", "two"]);
+});
+
+test("a first message whose answer was lost is asked for again, not doubled", async ({
+  page,
+}) => {
+  const { shop, questions } = await openShop(page);
+  await openChat(page);
+  shop.lose = "answer";
+  await sendMessage(page, "one");
+  await expect(page.getByRole("button", { name: t.retry })).toBeVisible();
+
+  // A new message first brings back the answer to the one before it.
+  shop.lose = "none";
+  await sendMessage(page, "two");
+  await expect(shown(page)).toHaveText([
+    "one",
+    "Answer to one",
+    "two",
+    "Answer to two",
+  ]);
+  expect(questions()).toEqual(["one", "two"]);
+  expect(shop.chats).toBe(1);
+});
+
+test("a first message sent again names the same visitor where nothing can be saved", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get: () => {
+        throw new Error("blocked");
+      },
+    });
+  });
+  const { shop, visitors } = await openShop(page);
+  await openChat(page);
+  shop.lose = "answer";
+  await sendMessage(page, "one");
+  const retry = page.getByRole("button", { name: t.retry });
+  await expect(retry).toBeVisible();
+  shop.lose = "none";
+  await retry.click();
+  await expect(shown(page)).toHaveText(["one", "Answer to one"]);
+  expect(visitors.size).toBe(1);
+});
+
+test("an answer that arrives by itself takes Try again away", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { shop, questions } = await openShop(page);
+  await openChat(page);
+  await sendMessage(page, "one");
+  await expect(shown(page)).toHaveCount(2);
+  shop.lose = "answer";
+  await sendMessage(page, "one");
+  await expect(page.getByRole("button", { name: t.retry })).toBeVisible();
+
+  await page.clock.runFor(31_000);
+  await expect(shown(page)).toHaveText([
+    "one",
+    "Answer to one",
+    "one",
+    "Answer to one",
+  ]);
+  await expect(page.getByRole("button", { name: t.retry })).toBeHidden();
+  await expect(page.locator(".failed")).toHaveCount(0);
+  expect(questions()).toEqual(["one", "one"]);
+});
+
+test("a message still being answered shows its answer when it is ready", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { shop, questions, finish } = await openShop(page);
+  await openChat(page);
+  shop.lose = "busy";
+  await sendMessage(page, "one");
+  await expect(page.getByRole("button", { name: t.retry })).toBeVisible();
+  await expect(shown(page)).toHaveText(["one"]);
+
+  finish();
+  await page.clock.runFor(31_000);
+  await expect(shown(page)).toHaveText(["one", "Answer to one"]);
+  await expect(page.getByRole("button", { name: t.retry })).toBeHidden();
+  await expect(page.locator(".failed")).toHaveCount(0);
+  expect(questions()).toEqual(["one"]);
+  expect(shop.chats).toBe(1);
+});
