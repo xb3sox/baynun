@@ -120,6 +120,7 @@ export function Composer({
   /** Resolves when the message is stored, so the draft is only then cleared. */
   onSend: (input: {
     content: string;
+    draftId: string;
     internal: boolean;
     translate: boolean;
     extras?: TelegramExtras;
@@ -145,6 +146,10 @@ export function Composer({
   const translate = canTranslate && translateReply && !note;
   const mode = note ? "note" : "reply";
   const draft = drafts[mode];
+  // One retry id per audience. Switching to a note must not lose a reply's id.
+  const attempts = useRef<
+    Partial<Record<typeof mode, { id: string; payload: string }>>
+  >({});
   const hintId = useId();
   const listId = useId();
   const extrasId = useId();
@@ -225,6 +230,7 @@ export function Composer({
   });
 
   const setDraft = (value: string, nextCaret: number) => {
+    delete attempts.current[mode];
     setDrafts((d) => ({ ...d, [mode]: value }));
     setCaret(nextCaret);
     setActive(0);
@@ -332,14 +338,25 @@ export function Composer({
       }
       sentExtras = buildTelegramExtras(extras);
     }
+    // A lost response leaves this attempt in place. Changes to translation
+    // or Telegram extras also make a new draft, even if the words match.
+    const payload = JSON.stringify([content, translate, sentExtras]);
+    const previous = attempts.current[mode];
+    const attempt =
+      previous?.payload === payload
+        ? previous
+        : { id: crypto.randomUUID(), payload };
+    attempts.current[mode] = attempt;
     try {
       await onSend({
         content,
+        draftId: attempt.id,
         internal: note,
         translate,
         ...(sentExtras ? { extras: sentExtras } : {}),
         ...(acceptCollision ? { acceptCollision } : {}),
       });
+      if (attempts.current[mode] === attempt) delete attempts.current[mode];
       // Clear only what was sent; the field is read-only while sending.
       setDrafts((d) => (d[mode] === draft ? { ...d, [mode]: "" } : d));
       if (sentExtras) {

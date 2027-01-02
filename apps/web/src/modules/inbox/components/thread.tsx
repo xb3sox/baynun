@@ -248,6 +248,7 @@ export function Thread({
     ...input
   }: {
     content: string;
+    draftId: string;
     internal: boolean;
     /** Send in the customer's language (issue #516); still checked. */
     translate: boolean;
