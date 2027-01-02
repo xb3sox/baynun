@@ -15,7 +15,10 @@ import { useTranslation } from "@workspace/i18n";
 import {
   createRetryTarget,
   isCountryBlockedError,
+  MAX_MESSAGE_CHARS,
+  messageText,
   sameMessageIds,
+  withUnsentMessage,
 } from "../lib/hosted-chat";
 import { createHostedSession } from "../lib/hosted-session";
 import {
@@ -153,23 +156,51 @@ export function useHostedChat({
     ],
   );
 
-  const { messages, setMessages, sendMessage, status, error, regenerate } =
-    useChat({
-      transport,
-      onFinish: async () => {
-        const active = session.get();
-        if (active) {
-          // A failed read keeps what is shown; the next poll restores it.
-          const hydrated = await fetchHistory(
-            active.conversationId,
-            active.token,
-          ).catch(() => []);
-          if (hydrated.length > 0) {
-            setMessages(hydrated);
-          }
+  const {
+    messages,
+    setMessages,
+    sendMessage: sendTurn,
+    status,
+    error,
+    clearError,
+    regenerate,
+  } = useChat({
+    transport,
+    onFinish: async () => {
+      const active = session.get();
+      if (active) {
+        // A failed read keeps what is shown; the next poll restores it.
+        const hydrated = await fetchHistory(
+          active.conversationId,
+          active.token,
+        ).catch(() => []);
+        showHistory(active.conversationId, hydrated);
+      }
+    },
+  });
+
+  /** Puts a history read on screen; an empty one keeps what is shown. */
+  const showHistory = useCallback(
+    (convId: string, history: UIMessage[]) => {
+      if (history.length === 0) return;
+      setMessages((prev) => {
+        let next = history;
+        if (retryTarget.isUnsent()) {
+          const merged = withUnsentMessage(prev, history);
+          next = merged.messages;
+          // It arrived after all: Retry asks for its answer by id.
+          if (merged.storedId) retryTarget.record(convId, merged.storedId);
         }
-      },
-    });
+        // The answer came after all: nothing is left to try again.
+        const last = next.at(-1);
+        if (last?.role === "assistant" && !prev.some((m) => m.id === last.id)) {
+          clearError();
+        }
+        return sameMessageIds(prev, next) ? prev : next;
+      });
+    },
+    [retryTarget, setMessages, clearError],
+  );
 
   useEffect(() => {
     const saved = session.get();
@@ -193,7 +224,7 @@ export function useHostedChat({
       if (kept?.conversationId === convId) {
         setConversationId(convId);
         setVisitorToken(kept.token);
-        if (hydrated.length > 0) setMessages(hydrated);
+        showHistory(convId, hydrated);
       }
     }
     void hydrate(saved.conversationId, saved.token);
@@ -201,7 +232,7 @@ export function useHostedChat({
     return () => {
       cancelled = true;
     };
-  }, [session, fetchHistory, setMessages, setConversationId, setVisitorToken]);
+  }, [session, fetchHistory, showHistory, setConversationId, setVisitorToken]);
 
   // A poll must not replace the list while a turn is in flight: the local
   // copy of that turn is not stored yet.
@@ -229,11 +260,7 @@ export function useHostedChat({
         if (!document.hidden && isChatIdle()) {
           const token = session.get()?.token ?? visitorToken ?? "";
           const hydrated = await fetchHistory(convId, token);
-          if (!cancelled && hydrated.length > 0 && isChatIdle()) {
-            setMessages((prev) =>
-              sameMessageIds(prev, hydrated) ? prev : hydrated,
-            );
-          }
+          if (!cancelled && isChatIdle()) showHistory(convId, hydrated);
         }
       } catch {
         // Offline or a dropped connection: try again on the next tick.
@@ -252,9 +279,59 @@ export function useHostedChat({
     visitorToken,
     fetchHistory,
     isChatIdle,
-    setMessages,
+    showHistory,
     session,
   ]);
+
+  // Back online: send what could not go out, as the offline banner says. Read
+  // first, since it may have arrived with only its answer lost.
+  useEffect(() => {
+    const isWaiting = () =>
+      chatStatusRef.current === "error" && retryTarget.isUnsent();
+    async function sendWaiting() {
+      if (!isWaiting()) return;
+      const active = session.get();
+      if (active) {
+        try {
+          const history = await fetchHistory(
+            active.conversationId,
+            active.token,
+          );
+          if (!isWaiting()) return;
+          showHistory(active.conversationId, history);
+          if (history.at(-1)?.role === "assistant" && !retryTarget.isUnsent())
+            return;
+        } catch {
+          // Still no connection: Retry stays on screen.
+          return;
+        }
+      }
+      void regenerate();
+    }
+    const onOnline = () => void sendWaiting();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [session, retryTarget, fetchHistory, showHistory, regenerate]);
+
+  const sendMessage = (
+    message: { text: string },
+    options?: Parameters<typeof sendTurn>[1],
+  ) => {
+    const unsent = messages.at(-1);
+    // Only the newest message is sent, so an unsent one goes along with it.
+    if (
+      status === "error" &&
+      unsent?.role === "user" &&
+      retryTarget.isUnsent()
+    ) {
+      const text = `${messageText(unsent)}\n${message.text}`;
+      if (text.length <= MAX_MESSAGE_CHARS) {
+        setMessages(messages.slice(0, -1));
+        return sendTurn({ text }, options);
+      }
+    }
+    return sendTurn(message, options);
+  };
 
   const shownMessages = useMemo(
     () => messages.filter((m) => m.role === "assistant" || m.role === "user"),
@@ -301,7 +378,7 @@ export function useHostedChat({
     /** AI and visitor messages, oldest first. */
     shownMessages,
     sourcesById,
-    setMessages,
+    showHistory,
     sendMessage,
     regenerate,
     isChatIdle,

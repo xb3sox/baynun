@@ -19,6 +19,7 @@ import {
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { TypingDots } from "@workspace/ui-web/typing-dots";
 
+import { messageText } from "../lib/hosted-chat";
 import { FollowUpChips } from "./follow-up-chips";
 import { HostedHelpful } from "./hosted-helpful";
 import { COLUMN, SCROLLBAR } from "./hosted-layout";
@@ -29,15 +30,9 @@ import { HostedSources } from "./hosted-sources";
 import { InteractiveChoices } from "./interactive-choices";
 
 import type { HostedChat } from "./hosted-chat-state";
-import type { UIMessage } from "ai";
 
 /** The scroller clips each row: keep room for focus rings at its edges. */
 const ROW = "-mx-4 px-4 sm:-mx-6 sm:px-6";
-
-export const messageText = (message: UIMessage | undefined) =>
-  (message?.parts ?? [])
-    .map((part) => (part.type === "text" ? part.text : ""))
-    .join("");
 
 /** The conversation, and what the visitor can do with its newest answer. */
 export function HostedTranscript({

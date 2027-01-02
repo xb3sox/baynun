@@ -10,10 +10,11 @@ import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
 
+import { MAX_MESSAGE_CHARS, messageText } from "../lib/hosted-chat";
 import { readBrandTheme } from "../lib/hosted-page";
 import { ChatReplyAnnouncer, lastReply } from "./chat-reply-announcer";
 import { useHostedChat } from "./hosted-chat-state";
-import { HostedComposer, MAX_MESSAGE_CHARS } from "./hosted-composer";
+import { HostedComposer } from "./hosted-composer";
 import { HostedEmpty } from "./hosted-empty";
 import { HostedHeader } from "./hosted-header";
 import { chatHeight, COLUMN, MIDDLE } from "./hosted-layout";
@@ -21,7 +22,7 @@ import { HostedNotices } from "./hosted-notices";
 import { HostedPersonPanel } from "./hosted-person-panel";
 import { useHostedPersonRequest } from "./hosted-person-request";
 import { HostedPreChatForm } from "./hosted-pre-chat-form";
-import { HostedTranscript, messageText } from "./hosted-transcript";
+import { HostedTranscript } from "./hosted-transcript";
 
 import type { HostedAgentPublic as HostedAgent } from "../lib/hosted-page";
 
