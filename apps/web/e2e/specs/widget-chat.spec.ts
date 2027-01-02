@@ -238,12 +238,12 @@ for (const primaryColor of ["#facc15", "#777777"]) {
   });
 }
 
-type Loss = "none" | "request" | "answer" | "busy";
+type Loss = "none" | "request" | "answer" | "busy" | "cut";
 
 /**
  * A business that stores what reaches it, each message key once, as the
- * server does. `lose` cuts the connection before or after that; `busy` is
- * still writing the answer.
+ * server does. `lose` cuts the connection before or after that, or `cut`s it
+ * mid-answer and for the read that follows; `busy` is still writing the answer.
  */
 const openShop = async (page: Page) => {
   const stored: {
@@ -297,7 +297,8 @@ const openShop = async (page: Page) => {
         await route.abort();
         return true;
       }
-      const delta = `Answer to ${question.content}`;
+      const full = `Answer to ${question.content}`;
+      const delta = shop.lose === "cut" ? full.slice(0, 6) : full;
       await route.fulfill({
         ...(shop.lose === "busy" ? { status: 409 } : {}),
         headers: {
@@ -310,13 +311,17 @@ const openShop = async (page: Page) => {
         body:
           shop.lose === "busy"
             ? JSON.stringify({ code: "chat.retry_in_flight" })
-            : `data: ${JSON.stringify({ type: "text-delta", delta })}\n\ndata: [DONE]\n\n`,
+            : `data: ${JSON.stringify({ type: "text-delta", delta })}\n\n${shop.lose === "cut" ? "" : "data: [DONE]\n\n"}`,
       });
       return true;
     },
     onRead: async (route) => {
       const url = new URL(route.request().url());
       if (!url.pathname.endsWith("/messages")) return false;
+      if (shop.lose === "cut") {
+        await route.abort();
+        return true;
+      }
       const after = stored.findIndex(
         (m) => m.id === url.searchParams.get("afterMessageId"),
       );
@@ -409,6 +414,29 @@ test("a first message whose answer was lost is asked for again, not doubled", as
   ]);
   expect(questions()).toEqual(["one", "two"]);
   expect(shop.chats).toBe(1);
+});
+
+test("a late answer stands under its own question, not the next one", async ({
+  page,
+}) => {
+  const { shop } = await openShop(page);
+  await openChat(page);
+  await sendMessage(page, "one");
+  await expect(shown(page)).toHaveCount(2);
+  shop.lose = "cut";
+  await sendMessage(page, "two");
+  await expect(page.getByRole("button", { name: t.retry })).toBeVisible();
+
+  shop.lose = "none";
+  await sendMessage(page, "three");
+  await expect(shown(page)).toHaveText([
+    "one",
+    "Answer to one",
+    "two",
+    "Answer to two",
+    "three",
+    "Answer to three",
+  ]);
 });
 
 test("a first message sent again names the same visitor where nothing can be saved", async ({

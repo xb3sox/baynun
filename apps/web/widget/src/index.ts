@@ -1226,19 +1226,19 @@ function boot() {
           });
         }
         updateTail();
-        const known = new Set(messages.map((m) => m.id));
         const added: Msg[] = [];
         for (const m of incoming) {
           lastId = m.id;
-          if (known.has(m.id)) continue;
-          // Our own, named by its key. Text only stands in for the key once
+          // Here already: it moves, so a late answer follows its own question.
+          // Or our own, named by its key. Text only stands in for the key once
           // it is sent, for servers that do not name it.
           const own = messages.find(
             (o) =>
-              !o.id &&
-              m.senderType === "visitor" &&
-              (o.key?.startsWith(String(m.messageKey)) ||
-                (!o.unsent && o.text === m.content)),
+              (o.id && o.id === m.id) ||
+              (!o.id &&
+                m.senderType === "visitor" &&
+                (o.key?.startsWith(String(m.messageKey)) ||
+                  (!o.unsent && o.text === m.content))),
           );
           if (own) {
             own.id = m.id;
