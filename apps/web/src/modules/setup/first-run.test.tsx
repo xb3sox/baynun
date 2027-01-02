@@ -49,12 +49,15 @@ const SHOP = "https://shop.test";
 let host: HTMLElement;
 let root: Root;
 
-const open = async (knownSite?: string | null) => {
+const open = async (
+  knownSite?: string | null,
+  workspace: { id: string; slug: string; name: string } | null = null,
+) => {
   await act(async () =>
     root.render(
       <FirstRun
         user={USER}
-        workspace={null}
+        workspace={workspace}
         hasAcceptedAgreement={false}
         knownSite={knownSite}
       />,
@@ -98,4 +101,11 @@ it.each([
 
 it("starts empty when nothing is known", async () => {
   expect((await open(null)).value).toBe("");
+});
+
+it("tells only a person without a workspace how to join a team", async () => {
+  await open();
+  expect(host.textContent).toContain("setup.site.joinTeam");
+  await open(null, { id: "w1", slug: "shop", name: "Shop" });
+  expect(host.textContent).not.toContain("setup.site.joinTeam");
 });

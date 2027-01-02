@@ -56,12 +56,13 @@ Hosting, AI providers and Meta are listed on the public sub-processors page (`pa
 
 ## 2. Personal Data Inventory & Lawful Processing
 
-| Data Element             | Role                  | Lawful Basis (GDPR / PDPL)    | Purpose                                          |
-| :----------------------- | :-------------------- | :---------------------------- | :----------------------------------------------- |
-| **Visitor Email & Name** | Contact / Lead        | Consent / Contract Execution  | Providing customer support, follow-up resolution |
-| **Visitor IP Address**   | Security Identifier   | Legitimate Interest           | Rate limiting, abuse prevention, fraud defense   |
-| **Chat Transcripts**     | Customer Conversation | Legitimate Interest / Consent | Answering inquiries, training agent grounding    |
-| **Operator Credentials** | Admin Identity        | Contractual Obligation        | Workspace access control and authentication      |
+| Data Element             | Role                  | Lawful Basis (GDPR / PDPL)    | Purpose                                                                           |
+| :----------------------- | :-------------------- | :---------------------------- | :-------------------------------------------------------------------------------- |
+| **Visitor Email & Name** | Contact / Lead        | Consent / Contract Execution  | Providing customer support, follow-up resolution                                  |
+| **Visitor IP Address**   | Security Identifier   | Legitimate Interest           | Rate limiting, abuse prevention, fraud defense                                    |
+| **Chat Transcripts**     | Customer Conversation | Legitimate Interest / Consent | Answering inquiries, training agent grounding                                     |
+| **Operator Credentials** | Admin Identity        | Contractual Obligation        | Workspace access control and authentication                                       |
+| **Operator Language**    | Account Preference    | Contractual Obligation        | Writing emails in the person's language (`user.locale`, deleted with the account) |
 
 ### 2.1 Product analytics and error reports
 

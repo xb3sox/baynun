@@ -126,10 +126,10 @@ export function OverviewNumbers({
             down: formatCount(csat.down, locale),
           })}
         />
-        <PeriodNumber
-          label={t("analytics.metrics.costPerReply")}
-          info={
-            hasCost ? (
+        {hasCost ? (
+          <PeriodNumber
+            label={t("analytics.metrics.costPerReply")}
+            info={
               <InfoNote
                 label={t("analytics.metrics.costCounted")}
                 className="-my-1.5 align-middle"
@@ -141,24 +141,23 @@ export function OverviewNumbers({
                   })}
                 </p>
               </InfoNote>
-            ) : null
-          }
-          value={
-            // Kept in one direction, or Arabic turns the currency around.
-            <span dir="ltr">
-              {formatCostPerReply(
-                totals.aiCostUsd,
-                totals.aiModelReplies,
-                locale,
-              )}
-            </span>
-          }
-          empty={hasCost ? null : noData}
-          note={t("analytics.metrics.costReplies", {
-            n: formatCount(totals.aiModelReplies, locale),
-          })}
-          emptyNote={t("analytics.metrics.costNone")}
-        />
+            }
+            value={
+              // Kept in one direction, or Arabic turns the currency around.
+              <span dir="ltr">
+                {formatCostPerReply(
+                  totals.aiCostUsd,
+                  totals.aiModelReplies,
+                  locale,
+                )}
+              </span>
+            }
+            empty={null}
+            note={t("analytics.metrics.costReplies", {
+              n: formatCount(totals.aiModelReplies, locale),
+            })}
+          />
+        ) : null}
       </StatStrip>
       {comparison ? (
         <p className="text-muted-foreground text-xs">{comparison}</p>
@@ -207,7 +206,6 @@ function PeriodNumber({
   info,
   value,
   empty,
-  emptyNote,
   change,
   compared,
   isRiseBad,
@@ -219,8 +217,6 @@ function PeriodNumber({
   value: ReactNode;
   /** Said instead of a zero while there is nothing to count. */
   empty: string | null;
-  /** What the number needs, if that is not plain. */
-  emptyNote?: string;
   change?: PeriodChange | null;
   /** What the change is measured against, for a screen reader. */
   compared?: string;
@@ -249,9 +245,7 @@ function PeriodNumber({
         )
       }
       hint={
-        empty ? (
-          emptyNote
-        ) : change || note ? (
+        !empty && (change || note) ? (
           // One line with a dot between on a phone, a line each beside others.
           <span className="flex flex-col items-start gap-y-1">
             <span className="lg:flex lg:flex-col">

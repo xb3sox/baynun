@@ -1,3 +1,4 @@
+import { saveSignupLocale } from "../../lib/user-locale";
 import { welcomeConfirmedUser, welcomeNewUser } from "../../lib/welcome-email";
 import { DatabaseHooks } from "../types";
 import { create } from "./create";
@@ -8,6 +9,7 @@ export const user = {
     ...create,
     after: async (created, ctx) => {
       await create.after(created, ctx);
+      if (ctx) await saveSignupLocale(created.id, ctx);
       await welcomeNewUser(created, ctx);
     },
   },

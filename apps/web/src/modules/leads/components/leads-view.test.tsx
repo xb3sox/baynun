@@ -46,6 +46,7 @@ vi.mock("~/config/paths", () => ({
   pathsConfig: {
     dashboard: {
       organization: () => ({
+        agents: { index: "/agents" },
         inbox: { conversation: (id: string) => `/inbox/${id}` },
         contacts: { contact: (id: string) => `/contacts/${id}` },
       }),
@@ -123,6 +124,9 @@ let lead: LeadDetail;
 let refusal: { status: number; code: string } | undefined;
 /** What the filters wrote in the address. */
 let address: string[];
+/** The workspace has no leads yet. */
+let isEmpty: boolean;
+let agents: { id: string; name: string; status: string }[];
 
 beforeEach(async () => {
   const { t } = await getTranslation({
@@ -133,6 +137,8 @@ beforeEach(async () => {
   calls = [];
   address = [];
   refusal = undefined;
+  isEmpty = false;
+  agents = [];
   lead = { ...NOURA, contact: null, conversation: null };
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   Reflect.set(Element.prototype, "scrollIntoView", () => undefined);
@@ -177,10 +183,13 @@ beforeEach(async () => {
         return Response.json({ lead });
       }
       if (call.path.endsWith("/leads")) {
-        return Response.json({ leads: [lead], nextCursor: null });
+        return Response.json({
+          leads: isEmpty ? [] : [lead],
+          nextCursor: null,
+        });
       }
       if (call.path.endsWith("/leads/l1")) return Response.json({ lead });
-      return Response.json({ agents: [], members: [], total: 0 });
+      return Response.json({ agents, members: [], total: 0 });
     },
   );
   vi.mocked(toast.add).mockReset();
@@ -217,8 +226,8 @@ const until = (check: () => void) =>
   );
 
 const row = () => document.querySelector('[data-lead-id="l1"]');
-const show = async () => {
-  await act(async () => {
+const render = () =>
+  act(async () => {
     root.render(
       <NuqsTestingAdapter
         hasMemory
@@ -234,6 +243,8 @@ const show = async () => {
       </NuqsTestingAdapter>,
     );
   });
+const show = async () => {
+  await render();
   await until(() => expect(row()).not.toBeNull());
 };
 
@@ -307,6 +318,30 @@ describe("the filters of the leads list", () => {
     expect(address.at(-1)).toContain("status=contacted");
     expect(address.join()).not.toContain("Noura");
     expect(window.location.href).not.toContain("Noura");
+  });
+});
+
+describe("before the first lead", () => {
+  const draft = { id: "a1", name: "Rose", status: "draft" };
+  it.each([
+    { has: "no agent", its: [], offers: true },
+    { has: "an agent nobody can reach", its: [draft], offers: true },
+    {
+      has: "a live agent",
+      its: [draft, { ...draft, id: "a2", status: "active" }],
+      offers: false,
+    },
+  ])("with $has, offers to set one up: $offers", async ({ its, offers }) => {
+    isEmpty = true;
+    agents = its;
+    await render();
+    await until(() => {
+      expect(box.textContent).toContain("No leads yet");
+      expect(calls.some(({ path }) => path.endsWith("/agents"))).toBe(true);
+    });
+    await until(() =>
+      expect(button("Set up an agent") !== undefined).toBe(offers),
+    );
   });
 });
 

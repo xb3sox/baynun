@@ -14,7 +14,12 @@ import type {
 type Props = EmailVariables[typeof EmailTemplate.HANDOFF_WAITING] &
   CommonEmailProps;
 
-export const HandoffWaiting = async ({ url, agent, locale }: Props) => {
+export const HandoffWaiting = async ({
+  url,
+  agent,
+  workspace,
+  locale,
+}: Props) => {
   const { t, i18n } = await getTranslation({ locale, ns: "common" });
 
   return (
@@ -26,6 +31,11 @@ export const HandoffWaiting = async ({ url, agent, locale }: Props) => {
       body={t("lifecycleEmail.handoffWaiting.body", {
         agent: personal(agent),
       })}
+      facts={
+        workspace
+          ? [{ label: t("workspace"), value: personal(workspace) }]
+          : undefined
+      }
       cta={t("lifecycleEmail.handoffWaiting.cta")}
     />
   );
@@ -39,6 +49,7 @@ HandoffWaiting.subject = async ({ locale }: CommonEmailProps) => {
 HandoffWaiting.PreviewProps = {
   url: "http://localhost:3000/dashboard/inbox",
   agent: "متجر الريف",
+  workspace: "عطور نور",
   locale: "ar",
 };
 

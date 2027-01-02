@@ -24,6 +24,7 @@ import {
   DomainRequestError,
   fetchAgentDomains,
 } from "../lib/domains-api";
+import { HostText } from "./host-text";
 import { wwwTwin } from "./site-host";
 
 import type { DomainErrorKey } from "../lib/domains-api";
@@ -144,7 +145,9 @@ function WebsiteSteps({
             role="status"
             className="focus-visible:outline-ring rounded-sm wrap-anywhere outline-none focus-visible:outline-2 focus-visible:outline-solid"
           >
-            {isAllowed ? t("setup.live.worksOn", { addresses }) : addresses}
+            <HostText>
+              {isAllowed ? t("setup.live.worksOn", { addresses }) : addresses}
+            </HostText>
           </div>
           {!isAllowed && permission.allowed && (
             <Button

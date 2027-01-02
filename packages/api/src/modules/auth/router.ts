@@ -9,8 +9,10 @@ import {
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException, isHttpStatus } from "@workspace/shared/utils";
 
+import { validate } from "../../middleware";
 import { rebuildRequest } from "../../utils/request";
 import { extractClientIpFromContext } from "../abuse/rate-limiter";
+import { getInvitationStatus, invitationLinkSchema } from "./invitation-status";
 
 import type { AuthErrorCode } from "@workspace/auth";
 import type { Context } from "hono";
@@ -26,7 +28,7 @@ const getWaitUntil = (c: Context) => {
   }
 };
 
-export const authRouter = new Hono().on(["GET", "POST"], "*", async (c) => {
+const answerWithBetterAuth = async (c: Context) => {
   // Hand Better Auth the IP resolved under TRUSTED_PROXY_PROVIDER, never a
   // client-supplied value for the internal header.
   const headers = new Headers(c.req.raw.headers);
@@ -80,4 +82,16 @@ export const authRouter = new Hono().on(["GET", "POST"], "*", async (c) => {
       headers: errorHeaders,
     },
   );
-});
+};
+
+export const authRouter = new Hono()
+  // Before Better Auth, which answers every other path here.
+  .post(
+    "/invitation-status",
+    validate("json", invitationLinkSchema),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json({ status: await getInvitationStatus(c.req.valid("json")) });
+    },
+  )
+  .on(["GET", "POST"], "*", answerWithBetterAuth);

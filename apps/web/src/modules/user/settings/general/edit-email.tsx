@@ -30,6 +30,8 @@ import {
 } from "~/modules/common/layout/dashboard/settings-card";
 import { onPromise } from "~/utils";
 
+import { EMAIL_CHANGE_PAGE } from "../../account-links/paths";
+
 import type { User } from "@workspace/auth";
 
 const HINT_ID = "user-edit-email-hint";
@@ -39,7 +41,7 @@ const HINT_ID = "user-edit-email-hint";
  * Save: nothing changes until the new address is confirmed.
  */
 export const EditEmail = ({ user }: { readonly user: User }) => {
-  const { t } = useTranslation(["common", "auth"]);
+  const { t, i18n } = useTranslation(["common", "auth"]);
   const form = useForm({
     resolver: standardSchemaResolver(emailSchema),
     values: { email: user.email },
@@ -96,7 +98,8 @@ export const EditEmail = ({ user }: { readonly user: User }) => {
               if (!isDirty) return;
               changeEmail.mutate({
                 newEmail: email,
-                callbackURL: pathsConfig.dashboard.user.settings.index,
+                // The links open on any device: they keep this language.
+                callbackURL: `/${i18n.language}${EMAIL_CHANGE_PAGE}`,
               });
             }),
           )}
@@ -137,9 +140,14 @@ export const EditEmail = ({ user }: { readonly user: User }) => {
                     <FieldError id={HINT_ID}>{error}</FieldError>
                   ) : isAsked || isDirty ? (
                     <FieldDescription id={HINT_ID} role="status">
-                      {isAsked
-                        ? t("account.email.change.success")
-                        : t("account.email.change.info")}
+                      {/* A confirmed address has to agree first. */}
+                      {user.emailVerified
+                        ? isAsked
+                          ? t("account.email.change.success")
+                          : t("account.email.change.info")
+                        : isAsked
+                          ? t("account.email.change.successOne")
+                          : t("account.email.change.infoOne")}
                     </FieldDescription>
                   ) : null}
                 </Field>

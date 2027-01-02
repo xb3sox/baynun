@@ -10,7 +10,11 @@ import { and, eq, inArray } from "@workspace/db";
 import { member, organization, user } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { isEmailConfigured, sendEmail } from "@workspace/email/server";
-import { config as i18nConfig, formatDate } from "@workspace/i18n";
+import {
+  config as i18nConfig,
+  formatDate,
+  isLocaleSupported,
+} from "@workspace/i18n";
 import { logger } from "@workspace/shared/logger";
 
 import type { RenewalPriceChange } from "@workspace/billing-web/moyasar";
@@ -59,12 +63,29 @@ export async function billingPageUrl(
   return new URL(path, base).toString();
 }
 
-/** Emails of the people who pay for this workspace. */
+export interface BillingRecipient {
+  to: string;
+  locale: string;
+}
+
+/** The language of the person's account (#1128), else the default. */
+const toRecipient = (row: {
+  email: string;
+  locale: string | null;
+}): BillingRecipient => ({
+  to: row.email,
+  locale:
+    row.locale && isLocaleSupported(row.locale)
+      ? row.locale
+      : i18nConfig.defaultLocale,
+});
+
+/** The people who pay for this workspace, each with their language. */
 export async function billingRecipients(
   referenceId: string,
-): Promise<string[]> {
+): Promise<BillingRecipient[]> {
   const owners = await db
-    .select({ email: user.email })
+    .select({ email: user.email, locale: user.locale })
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(
@@ -73,14 +94,14 @@ export async function billingRecipients(
         inArray(member.role, BILLING_ROLES),
       ),
     );
-  if (owners.length) return owners.map((row) => row.email);
+  if (owners.length) return owners.map(toRecipient);
   // A personal workspace: the reference is the user.
-  const [self] = await db
-    .select({ email: user.email })
+  const self = await db
+    .select({ email: user.email, locale: user.locale })
     .from(user)
     .where(eq(user.id, referenceId))
     .limit(1);
-  return self ? [self.email] : [];
+  return self.map(toRecipient);
 }
 
 /** Minor units as "1,099.00 SAR": Latin digits, LTR-safe in both locales. */
@@ -109,14 +130,12 @@ export async function notifyPriceChange(
     return;
   }
   const url = (await billingPageUrl(notice.referenceId)) ?? notice.invoiceUrl;
-  const locale = i18nConfig.defaultLocale;
-  const variables = {
-    url,
+  const amounts = {
     previousAmount: formatAmount(notice.previousAmount, notice.currency),
     amount: formatAmount(notice.amount, notice.currency),
-    renewsOn: formatDate(notice.periodEndsAt, locale),
   };
-  for (const to of await billingRecipients(notice.referenceId)) {
-    await send({ to, locale, variables });
+  for (const { to, locale } of await billingRecipients(notice.referenceId)) {
+    const renewsOn = formatDate(notice.periodEndsAt, locale);
+    await send({ to, locale, variables: { url, ...amounts, renewsOn } });
   }
 }

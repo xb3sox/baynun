@@ -129,7 +129,7 @@ test("user creates an organization and an agent, and opens the inbox", async ({
     ).toBeVisible();
 
     // Step 3: publish, see the embed code, then add a website in Deploy.
-    await page.getByRole("button", { name: "Go live", exact: true }).click();
+    await page.getByRole("button", { name: "Next: publish" }).click();
     await expect(
       page.getByRole("heading", { name: "Publish your agent" }),
     ).toBeFocused();

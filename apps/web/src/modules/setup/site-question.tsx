@@ -13,6 +13,8 @@ import { normalizeWebsiteUrl } from "../agents/lib/create-flow";
 interface SiteQuestionProps {
   readonly initial: string;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
+  /** They have no workspace: some came for one that is there already. */
+  readonly isNewBusiness: boolean;
   /** Every keystroke, for the picture beside the form. */
   readonly onType: (address: string) => void;
   readonly onAnswer: (answer: {
@@ -25,6 +27,7 @@ interface SiteQuestionProps {
 export function SiteQuestion({
   initial,
   headingRef,
+  isNewBusiness,
   onType,
   onAnswer,
 }: SiteQuestionProps) {
@@ -103,6 +106,11 @@ export function SiteQuestion({
           {t("setup.site.none")}
         </Button>
       </div>
+      {isNewBusiness && (
+        <p className="text-muted-foreground text-sm text-pretty">
+          {t("setup.site.joinTeam")}
+        </p>
+      )}
     </form>
   );
 }

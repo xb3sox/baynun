@@ -379,16 +379,28 @@ describe("Issue #89: workspace overview", () => {
       expect(res.status).toBe(200);
     };
     await act(nextWeek, "confirm", { time: inDays(7).toISOString() });
+    // Moved, and nobody has told the customer yet: it still waits, at its
+    // new time, as on the Appointments page.
     await act(moved, "reschedule", { time: inDays(3).toISOString() });
     await act(declined, "reject", {});
     const after = await attention();
-    expect(after.appointmentRequests.count).toBe(3);
+    expect(after.appointmentRequests.count).toBe(4);
     expect(services(after.appointmentRequests)).toEqual([
+      "Tomorrow",
       "Yesterday",
       "Last week",
       "Two weeks ago",
     ]);
+    expect(after.appointmentRequests.items[0]?.startsAt).toEqual(inDays(3));
     expect(services(after.todayAppointments)).toEqual(["Confirmed today"]);
+
+    // Moved to today: one list, not both.
+    await act(moved, "reschedule", {
+      time: new Date(now.getTime() + 60_000).toISOString(),
+    });
+    const today = await attention();
+    expect(services(today.appointmentRequests)[0]).toBe("Tomorrow");
+    expect(services(today.todayAppointments)).toEqual(["Confirmed today"]);
   }, 60_000);
 
   it("lists the customers who have waited longest, not the newest five", async () => {
@@ -424,6 +436,74 @@ describe("Issue #89: workspace overview", () => {
       "3h",
       "2h",
     ]);
+  }, 60_000);
+
+  it("names only the workspace's paused agents", async () => {
+    const workspaceId = await createOrg(owner, `overview-paused-${RUN_ID}`);
+    const elsewhere = await createOrg(owner, `overview-other-${RUN_ID}`);
+    expect((await getWorkspaceOverview(workspaceId, 7)).pausedAgents).toEqual(
+      [],
+    );
+    const values = (["draft", "active", "paused", "archived"] as const).map(
+      (status) => ({
+        workspaceId,
+        name: status,
+        slug: `ov-${status}-${RUN_ID}`,
+        status,
+      }),
+    );
+    const rows = await db
+      .insert(agent)
+      .values([
+        ...values,
+        {
+          workspaceId: elsewhere,
+          name: "Elsewhere",
+          slug: `ov-elsewhere-${RUN_ID}`,
+          status: "paused",
+        },
+      ])
+      .returning({ id: agent.id, name: agent.name });
+    const { pausedAgents } = await getWorkspaceOverview(workspaceId, 7);
+    expect(pausedAgents).toEqual(rows.filter((row) => row.name === "paused"));
+  }, 60_000);
+
+  it("tells waiting guests apart by their own last words", async () => {
+    const workspaceId = await createOrg(owner, `overview-words-${RUN_ID}`);
+    const [bot] = await db
+      .insert(agent)
+      .values({ workspaceId, name: "Words", slug: `ov-words-${RUN_ID}` })
+      .returning();
+    const [chat] = await db
+      .insert(conversation)
+      .values({
+        workspaceId,
+        agentId: bot!.id,
+        visitorId: "v-words",
+        channel: "hosted",
+        status: "waiting",
+      })
+      .returning();
+    const long = `Do you open on Friday? ${"x".repeat(500)}`;
+    await db.insert(message).values(
+      (
+        [
+          ["visitor", "Hello"],
+          ["visitor", long],
+          ["agent", "The team will reply."],
+          ["note", "A note for the team"],
+        ] as const
+      ).map(([senderType, content], minute) => ({
+        conversationId: chat!.id,
+        senderType,
+        content,
+        createdAt: new Date(Date.UTC(2027, 0, 1, 9, minute)),
+      })),
+    );
+    const { attention } = await getWorkspaceOverview(workspaceId, 7);
+    expect(attention.waiting.items[0]?.lastCustomerMessage).toBe(
+      long.slice(0, 200),
+    );
   }, 60_000);
 
   it("compares with an earlier period only while its chats are kept (#1177)", async () => {

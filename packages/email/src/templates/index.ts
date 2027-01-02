@@ -8,6 +8,7 @@ import { ConfirmEmail } from "./auth/confirm-email";
 import { DeleteAccount } from "./auth/delete-account";
 import { MagicLink } from "./auth/magic-link";
 import { OrganizationInvitation } from "./auth/organization-invitation";
+import { PasswordChanged } from "./auth/password-changed";
 import { ResetPassword } from "./auth/reset-password";
 import { SignInOtp } from "./auth/sign-in-otp";
 import { ContactForm } from "./contact-form";
@@ -47,6 +48,7 @@ export const templates: {
   [K in EmailTemplate]: EmailTemplateComponent<K>;
 } = {
   [EmailTemplate.RESET_PASSWORD]: ResetPassword,
+  [EmailTemplate.PASSWORD_CHANGED]: PasswordChanged,
   [EmailTemplate.MAGIC_LINK]: MagicLink,
   [EmailTemplate.SIGN_IN_OTP]: SignInOtp,
   [EmailTemplate.CONFIRM_EMAIL]: ConfirmEmail,

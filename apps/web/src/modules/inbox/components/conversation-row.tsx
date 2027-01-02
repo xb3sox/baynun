@@ -83,7 +83,11 @@ export function ConversationRow({
       );
     };
   }, [onFocusLost]);
-  const name = contactLabel(conversation, t("inbox.guest"));
+  // Every ticket of a conversation has the same customer: its title is the news.
+  const ticketTitle = conversation.parentConversationId
+    ? conversation.title?.trim()
+    : undefined;
+  const name = ticketTitle || contactLabel(conversation, t("inbox.guest"));
   const unread = conversation.unreadCount;
   const { lastMessage, labels, customStatus, assignee, sla } = conversation;
   const state = handlingStateOf(conversation.status);
@@ -104,10 +108,18 @@ export function ConversationRow({
     sla?.current?.state === "at_risk" || sla?.current?.state === "breached";
   const isUrgent = conversation.priority === "urgent";
   const [firstLabel] = labels;
-  const preview = lastMessage?.content ?? t("inbox.noMessages");
+  // Guests have no name, and the agent says the same to all of them: their own
+  // words tell them apart.
+  const guestWords =
+    lastMessage?.senderType === "agent" &&
+    !contactLabel({ contact: conversation.contact, title: null }, "")
+      ? conversation.lastCustomerMessage
+      : null;
+  const preview = guestWords ?? lastMessage?.content ?? t("inbox.noMessages");
   // The customer's own messages have no name before them.
-  const sender =
-    lastMessage?.senderType === "agent"
+  const sender = guestWords
+    ? null
+    : lastMessage?.senderType === "agent"
       ? "agent"
       : lastMessage?.senderType === "human"
         ? "team"
@@ -233,6 +245,15 @@ export function ConversationRow({
                 end, but the box is only as wide as the text and sits at the
                 row's start: a short Arabic name stays beside the avatar in
                 the English inbox (#889). */}
+            {conversation.parentConversationId ? (
+              <>
+                <Icons.Ticket
+                  aria-hidden
+                  className="text-muted-foreground size-3.5 shrink-0 self-center"
+                />
+                <span className="sr-only">{t("inbox.tickets.label")}: </span>
+              </>
+            ) : null}
             <span
               dir="auto"
               title={name}

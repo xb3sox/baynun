@@ -1,4 +1,5 @@
 import { syncSubscriptionSeats } from "../../lib/server";
+import { releaseChats } from "./release";
 import { OrganizationHooks } from "./types";
 
 export const { beforeRemoveMember, afterRemoveMember } = {
@@ -10,7 +11,11 @@ export const { beforeRemoveMember, afterRemoveMember } = {
      * This will help the owner/admin to make a decision to purchase more seats or not.
      */
   },
-  afterRemoveMember: async ({ organization }) => {
+  afterRemoveMember: async ({ organization, member }) => {
+    await releaseChats({
+      workspaceId: organization.id,
+      userId: member.userId,
+    });
     await syncSubscriptionSeats(organization.id);
   },
 } satisfies OrganizationHooks;

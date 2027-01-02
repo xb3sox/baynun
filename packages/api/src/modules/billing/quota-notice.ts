@@ -15,7 +15,7 @@ import { inArray } from "@workspace/db";
 import { quotaNotice } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { isEmailConfigured, sendEmail } from "@workspace/email/server";
-import { config as i18nConfig, formatDate } from "@workspace/i18n";
+import { formatDate } from "@workspace/i18n";
 import { logger } from "@workspace/shared/logger";
 
 import { marginPeriod } from "../admin/margins/calc";
@@ -172,18 +172,25 @@ export async function notifyQuotaThresholds(
     .returning({ id: quotaNotice.id, threshold: quotaNotice.threshold });
   if (!claimed.some((row) => row.threshold === threshold)) return null;
 
-  const locale = i18nConfig.defaultLocale;
   const variables = {
     url,
     kind,
     used: used.toLocaleString("en-US"),
     limit: limit.toLocaleString("en-US"),
-    resetsOn: formatDate(creditPeriodEnd(quota.checkedAt), locale, "UTC"),
     hasHigherPlan: quota.hasHigherPlan,
   };
+  const resetsAt = creditPeriodEnd(quota.checkedAt);
   const recipients = await billingRecipients(workspaceId);
   const results = await Promise.allSettled(
-    recipients.map((to) => send({ to, locale, threshold, variables })),
+    recipients.map(({ to, locale }) => {
+      const resetsOn = formatDate(resetsAt, locale, "UTC");
+      return send({
+        to,
+        locale,
+        threshold,
+        variables: { ...variables, resetsOn },
+      });
+    }),
   );
   const failures = results.filter(
     (result): result is PromiseRejectedResult => result.status === "rejected",

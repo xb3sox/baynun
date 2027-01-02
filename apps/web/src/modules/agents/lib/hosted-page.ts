@@ -1,5 +1,7 @@
 import * as z from "zod";
 
+import { isolate } from "~/modules/common/records/format";
+
 import {
   brandFill,
   contrastRatio,
@@ -35,6 +37,8 @@ export const hostedConversationSchema = z.object({
         showPoweredBy: z.boolean().optional(),
       })
       .nullish(),
+    /** The business, by the name it shows in public. */
+    workspaceName: z.string().optional(),
     suggestedPrompts: z.array(z.string()).optional(),
     preChatForm: publicPreChatFormSchema,
     // Opening hours; an unreadable value only hides the closed line.
@@ -51,6 +55,27 @@ export const hostedConversationSchema = z.object({
 export type HostedAgentPublic = z.infer<
   typeof hostedConversationSchema
 >["agent"];
+
+/** The business behind the agent, unless the agent has the same name. */
+export const businessName = ({
+  name,
+  workspaceName,
+}: Pick<HostedAgentPublic, "name" | "workspaceName">): string | null => {
+  const business = workspaceName?.trim();
+  return business && business.toLowerCase() !== name.trim().toLowerCase()
+    ? business
+    : null;
+};
+
+/** The browser tab: who answers, and for which business. */
+export const hostedChatTitle = (
+  agent: Pick<HostedAgentPublic, "name" | "workspaceName">,
+): string => {
+  const business = businessName(agent);
+  return business
+    ? `${isolate(agent.name)} | ${isolate(business)}`
+    : agent.name;
+};
 
 /**
  * Where the hosted chat page must go so its language and direction follow
@@ -117,6 +142,13 @@ export const readBrandTheme = (
     "--brand-edge-dark": edgeOn(fill, SURFACE.dark),
   };
 };
+
+/**
+ * The widget's own colours (`--p` and `--op` in its styles.css), for a
+ * business that chose none: one look on its site and on its chat link.
+ */
+export const DEFAULT_BRAND =
+  "[--primary:#2b2788] dark:[--primary:#a3a2ff] dark:[--primary-foreground:#0d006a]";
 
 /** Put on every brand fill: its edge, when the colour needs one. */
 export const BRAND_EDGE =

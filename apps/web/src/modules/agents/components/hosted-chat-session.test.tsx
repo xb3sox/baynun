@@ -405,3 +405,24 @@ describe("opening hours", () => {
     expect(closedLine()).toBeNull();
   });
 });
+
+describe("whose chat it is", () => {
+  const header = () => host.querySelector("header")?.textContent;
+
+  it("names the business beside the agent, once", async () => {
+    await show({ workspaceName: "Rose Corner" }, false);
+    expect(header()).toContain("Rose Corner");
+    expect(host.querySelector("h1")?.textContent).toBe("Bot");
+    await show({ name: "Rose Corner", workspaceName: "Rose Corner" }, false);
+    expect(header()?.split("Rose Corner")).toHaveLength(2);
+  });
+
+  it("takes the widget's own colour until the business picks one", async () => {
+    await show({}, false);
+    expect(host.firstElementChild?.className).toContain("[--primary:#2b2788]");
+    await show({ branding: { primaryColor: "#112233" } }, false);
+    const chat = host.firstElementChild;
+    expect(chat?.className).not.toContain("--primary");
+    expect(chat?.getAttribute("style")).toContain("--primary: #112233");
+  });
+});

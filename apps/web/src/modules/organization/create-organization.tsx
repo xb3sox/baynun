@@ -7,7 +7,12 @@ import { createOrganizationSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { CURRENT_AGREEMENT } from "@workspace/shared/constants";
 import { Button } from "@workspace/ui-web/button";
-import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
 import {
   Modal,
@@ -27,6 +32,10 @@ import { authClient } from "~/lib/auth/client";
 import { AgreementCheckbox } from "~/modules/agreement/agreement-checkbox";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
 import {
+  BUSINESS_NAME_COUNT_FROM,
+  BUSINESS_NAME_MAX,
+} from "~/modules/setup/business-name";
+import {
   createWorkspaceOnce,
   newWorkspaceProgress,
 } from "~/modules/setup/create-workspace";
@@ -35,6 +44,8 @@ import { workspaceRequests } from "~/modules/setup/use-create-everything";
 import { user } from "~/modules/user/lib/api";
 
 import type { CreateOrganizationPayload } from "@workspace/auth";
+
+const HINT_ID = "create-organization-name-hint";
 
 export const CreateOrganizationModal = ({
   open,
@@ -131,12 +142,28 @@ export const CreateOrganizationModal = ({
                   <Input
                     {...field}
                     id="create-organization-name"
+                    maxLength={BUSINESS_NAME_MAX}
                     aria-invalid={fieldState.invalid}
+                    aria-describedby={HINT_ID}
                     disabled={isBusy}
                     required
                   />
-                  {fieldState.invalid && (
-                    <FieldError errors={[fieldState.error]} />
+                  {fieldState.invalid ? (
+                    <FieldError id={HINT_ID}>
+                      {t("organization:name.edit.length")}
+                    </FieldError>
+                  ) : (
+                    <FieldDescription
+                      id={HINT_ID}
+                      className="flex justify-between gap-3"
+                    >
+                      {t("organization:name.edit.info")}
+                      {field.value.length >= BUSINESS_NAME_COUNT_FROM && (
+                        <bdi dir="ltr" className="tabular-nums">
+                          {field.value.length}/{BUSINESS_NAME_MAX}
+                        </bdi>
+                      )}
+                    </FieldDescription>
                   )}
                 </Field>
               )}

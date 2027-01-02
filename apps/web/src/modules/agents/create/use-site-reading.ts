@@ -5,7 +5,6 @@ import { useApiErrorText } from "../hooks/use-api-error-text";
 import { useReasonText } from "../hooks/use-reason-text";
 import { useWebsiteReader } from "../hooks/use-website-reader";
 import {
-  CRAWL_READ_AGAIN_AFTER_MS,
   CRAWL_SLOW_AFTER_MS,
   crawlKey,
   crawlStateFor,
@@ -68,10 +67,6 @@ export function useSiteReading(
 
   const isReading = known !== null && isUnderWay(known);
   const isSlow = useAfter(isReading ? key : null, CRAWL_SLOW_AFTER_MS);
-  const canReadAgain = useAfter(
-    known?.status === "unknown" ? key : null,
-    CRAWL_READ_AGAIN_AFTER_MS,
-  );
 
   useRefreshAgentAfter(isReading, orgId);
 
@@ -84,7 +79,6 @@ export function useSiteReading(
     sources,
     reading: known && worded(known, isSlow, reasonText),
     isReading,
-    canReadAgain,
     read,
   };
 }

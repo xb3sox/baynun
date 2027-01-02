@@ -27,8 +27,14 @@ import { DEFAULT_REGION } from "@workspace/shared/schema";
 
 import { env } from "./env";
 import { hooks } from "./hooks";
+import { liveSessionBeforeHook } from "./hooks/live-session";
 import { teamChangeAfterHook } from "./hooks/organization/audit";
 import { twoFactorPolicyBeforeHook } from "./hooks/organization/two-factor";
+import {
+  getDeleteAccountUrl,
+  markEmailChanged,
+  signOutDeletedAccount,
+} from "./lib/account-links";
 import { keepAlive } from "./lib/background";
 import { breachedPassword } from "./lib/breached-password";
 import { onExistingUserSignUp } from "./lib/existing-signup";
@@ -37,6 +43,10 @@ import {
   getInvitationLimit,
   hasReachedWorkspaceLimit,
 } from "./lib/invitation-limits";
+import {
+  passwordChangedAfterHook,
+  sendPasswordChanged,
+} from "./lib/password-email";
 import { authRateLimit, CLIENT_IP_HEADER } from "./lib/rate-limit";
 import {
   getOrganizationMembershipLimit,
@@ -78,7 +88,9 @@ export const auth = betterAuth({
   session: {
     cookieCache: {
       enabled: true,
-      maxAge: 5 * 60, // 5 minutes
+      // 5 minutes, for ordinary reads only: writes, exports and key pages
+      // read the database (`hooks/live-session.ts`, the API's `enforceAuth`).
+      maxAge: 5 * 60,
     },
   },
   user: {
@@ -90,19 +102,15 @@ export const auth = betterAuth({
     deleteUser: {
       enabled: true,
       deleteTokenExpiresIn: 24 * HOUR,
-      sendDeleteAccountVerification: async ({ user, url }, request) =>
-        sendEmail({
+      sendDeleteAccountVerification: async ({ user, url, token }, request) => {
+        const locale = getLocaleFromRequest(request);
+        return sendEmail({
           to: user.email,
           template: EmailTemplate.DELETE_ACCOUNT,
-          locale: getLocaleFromRequest(request),
-          variables: {
-            url: getUrl({
-              request,
-              url,
-              type: VerificationType.DELETE_ACCOUNT,
-            }).toString(),
-          },
-        }),
+          locale,
+          variables: { url: getDeleteAccountUrl({ url, token, locale }) },
+        });
+      },
     },
     changeEmail: {
       enabled: true,
@@ -131,6 +139,8 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: HOUR,
     revokeSessionsOnPasswordReset: true,
     onExistingUserSignUp,
+    onPasswordReset: async ({ user }, request) =>
+      sendPasswordChanged(user.id, request),
     // The answer for an email that gets no account must equal a real one.
     customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
       ...coreFields,
@@ -162,11 +172,13 @@ export const auth = betterAuth({
         template: EmailTemplate.CONFIRM_EMAIL,
         locale: getLocaleFromRequest(request),
         variables: {
-          url: getUrl({
-            request,
-            url,
-            type: VerificationType.CONFIRM_EMAIL,
-          }).toString(),
+          url: markEmailChanged(
+            getUrl({
+              request,
+              url,
+              type: VerificationType.CONFIRM_EMAIL,
+            }),
+          ).toString(),
         },
       }),
   },
@@ -178,10 +190,15 @@ export const auth = betterAuth({
     user: hooks.user,
   },
   hooks: {
-    before: twoFactorPolicyBeforeHook,
+    before: createAuthMiddleware(async (ctx) => {
+      await liveSessionBeforeHook(ctx);
+      await twoFactorPolicyBeforeHook(ctx);
+    }),
     after: createAuthMiddleware(async (ctx) => {
       await resendInvitationAfterHook(ctx);
       await teamChangeAfterHook(ctx);
+      await passwordChangedAfterHook(ctx);
+      signOutDeletedAccount(ctx);
       if (ctx.path !== "/organization/leave") {
         return;
       }
@@ -356,6 +373,8 @@ export {
   getDefaultCannedResponses,
   seedDefaultCannedResponses,
 } from "./lib/canned-defaults";
+export { getDeleteLinkStatus } from "./lib/account-links";
+export type { DeleteLinkStatus } from "./lib/account-links";
 export { acceptAgreement, hasAcceptedAgreement } from "./lib/agreement";
 export { hasReachedWorkspaceLimit } from "./lib/invitation-limits";
 export { runWithWaitUntil } from "./lib/background";
@@ -363,3 +382,4 @@ export { isInviteOnlySignup } from "./lib/invite-only";
 export { createInviteToken, INVITE_TOKEN_PARAM } from "./lib/invite-token";
 export { CLIENT_IP_HEADER } from "./lib/rate-limit";
 export { eraseUserSignupAttribution } from "./lib/signup-attribution";
+export { saveUserLocale } from "./lib/user-locale";

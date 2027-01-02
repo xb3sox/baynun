@@ -76,7 +76,6 @@ const SIGNUP_CHECK_FAILED = "SIGNUP_CHECK_FAILED";
 
 const VerificationType = {
   MAGIC_LINK: "magic-link",
-  DELETE_ACCOUNT: "delete-account",
   CONFIRM_EMAIL: "confirm-email",
 } as const;
 

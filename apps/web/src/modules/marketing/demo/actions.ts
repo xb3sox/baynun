@@ -15,7 +15,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { pathsConfig } from "~/config/paths";
-import { getSession } from "~/lib/auth/server";
+import { getLiveSession } from "~/lib/auth/server";
 
 import {
   CLAIM_COOKIE_MAX_AGE,
@@ -114,7 +114,7 @@ export const claimDemoAction = async (form: FormData) => {
   const withClaim = (outcome: string) =>
     `/${locale}${demoPath(token)}?claim=${outcome}`;
 
-  const session = await getSession();
+  const session = await getLiveSession();
   if (!session) redirect(`/${locale}${demoClaimPath(token)}`);
   if (!session.user.emailVerified) redirect(withClaim("verify"));
 

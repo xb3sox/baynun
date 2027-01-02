@@ -197,6 +197,8 @@ describe("overview per-agent stats", () => {
       conversations: 2,
       aiReplies: 3,
       unanswered: 1,
+      // The same moment on a server in any time zone.
+      lastConversationAt: recent.toISOString(),
     });
     expect(busy?.lastConversationAt).not.toBeNull();
     const quiet = body.agents.find((s) => s.agentId === quietAgentId);

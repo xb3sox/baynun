@@ -124,7 +124,7 @@ Two sub-audits fed this file: the RAG/worker/widget path, and tests/CI/perf/drif
   - GET `/api/escalation/unsubscribe/:id` mutates state, so link scanners unsubscribe users (`escalation/webhook.ts:140`).
   - The Chatwoot signature is computed over the body only; it may not match Chatwoot's `timestamp.body` scheme (_unverified_) (`chatwoot-adapter.ts:437`).
   - 2FA is not enforced for owners.
-  - The 5-minute `cookieCache` keeps revoked sessions alive briefly.
+  - The 5-minute `cookieCache` keeps revoked sessions alive briefly. Since narrowed to ordinary reads: writes, exports and key pages check the session in the database (see [SECURITY.md](../../../SECURITY.md), section 3).
   - The worker image runs `tsx` with devDeps (`apps/worker/Dockerfile`).
   - `images.unsplash.com` is allowed.
 - **BASE-31 · Tests are thin per module.** There are 28 test files: 12 unit, 13 integration (real pgvector/S3) and 3 Playwright specs. 16 of 17 API modules have no colocated tests; coverage comes from big phase-slice files (e.g. `api/src/test/phase-3-slice-1.test.ts`, 1959 lines). There are no direct tests for admin, organization or billing, and no coverage threshold. Fix: add focused unit tests for the rate limiter, vault, safe-http, chunker, refusal guard and audit chain, plus a tenancy matrix test per router.

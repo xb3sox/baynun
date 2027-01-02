@@ -12,6 +12,8 @@ import * as z from "zod";
 
 import { logger } from "@workspace/shared/logger";
 
+import { releaseChats } from "./release";
+
 export interface TeamChange {
   workspaceId: string;
   action:
@@ -130,6 +132,13 @@ export const teamChangeAfterHook = createAuthMiddleware(async (ctx) => {
   const { data: change } =
     CHANGES[ctx.path]?.safeParse(ctx.context.returned) ?? {};
   if (!change) return;
+  // Leaving has no organization hook; a removal has (`remove-member.ts`).
+  if (change.action === "team.leave") {
+    await releaseChats({
+      workspaceId: change.workspaceId,
+      userId: change.target.id,
+    });
+  }
   await recordTeamChange({
     ...change,
     ...actorOfSession(await getSessionFromCtx(ctx)),

@@ -32,6 +32,9 @@ export const user = pgTable("user", {
   // When this user's one free trial was granted (#71). Kept on the user so
   // deleting the trial workspace does not unlock another trial.
   trialRedeemedAt: timestamp("trial_redeemed_at"),
+  // The language this person uses Baynun in (#1128): set at sign-up and by the
+  // language switch, used for emails sent later. Null: not known.
+  locale: text("locale"),
 });
 
 export const session = pgTable(

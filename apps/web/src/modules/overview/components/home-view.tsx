@@ -20,6 +20,7 @@ import { formatCount } from "../lib/format";
 import { isSetupNews, needsYouGroups, totalOf } from "../lib/needs-you";
 import { setupComplete, setupProgress, setupSteps } from "../lib/setup";
 import { isSetupHidden, setupHiddenCookie } from "../lib/setup-visibility";
+import { AgentsPaused } from "./agents-paused";
 import { AskSheet } from "./ask-sheet";
 import { CreditsAlert } from "./credits-alert";
 import { HomeNumbers, HomePeriod } from "./home-numbers";
@@ -83,7 +84,8 @@ export async function HomeView({
   });
   const total = totalOf(groups);
   const isQuiet = total === 0;
-  const isPaused = overview.aiReplyQuota.paused !== null;
+  const isOutOfReplies = overview.aiReplyQuota.paused !== null;
+  const hasPausedAgent = overview.pausedAgents.length > 0;
 
   const setupCookie = setupHiddenCookie(
     session?.user.id ?? "anonymous",
@@ -182,7 +184,14 @@ export async function HomeView({
           </div>
         }
       />
-      {isPaused ? (
+      <AgentsPaused
+        t={t}
+        locale={locale}
+        paused={overview.pausedAgents}
+        isOnlyAgent={overview.agents.length === 1}
+        agentsHref={paths.agents.index}
+      />
+      {isOutOfReplies ? (
         <RepliesPaused
           t={t}
           locale={locale}
@@ -207,12 +216,14 @@ export async function HomeView({
             "xl:has-data-[testid=home-setup]:*:data-[testid=home-needs-you]:order-last",
         )}
       >
-        {/* "Nothing needs you" is not true while the agent is paused. */}
-        {isPaused && isQuiet ? null : (
+        {/* "Nothing needs you" is not true while an agent is paused. */}
+        {(isOutOfReplies || hasPausedAgent) && isQuiet ? null : (
           <NeedsYou t={t} groups={groups} locale={locale} />
         )}
         {setup}
-        {isSetupDone && isSetupNews(overview.setup.firstConversationAt) ? (
+        {isSetupDone &&
+        !hasPausedAgent &&
+        isSetupNews(overview.setup.firstConversationAt) ? (
           <SetupDone
             label={t("home.setup.complete")}
             action={{

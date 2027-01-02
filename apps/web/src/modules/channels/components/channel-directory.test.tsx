@@ -58,17 +58,25 @@ describe("ChannelDirectory", () => {
   let failing: string[];
   let numbers: unknown[];
   let helpdesk: unknown;
+  /** The website addresses the agent may open on. */
+  let sites: string[];
 
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     failing = [];
     numbers = [];
     helpdesk = null;
+    sites = [];
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (input) => {
       const url = urlOf(input);
       if (failing.some((part) => url.includes(part))) {
         return Response.json({ message: "no" }, { status: 500 });
+      }
+      if (url.endsWith("/agents/agent-1/domains")) {
+        return Response.json({
+          domains: sites.map((domain) => ({ id: domain, domain })),
+        });
       }
       if (url.includes("/voice/")) {
         return Response.json({
@@ -189,6 +197,30 @@ describe("ChannelDirectory", () => {
       "channels.row.checkFailed",
     );
     expect(retries()).toHaveLength(1);
+  });
+
+  it("lists the website as connected once an agent may open on one", async () => {
+    await render();
+    expect(section("connected")).toBeUndefined();
+    expect(section("add")?.textContent).toContain("channels.website.title");
+    await act(async () => root.render(null));
+    sites = ["shop.example.com"];
+    await render();
+    expect(section("connected")?.textContent).toContain(
+      "channels.website.title",
+    );
+    expect(section("connected")?.textContent).toContain(
+      "channels.row.agents:1",
+    );
+  });
+
+  it("does not guess about the website when its check fails", async () => {
+    failing = ["/domains"];
+    await render();
+    expect(section("unknown")?.textContent).toContain("channels.website.title");
+    failing = [];
+    await act(async () => retries()[0]?.click());
+    await vi.waitFor(() => expect(section("unknown")).toBeUndefined());
   });
 
   it("names what is connected, and what it waits for", async () => {

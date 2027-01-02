@@ -57,7 +57,7 @@ const NavMenuItem = ({
       >
         {item.icon}
         <span>
-          {title}
+          {item.display ?? title}
           {badge && <span className="sr-only"> {badge.label}</span>}
         </span>
         {badge && <NavBadgePill text={badge.text} />}

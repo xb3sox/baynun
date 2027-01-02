@@ -84,7 +84,11 @@ export function KnowledgeStep({
       />
 
       <Tabs value={tab} onValueChange={onTab} className="gap-5">
-        <TabsList aria-label={t("agents.create.knowledge.tabsLabel")}>
+        <TabsList
+          aria-label={t("agents.create.knowledge.tabsLabel")}
+          // 44 px to touch, inside the list's own edge.
+          className="max-md:group-data-horizontal/tabs:h-12 pointer-coarse:group-data-horizontal/tabs:h-12"
+        >
           <TabsTrigger value="text">
             {t("agents.create.knowledge.textTab")}
           </TabsTrigger>

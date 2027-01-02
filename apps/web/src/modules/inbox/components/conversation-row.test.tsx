@@ -43,6 +43,7 @@ const conversation: ConversationSummary = {
   createdAt: new Date(NOW - 120_000).toISOString(),
   waitingSince: null,
   lastMessage: { content: "Hello", senderType: "visitor" },
+  lastCustomerMessage: "Hello",
   labels: [],
   customStatus: null,
   contact: null,
@@ -77,6 +78,7 @@ const show = async (
 
 const last = (content: string) => ({
   lastMessage: { content, senderType: "agent" as const },
+  lastCustomerMessage: null,
 });
 
 const previewOf = (host: HTMLElement) => ({
@@ -105,6 +107,55 @@ describe("a conversation in the list", () => {
     const number = previewOf((await show(last("+966 50 123 4567"))).host);
     expect(number.message?.hasAttribute("dir")).toBe(false);
     expect(number.message?.textContent).toBe("+966 50 123 4567");
+  });
+
+  it("tells guests apart by their own last words", async () => {
+    const asked = {
+      ...last("A teammate will reply here."),
+      lastCustomerMessage: "Do you open on Friday?",
+    };
+    const guest = previewOf((await show(asked)).host);
+    expect(guest.line?.textContent).toBe("Do you open on Friday?");
+    // Someone with a name is known already: the newest message is the news.
+    const known = previewOf(
+      (
+        await show({
+          ...asked,
+          contact: {
+            id: "p1",
+            name: "Noura",
+            email: null,
+            phone: null,
+            externalId: null,
+          },
+        })
+      ).host,
+    );
+    expect(known.line?.textContent).toBe("Agent: A teammate will reply here.");
+    // The customer said nothing yet.
+    const silent = previewOf(
+      (await show({ ...last("Welcome"), lastCustomerMessage: null })).host,
+    );
+    expect(silent.line?.textContent).toBe("Agent: Welcome");
+  });
+
+  it("calls an internal ticket by its title, not by the customer", async () => {
+    const contact = {
+      id: "p1",
+      name: "Noura",
+      email: null,
+      phone: null,
+      externalId: null,
+    };
+    const title = "Refund a double charge";
+    const ticket = await show({ contact, title, parentConversationId: "c0" });
+    expect(ticket.seen).toContain(title);
+    expect(ticket.seen).not.toContain("Noura");
+    expect(ticket.host.textContent).toContain("Internal ticket");
+    expect(ticket.host.querySelector("svg.lucide-ticket")).not.toBeNull();
+    const conversationRow = await show({ contact, title });
+    expect(conversationRow.seen).toContain("Noura");
+    expect(conversationRow.host.textContent).not.toContain("Internal ticket");
   });
 
   it("shows the short state, and reads the whole one out", async () => {

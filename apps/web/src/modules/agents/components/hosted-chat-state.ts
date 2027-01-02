@@ -17,6 +17,7 @@ import {
   isCountryBlockedError,
   MAX_MESSAGE_CHARS,
   messageText,
+  newMessageKey,
   sameMessageIds,
   withUnsentMessage,
 } from "../lib/hosted-chat";
@@ -166,6 +167,7 @@ export function useHostedChat({
     regenerate,
   } = useChat({
     transport,
+    generateId: newMessageKey,
     onFinish: async () => {
       const active = session.get();
       if (active) {
@@ -319,7 +321,7 @@ export function useHostedChat({
   /** Whether an unsent message could be settled: it arrived, or it did not. */
   const checkUnsent = async () => {
     const active = session.get();
-    if (!active) return true;
+    if (!active) return false;
     setIsChecking(true);
     try {
       showHistory(
@@ -336,7 +338,8 @@ export function useHostedChat({
 
   /**
    * Only the newest message is sent, so an unsent one goes along with it, or
-   * alone when both are too long for one message. `onSending` is called only
+   * alone when both are too long for one message or nobody can say yet
+   * whether it arrived (the chat has no session). `onSending` is called only
    * when `text` goes out: otherwise the visitor keeps it.
    */
   const sendMessage = async (
@@ -346,6 +349,8 @@ export function useHostedChat({
   ) => {
     let turn = text;
     if (status === "error" && retryTarget.isUnsent()) {
+      // It may have started a conversation: only the same message finds it.
+      if (!session.get()) return regenerate(options);
       if (!(await checkUnsent()) || !isChatIdle()) return;
       if (retryTarget.isUnsent()) {
         let isTooLong = false;
@@ -361,8 +366,14 @@ export function useHostedChat({
         if (isTooLong) return regenerate();
       }
     }
+    // Words put back after a reload may have arrived: the same key finds them.
+    const kept = session.unsent();
+    const id = kept?.sentText === turn ? kept.key : newMessageKey();
     onSending?.();
-    await sendTurn({ text: turn }, options);
+    await sendTurn(
+      { id, role: "user", parts: [{ type: "text", text: turn }] },
+      options,
+    );
   };
 
   const shownMessages = useMemo(
@@ -406,7 +417,9 @@ export function useHostedChat({
     session,
     startOver,
     isRestoring,
+    isHistoryPending: pendingHistory,
     isClosed,
+    messages,
     /** AI and visitor messages, oldest first. */
     shownMessages,
     sourcesById,

@@ -40,6 +40,12 @@ describe("ListEmpty", () => {
     expect(host.querySelector("a")?.getAttribute("href")).toContain("/agents");
   });
 
+  it("leaves the empty list to the pane beside it on a wide screen", async () => {
+    const host = await show("open", true);
+    expect(host.querySelector(".lg\\:hidden")).not.toBeNull();
+    expect(host.textContent?.split("inbox.emptyTitle")).toHaveLength(2);
+  });
+
   it.each([true, false])(
     "says what comes to the other views (new workspace: %s)",
     async (isFirstUse) => {

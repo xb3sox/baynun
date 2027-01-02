@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -38,6 +39,7 @@ import {
   matchCannedReplies,
   slashTokenAt,
 } from "../lib/canned";
+import { forgetSent, keepDraft, readDraft } from "../lib/kept-draft";
 import { composerModeFor, replyAccessFor } from "../lib/state";
 import { CannedPicker, cannedOptionId } from "./canned-picker";
 import { CollisionNotice } from "./collision-notice";
@@ -46,6 +48,7 @@ import { Key } from "./shortcuts";
 import { TelegramExtrasFields } from "./telegram-extras";
 
 import type { CannedReply, SlashToken } from "../lib/canned";
+import type { DraftAttempts, DraftOwner } from "../lib/kept-draft";
 import type { ConversationStatus, WhatsAppThreadInfo } from "../lib/state";
 import type {
   TelegramExtras,
@@ -74,6 +77,7 @@ export function Composer({
   organizationId,
   canManage,
   status,
+  draftOwner,
   answeredBy = null,
   parentHref = null,
   channel,
@@ -95,6 +99,8 @@ export function Composer({
   /** Admins and owners may manage canned replies from the picker. */
   canManage: boolean;
   status: ConversationStatus;
+  /** Whose draft this is, and for which chat, to keep it until it is sent. */
+  draftOwner?: Omit<DraftOwner, "organizationId">;
   /** The teammate who has this conversation, when it is not the reader. */
   answeredBy?: string | null;
   /**
@@ -141,15 +147,23 @@ export function Composer({
   // Separate drafts: a private note must never carry over into a public reply.
   const [drafts, setDrafts] = useState({ reply: "", note: "" });
   const [note, setNote] = useState(false);
+  // One retry id per audience. Switching to a note must not lose a reply's id.
+  const attempts = useRef<DraftAttempts>({});
+  const kept = useKeptDraft(
+    draftOwner ? { ...draftOwner, organizationId } : null,
+    { ...drafts, isNote: note },
+    attempts,
+    ({ isNote, attempts: tried, ...restored }) => {
+      setDrafts(restored);
+      setNote(isNote);
+      if (tried) attempts.current = tried;
+    },
+  );
   // On by default once translation runs for this member; notes never are.
   const [translateReply, setTranslateReply] = useState(true);
   const translate = canTranslate && translateReply && !note;
   const mode = note ? "note" : "reply";
   const draft = drafts[mode];
-  // One retry id per audience. Switching to a note must not lose a reply's id.
-  const attempts = useRef<
-    Partial<Record<typeof mode, { id: string; payload: string }>>
-  >({});
   const hintId = useId();
   const listId = useId();
   const extrasId = useId();
@@ -347,6 +361,7 @@ export function Composer({
         ? previous
         : { id: crypto.randomUUID(), payload };
     attempts.current[mode] = attempt;
+    kept.keep();
     try {
       await onSend({
         content,
@@ -357,6 +372,7 @@ export function Composer({
         ...(acceptCollision ? { acceptCollision } : {}),
       });
       if (attempts.current[mode] === attempt) delete attempts.current[mode];
+      kept.sent(mode, draft);
       // Clear only what was sent; the field is read-only while sending.
       setDrafts((d) => (d[mode] === draft ? { ...d, [mode]: "" } : d));
       if (sentExtras) {
@@ -734,4 +750,85 @@ function ToolButton({
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
+}
+
+interface Written {
+  reply: string;
+  note: string;
+  isNote: boolean;
+}
+
+/** Keeps what is written until it is sent, and gives it back on opening. */
+function useKeptDraft(
+  owner: DraftOwner | null,
+  written: Written,
+  attempts: React.RefObject<DraftAttempts>,
+  onRestore: (restored: Written & { attempts?: DraftAttempts }) => void,
+) {
+  const { userId, organizationId, conversationId } = owner ?? {};
+  const { reply, note, isNote } = written;
+  // The session's own data goes first when it ends: remember whose this is.
+  const writer = useRef<DraftOwner>(null);
+  // Only a change is kept: an empty box says nothing about the one that is
+  // kept, and what was forgotten on signing out stays so.
+  const last = useRef<Written>({ reply: "", note: "", isNote: false });
+  const restore = useEffectEvent(onRestore);
+
+  const keep = () => {
+    if (!writer.current) return;
+    keepDraft({
+      ...writer.current,
+      reply,
+      note,
+      isNote,
+      attempts: attempts.current,
+    });
+  };
+  const keepNow = useEffectEvent(keep);
+
+  useEffect(() => {
+    const before = writer.current;
+    const isOpening =
+      !!userId &&
+      !!organizationId &&
+      !!conversationId &&
+      (before?.userId !== userId ||
+        before.organizationId !== organizationId ||
+        before.conversationId !== conversationId);
+    const hasChanged =
+      last.current.reply !== reply ||
+      last.current.note !== note ||
+      last.current.isNote !== isNote;
+    if (isOpening) {
+      writer.current = { userId, organizationId, conversationId };
+      const kept = readDraft(writer.current);
+      // What somebody else wrote is not theirs to see, or to send.
+      const mine = before ? { reply: "", note: "" } : { reply, note };
+      const next = {
+        reply: mine.reply || (kept?.reply ?? ""),
+        note: mine.note || (kept?.note ?? ""),
+      };
+      if (next.reply !== reply || next.note !== note) {
+        const isWriting = mine.reply !== "" || mine.note !== "";
+        restore({
+          ...next,
+          attempts: isWriting ? undefined : kept?.attempts,
+          // Open on the one that has the words.
+          isNote: isWriting
+            ? isNote
+            : next.note !== "" && (next.reply === "" || !!kept?.isNote),
+        });
+        return;
+      }
+    }
+    last.current = { reply, note, isNote };
+    if (isOpening || hasChanged) keepNow();
+  }, [userId, organizationId, conversationId, reply, note, isNote]);
+
+  return {
+    keep,
+    sent: (mode: "reply" | "note", text: string) => {
+      if (writer.current) forgetSent(writer.current, mode, text);
+    },
+  };
 }

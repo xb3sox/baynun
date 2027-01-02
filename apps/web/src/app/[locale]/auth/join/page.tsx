@@ -10,6 +10,10 @@ import { InvitationEmailMismatch } from "~/modules/organization/invitations/invi
 import { InvitationEmailUnverified } from "~/modules/organization/invitations/invitation-email-unverified";
 import { InvitationExpired } from "~/modules/organization/invitations/invitation-expired";
 import { InvitationStart } from "~/modules/organization/invitations/invitation-start";
+import {
+  getInvitationStatus,
+  hasEnded,
+} from "~/modules/organization/invitations/lib/status";
 
 export const generateMetadata = getMetadata({
   title: "organization:join.title",
@@ -36,11 +40,20 @@ export default async function JoinPage({
   }
 
   if (!session?.user) {
+    const status = await getInvitationStatus({
+      email,
+      inviteToken,
+      invitationId,
+    });
+    if (hasEnded(status)) {
+      return <InvitationExpired isSignedIn={false} status={status} />;
+    }
     return (
       <InvitationStart
         invitationId={invitationId}
         email={email}
         inviteToken={inviteToken}
+        hasAccount={status === "account"}
       />
     );
   }
@@ -59,6 +72,16 @@ export default async function JoinPage({
     }
 
     return <Invitation invitation={invitation} organization={organization} />;
+  }
+
+  // Before any other advice: no account opens an invitation that has ended.
+  const status = await getInvitationStatus({
+    email,
+    inviteToken,
+    invitationId,
+  });
+  if (hasEnded(status)) {
+    return <InvitationExpired isSignedIn status={status} />;
   }
 
   if (email && session.user.email !== email) {

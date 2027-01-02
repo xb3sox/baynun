@@ -5,7 +5,7 @@
  * owners know the date and amount before anything can be charged.
  */
 import { isEmailConfigured, sendEmail } from "@workspace/email/server";
-import { config as i18nConfig, formatDate } from "@workspace/i18n";
+import { formatDate } from "@workspace/i18n";
 import { logger } from "@workspace/shared/logger";
 
 import {
@@ -51,13 +51,9 @@ export async function notifyRenewalNotice(
     return;
   }
   const url = (await billingPageUrl(notice.referenceId)) ?? notice.invoiceUrl;
-  const locale = i18nConfig.defaultLocale;
-  const variables = {
-    url,
-    amount: formatAmount(notice.amount, notice.currency),
-    renewsOn: formatDate(notice.periodEndsAt, locale),
-  };
-  for (const to of await billingRecipients(notice.referenceId)) {
-    await send({ to, locale, variables });
+  const amount = formatAmount(notice.amount, notice.currency);
+  for (const { to, locale } of await billingRecipients(notice.referenceId)) {
+    const renewsOn = formatDate(notice.periodEndsAt, locale);
+    await send({ to, locale, variables: { url, amount, renewsOn } });
   }
 }

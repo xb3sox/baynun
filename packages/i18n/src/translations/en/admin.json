@@ -405,7 +405,7 @@
     "signals": {
       "activation": "Activation",
       "conversations": "Weekly conversations",
-      "handover": "Conversations passed on to the team",
+      "handover": "Conversations a person joined",
       "quota": "Monthly limit use",
       "ownerLogin": "Last owner login",
       "payments": "Failed payments"

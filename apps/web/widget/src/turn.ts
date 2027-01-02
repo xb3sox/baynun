@@ -28,25 +28,22 @@ export function findAnswer<T extends TurnEntry>(
     (m) => m.id && m.role !== "user" && m.replyTo === visitorMessageId,
   );
   if (linked) return linked;
-  for (const m of transcript.slice(at + 1)) {
-    if (!m.id) continue;
-    if (m.role === "user") return undefined;
-    if (m.replyTo == null) return m;
-  }
-  return undefined;
+  const next = transcript
+    .slice(at + 1)
+    .find((m) => m.id && (m.role === "user" || m.replyTo == null));
+  return next?.role === "user" ? undefined : next;
 }
 
 /**
- * Retry of a turn the server already stored (its stream broke): the id it is
- * answered by, never stored again, and its stored copy on screen if the
- * history read brought one. Unstored, or no live session: sent afresh.
+ * Whether the server stored this visitor turn and anything after it. Then it
+ * takes no retry: it was answered, or others were written since.
  */
-export function storedRetry<T extends TurnEntry>(
-  transcript: readonly T[],
-  storedId: string | undefined,
-  hasSession: boolean,
-): { id?: string; copy?: T } {
-  if (!storedId || !hasSession) return {};
-  const copy = transcript.find((m) => m.id === storedId && m.role === "user");
-  return copy ? { id: storedId, copy } : { id: storedId };
+export function isFollowed(
+  transcript: readonly TurnEntry[],
+  turn: TurnEntry,
+): boolean {
+  return (
+    !!turn.id &&
+    transcript.slice(transcript.indexOf(turn) + 1).some((m) => m.id)
+  );
 }

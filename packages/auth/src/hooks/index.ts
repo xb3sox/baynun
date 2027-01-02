@@ -12,6 +12,12 @@ export {
   type TeamChangeRecorder,
 } from "./organization/audit";
 export {
+  registerChatReleaser,
+  releaseChats,
+  type ChatRelease,
+  type ChatReleaser,
+} from "./organization/release";
+export {
   registerWorkspaceEraser,
   type WorkspaceEraseRequest,
   type WorkspaceEraser,

@@ -188,11 +188,17 @@ export function useStatusFacts(
               : undefined,
           actions: seeSources,
         };
+      // Nothing is stored of a website the server refused. A lost answer looks
+      // the same until the next check.
+      case "unknown":
       case "failed":
         return {
           state: "failed",
           title: t("agents.create.website.failedTitle", { host }),
-          description: state.reason || t("agents.create.errors.server"),
+          description:
+            state.status === "unknown"
+              ? t("agents.create.website.nothingSaved")
+              : state.reason || t("agents.create.errors.server"),
           actions: (
             <>
               <Button
@@ -214,26 +220,6 @@ export function useStatusFacts(
           ),
           next: addText(t("setup.try.writeBasics")),
           offersText: true,
-        };
-      case "unknown":
-        return {
-          state: "busy",
-          title: t("agents.create.website.unknownTitle", { host }),
-          description: t("agents.create.website.unknownBody"),
-          actions: (
-            <>
-              {checkAgain}
-              {known.canReadAgain && (
-                <Button
-                  variant="link"
-                  className={FACT_LINK}
-                  onClick={() => actions.onRead(url)}
-                >
-                  {t("agents.create.website.readAgain")}
-                </Button>
-              )}
-            </>
-          ),
         };
     }
   }

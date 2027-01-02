@@ -104,6 +104,11 @@ differs from the source, so always commit both.
   a teammate takes over a chat the AI was answering, the mark waits for the
   next of those first checks. Loading the messages with the panel open
   and visible marks them as seen in the inbox; other reads send `seen=0`.
+- **Unsent messages:** a message that could not go out stays on screen and is
+  sent again by itself once the connection returns, by Try again, or ahead of
+  the next message, oldest first. Each carries a random `messageKey`, the same
+  every time, so the server stores it once. Known limit: unsent messages live
+  on the page only, so a reload loses them.
 - **Opening hours:** while the business is closed (`businessHoursStatus` in the
   config), its own out-of-hours text stands above the message box, or the
   built-in one in the widget's language. It leaves once the latest answer says

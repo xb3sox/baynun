@@ -1,5 +1,6 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
 
+import { reset as resetAnalytics } from "@workspace/analytics-web";
 import { handle } from "@workspace/api/utils";
 
 import { api } from "~/lib/api/client";
@@ -54,6 +55,17 @@ const mutations = {
       mutationKey: [KEY, "delete"],
       mutationFn: (params: Parameters<typeof authClient.deleteUser>[0]) =>
         authClient.deleteUser(params),
+    }),
+    /** The emailed link's last step: the account is gone after this. */
+    confirm: mutationOptions({
+      mutationKey: [KEY, "delete", "confirm"],
+      mutationFn: async (token: string, { client }) => {
+        const result = await authClient.deleteUser({ token });
+        // As signing out does: nothing of the account stays on the device.
+        client.clear();
+        resetAnalytics();
+        return result;
+      },
     }),
     anonymous: mutationOptions({
       mutationKey: [KEY, "delete", "anonymous"],

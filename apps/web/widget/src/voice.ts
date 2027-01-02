@@ -234,9 +234,9 @@ export function startVoiceCall(deps: VoiceCallDeps): { end: () => void } {
   const play = async (audio: Blob): Promise<void> => {
     const url = URL.createObjectURL(audio);
     const finished = new Promise<void>((resolve) => {
-      player.addEventListener("ended", () => resolve(), { once: true });
-      player.addEventListener("error", () => resolve(), { once: true });
-      player.addEventListener("emptied", () => resolve(), { once: true });
+      for (const type of ["ended", "error", "emptied"]) {
+        player.addEventListener(type, () => resolve(), { once: true });
+      }
     });
     player.src = url;
     try {

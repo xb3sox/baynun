@@ -108,6 +108,7 @@ export function FirstRun({
           <SiteQuestion
             initial={address}
             headingRef={headingRef}
+            isNewBusiness={!workspace}
             onType={setTyped}
             onAnswer={(answer) => {
               saveDraft(user.id, answer);

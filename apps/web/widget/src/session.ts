@@ -67,27 +67,20 @@ export function readSession(
   try {
     const raw = store.getItem(sessionKey(agentId));
     if (raw === null) return null;
-    const parsed: unknown = JSON.parse(raw);
+    const { conversationId, token, savedAt } = JSON.parse(
+      raw,
+    ) as Partial<StoredSession>;
     if (
-      parsed !== null &&
-      typeof parsed === "object" &&
-      "conversationId" in parsed &&
-      "token" in parsed &&
-      "savedAt" in parsed &&
-      isText(parsed.conversationId, 128) &&
-      isText(parsed.token) &&
-      typeof parsed.savedAt === "number" &&
-      parsed.savedAt <= now &&
-      now - parsed.savedAt < SESSION_TTL_MS
+      isText(conversationId, 128) &&
+      isText(token) &&
+      typeof savedAt === "number" &&
+      savedAt <= now &&
+      now - savedAt < SESSION_TTL_MS
     ) {
-      return {
-        conversationId: parsed.conversationId,
-        token: parsed.token,
-        savedAt: parsed.savedAt,
-      };
+      return { conversationId, token, savedAt };
     }
   } catch {
-    // Malformed JSON: fall through and clear it.
+    // Malformed JSON, or null: fall through and clear it.
   }
   clearSession(store, agentId);
   return null;

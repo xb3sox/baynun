@@ -31,6 +31,7 @@ import {
   SettingsCardTitle,
 } from "~/modules/common/layout/dashboard/settings-card";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { contactPath } from "~/modules/marketing/contact/utils/about";
 import { formatCount } from "~/modules/overview/lib/format";
 
 import type { BillingPlan } from "@workspace/billing";
@@ -141,6 +142,7 @@ export const PlanPicker = ({
   const shown = isYear ? paid.filter((plan) => plan.variantIds.year) : paid;
   const isRefused = ({ variantIds }: PricingPlan) =>
     refused.has((isYear && variantIds.year) || variantIds.month);
+  const refusedPlans = shown.filter(isRefused);
   const canPayInUsd =
     !isUsd &&
     currencies.includes(Currency.USD) &&
@@ -254,7 +256,7 @@ export const PlanPicker = ({
 
         {offer && <OfferReason offer={offer} />}
 
-        {shown.some(isRefused) && (
+        {refusedPlans.length > 0 && (
           <Alert ref={refusal} tabIndex={-1} variant="destructive">
             <AlertDescription>
               <p>
@@ -262,7 +264,11 @@ export const PlanPicker = ({
                 {canPayInUsd && <> {t("settings.plans.payInUsd")}</>}
               </p>
               <TurboLink
-                href={pathsConfig.marketing.contact}
+                href={
+                  refusedPlans.length === 1 && refusedPlans[0]
+                    ? contactPath(refusedPlans[0].id)
+                    : pathsConfig.marketing.contact
+                }
                 className="font-medium underline underline-offset-4"
               >
                 {t("settings.plans.talkToUs")}
@@ -393,7 +399,7 @@ export const PlanPicker = ({
                     </Button>
                   ) : (
                     <TurboLink
-                      href={pathsConfig.marketing.contact}
+                      href={contactPath(plan.id)}
                       className={buttonVariants({ variant: buttonVariant })}
                     >
                       {t("settings.plans.talkToUs")}
@@ -519,7 +525,7 @@ const OfferReason = ({ offer }: { readonly offer: PlanOffer }) => {
         <>
           {" "}
           <TurboLink
-            href={pathsConfig.marketing.contact}
+            href={contactPath("founding")}
             className="font-medium underline underline-offset-4"
           >
             {t("settings.plans.founding.ask")}
@@ -555,7 +561,7 @@ const ToggleGroup = <Value extends string>({
         type="button"
         aria-pressed={value === option.value}
         onClick={() => onChange(option.value)}
-        className="text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground dark:aria-pressed:bg-secondary focus-visible:outline-ring inline-flex min-h-8 flex-1 cursor-pointer touch-manipulation items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid aria-pressed:shadow-sm max-md:min-h-10"
+        className="text-muted-foreground hover:text-foreground aria-pressed:border-input aria-pressed:bg-background aria-pressed:text-foreground dark:aria-pressed:bg-secondary focus-visible:outline-ring inline-flex min-h-8 flex-1 cursor-pointer touch-manipulation items-center justify-center rounded-md border border-transparent px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid aria-pressed:shadow-sm max-md:min-h-10"
       >
         {option.text}
       </button>

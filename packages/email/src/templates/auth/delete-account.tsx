@@ -50,7 +50,7 @@ DeleteAccount.subject = async ({ locale }: CommonEmailProps) => {
 };
 
 DeleteAccount.PreviewProps = {
-  url: "http://localhost:3000/api/auth/delete-user/callback?token=123&callbackURL=/",
+  url: "http://localhost:3000/en/auth/delete-account?token=123",
   locale: "en",
 };
 

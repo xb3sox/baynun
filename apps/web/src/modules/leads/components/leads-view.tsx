@@ -53,7 +53,7 @@ function Leads({
   const { t } = useTranslation("dashboard");
   const selection = useSelectedParam("lead");
   const list = useLeadList(organizationId, selection.selected);
-  const { agents, nameOf: agentName } = useAgents(organizationId);
+  const { agents, needsAgent, nameOf: agentName } = useAgents(organizationId);
   const query = useInfiniteQuery({
     ...leads.queries.list(organizationId, list.params),
     placeholderData: keepPreviousData,
@@ -110,7 +110,9 @@ function Leads({
           title={t("leads.emptyTitle")}
           description={t("leads.emptyDescription")}
         >
-          <SetUpAgentLink organizationSlug={organizationSlug} />
+          {needsAgent ? (
+            <SetUpAgentLink organizationSlug={organizationSlug} />
+          ) : null}
         </EmptyState>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">

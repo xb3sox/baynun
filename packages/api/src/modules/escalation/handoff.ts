@@ -12,7 +12,8 @@
  * States (conversation.status):
  * - `active`          AI answers (handling_mode = ai)
  * - `waiting`         built-in handoff requested, no staff yet (AI paused)
- * - `human_handling`  a staff member took over (AI paused)
+ * - `human_handling`  a staff member took over (AI paused); back to `waiting`
+ *                     when that person leaves the workspace
  * - `escalated`       an external provider (Chatwoot) owns the handoff (AI paused)
  * - `closed`          resolved; the next visitor message reopens it in AI mode
  *                     (a merged conversation reopens `waiting` instead: staff
@@ -67,6 +68,8 @@ export const HANDOFF_TRANSITIONS = {
   external_escalate: { from: ["active"], to: "escalated" },
   /** A staff member takes the conversation (exactly one can win). */
   takeover: { from: ["active", "waiting"], to: "human_handling" },
+  /** Who handled it left the workspace: it waits for a person again. */
+  release: { from: ["human_handling"], to: "waiting" },
   /** Staff (or the external provider) hands the conversation back to the AI. */
   resume_ai: { from: ["waiting", "human_handling", "escalated"], to: "active" },
   close: {
@@ -209,7 +212,9 @@ async function applyLockedTransition(
 
   // Built-in handoff: staff answer it from this app's inbox.
   const isBuiltinHandoff =
-    input.event === "escalate" || input.event === "reopen_merged";
+    input.event === "escalate" ||
+    input.event === "release" ||
+    input.event === "reopen_merged";
   const isTest =
     updated?.channel === "playground" || isDemoWorkspace(input.workspaceId);
 

@@ -63,6 +63,8 @@ const HANDOFF_ACTIONS = [
 ];
 
 const ATTENTION_LIMIT = 5;
+/** As much of a message as one line of Home can show. */
+const PREVIEW_CHARS = 200;
 /** Issue #477: topics and follow-up rows shown on Analytics. */
 const TOPICS_LIMIT = 5;
 const FOLLOW_UP_LIMIT = 10;
@@ -617,6 +619,12 @@ async function getAttention(workspaceId: string, now: Date) {
         title: conversation.title,
         contactName: contact.name,
         lastMessageAt: conversation.lastMessageAt,
+        // Tells one guest from another, as in the inbox.
+        lastCustomerMessage: sql<string | null>`(
+          select left(m.content, ${PREVIEW_CHARS}) from ${message} m
+          where m.conversation_id = ${conversation.id}
+            and m.sender_type = 'visitor'
+          order by m.created_at desc, m.id desc limit 1)`,
         total,
       })
       .from(conversation)
@@ -738,7 +746,7 @@ async function getAttention(workspaceId: string, now: Date) {
       .orderBy(desc(lead.createdAt), desc(lead.id))
       .limit(ATTENTION_LIMIT),
     // Issue #291: agreed appointments around today (filtered below). One
-    // the team has not answered yet is under the requests instead.
+    // that waits for the team, a moved one too, is under the requests instead.
     db
       .select({
         id: appointmentRequest.id,
@@ -767,22 +775,26 @@ async function getAttention(workspaceId: string, now: Date) {
       .where(
         and(
           eq(appointmentRequest.workspaceId, workspaceId),
-          inArray(appointmentRequest.status, ["confirmed", "rescheduled"]),
+          eq(appointmentRequest.status, "confirmed"),
           sql`${appointmentTime} >= ${nearFrom.toISOString()}::timestamptz`,
           sql`${appointmentTime} < ${nearUntil.toISOString()}::timestamptz`,
         ),
       )
       .orderBy(appointmentTime, appointmentRequest.id)
       .limit(NEAR_APPOINTMENTS_LIMIT),
-    // Issue #1054: requests for any day that nobody has answered. Times still
-    // ahead first (soonest first), then no time, then times that passed
-    // (latest first), so old ones never push out one the team can still keep.
+    // Issue #1054: requests for any day that nobody has answered, and moved
+    // appointments nobody has confirmed: what the Appointments page lists as
+    // "To confirm". Times still ahead first (soonest first), then no time, then
+    // times that passed (latest first), so old ones never push out one the team
+    // can still keep.
     db
       .select({
         id: appointmentRequest.id,
         conversationId: appointmentRequest.conversationId,
         service: appointmentRequest.service,
-        startsAt: appointmentRequest.requestedAt,
+        startsAt: sql<Date | null>`${appointmentTime}`.mapWith(
+          appointmentRequest.requestedAt,
+        ),
         requestedTimeText: appointmentRequest.requestedTimeText,
         timezone: appointmentRequest.timezone,
         workspaceTimeZone: organization.timeZone,
@@ -804,12 +816,12 @@ async function getAttention(workspaceId: string, now: Date) {
       .where(
         and(
           eq(appointmentRequest.workspaceId, workspaceId),
-          eq(appointmentRequest.status, "requested"),
+          inArray(appointmentRequest.status, ["requested", "rescheduled"]),
         ),
       )
       .orderBy(
-        sql`case when ${appointmentRequest.requestedAt} >= ${now.toISOString()}::timestamptz then ${appointmentRequest.requestedAt} end asc nulls last`,
-        sql`${appointmentRequest.requestedAt} desc nulls first`,
+        sql`case when ${appointmentTime} >= ${now.toISOString()}::timestamptz then ${appointmentTime} end asc nulls last`,
+        sql`${appointmentTime} desc nulls first`,
         desc(appointmentRequest.createdAt),
         desc(appointmentRequest.id),
       )
@@ -873,6 +885,15 @@ export async function listWorkspaceAgents(workspaceId: string) {
     .orderBy(agent.createdAt, agent.id);
 }
 
+/** The agents the team has switched off: customers' messages wait for a person. */
+async function listPausedAgents(workspaceId: string) {
+  return db
+    .select({ id: agent.id, name: agent.name })
+    .from(agent)
+    .where(and(eq(agent.workspaceId, workspaceId), eq(agent.status, "paused")))
+    .orderBy(agent.createdAt, agent.id);
+}
+
 /**
  * Home and Analytics numbers. With `agentId` (issue #105) the period numbers
  * (totals, series, channels, CSAT) count that agent's conversations only;
@@ -886,13 +907,15 @@ export async function getWorkspaceOverview(
   agentId?: string,
 ) {
   const window = periodWindow(days, now);
-  const [setup, activity, attention, quota, agents] = await Promise.all([
-    getSetup(workspaceId),
-    getActivity(workspaceId, window, now, agentId),
-    getAttention(workspaceId, now),
-    getMonthlyMessageQuota(workspaceId, now),
-    listWorkspaceAgents(workspaceId),
-  ]);
+  const [setup, activity, attention, quota, agents, pausedAgents] =
+    await Promise.all([
+      getSetup(workspaceId),
+      getActivity(workspaceId, window, now, agentId),
+      getAttention(workspaceId, now),
+      getMonthlyMessageQuota(workspaceId, now),
+      listWorkspaceAgents(workspaceId),
+      listPausedAgents(workspaceId),
+    ]);
   return {
     period: {
       days,
@@ -903,6 +926,7 @@ export async function getWorkspaceOverview(
     },
     filter: { agentId: agentId ?? null },
     agents,
+    pausedAgents,
     setup,
     ...activity,
     // What the API enforces: AI credits used this UTC calendar month.
@@ -935,7 +959,10 @@ export async function getAgentStats(workspaceId: string, days: number) {
       .select({
         agentId: conversation.agentId,
         conversations: sql<number>`(count(*) filter (where ${inPeriod(conversation.createdAt)}))::int`,
-        lastConversationAt: sql<Date | null>`max(${conversation.createdAt})`,
+        lastConversationAt:
+          sql<Date | null>`max(${conversation.createdAt})`.mapWith(
+            conversation.createdAt,
+          ),
       })
       .from(conversation)
       .where(

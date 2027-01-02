@@ -158,8 +158,8 @@ export function AppointmentRecord({
         </Part>
         {notes ? (
           <Part title={t("appointments.notes")}>
-            <p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
-              {notes}
+            <p className="wrap-anywhere whitespace-pre-wrap">
+              <bdi>{notes}</bdi>
             </p>
           </Part>
         ) : null}
@@ -227,11 +227,8 @@ function TimeFacts({
       >
         {t("appointments.customerWords")}
       </figcaption>
-      <blockquote
-        dir="auto"
-        className="border-s-2 ps-3 wrap-anywhere whitespace-pre-wrap"
-      >
-        {requestedTimeText}
+      <blockquote className="border-s-2 ps-3 wrap-anywhere whitespace-pre-wrap">
+        <bdi>{requestedTimeText}</bdi>
       </blockquote>
     </figure>
   ) : null;

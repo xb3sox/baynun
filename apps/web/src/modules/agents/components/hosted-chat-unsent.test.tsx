@@ -18,29 +18,88 @@ interface Stored {
   id: string;
   senderType: "visitor" | "agent";
   content: string;
+  messageKey?: string;
 }
 
 interface Sent {
   text: string;
   retryOf: unknown;
+  /** Sent by the button that asks for a person. */
+  forPerson?: true;
 }
 
 const device = new Map<string, string>();
+const tab = new Map<string, string>();
+/** Conversations the business has. */
+let chats = 0;
 let stored: Stored[] = [];
 let sent: Sent[] = [];
+/** Who each message said it was from. */
+let visitors: string[] = [];
 /** How the next messages end; reads work whenever the network does. */
-let network: "up" | "down" | "answer-lost" | "busy" = "up";
+let network: "up" | "down" | "answer-lost" | "busy" | "in-flight" = "up";
 let isHistoryBusy = false;
 /** Holds reads back until it resolves. */
 let gate: Promise<void> | undefined;
 let host: HTMLElement;
 let root: Root;
 
-const store = (content: string) => {
+/** As the server does: a key it knows is the message it has already. */
+const store = (content: string, key: string) => {
+  const messageKey = key.slice(0, 16);
+  const known = stored.find((m) => m.messageKey === messageKey);
+  if (known) return known.id;
   const id = `stored-${stored.length}`;
-  stored.push({ id, senderType: "visitor", content });
+  stored.push({ id, senderType: "visitor", content, messageKey });
   return id;
 };
+
+const storageOf = (items: Map<string, string>) => ({
+  configurable: true,
+  value: {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  },
+});
+
+const open = async () => {
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <HostedChatView
+        slug="bot"
+        workspaceSlug="shop"
+        initialAgent={{ id: "agent-1", name: "Bot", slug: "bot" }}
+      />,
+    ),
+  );
+  await settle();
+};
+
+const close = async () => {
+  await act(async () => root.unmount());
+  host.remove();
+};
+
+const reload = async () => {
+  await close();
+  await open();
+};
+
+/** A visitor who has not reached the business before. */
+const openAsNew = async () => {
+  device.clear();
+  stored = [];
+  chats = 0;
+  await reload();
+};
+
+const boxText = () => host.querySelector("textarea")?.value;
+
+const questions = () =>
+  stored.filter((m) => m.senderType === "visitor").map((m) => m.content);
 
 const api = async (url: string, init?: { body?: string }) => {
   if (network === "down") throw new TypeError("Failed to fetch");
@@ -52,11 +111,35 @@ const api = async (url: string, init?: { body?: string }) => {
   const body = JSON.parse(init?.body ?? "{}") as {
     messages: { parts: { text: string }[] }[];
     retryOfMessageId?: string;
+    conversationId?: string;
+    messageKey: string;
+    visitorId: string;
+    requestHandoff?: true;
   };
   const text = body.messages[0]?.parts[0]?.text ?? "";
   if (network === "busy") return new Response("{}", { status: 503 });
-  sent.push({ text, retryOf: body.retryOfMessageId });
-  const id = body.retryOfMessageId ?? store(text);
+  visitors.push(body.visitorId);
+  sent.push({
+    text,
+    retryOf: body.retryOfMessageId,
+    ...(body.requestHandoff ? { forPerson: true } : {}),
+  });
+  const before = stored.length;
+  const id = body.retryOfMessageId ?? store(text, body.messageKey);
+  if (!body.conversationId && stored.length > before) chats += 1;
+  if (network === "in-flight") {
+    return Response.json(
+      { code: "chat.retry_in_flight" },
+      {
+        status: 409,
+        headers: {
+          "X-Conversation-Id": "conv-1",
+          "X-Visitor-Token": "token-1",
+          "X-Visitor-Message-Id": id,
+        },
+      },
+    );
+  }
   if (network === "answer-lost") {
     network = "down";
     throw new TypeError("Failed to fetch");
@@ -137,14 +220,8 @@ describe("a message that did not reach the business", () => {
     isHistoryBusy = false;
     vi.useFakeTimers();
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    Object.defineProperty(window, "localStorage", {
-      configurable: true,
-      value: {
-        getItem: (key: string) => device.get(key) ?? null,
-        setItem: (key: string, value: string) => void device.set(key, value),
-        removeItem: (key: string) => void device.delete(key),
-      },
-    });
+    Object.defineProperty(window, "localStorage", storageOf(device));
+    Object.defineProperty(window, "sessionStorage", storageOf(tab));
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -157,10 +234,12 @@ describe("a message that did not reach the business", () => {
     vi.stubGlobal("fetch", vi.fn(api));
     network = "up";
     sent = [];
+    visitors = [];
     stored = [
       { id: "old-1", senderType: "visitor", content: OLD_QUESTION },
       { id: "old-2", senderType: "agent", content: "Every day" },
     ];
+    tab.clear();
     device.clear();
     device.set(
       "baynun_session_hosted_agent-1",
@@ -170,23 +249,11 @@ describe("a message that did not reach the business", () => {
         savedAt: Date.now(),
       }),
     );
-    host = document.body.appendChild(document.createElement("div"));
-    root = createRoot(host);
-    await act(async () =>
-      root.render(
-        <HostedChatView
-          slug="bot"
-          workspaceSlug="shop"
-          initialAgent={{ id: "agent-1", name: "Bot", slug: "bot" }}
-        />,
-      ),
-    );
-    await settle();
+    await open();
   });
 
   afterEach(async () => {
-    await act(async () => root.unmount());
-    host.remove();
+    await close();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -330,5 +397,150 @@ describe("a message that did not reach the business", () => {
     await reconnect();
     expect(sent.map((turn) => turn.text)).toEqual([QUESTION]);
     expect(host.querySelector("textarea")?.value).toBe("And to Riyadh?");
+  });
+
+  it("is stored once when the first answer was lost before the chat was known", async () => {
+    await openAsNew();
+    network = "answer-lost";
+    await write(QUESTION);
+    network = "up";
+    await tryAgain();
+
+    expect(sent.map((turn) => turn.text)).toEqual([QUESTION, QUESTION]);
+    expect(questions()).toEqual([QUESTION]);
+    expect(chats).toBe(1);
+    expect(host.textContent).toContain(`Answer to: ${QUESTION}`);
+  });
+
+  it("shows its answer when the business was still writing it", async () => {
+    await openAsNew();
+    network = "answer-lost";
+    await write(QUESTION);
+    network = "in-flight";
+    await tryAgain();
+    expect(timesShown(QUESTION)).toBe(1);
+
+    stored.push({ id: "late", senderType: "agent", content: "Yes, we do" });
+    await settle(POLL_MS);
+    expect(host.textContent).toContain("Yes, we do");
+    expect(host.textContent).not.toMatch(/retry|try again/i);
+    expect(timesShown(QUESTION)).toBe(1);
+    expect(questions()).toEqual([QUESTION]);
+    expect(chats).toBe(1);
+  });
+
+  it("goes before the next one while nobody can say whether it arrived", async () => {
+    await openAsNew();
+    network = "answer-lost";
+    await write(QUESTION);
+    network = "up";
+    await write("And to Riyadh?");
+    expect(questions()).toEqual([QUESTION]);
+    expect(boxText()).toBe("And to Riyadh?");
+
+    await write("And to Riyadh?");
+    expect(questions()).toEqual([QUESTION, "And to Riyadh?"]);
+    expect(chats).toBe(1);
+  });
+
+  it("still asks for a person when the first request did not arrive", async () => {
+    const press = async (pick: () => Element | null | undefined) => {
+      await act(async () => (pick() as HTMLElement | null)?.click());
+      await settle();
+    };
+    await openAsNew();
+    await press(() =>
+      [...host.querySelectorAll("button")].find((entry) =>
+        /talkToHuman|person|human/i.test(entry.textContent ?? ""),
+      ),
+    );
+    const send = () =>
+      host.querySelector('#hosted-person-panel button[type="submit"]');
+    expect(send()).not.toBeNull();
+    network = "down";
+    await press(send);
+    network = "up";
+    await press(send);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.forPerson).toBe(true);
+  });
+
+  it("is back in the message box after a reload, until it is sent", async () => {
+    network = "down";
+    await write(QUESTION);
+    network = "up";
+    await reload();
+    expect(boxText()).toBe(QUESTION);
+    await reload();
+    expect(boxText()).toBe(QUESTION);
+
+    await write(QUESTION);
+    expect(questions()).toEqual([OLD_QUESTION, QUESTION]);
+    await reload();
+    expect(boxText()).toBe("");
+  });
+
+  it("is back in the message box of a new visitor too", async () => {
+    await openAsNew();
+    network = "down";
+    await write(QUESTION);
+    await reload();
+    expect(boxText()).toBe(QUESTION);
+  });
+
+  it("finds the chat it started when its answer was lost before a reload", async () => {
+    await openAsNew();
+    network = "answer-lost";
+    await write(QUESTION);
+    await reload();
+    expect(boxText()).toBe(QUESTION);
+
+    network = "up";
+    await write(QUESTION);
+    expect(questions()).toEqual([QUESTION]);
+    expect(chats).toBe(1);
+    expect(new Set(visitors).size).toBe(1);
+  });
+
+  it("goes as a message of its own once its words are changed", async () => {
+    await openAsNew();
+    network = "answer-lost";
+    await write(QUESTION);
+    await reload();
+
+    network = "up";
+    await write("Do you deliver to Abha?");
+    expect(questions()).toEqual([QUESTION, "Do you deliver to Abha?"]);
+  });
+
+  it("is not put back when it had arrived", async () => {
+    network = "answer-lost";
+    await write(QUESTION);
+    network = "up";
+    await reload();
+    expect(boxText()).toBe("");
+    expect(timesShown(QUESTION)).toBe(1);
+  });
+
+  it("is put back when only the same words from before had arrived", async () => {
+    await write(QUESTION);
+    network = "down";
+    await write(QUESTION);
+    network = "up";
+    await reload();
+    expect(boxText()).toBe(QUESTION);
+  });
+
+  it("comes back as it was changed in the box", async () => {
+    network = "down";
+    await write(QUESTION);
+    network = "up";
+    await reload();
+    await type("Do you deliver to Abha?");
+    await reload();
+    expect(boxText()).toBe("Do you deliver to Abha?");
+    await type("");
+    await reload();
+    expect(boxText()).toBe("");
   });
 });

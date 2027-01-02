@@ -14,7 +14,10 @@ import {
 } from "~/modules/agents/components/hosted-chat-view";
 import { getHostedAgent } from "~/modules/agents/lib/get-hosted-agent";
 import { isAgentAllowedInFrame } from "~/modules/agents/lib/hosted-chat";
-import { hostedChatLocaleRedirect } from "~/modules/agents/lib/hosted-page";
+import {
+  hostedChatLocaleRedirect,
+  hostedChatTitle,
+} from "~/modules/agents/lib/hosted-page";
 
 import type { Metadata } from "next";
 
@@ -24,14 +27,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string; slug: string; agentSlug: string }>;
 }): Promise<Metadata> {
   const { locale, slug, agentSlug } = await params;
-  const agent = await getHostedAgent(slug, agentSlug);
+  const agent = await getHostedAgent(slug, agentSlug, locale);
   // Linked explicitly: file-based images under `[locale]` are not
   // auto-linked (see getShareImages).
   const path = [locale, "chat", slug, agentSlug]
     .map((s) => encodeURIComponent(s))
     .join("/");
   return getMetadata({
-    title: agent?.name ?? "common:support",
+    title: agent ? hostedChatTitle(agent) : "common:support",
     description: "dashboard:agents.hostedEmpty",
     robots: "noindex",
     images: agent
@@ -57,9 +60,10 @@ export default async function WorkspaceHostedAgentChatPage({
 
   // The page speaks the agent's language (and so takes its direction),
   // whatever the visitor's browser or cookie picked.
-  const agent = await getHostedAgent(workspaceSlug, agentSlug);
+  const locale = await getLocale();
+  const agent = await getHostedAgent(workspaceSlug, agentSlug, locale);
   const target = hostedChatLocaleRedirect({
-    locale: await getLocale(),
+    locale,
     agentLanguage: agent?.branding?.language,
     locales: config.locales,
     segments: [workspaceSlug, agentSlug],
@@ -73,7 +77,7 @@ export default async function WorkspaceHostedAgentChatPage({
 
   return (
     // One surface to the last pixel, also when a short screen has to scroll.
-    <main className="bg-card before:bg-card isolate flex min-h-svh w-full flex-col before:fixed before:inset-0 before:-z-10">
+    <main className="bg-card before:bg-card isolate flex min-h-svh w-full flex-col pt-(--offline-height,0px) before:fixed before:inset-0 before:-z-10">
       <Suspense fallback={<HostedChatSkeleton />}>
         <HostedChatView
           key={agent?.id ?? agentSlug}

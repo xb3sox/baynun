@@ -74,7 +74,7 @@ describe("CreateOrganizationModal", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  const open = async () => {
+  const open = async (text = "Acme") => {
     act(() =>
       root.render(
         <QueryClientProvider client={new QueryClient()}>
@@ -91,7 +91,7 @@ describe("CreateOrganizationModal", () => {
       Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         "value",
-      )?.set?.call(name, "Acme");
+      )?.set?.call(name, text);
       name.dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
@@ -124,6 +124,18 @@ describe("CreateOrganizationModal", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+  });
+
+  it("counts the letters near the limit, as the set-up does", async () => {
+    await open("a".repeat(27));
+    expect(document.body.textContent).not.toContain("/32");
+    await open("a".repeat(32));
+    const hint = [...document.querySelectorAll("p")].find((text) =>
+      text.textContent?.includes("32/32"),
+    );
+    const name = document.querySelector("#create-organization-name");
+    expect(hint?.id).toBeTruthy();
+    expect(name?.getAttribute("aria-describedby")).toBe(hint?.id);
   });
 
   it("creates nothing before the agreement is ticked", async () => {

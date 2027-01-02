@@ -6,7 +6,12 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "@workspace/auth/server";
 import { eq, inArray } from "@workspace/db";
-import { user, verification } from "@workspace/db/schema";
+import {
+  invitation,
+  organization,
+  user,
+  verification,
+} from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
 import { appRouter } from "../index";
@@ -33,6 +38,7 @@ vi.mock("@workspace/email/server", async (importOriginal) => ({
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
+const ORG = `i1059-${RUN_ID}`;
 const emails: string[] = [];
 
 const emailFor = (label: string) => {
@@ -102,6 +108,7 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
+  await db.delete(organization).where(eq(organization.id, ORG));
   if (emails.length > 0) {
     await db.delete(user).where(inArray(user.email, emails));
   }
@@ -234,6 +241,36 @@ describe("welcome email", () => {
     expect(confirmed.status).toBeLessThan(400);
     expect((await findUser(email)).emailVerified).toBe(true);
     expect(welcomes(email)).toHaveLength(0);
+  });
+
+  it("is not for someone invited to a team, who has no agent to set up", async () => {
+    const owner = await createAdmin("inviter");
+    const { id: inviterId } = await findUser(owner);
+    const invite = async (label: string, expiresAt: Date) => {
+      const email = emailFor(label);
+      await db.insert(invitation).values({
+        id: `${ORG}-${label}`,
+        organizationId: ORG,
+        email: email.toLowerCase(),
+        role: "member",
+        status: "pending",
+        expiresAt,
+        inviterId,
+      });
+    };
+    await db
+      .insert(organization)
+      .values({ id: ORG, name: "Team", slug: ORG, createdAt: new Date() });
+    await invite("invited", new Date(Date.now() + 60_000));
+    await invite("invited-before", new Date(Date.now() - 60_000));
+
+    for (const label of ["invited", "invited-before"]) {
+      const email = await signUp(label);
+      await openLink(email, "confirm-email");
+      expect((await findUser(email)).emailVerified).toBe(true);
+      // An invitation that ended invites nobody.
+      expect(welcomes(email)).toHaveLength(label === "invited" ? 0 : 1);
+    }
   });
 
   it("does not follow a changed email", async () => {

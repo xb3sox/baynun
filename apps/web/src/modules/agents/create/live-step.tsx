@@ -11,11 +11,11 @@ import { Icons } from "@workspace/ui-web/icons";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 
-import { CopyRow } from "~/modules/common/records/copy-row";
 import { useCopyFeedback } from "~/modules/common/records/use-copy-feedback";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { usePermission } from "~/modules/organization/hooks/use-permission";
 
+import { CopyButton } from "../components/copy-button";
 import { WhatsAppHint } from "../components/whatsapp-hint";
 import { useApiErrorText } from "../hooks/use-api-error-text";
 import { ApiError, toApiError } from "../lib/api-error";
@@ -30,6 +30,7 @@ import { LoadProblem } from "./load-problem";
 import { siteHost } from "./site-host";
 import { StepActions } from "./step-actions";
 import { StepHeading } from "./step-heading";
+import { FACT_LINK } from "./use-status-facts";
 import { WebsiteChannel } from "./website-channel";
 
 import type { FlowAgent } from "../lib/flow-agent";
@@ -42,9 +43,12 @@ interface LiveStepProps {
   readonly businessName: string;
   readonly site: string | null;
   readonly agentQuery: FlowAgentQuery;
+  /** No source is ready, and none is being read. */
+  readonly hasNothingToAnswer: boolean;
   readonly homeHref: string;
   readonly deployHref: string;
   readonly channelsHref: string;
+  readonly onAddKnowledge: () => void;
   readonly onPublished: () => Promise<void>;
   readonly onBack: () => void;
 }
@@ -108,11 +112,29 @@ export function LiveStep(props: LiveStepProps) {
           ) : (
             <WhatGoesLive agent={agent} businessName={businessName} />
           )}
+          {!isPublished && props.hasNothingToAnswer && (
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-sm">
+              <p>{t("setup.try.nothing")}</p>
+              <Button
+                variant="link"
+                className={FACT_LINK}
+                onClick={props.onAddKnowledge}
+              >
+                {t("setup.try.add")}
+              </Button>
+            </div>
+          )}
           <PublishProblem error={publish.error} />
           {needsOwner && <p className="text-sm">{t("agents.review.owner")}</p>}
           <StepActions>
             {(isPublished || needsOwner) && (
-              <TurboLink href={homeHref} className={buttonVariants()}>
+              <TurboLink
+                href={homeHref}
+                // Once it is live, the link to send customers comes first.
+                className={buttonVariants({
+                  variant: isPublished ? "outline" : "default",
+                })}
+              >
                 {t("setup.live.home")}
               </TurboLink>
             )}
@@ -200,7 +222,6 @@ function WhatGoesLive({
   if (!version) return null;
   return (
     <Disclosure
-      defaultOpen
       label={t("setup.live.what")}
       // Nobody asks which version the first one is.
       summary={
@@ -240,12 +261,7 @@ function Channels({
       <div className="flex flex-col gap-2 py-4">
         <h2 className="text-sm font-semibold">{t("setup.live.link")}</h2>
         {chatUrl ? (
-          <CopyRow
-            value={chatUrl}
-            label={t("setup.live.link")}
-            openHref={chatUrl}
-            note={t("setup.live.linkNote")}
-          />
+          <ChatLink url={chatUrl} />
         ) : (
           <Skeleton className="h-16 w-full" />
         )}
@@ -260,6 +276,43 @@ function Channels({
       />
       <WhatsAppHint channelsHref={channelsHref} />
     </div>
+  );
+}
+
+/** The first thing to do with a live agent: its link, and a filled Copy. */
+function ChatLink({ url }: { readonly url: string }) {
+  const { t } = useTranslation(["dashboard", "common"]);
+  return (
+    <>
+      <p className="text-muted-foreground text-sm">
+        {t("setup.live.linkNote")}
+      </p>
+      <bdi
+        dir="ltr"
+        title={url}
+        className="bg-muted/60 truncate rounded-lg border px-3 py-2 text-start font-mono text-xs"
+      >
+        {url}
+      </bdi>
+      <div className="flex items-start gap-2">
+        <CopyButton
+          text={url}
+          label={t("agents.deploy.copyLink")}
+          variant="default"
+          size="default"
+        />
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t("common:ui.openLink", { label: t("setup.live.link") })}
+          className={buttonVariants({ variant: "outline" })}
+        >
+          <Icons.ArrowUpRight aria-hidden className="rtl:-scale-x-100" />
+          {t("common:open")}
+        </a>
+      </div>
+    </>
   );
 }
 

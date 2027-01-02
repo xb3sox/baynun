@@ -20,6 +20,8 @@ interface EmailFormProps {
   readonly send: EmailSend;
   /** Hands over what was typed, so another way in can start with it. */
   readonly onEmail?: (email: string) => void;
+  /** The email is the one an invitation was sent to. */
+  readonly isInvited?: boolean;
   readonly children: React.ReactNode;
 }
 
@@ -29,6 +31,7 @@ export const EmailForm = ({
   email,
   send,
   onEmail,
+  isInvited,
   children,
 }: EmailFormProps) => {
   const { t } = useTranslation("auth");
@@ -63,6 +66,7 @@ export const EmailForm = ({
             }}
             id={`${id}-email`}
             isInvalid={fieldState.invalid}
+            isInvited={isInvited}
             disabled={send.isPending}
           />
         )}

@@ -121,18 +121,18 @@ html:root[data-theme] {
   --legal-links-text-decoration-hover: none;
 
   /* Space reserved above the auth and setup cards for the consent card. */
-  --consent-auth-reserve: 17.5rem;
+  --consent-auth-reserve: 18.5rem;
   /* Under the hosted chat's header, above its content. */
-  --consent-chat-reserve: 17.75rem;
+  --consent-chat-reserve: 18.75rem;
   /* Above the demo page, and below every other public page. */
-  --consent-page-reserve: 19rem;
+  --consent-page-reserve: 20rem;
 }
 
 @media (width >= 40rem) {
   /* From 40rem the card has one fixed width and is shorter. */
   html:root[data-theme] {
     --consent-auth-reserve: 15.5rem;
-    --consent-chat-reserve: 14.75rem;
+    --consent-chat-reserve: 15.25rem;
     --consent-page-reserve: 17rem;
   }
 }
@@ -246,6 +246,14 @@ html:has(:is([data-home], [data-page]))
       box-shadow: none;
       text-decoration-thickness: 2px;
     }
+  }
+}
+
+/* Wherever the card stands, a finger can hit its buttons: 44px. */
+@media (width < 48rem) or (pointer: coarse) {
+  [data-testid="consent-banner-root"]
+    [data-testid^="consent-banner-"][data-variant][data-mode] {
+    min-height: 44px;
   }
 }
 
@@ -433,14 +441,39 @@ html:has([data-testid="consent-banner-root"][data-variant="floating"]):not(
   }
 }
 
-/* On phones, pin first-visit consent to the top of the dashboard, so it never
-   covers the inbox composer. */
+/* On phones the card stays at the bottom of the dashboard too, with room kept
+   below the page. An open inbox conversation has its reply box there: the card
+   goes to the top, so it never covers the box. */
 @media (width < 40rem) {
   html:has([data-consent-placement="dashboard"])
+    [data-testid="consent-banner-root"][data-variant="floating"] {
+    button {
+      min-height: 2.75rem;
+    }
+  }
+
+  html:has([data-consent-placement="dashboard"] [data-inbox-thread])
     [data-testid="consent-banner-root"][data-variant="floating"] {
     position: fixed;
     inset-block: 0 auto;
     inset-inline: 0;
+  }
+
+  html:has([data-testid="consent-banner-root"][data-variant="floating"]):has(
+      [data-consent-placement="dashboard"]
+    ):not(:has([data-inbox-thread])) {
+    scroll-padding-block: 0 var(--consent-page-reserve);
+
+    body {
+      padding-block-end: var(--consent-page-reserve);
+    }
+
+    /* Bars that stay at the bottom (Save, the steps of a mission) stand on the
+       card, not under it. */
+    [data-consent-placement="dashboard"]
+      :is(.sticky.bottom-0, .max-md\:sticky.max-md\:bottom-0) {
+      bottom: var(--consent-page-reserve);
+    }
   }
 }
 

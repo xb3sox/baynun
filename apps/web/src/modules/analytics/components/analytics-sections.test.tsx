@@ -149,15 +149,15 @@ describe("the period's numbers", () => {
     expect(html).not.toContain('data-slot="metric-delta"');
   });
 
-  it("says when the cost will come, and only until it is there", () => {
-    expect(render(overview())).toContain("analytics.metrics.costNone");
+  it("has the cost of a reply only once a reply had one", () => {
+    expect(render(overview())).not.toContain("analytics.metrics.costPerReply");
     const html = render(
       overview({
         totals: { ...repliesWith(0), aiModelReplies: 4, aiCostUsd: 0.02 },
       }),
     );
     expect(html).toContain("analytics.metrics.costReplies(4)");
-    expect(html).not.toContain("analytics.metrics.costNone");
+    expect(html).toContain("analytics.metrics.costPerReply");
   });
 
   it("says that nothing was counted instead of a zero or a wrong comparison", () => {

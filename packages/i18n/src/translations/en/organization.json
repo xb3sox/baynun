@@ -104,7 +104,26 @@
       "canceled": "Cancelled",
       "rejected": "Declined"
     },
-    "showAll": "Show all invitations"
+    "showAll": "Show all invitations",
+    "ended": {
+      "expired": {
+        "title": "This invitation has expired",
+        "description": "Ask whoever invited you for a new one."
+      },
+      "canceled": {
+        "title": "This invitation was cancelled",
+        "description": "If you still need it, ask whoever invited you for a new one."
+      },
+      "used": {
+        "title": "You already used this invitation",
+        "description": "Your account is ready. Sign in with it.",
+        "signedIn": "Nothing more to do here."
+      },
+      "account": {
+        "title": "You already have an account",
+        "description": "Sign in with the email that received the invitation."
+      }
+    }
   },
   "members": {
     "title": "Members",
@@ -1132,5 +1151,9 @@
     "noAccess": "For owners and admins only",
     "anyone": "Everyone",
     "noMatch": "No matching changes"
+  },
+  "noAccess": {
+    "title": "You no longer have access to this workspace",
+    "description": "It may have been removed, or your access has changed. Ask its owner if you still need it."
   }
 }
