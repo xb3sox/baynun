@@ -2,6 +2,9 @@ import * as z from "zod";
 
 import type { UIMessage } from "ai";
 
+// Must match PUBLIC_MESSAGE_MAX_CHARS in packages/api chat/service.ts.
+export const MAX_MESSAGE_CHARS = 4000;
+
 const messageSourceSchema = z.object({
   id: z.string(),
   citationIndex: z.number(),
@@ -170,9 +173,37 @@ export function toHostedHistory(body: unknown): HostedHistory | null {
   };
 }
 
+export const messageText = (message: UIMessage | undefined) =>
+  (message?.parts ?? [])
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join("");
+
 /** Same messages in the same order: a poll can keep the current list. */
 export function sameMessageIds(a: UIMessage[], b: UIMessage[]): boolean {
   return a.length === b.length && a.every((m, i) => m.id === b[i]?.id);
+}
+
+/**
+ * The saved history with the visitor's unsent message kept at its end: a read
+ * must not take words off the screen that the business never got. `storedId`
+ * is set when the server did store it and only the answer was lost.
+ */
+export function withUnsentMessage(
+  shown: UIMessage[],
+  history: UIMessage[],
+): { messages: UIMessage[]; storedId?: string } {
+  const unsent = shown.at(-1);
+  if (unsent?.role !== "user") return { messages: history };
+  const known = new Set(shown.map((m) => m.id));
+  const copy = history.findLast(
+    (m) =>
+      m.role === "user" &&
+      !known.has(m.id) &&
+      messageText(m) === messageText(unsent),
+  );
+  return copy
+    ? { messages: history, storedId: copy.id }
+    : { messages: [...history, unsent] };
 }
 
 /**
@@ -207,20 +238,30 @@ export function createLatestGate() {
  */
 export function createRetryTarget() {
   let stored: { conversationId: string; messageId: string } | null = null;
+  let isUnsent = false;
   return {
+    /** The newest message did not reach the server, as far as we know. */
+    isUnsent: () => isUnsent,
     /** Before a request: the stored id this request retries, if any. */
     forRequest: (trigger: unknown, conversationId: string | null) => {
-      if (trigger !== "regenerate-message") {
-        stored = null;
-        return undefined;
-      }
-      return stored && stored.conversationId === conversationId
-        ? stored.messageId
-        : undefined;
+      if (trigger !== "regenerate-message") stored = null;
+      const messageId =
+        stored?.conversationId === conversationId
+          ? stored?.messageId
+          : undefined;
+      // A turn the server stored stays stored, however its retry ends.
+      isUnsent = !messageId;
+      return messageId;
     },
     /** After a response: the turn the server stored, if it named one. */
     record: (conversationId: string | null, messageId: string | null) => {
-      if (conversationId && messageId) stored = { conversationId, messageId };
+      if (!conversationId || !messageId) return;
+      stored = { conversationId, messageId };
+      isUnsent = false;
+    },
+    /** The server took the message or refused it; a busy one did neither. */
+    answered: (status: number) => {
+      if (status < 500 && status !== 429) isUnsent = false;
     },
   };
 }

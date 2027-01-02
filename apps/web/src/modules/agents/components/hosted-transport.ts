@@ -95,6 +95,7 @@ export function createHostedTransport({
     }
 
     const res = await fetch(url, nextInit);
+    retryTarget.answered(res.status);
     if (res.status === 422) {
       const refused = preChatRefusalFromResponse(
         await res

@@ -91,9 +91,7 @@ export function useHostedPersonRequest({
       chat.setHandling((prev) => (prev === "ai" ? "waiting" : prev));
       onAsked();
       const hydrated = await chat.fetchHistory(id, token).catch(() => []);
-      if (hydrated.length > 0) {
-        chat.setMessages(hydrated);
-      }
+      chat.showHistory(id, hydrated);
     } catch {
       setError(t("agents.escalateError"));
     } finally {
