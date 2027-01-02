@@ -1,10 +1,12 @@
-import { and, eq } from "@workspace/db";
+import { and, eq, inArray } from "@workspace/db";
 import { agent, allowedDomain, organization } from "@workspace/db/schema";
 import {
   createTimedDatabase,
   IS_TRANSACTION_POOLED,
   withStatementTimeouts,
 } from "@workspace/db/server";
+
+import { REACHABLE_AGENT_STATUSES } from "../modules/agents/status";
 
 import type { DatabaseTransaction } from "@workspace/db/server";
 
@@ -15,7 +17,7 @@ import type { DatabaseTransaction } from "@workspace/db/server";
  * does not share module state with the route handlers.
  *
  * The agent is resolved exactly as the page's API call resolves it
- * (`/api/widget/by-workspace/...`): active agents only, and a bare slug
+ * (`/api/widget/by-workspace/...`): live and paused agents only, and a bare slug
  * (no workspace) resolves to nothing. Every failure resolves to no agent and no domains, which the
  * caller turns into "only the app may frame this page". Nothing is cached,
  * so a removed domain stops framing on the next request.
@@ -86,7 +88,7 @@ const resolveAgentId = async (
       and(
         eq(organization.slug, workspaceSlug),
         eq(agent.slug, agentSlug),
-        eq(agent.status, "active"),
+        inArray(agent.status, REACHABLE_AGENT_STATUSES),
       ),
     )
     .limit(1);

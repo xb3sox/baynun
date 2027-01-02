@@ -150,6 +150,7 @@ const HANDOVER_REASONS = [
   "user_request",
   "frustration_detected",
   "unsupported_query",
+  "agent_not_live",
 ] as const;
 export type HandoverReason = (typeof HANDOVER_REASONS)[number];
 

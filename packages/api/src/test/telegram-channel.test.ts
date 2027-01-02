@@ -63,7 +63,9 @@ import {
   handedOff,
   MEDIA_NOTICE,
   mediaNoticesOf,
+  repliesOf,
   staffStateOf,
+  TEAM_REPLY,
   withAgentStatus,
 } from "./staff-alerts";
 
@@ -886,6 +888,7 @@ describe("Issue #522: Telegram channel", () => {
     it("puts a message to an agent that is not live in the waiting list, once (issue #1061)", async () => {
       const chatId = nextChatId();
       const update = recordedUpdate("update-text", { chatId });
+      const sendsBefore = requestsOf("sendMessage").length;
       await withAgentStatus(agentA, "paused", async () => {
         await postUpdate(botA.id, update, botA.secret);
         await postUpdate(botA.id, update, botA.secret);
@@ -894,6 +897,9 @@ describe("Issue #522: Telegram channel", () => {
       expect(await staffStateOf(thread!.conversation.id)).toEqual(
         handedOff("agent_not_live"),
       );
+      // The customer is told once that the team will reply.
+      expect(await repliesOf(thread!.conversation.id)).toEqual([TEAM_REPLY.ar]);
+      expect(requestsOf("sendMessage").slice(sendsBefore)).toHaveLength(1);
       expect(spy.modelCalls).toHaveLength(0);
     });
 

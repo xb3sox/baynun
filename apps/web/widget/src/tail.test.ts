@@ -28,8 +28,8 @@ describe("opening hours", () => {
     expect(showsClosed(CLOSED, [said, visitor, answer], "ai")).toBe(true);
   });
 
-  it("stays while a person is asked for, not once one answers", () => {
-    expect(showsClosed(CLOSED, [visitor, answer], "waiting")).toBe(true);
+  it("leaves once a person is asked for: the line above says who answers", () => {
+    expect(showsClosed(CLOSED, [visitor, answer], "waiting")).toBe(false);
     expect(showsClosed(CLOSED, [visitor, team], "human")).toBe(false);
     expect(showsClosed(CLOSED, [visitor, answer], "resolved")).toBe(false);
   });

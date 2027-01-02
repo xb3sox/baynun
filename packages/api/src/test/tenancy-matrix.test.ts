@@ -406,6 +406,7 @@ const ROUTES: Array<[string, MinRole, AllowedStatus]> = [
   ["POST /agents/onboarding", "admin", 422],
   ["GET /agents/:agentId", "member", 404],
   ["PATCH /agents/:agentId", "admin", 404],
+  ["PUT /agents/:agentId/status", "admin", 422],
   ["POST /agents/:agentId/releases", "owner", 404],
   ["DELETE /agents/:agentId", "owner", 404],
   ["GET /agents/:agentId/versions", "member", 404],

@@ -356,6 +356,49 @@ describe("Issue #55: inbox module", () => {
     expect(row).toMatchObject({ status: "waiting", assignedUserId: null });
   }, 30_000);
 
+  it("finds a chat by any of its messages, in its own workspace only", async () => {
+    const word = `decaf-${RUN_ID}`;
+    const hit = await seedConversation(orgA);
+    const later = new Date(Date.now() + 1000);
+    await db.insert(message).values([
+      {
+        conversationId: hit.id,
+        senderType: "visitor",
+        content: `Is the ${word} blend back?`,
+      },
+      {
+        conversationId: hit.id,
+        senderType: "agent",
+        content: "Yes, since Monday.",
+        createdAt: later,
+      },
+    ]);
+    // A state event is no message, and another workspace has its own.
+    const event = await seedConversation(orgA);
+    await db.insert(message).values({
+      conversationId: event.id,
+      senderType: "system",
+      content: word,
+    });
+    const foreign = await seedConversation(orgB, { lastText: word });
+    await db.insert(message).values({
+      conversationId: foreign.id,
+      senderType: "agent",
+      content: "Yes.",
+      createdAt: later,
+    });
+    const search = async (actor: Actor, org: string) =>
+      (
+        await json<{ conversations: Summary[] }>(
+          call(actor, "GET", `${inbox(org)}/conversations?q=${word}`),
+          200,
+        )
+      ).conversations.map((row) => row.id);
+    expect(await search(ownerA, orgA)).toEqual([hit.id]);
+    expect(await search(ownerB, orgB)).toEqual([foreign.id]);
+    await db.delete(conversation).where(eq(conversation.id, foreign.id));
+  }, 30_000);
+
   it("filters, sorts waiting then pinned first and paginates without gaps or overlap", async () => {
     const [vip] = await db
       .insert(label)

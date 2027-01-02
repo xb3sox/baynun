@@ -2288,7 +2288,18 @@
     },
     "hostedTeamChip": "Our team",
     "hostedNewShort": "New",
-    "hostedContinuePlaceholder": "Write to continue…"
+    "hostedContinuePlaceholder": "Write to continue…",
+    "pause": {
+      "action": "Pause",
+      "title": "Pause {{name}}?",
+      "body": "It stops replying on every channel. New messages wait for your team. Phone calls are declined. You can turn it on again at any time.",
+      "paused": "Agent paused",
+      "notice": "This agent is paused. New messages wait for your team.",
+      "turnOn": "Turn on",
+      "turnOnNamed": "Turn on {{name}}",
+      "turnedOn": "The agent is on again",
+      "error": "This did not work. Try again."
+    }
   },
   "inbox": {
     "title": "Inbox",
@@ -3010,7 +3021,8 @@
     "reason": {
       "user_request": "The customer asked for a person. Automatic replies are paused.",
       "frustration_detected": "The customer seemed frustrated. Automatic replies are paused.",
-      "unsupported_query": "The agent had no answer. Automatic replies are paused."
+      "unsupported_query": "The agent had no answer. Automatic replies are paused.",
+      "agent_not_live": "The agent is paused, so this customer is waiting for your team."
     },
     "attachment": {
       "download": "Download {{name}}",
@@ -4712,7 +4724,7 @@
     "checkFailed": "Could not check your channels",
     "agentNotLive": {
       "messages": "This agent is not live. New messages wait for your team.",
-      "website": "This agent is not live, so its website chat is off.",
+      "website": "This agent is not live, so it does not reply on your website.",
       "calls": "This agent is not live, so calls are declined."
     }
   },

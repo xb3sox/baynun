@@ -383,6 +383,13 @@ describe("opening hours", () => {
     expect(vote()).toBeNull();
   });
 
+  it("leaves once a person is asked for", async () => {
+    history = { status: "waiting", messages: [asked, answered] };
+    await show(closed);
+    expect(host.textContent).toContain("agents.hostedWaitingBanner");
+    expect(closedLine()).toBeNull();
+  });
+
   it("follows every answer: closed now, or open again", async () => {
     await show(closed, false);
     turn = { "X-Out-Of-Hours": "true" };

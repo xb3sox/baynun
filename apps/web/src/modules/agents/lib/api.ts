@@ -20,6 +20,14 @@ export type AgentDetail = InferResponseType<
 >;
 
 export const agents = {
+  /** The off switch: a paused agent leaves every message to the team. */
+  setStatus: (orgId: string, agentId: string, status: "active" | "paused") =>
+    unwrap(
+      org().agents[":agentId"].status.$put({
+        param: { id: orgId, agentId },
+        json: { status },
+      }),
+    ),
   queries: {
     list: (orgId: string) =>
       queryOptions({

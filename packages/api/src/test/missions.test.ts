@@ -962,6 +962,31 @@ describe("following up until goal, opt-out or limit", () => {
     );
   });
 
+  it("writes to nobody while the agent is paused, still hears a stop, and goes on after", async () => {
+    const ws = await seedWorkspace("off", 2);
+    const created = await createMission(ws, { followUpAfterHours: 4 });
+    const t0 = new Date();
+    const at = (hours: number) => new Date(t0.getTime() + hours * HOUR);
+    expect((await pass(ws, t0)).sent).toBe(2);
+    await inbound(ws, ws.contacts.member1!, "what are your hours?");
+    const byAgent = eq(agent.workspaceId, ws.orgId);
+    await db.update(agent).set({ status: "paused" }).where(byAgent);
+    await inbound(ws, ws.contacts.member2!, STOP_REQUESTS[0]!);
+    await pass(ws, at(0.2));
+    expect(
+      (await contactsOf(ws, created.id)).find(
+        (row) => row.contactId === ws.contacts.member2!.id,
+      )?.status,
+    ).toBe("opted_out");
+
+    const prompts: string[] = [];
+    expect((await pass(ws, at(5), prompts)).sent).toBe(0);
+    expect(prompts).toEqual([]);
+
+    await db.update(agent).set({ status: "active" }).where(byAgent);
+    expect((await pass(ws, at(5.3))).sent).toBe(1);
+  });
+
   it("sends nothing in quiet hours and resumes at their end", async () => {
     const ws = await seedWorkspace("d", 1);
     // Quiet from 21:00 to 09:00 Riyadh time; 23:30 Riyadh = 20:30 UTC.

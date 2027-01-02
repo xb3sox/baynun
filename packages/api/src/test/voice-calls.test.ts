@@ -43,7 +43,12 @@ import {
 } from "../modules/voice/providers";
 import { startInboundCall } from "../modules/voice/service";
 import { transferPromptsOf } from "../modules/voice/transfer";
-import { handedOff, staffStateOf } from "./staff-alerts";
+import {
+  handedOff,
+  staffStateOf,
+  TEAM_REPLY,
+  withAgentStatus,
+} from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 import type {
@@ -829,6 +834,54 @@ describe("inbound AI phone calls (issue #526)", () => {
           .set({ businessHours: null })
           .where(eq(agent.id, agentA));
       }
+    });
+
+    it("a paused agent takes no call", async () => {
+      await withAgentStatus(agentA, "paused", async () => {
+        const transport = createFakeCallTransport();
+        await expect(
+          startCall(numberA.phoneNumber, transport),
+        ).resolves.toEqual({ answered: false, reason: "agent_inactive" });
+        expect(transport.played).toEqual([]);
+      });
+    });
+
+    it("paused during a call: says the team will reply, and hands it over", async () => {
+      const transport = createFakeCallTransport();
+      const providerCallId = callId();
+      const done = startCall(numberA.phoneNumber, transport, {
+        providerCallId,
+      });
+      await transport.waitForPlayed("ar-SA:مساعدتك؟");
+      await withAgentStatus(agentA, "paused", async () => {
+        transport.say("متى تفتحون؟");
+        // The team is rung; nobody answers, so the caller leaves a message.
+        await transport.waitForPlayed(
+          spoken(transferPromptsOf("ar-SA").voicemail).join(" "),
+        );
+      });
+      transport.say("شكرًا");
+      await done;
+      const [row] = await db
+        .select()
+        .from(voiceCall)
+        .where(eq(voiceCall.providerCallId, providerCallId));
+      const replies = await db
+        .select({ content: message.content })
+        .from(message)
+        .where(
+          and(
+            eq(message.conversationId, row!.conversationId!),
+            eq(message.senderType, "agent"),
+          ),
+        );
+      expect(replies.map((m) => m.content)).toContain(TEAM_REPLY.ar);
+      expect(transport.played).toEqual(
+        expect.arrayContaining(spoken(TEAM_REPLY.ar)),
+      );
+      expect(await staffStateOf(row!.conversationId!)).toEqual(
+        handedOff("agent_not_live"),
+      );
     });
 
     it("lets the caller interrupt the agent (barge-in)", async () => {

@@ -53,6 +53,7 @@ import {
   setVoiceProviders,
 } from "../modules/voice/providers";
 import { fakeAnalysisModel } from "./fake-analysis-model";
+import { withAgentStatus } from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 
@@ -251,6 +252,7 @@ describe("outbound AI call campaigns (issue #530)", () => {
   let orgA: string;
   let orgB: string;
   let numberA: { id: string; phoneNumber: string };
+  let agentId: string;
   let numberB: string;
   let unverifiedA: string;
   let segmentA: string;
@@ -298,6 +300,7 @@ describe("outbound AI call campaigns (issue #530)", () => {
         { workspaceId: orgB, name: "B", slug: "vcamp-b", status: "active" },
       ])
       .returning();
+    agentId = agentA!.id;
     const phoneA = phone("11");
     const phoneB = phone("12");
     verifier.provision(phoneA, orgA);
@@ -558,6 +561,17 @@ describe("outbound AI call campaigns (issue #530)", () => {
       await db
         .delete(voiceCall)
         .where(inArray(voiceCall.id, [...rows.map((r) => r.id), fresh!.id]));
+    });
+
+    it("rings nobody while the agent is paused, and fails nothing", async () => {
+      const at = new Date(SAT_0900.getTime() + 20 * MINUTE);
+      await withAgentStatus(agentId, "paused", async () => {
+        expect((await pass(at)).dialed).toBe(0);
+      });
+      expect(dialer.calls).toHaveLength(0);
+      const booker = await rowOf("booker");
+      expect(booker).toMatchObject({ status: "queued", attempts: 0 });
+      expect(booker.nextCallAt).toEqual(new Date(at.getTime() + 15 * MINUTE));
     });
 
     it("calls each queued contact once from the campaign's number", async () => {

@@ -245,22 +245,26 @@ function boot() {
 
   async function loadConfig() {
     try {
-      const res = await fetch(`${api}/config`, { credentials: "omit" });
+      const lang = resolveLang({
+        configured: attr("lang") ?? embed.lang,
+        hostLang: document.documentElement.lang,
+        browser: navigator.languages,
+      });
+      const res = await fetch(`${api}/config`, {
+        // The built-in closed line comes in the widget's language.
+        headers: { "Accept-Language": lang },
+        credentials: "omit",
+      });
       if (!res.ok) return;
       const data = (await res.json()) as { agent?: PublicAgent } | null;
       // Fail closed: a disallowed origin or inactive agent shows nothing.
-      if (data?.agent) mount(data.agent);
+      if (data?.agent) mount(data.agent, lang);
     } catch {
       // Network failure: stay invisible.
     }
   }
 
-  function mount(agent: PublicAgent) {
-    const lang: Lang = resolveLang({
-      configured: attr("lang") ?? embed.lang,
-      hostLang: document.documentElement.lang,
-      browser: navigator.languages,
-    });
+  function mount(agent: PublicAgent, lang: Lang) {
     const t: Strings = STRINGS[lang];
     // Latin digits in Arabic too (BRAND §7.2); Safari would pick Arabic-Indic.
     const nf = new Intl.NumberFormat(lang, { numberingSystem: "latn" });
@@ -996,6 +1000,7 @@ function boot() {
       onInput();
     }
 
+    /** True when the team has the chat: no AI answer to this turn. */
     function saveSession(res: Response) {
       const conversationId = res.headers.get("X-Conversation-Id");
       const token = res.headers.get("X-Visitor-Token") ?? session?.token;
@@ -1009,13 +1014,15 @@ function boot() {
         // Closed mid-turn: that turn may have asked for a person.
         watching = true;
       }
-      if (res.headers.get("X-Escalated") !== "true") {
+      const isWithTeam = res.headers.get("X-Escalated") === "true";
+      if (!isWithTeam) {
         isClosed = res.headers.get("X-Out-Of-Hours") === "true";
       } else if (handling === "ai") {
         // Handed over on this turn; the next read says who owns it now.
         handling = "waiting";
       }
       updateBanner();
+      return isWithTeam;
     }
 
     /** The stored session, unless it idled past the TTL while the tab stayed open. */
@@ -1475,7 +1482,7 @@ function boot() {
             method: "POST",
             credentials: "omit",
             headers: {
-              "content-type": "application/json",
+              "Content-Type": "application/json",
               "Accept-Language": lang,
               "X-Visitor-Token": current.token,
               ...identity.headers(),
@@ -1719,22 +1726,24 @@ function boot() {
           );
           return;
         }
-        saveSession(res);
+        // The line above the message box says who answers. A stored reply
+        // comes with the read below; "a teammate will reply" is not repeated.
+        const isWithTeam = saveSession(res);
         if (res.headers.get("X-Pre-Chat-Stored") === "true") preStored = true;
         // Names this turn's stored message, so recovery never matches by text.
         userMsg.storedId = res.headers.get("X-Visitor-Message-Id") ?? undefined;
-        updateBanner();
 
-        let broken = false;
+        // Until [DONE]: a body that ends without it was cut off mid-answer.
+        let broken = true as boolean;
         // The server reported a failed turn (provider error, turn deadline),
         // in its own words: not a dropped connection.
         let failed: string | null = null;
-        let complete = false;
         let frame = 0;
         const parse = createSseParser((event) => {
           // A user switch mid-stream: the rest of A's answer is not shown.
           if (isStale()) return;
           if (event.type === "text-delta" && typeof event.delta === "string") {
+            if (isWithTeam) return;
             reply ??= add({ role: "assistant", text: "" });
             reply.text += event.delta;
             typing.hidden = true;
@@ -1743,12 +1752,12 @@ function boot() {
               if (reply && !isStale()) render(reply);
             });
           } else if (event.type === "error") {
-            broken = true;
-            const said =
-              typeof event.errorText === "string" ? event.errorText.trim() : "";
-            failed = said ? said.slice(0, 300) : t.generic;
+            failed =
+              (typeof event.errorText === "string" &&
+                event.errorText.trim().slice(0, 300)) ||
+              t.generic;
           } else if (event.type === "done") {
-            complete = true;
+            broken = !!failed;
           }
         });
         const reader = res.body.getReader();
@@ -1764,10 +1773,8 @@ function boot() {
           broken = true;
         }
         if (isStale()) return;
-        // A body that ends without [DONE] was cut off mid-answer.
-        if (!complete) broken = true;
         cancelAnimationFrame(frame);
-        if (reply && !isStale()) render(reply);
+        if (reply) render(reply);
         // Still busy while reconciling, so a second send cannot interleave.
         typing.hidden = true;
         // A failure the server reported is shown now, not after the history
@@ -1783,7 +1790,7 @@ function boot() {
         if (!done) {
           // No stored answer to this turn: offer to send it again.
           if (failed) fail("generic", true, failed);
-          else fail("network");
+          else if (!isWithTeam) fail("network");
         } else if (failed) {
           showError(null);
         }

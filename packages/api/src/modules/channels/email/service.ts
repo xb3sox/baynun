@@ -28,6 +28,7 @@ import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
 
 import { checkAndConsumeRateLimits } from "../../abuse/rate-limiter";
+import { REACHABLE_AGENT_STATUSES } from "../../agents/status";
 import { executeGroundedChatTurn } from "../../chat/service";
 import {
   AGENT_NOT_LIVE_REASON,
@@ -362,11 +363,15 @@ export async function runEmailAiTurn(
       and(
         eq(agent.id, channel.agentId),
         eq(agent.workspaceId, channel.workspaceId),
-        eq(agent.status, "active"),
+        inArray(agent.status, REACHABLE_AGENT_STATUSES),
       ),
     )
     .limit(1);
-  if (!foundAgent) {
+  // Paused: the chat turn tells the customer the team will reply.
+  if (
+    !foundAgent ||
+    (foundAgent.status === "paused" && !hasWords(stored.email.text))
+  ) {
     await handOffUnanswered({
       workspaceId: channel.workspaceId,
       conversationId: stored.conversationId,

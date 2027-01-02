@@ -180,7 +180,8 @@ describe("a chat turn while embeddings are down (#982)", () => {
     if (outcome.status !== "ready") throw new Error("source not ready");
     const [row] = await db.select().from(agent).where(eq(agent.id, agentId));
     if (!row) throw new Error("agent not seeded");
-    foundAgent = row;
+    // Released: a test chat before that never counts as a knowledge gap.
+    foundAgent = { ...row, currentReleaseId: `rel_down_${run}` };
   });
 
   afterAll(async () => {

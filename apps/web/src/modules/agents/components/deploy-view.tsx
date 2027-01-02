@@ -123,7 +123,7 @@ function DeployTabs({
           <DeployInstall
             orgId={orgId}
             agentId={agent.id}
-            isPublished={agent.status === "active"}
+            isPublished={agent.status === "active" || agent.status === "paused"}
             snippet={buildEmbedSnippet(origin, agent.id)}
             chatUrl={buildHostedChatUrl(
               origin,

@@ -59,6 +59,7 @@ import {
   sql,
 } from "@workspace/db";
 import {
+  agent,
   aiCostEvent,
   channelConnection,
   channelOptOut,
@@ -134,6 +135,8 @@ const LEASE_MS = 20 * 60_000;
 const JUDGE_RETRY_MS = 15 * 60_000;
 /** Over the AI spend cap: look again this much later. */
 const SPEND_CAP_RETRY_MS = HOUR_MS;
+/** The agent is paused: look again this much later. */
+const AGENT_PAUSED_RETRY_MS = 15 * 60_000;
 const MISSIONS_PER_PASS = 10;
 /** Small: each contact may take three model calls inside the lease. */
 export const MISSION_BATCH_SIZE = 10;
@@ -953,6 +956,17 @@ async function processContact(
             ),
     });
     return "judged";
+  }
+
+  // A paused agent writes to nobody; a stop request above still counts.
+  const [sender] = await db
+    .select({ status: agent.status })
+    .from(agent)
+    .where(and(eq(agent.id, agentId), eq(agent.workspaceId, row.workspaceId)))
+    .limit(1);
+  if (sender?.status === "paused") {
+    await later(row, new Date(now.getTime() + AGENT_PAUSED_RETRY_MS));
+    return "deferred";
   }
 
   // 2. Every follow-up went out and the wait after the last one is over.

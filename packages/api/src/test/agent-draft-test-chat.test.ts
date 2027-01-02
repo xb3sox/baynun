@@ -17,7 +17,7 @@ import {
 import * as z from "zod";
 
 import { auth } from "@workspace/auth/server";
-import { desc, eq, inArray } from "@workspace/db";
+import { and, desc, eq, inArray } from "@workspace/db";
 import {
   agentVersion,
   allowedDomain,
@@ -387,6 +387,43 @@ describe("draft in the test chat (issue #1074)", () => {
     // The live version's refusals still count.
     await testChat({});
     await expect.poll(async () => (await gaps()).length).toBe(1);
+  }, 60_000);
+
+  it("a test chat before the first release opens no knowledge gap", async () => {
+    const created = await request("POST", "", { name: "New desk" });
+    const newId = agentSchema.parse(await created.json()).agent.id;
+    const [version] = await db
+      .select({ refusalPhrase: agentVersion.refusalPhrase })
+      .from(agentVersion)
+      .where(eq(agentVersion.agentId, newId));
+    if (!version) throw new Error("no version");
+    model.answer = version.refusalPhrase;
+    const res = await request("POST", `/${newId}/chat/stream`, {
+      messages: [{ role: "user", content: "When do you open?" }],
+      locale: "en",
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+    await expect
+      .poll(() =>
+        db
+          .select({ isRefusal: message.isRefusal })
+          .from(message)
+          .innerJoin(conversation, eq(conversation.id, message.conversationId))
+          .where(
+            and(
+              eq(conversation.agentId, newId),
+              eq(message.senderType, "agent"),
+            ),
+          ),
+      )
+      .toEqual([{ isRefusal: true }]);
+    expect(
+      await db
+        .select({ id: unresolvedInquiry.id })
+        .from(unresolvedInquiry)
+        .where(eq(unresolvedInquiry.agentId, newId)),
+    ).toEqual([]);
   }, 60_000);
 
   it("restores every setting of an earlier version as a new draft", async () => {

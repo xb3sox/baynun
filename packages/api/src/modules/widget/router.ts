@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import * as z from "zod";
 
-import { and, desc, eq, lt, ne, or, sql } from "@workspace/db";
+import { and, desc, eq, inArray, lt, ne, or, sql } from "@workspace/db";
 import {
   agent,
   agentWidgetEmbed,
@@ -27,6 +27,7 @@ import {
   mergeRateLimitHeaders,
 } from "../abuse/service";
 import { publicBranding, resolveAllowHidePoweredBy } from "../agents/branding";
+import { REACHABLE_AGENT_STATUSES } from "../agents/status";
 import { isAiOffline } from "../ai/provider";
 import { recordAuditEvent } from "../audit/service";
 import { resolveWorkspaceEntitlements } from "../billing/entitlements";
@@ -51,6 +52,7 @@ import {
 } from "../chat/service";
 import { isDemoWorkspace } from "../demo/config";
 import { assertDemoAgentLive, consumeDemoChatTurn } from "../demo/service";
+import { outOfHoursText } from "../escalation/notice";
 import { lockChatAfterContact } from "../privacy/contact-links";
 import { getVoiceProviders } from "../voice/providers";
 import { voiceLanguageOf } from "../voice/service";
@@ -282,11 +284,16 @@ async function recordWidgetEmbed(agentId: string, origin: string) {
     });
 }
 
-async function getActiveAgentOrThrow(agentId: string) {
+async function getReachableAgentOrThrow(agentId: string) {
   const [found] = await db
     .select()
     .from(agent)
-    .where(and(eq(agent.id, agentId), eq(agent.status, "active")))
+    .where(
+      and(
+        eq(agent.id, agentId),
+        inArray(agent.status, REACHABLE_AGENT_STATUSES),
+      ),
+    )
     .limit(1);
 
   if (!found) {
@@ -368,7 +375,7 @@ async function requireWidgetConversationAuth(input: {
 
 /** The conversation a visitor may read: its agent, origin, token and identity. */
 async function authorizeConversationRead(c: Context) {
-  const found = await getActiveAgentOrThrow(c.req.param("agentId") ?? "");
+  const found = await getReachableAgentOrThrow(c.req.param("agentId") ?? "");
   await assertWidgetOriginAllowed(
     found.id,
     c.req.method,
@@ -434,7 +441,7 @@ async function guardAuthenticatedWidgetAction(input: {
   clientIp: string | null;
   headers: Headers;
 }) {
-  const found = await getActiveAgentOrThrow(input.agentId);
+  const found = await getReachableAgentOrThrow(input.agentId);
 
   await assertWidgetOriginAllowed(
     found.id,
@@ -468,19 +475,44 @@ async function guardAuthenticatedWidgetAction(input: {
   };
 }
 
-async function serializePublicAgent(found: typeof agent.$inferSelect) {
-  const [allowHidePoweredBy, activeVersion, voice] = await Promise.all([
-    resolveAllowHidePoweredBy(
-      async () =>
-        (await resolveWorkspaceEntitlements(found.workspaceId)).limits
-          .allowHidePoweredBy,
-    ),
-    resolveActiveVersion(found),
-    // Demo bots (#580) take no calls: speech is paid per use.
-    isDemoWorkspace(found.workspaceId)
-      ? false
-      : isWebVoiceAvailable(found.workspaceId),
-  ]);
+/** Open or closed now; the built-in closed text is in the reader's language. */
+async function publicBusinessHours(
+  found: typeof agent.$inferSelect,
+  locale: string,
+) {
+  const status = evaluateBusinessHours(found.businessHours);
+  return status.isOpen || found.businessHours?.outOfHoursMessage?.trim()
+    ? status
+    : // The words of the reply, so a chat that has it can hide the line.
+      { ...status, outOfHoursMessage: await outOfHoursText(locale) };
+}
+
+/** The hosted page opens in the agent's language when it has one. */
+const hostedLocale = (
+  found: typeof agent.$inferSelect,
+  c: { var: { locale: string } },
+) => found.branding?.language ?? c.var.locale;
+
+/** `locale`: the language of the page or widget that shows the agent. */
+async function serializePublicAgent(
+  found: typeof agent.$inferSelect,
+  locale: string,
+) {
+  const [allowHidePoweredBy, activeVersion, voice, businessHoursStatus] =
+    await Promise.all([
+      resolveAllowHidePoweredBy(
+        async () =>
+          (await resolveWorkspaceEntitlements(found.workspaceId)).limits
+            .allowHidePoweredBy,
+      ),
+      resolveActiveVersion(found),
+      // Demo bots (#580) take no calls: speech is paid per use. Nobody
+      // answers a call to a paused agent.
+      isDemoWorkspace(found.workspaceId) || found.status !== "active"
+        ? false
+        : isWebVoiceAvailable(found.workspaceId),
+      publicBusinessHours(found, locale),
+    ]);
   return {
     id: found.id,
     name: found.name,
@@ -498,11 +530,7 @@ async function serializePublicAgent(found: typeof agent.$inferSelect) {
     ),
     // Only the enabled fields (null when the form is off).
     preChatForm: publicPreChatForm(found.preChatForm),
-    businessHoursStatus: evaluateBusinessHours(
-      found.businessHours,
-      undefined,
-      found.branding?.language,
-    ),
+    businessHoursStatus,
     // Web call button (issue #527): off until speech providers exist (#481).
     voice,
   };
@@ -515,7 +543,11 @@ async function serializePublicAgent(found: typeof agent.$inferSelect) {
  */
 function requireWebVoice(found: typeof agent.$inferSelect) {
   const providers = getVoiceProviders();
-  if (!providers || isDemoWorkspace(found.workspaceId)) {
+  if (
+    !providers ||
+    isDemoWorkspace(found.workspaceId) ||
+    found.status !== "active"
+  ) {
     throw new HttpException(HttpStatusCode.SERVICE_UNAVAILABLE, {
       code: "voice.unavailable",
       message: "Voice calls are not available for this agent",
@@ -612,7 +644,7 @@ export const widgetRouter = new Hono()
             and(
               eq(agent.slug, slug),
               eq(organization.slug, workspaceSlug),
-              eq(agent.status, "active"),
+              inArray(agent.status, REACHABLE_AGENT_STATUSES),
             ),
           )
           .limit(1)
@@ -627,7 +659,9 @@ export const widgetRouter = new Hono()
     }
     await assertPublicAgentLive(found);
 
-    return c.json({ agent: await serializePublicAgent(found) });
+    return c.json({
+      agent: await serializePublicAgent(found, hostedLocale(found, c)),
+    });
   })
   .get("/by-workspace/:workspaceSlug/:agentSlug", async (c) => {
     const workspaceSlug = c.req.param("workspaceSlug") ?? "";
@@ -641,7 +675,7 @@ export const widgetRouter = new Hono()
         and(
           eq(organization.slug, workspaceSlug),
           eq(agent.slug, agentSlug),
-          eq(agent.status, "active"),
+          inArray(agent.status, REACHABLE_AGENT_STATUSES),
         ),
       )
       .limit(1);
@@ -654,11 +688,16 @@ export const widgetRouter = new Hono()
     }
     await assertPublicAgentLive(match.found);
 
-    return c.json({ agent: await serializePublicAgent(match.found) });
+    return c.json({
+      agent: await serializePublicAgent(
+        match.found,
+        hostedLocale(match.found, c),
+      ),
+    });
   })
   .get("/:agentId/config", async (c) => {
     const agentId = c.req.param("agentId") ?? "";
-    const found = await getActiveAgentOrThrow(agentId);
+    const found = await getReachableAgentOrThrow(agentId);
 
     const embedOrigin = await assertWidgetOriginAllowed(
       found.id,
@@ -670,7 +709,7 @@ export const widgetRouter = new Hono()
 
     // The load-test probe reads it here, so it never spends a chat turn.
     if (isAiOffline()) c.header("X-Ai-Offline", "true");
-    return c.json({ agent: await serializePublicAgent(found) });
+    return c.json({ agent: await serializePublicAgent(found, c.var.locale) });
   })
   // A closed widget's poll (#1025): how many staff replies wait. No message
   // text, nothing marked as seen, and the visitor token is not renewed.
@@ -731,7 +770,7 @@ export const widgetRouter = new Hono()
     async (c) => {
       const agentId = c.req.param("agentId") ?? "";
       const body = c.req.valid("json");
-      const found = await getActiveAgentOrThrow(agentId);
+      const found = await getReachableAgentOrThrow(agentId);
 
       await assertWidgetOriginAllowed(
         found.id,
@@ -921,7 +960,7 @@ export const widgetRouter = new Hono()
       }));
     } else {
       // Before the first turn there is no conversation: limits per IP.
-      found = await getActiveAgentOrThrow(c.req.param("agentId") ?? "");
+      found = await getReachableAgentOrThrow(c.req.param("agentId") ?? "");
       await assertWidgetOriginAllowed(
         found.id,
         c.req.method,
@@ -1028,7 +1067,7 @@ export const widgetRouter = new Hono()
   // Hang-up (#755): bills the call to now. Sent as a beacon on hang-up or
   // page exit, so no token: the random call id is the capability.
   .post("/:agentId/voice/calls/:callId/end", async (c) => {
-    const found = await getActiveAgentOrThrow(c.req.param("agentId") ?? "");
+    const found = await getReachableAgentOrThrow(c.req.param("agentId") ?? "");
     await assertWidgetOriginAllowed(
       found.id,
       c.req.method,

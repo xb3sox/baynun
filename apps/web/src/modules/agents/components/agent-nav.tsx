@@ -20,6 +20,7 @@ import { usePermission } from "~/modules/organization/hooks/use-permission";
 import { useAgentWorkspace } from "../hooks/use-agent-workspace";
 import { AgentNavSkeleton } from "./agent-nav-skeleton";
 import { AgentTabs } from "./agent-nav-tabs";
+import { AgentPausedNotice, PauseAgentDialog } from "./agent-pause";
 import { AgentPublishDialog } from "./agent-publish-dialog";
 import { AgentStatus } from "./agent-status";
 
@@ -64,7 +65,9 @@ export function AgentNav({
   const { detail, liveVersion, newestVersion, hasDraft, publishWaiting } =
     useAgentWorkspace();
   const publishPermission = usePermission({ agent: ["publish"] });
+  const canPause = usePermission({ agent: ["update"] }).allowed;
   const [isReviewing, setIsReviewing] = useState(false);
+  const [isPausing, setIsPausing] = useState(false);
 
   if (!detail) return <AgentNavSkeleton />;
   const name = detail.agent.name || t("agents.defaultName");
@@ -161,8 +164,20 @@ export function AgentNav({
                     {t("agents.shell.liveDetails")}
                   </DropdownMenuItem>
                 )}
+                {canPause && detail.agent.status === "active" && (
+                  <DropdownMenuItem onClick={() => setIsPausing(true)}>
+                    <Icons.Pause aria-hidden />
+                    {t("agents.pause.action")}
+                  </DropdownMenuItem>
+                )}
               </RowMenu>
             </div>
+            {isPausing && (
+              <PauseAgentDialog
+                agent={{ id: agentId, name }}
+                onClose={() => setIsPausing(false)}
+              />
+            )}
             {publishPermission.allowed && (
               <AgentPublishDialog
                 agentId={agentId}
@@ -173,6 +188,9 @@ export function AgentNav({
           </>
         }
       />
+      {detail.agent.status === "paused" && (
+        <AgentPausedNotice agent={{ id: agentId, name }} canTurnOn={canPause} />
+      )}
       <AgentTabs
         agentId={agentId}
         tab={tab}

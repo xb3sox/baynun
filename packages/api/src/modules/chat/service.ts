@@ -54,6 +54,7 @@ import { loadPromptMemory } from "../contacts/memory";
 import { createTraceProvider } from "../core/adapters/trace-adapter";
 import { createChatwootEscalationAdapter } from "../escalation/chatwoot-adapter";
 import {
+  AGENT_NOT_LIVE_REASON,
   aiMayAnswer,
   beginVisitorRetryTurn,
   handOffToStaff,
@@ -82,6 +83,7 @@ import {
 } from "../integrations/salla/order-reply";
 import { publishedSlugOf } from "../knowledge/help-center";
 import { upsertConversationLead } from "../leads/service";
+import { saveTypedContactDetails } from "../leads/typed-details";
 import { lockChatAfterContact } from "../privacy/contact-links";
 import {
   DEFAULT_CALIBRATED_THRESHOLD,
@@ -1268,6 +1270,11 @@ async function runGroundedChatTurn(
       ? { ...input.foundAgent, currentReleaseId: null }
       : input.foundAgent,
   );
+  // A test chat with the draft, also the only version before the first
+  // release: its refusals say nothing about the live agent.
+  const isDraftTest =
+    input.draft ||
+    (input.channel === "playground" && !input.foundAgent.currentReleaseId);
   const uniqueAttachmentIds = input.attachmentIds
     ? [...new Set(input.attachmentIds)]
     : [];
@@ -1339,7 +1346,10 @@ async function runGroundedChatTurn(
   let effectiveVisitorId: string;
   // Pre-lock read: only decides whether to run the spend-cap gate early. The
   // authoritative "does the AI answer" decision is `recordVisitorMessage`.
-  let aiExpected = true;
+  // Customers of a paused agent wait for the team; its owner can still test it.
+  const isPaused =
+    input.foundAgent.status === "paused" && input.channel !== "playground";
+  let aiExpected = !isPaused;
   let matchedAttachments: Array<typeof messageAttachment.$inferSelect> = [];
   // The procedure this conversation follows (issue #476), if any.
   let storedProcedure: ConversationProcedureState | null = null;
@@ -1451,10 +1461,12 @@ async function runGroundedChatTurn(
     storedFlow = existingConv.metadata?.flow ?? null;
     // A closed conversation reopens in AI mode on this message (a merged
     // one waits for staff, #518).
-    aiExpected = recorded
-      ? recorded.aiAnswers
-      : (existingConv.status === "closed" && !existingConv.mergedIntoId) ||
-        aiMayAnswer(existingConv);
+    aiExpected =
+      !isPaused &&
+      (recorded
+        ? recorded.aiAnswers
+        : (existingConv.status === "closed" && !existingConv.mergedIntoId) ||
+          aiMayAnswer(existingConv));
   } else {
     convId = generateId();
     effectiveVisitorId = input.visitorId || `vis_${generateId()}`;
@@ -1652,15 +1664,15 @@ async function runGroundedChatTurn(
   // Public chat (issue #147): a system prompt and visitor message that alone
   // exceed the token budget are refused like the spend cap: before anything
   // is stored, or under the ingest lock for an existing conversation.
-  // One business-hours decision for the whole turn. Out of hours no model
-  // runs (the configured reply goes out), so no budget applies.
+  // One business-hours decision for the whole turn. Out of hours or paused no
+  // model runs (a fixed reply goes out), so no budget applies.
   const businessHoursCheck = evaluateBusinessHours(
     input.foundAgent.businessHours,
     input.currentTime,
     input.foundAgent.branding?.language,
   );
   let budgetError: unknown = null;
-  if (isPublicSurface && businessHoursCheck.isOpen) {
+  if (isPublicSurface && businessHoursCheck.isOpen && !isPaused) {
     try {
       const plain = neutralizeDirectiveTokens(latestUserMessage.content);
       fitPublicPrompt({
@@ -1686,7 +1698,7 @@ async function runGroundedChatTurn(
   // would answer, never a canned reply. Handoff conversations (waiting /
   // human_handling) still store the visitor message for staff.
   const providerError =
-    aiConfig.chatProvider === "unconfigured"
+    aiConfig.chatProvider === "unconfigured" && !isPaused
       ? assistantNotConfiguredError()
       : null;
   if (aiExpected && providerError) {
@@ -1790,6 +1802,13 @@ async function runGroundedChatTurn(
       visitorToken,
       locale: input.locale,
     });
+  const saveTypedDetails = () =>
+    saveTypedContactDetails({
+      workspaceId: input.workspaceId,
+      agentId: input.foundAgent.id,
+      conversationId: convId,
+      content: latestUserMessage.content,
+    });
   // A lost turn: another turn already answered this message (a retry racing
   // the original), else a person took the conversation over.
   const lostTurn = async () => {
@@ -1804,7 +1823,7 @@ async function runGroundedChatTurn(
   // The workspace plan, known once the quota is checked (model choice).
   let workspacePlan: string | undefined;
   if (ingest.aiAnswers) {
-    if (!aiExpected) {
+    if (!aiExpected && !isPaused) {
       // Resumed between the pre-read and the locked decision.
       assertChatConfigured();
       await assertWorkspaceSpendCap({
@@ -1815,17 +1834,18 @@ async function runGroundedChatTurn(
       });
     }
 
-    if (!businessHoursCheck.isOpen) {
+    if (!businessHoursCheck.isOpen || isPaused) {
+      const isClosed = !businessHoursCheck.isOpen;
+      const locale = customerLocale({
+        text: latestUserMessage.content,
+        agentLanguage: input.foundAgent.branding?.language,
+        requestLocale: input.locale,
+      });
       // The business's own text goes out as written.
-      const awayText =
-        input.foundAgent.businessHours?.outOfHoursMessage?.trim() ||
-        (await outOfHoursText(
-          customerLocale({
-            text: latestUserMessage.content,
-            agentLanguage: input.foundAgent.branding?.language,
-            requestLocale: input.locale,
-          }),
-        ));
+      const awayText = isClosed
+        ? input.foundAgent.businessHours?.outOfHoursMessage?.trim() ||
+          (await outOfHoursText(locale))
+        : await teammateWillReplyText(locale);
       const isTest = input.channel === "playground";
       const stored = await withAiTurnGuard(aiTurn, async (tx) => {
         const [saved] = await tx
@@ -1845,16 +1865,17 @@ async function runGroundedChatTurn(
             workspaceId: input.workspaceId,
             conversationId: convId,
             channel: input.channel,
-            reason: OUT_OF_HOURS_REASON,
+            reason: isClosed ? OUT_OF_HOURS_REASON : AGENT_NOT_LIVE_REASON,
           });
         }
         return saved;
       });
       if (stored === null) return lostTurn();
+      await saveTypedDetails();
       const res = createStaticStreamResponse(awayText);
       res.headers.set("X-Conversation-Id", convId);
       res.headers.set("X-Visitor-Token", visitorToken);
-      res.headers.set("X-Out-Of-Hours", "true");
+      if (isClosed) res.headers.set("X-Out-Of-Hours", "true");
       if (!isTest) res.headers.set("X-Escalated", "true");
       return res;
     }
@@ -1946,6 +1967,7 @@ async function runGroundedChatTurn(
 
   if (!ingest.aiAnswers && ingest.status !== "escalated") {
     // Built-in handoff (waiting / human_handling): store only, no AI work.
+    if (ingest.status === "waiting") await saveTypedDetails();
     return humanHandled();
   }
 
@@ -2600,12 +2622,11 @@ async function runGroundedChatTurn(
     });
     if (stored === null) return lostTurn();
     // Without embeddings a refusal is no knowledge gap, and recording it
-    // would reopen one the owner has resolved (#982). A draft's refusal says
-    // nothing about the live agent.
+    // would reopen one the owner has resolved (#982).
     if (
       refusal.reason === "no_grounded_chunks" &&
       !retrieval.partDegraded &&
-      !input.draft
+      !isDraftTest
     ) {
       await recordUnresolvedInquiry({
         workspaceId: input.workspaceId,
@@ -3079,7 +3100,7 @@ async function runGroundedChatTurn(
           const normalizedText = visibleText;
           // The phrase, or its translation for the customer (issue #916).
           const isModelRefusal = isRefusalReply(normalizedText, refusalPhrase);
-          if (isModelRefusal && !retrieval.partDegraded && !input.draft) {
+          if (isModelRefusal && !retrieval.partDegraded && !isDraftTest) {
             await recordUnresolvedInquiry({
               workspaceId: input.workspaceId,
               agentId: input.foundAgent.id,
