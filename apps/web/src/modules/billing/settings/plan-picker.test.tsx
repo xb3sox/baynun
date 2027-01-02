@@ -174,7 +174,10 @@ describe("PlanPicker (#590)", () => {
     ).toHaveLength(0);
     const links = host.querySelectorAll("[data-testid='billing-plan'] a");
     expect(links).toHaveLength(2);
-    expect(links[0]?.getAttribute("href")).toBe("/contact");
+    expect([...links].map((link) => link.getAttribute("href"))).toEqual([
+      "/contact?about=starter",
+      "/contact?about=growth",
+    ]);
     expect(host.textContent).toContain("settings.plans.description");
     expect(host.textContent).not.toContain("descriptionLive");
     await act(async () => root.unmount());
@@ -198,7 +201,7 @@ describe("PlanPicker (#590)", () => {
       host
         .querySelector("[data-testid='billing-plan'] a")
         ?.getAttribute("href"),
-    ).toBe("/contact");
+    ).toBe("/contact?about=growth");
     expect(host.textContent).toContain("settings.plans.upgradeTitle");
     expect(host.textContent).toContain(
       'settings.plans.upgradeDescription {"plan":"plan.starter.name"}',
@@ -373,7 +376,9 @@ describe("PlanPicker with the server's prices (#1033)", () => {
       ["granted", 0],
     ] as const) {
       const { host, root } = await render({ offer: offer(reason, false) });
-      expect(host.querySelectorAll("a[href='/contact']")).toHaveLength(links);
+      expect(
+        host.querySelectorAll("a[href='/contact?about=founding']"),
+      ).toHaveLength(links);
       await act(async () => root.unmount());
     }
   });
@@ -427,14 +432,18 @@ describe("PlanPicker with the server's prices (#1033)", () => {
     await choose(host);
     const alert = host.querySelector("[role='alert']");
     expect(alert?.textContent).toContain("error.paymentUnavailable");
-    expect(alert?.querySelector("a")?.getAttribute("href")).toBe("/contact");
+    expect(alert?.querySelector("a")?.getAttribute("href")).toBe(
+      "/contact?about=starter",
+    );
     expect(document.activeElement).toBe(alert);
     // Only SAR is offered here, so there is no other currency to name.
     expect(alert?.textContent).not.toContain("payInUsd");
     // No second try at the same plan, and no reload that changes nothing.
     const [starter] = host.querySelectorAll("[data-testid='billing-plan']");
     expect(starter?.querySelector("button")).toBeNull();
-    expect(starter?.querySelector("a")?.getAttribute("href")).toBe("/contact");
+    expect(starter?.querySelector("a")?.getAttribute("href")).toBe(
+      "/contact?about=starter",
+    );
     expect(refresh).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
     await act(async () => root.unmount());

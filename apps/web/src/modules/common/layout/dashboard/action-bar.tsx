@@ -85,7 +85,7 @@ export const DashboardActionBar = ({
     // need all of the width.
     <header className="md:bg-sidebar sticky top-(--shell-banners,0px) z-10 shrink-0 max-md:in-[body:has([data-inbox-thread])]:hidden md:-mx-px md:-mt-2 md:pt-[7px]">
       <div className="bg-background flex h-14 items-center gap-2 border-b px-2 max-md:gap-0 max-md:px-[max(4px,calc(12px-0.25rem))] md:h-[calc(3.5rem+1px)] md:rounded-t-xl md:border-x md:border-t md:px-4">
-        <SidebarTrigger className="size-9 max-md:size-11 pointer-coarse:size-11" />
+        <SidebarTrigger className="size-9 max-md:size-[44px]! max-md:min-h-0! max-md:min-w-0! pointer-coarse:size-11" />
         {switcher ? (
           <AccountSwitcher organization={organization} variant="topbar" />
         ) : area ? (
@@ -94,7 +94,7 @@ export const DashboardActionBar = ({
             {label(area)}
           </span>
         ) : null}
-        <div className="flex min-w-0 flex-1 items-center gap-2 max-md:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-clip max-md:hidden">
           {trail ? (
             <>
               {switcher ? (
@@ -140,6 +140,9 @@ export const DashboardActionBar = ({
         <div
           className={cn(
             "ms-auto flex shrink-0 items-center gap-1 max-md:gap-0",
+            // In px: with the text at 200% they still leave room for the
+            // workspace's name.
+            "max-md:*:size-[44px]! max-md:*:min-h-0! max-md:*:min-w-0! max-md:[&_[data-slot=avatar]]:size-[32px]",
             // The bell's own room parts the search from the picture; without it
             // they need some.
             !organization && "md:gap-3",

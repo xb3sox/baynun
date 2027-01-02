@@ -38,7 +38,12 @@ import {
   OpenContactItem,
   OpenConversationItem,
 } from "./appointment-menu";
-import { PHONE_LINES, ROW_CLASS } from "./appointments-layout";
+import {
+  ACTIONS_CLASS,
+  NARROW_LINES,
+  ROW_CLASS,
+  WIDE_ONLY,
+} from "./appointments-layout";
 
 import type { AppointmentAction } from "../lib/state";
 import type { AppointmentSummary } from "../lib/types";
@@ -102,7 +107,7 @@ export function AppointmentRow({
     >
       <RecordCell
         label={t("appointments.time")}
-        className="text-foreground flex flex-col"
+        className={cn("text-foreground flex flex-col", WIDE_ONLY)}
       >
         {when}
         {note}
@@ -110,7 +115,6 @@ export function AppointmentRow({
       <div className="flex min-w-0 flex-col">
         <RecordLink
           title={name}
-          dir="auto"
           aria-current={isOpen || undefined}
           className={cn(!appointment.contactName && "text-muted-foreground")}
           render={
@@ -124,15 +128,17 @@ export function AppointmentRow({
             />
           }
         >
-          {name}
+          <bdi>{name}</bdi>
         </RecordLink>
         {service ? (
           <p
-            dir="auto"
             title={service}
-            className="text-muted-foreground max-w-full self-start truncate text-[0.8125rem] max-md:hidden @4xl:hidden"
+            className={cn(
+              "text-muted-foreground max-w-full self-start truncate text-[0.8125rem] max-md:hidden @4xl:hidden",
+              WIDE_ONLY,
+            )}
           >
-            {service}
+            <bdi>{service}</bdi>
           </p>
         ) : null}
       </div>
@@ -160,8 +166,10 @@ export function AppointmentRow({
           )}
         </RecordCell>
       ) : null}
-      <RecordCell label={t("leads.fields.status")}>{state}</RecordCell>
-      <RecordActions>
+      <RecordCell label={t("leads.fields.status")} className={WIDE_ONLY}>
+        {state}
+      </RecordCell>
+      <RecordActions className={ACTIONS_CLASS}>
         {primary ? (
           <Button
             size="sm"
@@ -192,7 +200,7 @@ export function AppointmentRow({
           ) : null}
         </RowMenu>
       </RecordActions>
-      <div className={PHONE_LINES}>
+      <div className={NARROW_LINES}>
         {/* A service that does not fit beside the time takes its own line. */}
         <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
           <span className="text-foreground flex max-w-full min-w-0">

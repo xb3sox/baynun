@@ -170,7 +170,7 @@ const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
 /** Used and limit in one unit, the limit's: "0 MB of 25 MB". */
-const storageFormat = (limit: number, locale: string) => {
+export const storageFormat = (limit: number, locale: string) => {
   const [size, unit] = limit < GB ? [MB, "megabyte"] : [GB, "gigabyte"];
   const format = new Intl.NumberFormat(locale, {
     style: "unit",

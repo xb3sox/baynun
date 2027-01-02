@@ -21,6 +21,7 @@ import { useSiteReading } from "../agents/create/use-site-reading";
 import { useKnowledgeUploads } from "../agents/hooks/use-knowledge-uploads";
 import { ApiError } from "../agents/lib/api-error";
 import { buildFlowSearch, parseFlowParams } from "../agents/lib/create-flow";
+import { summarizeKnowledge } from "../agents/lib/knowledge";
 import { clearDraft, readDraft } from "./draft";
 import { FirstRun } from "./first-run";
 import { SetupFrame } from "./setup-frame";
@@ -121,6 +122,8 @@ function AgentSetup({
 
   const paths = pathsConfig.dashboard.organization(workspace.slug);
   const language = agentQuery.data?.language ?? params.language;
+  const { data: sources } = known.sources;
+  const { ready, processing } = summarizeKnowledge(sources ?? []);
   const isMissing =
     agentQuery.error instanceof ApiError && agentQuery.error.status === 404;
 
@@ -176,9 +179,13 @@ function AgentSetup({
       businessName={workspace.name}
       site={site}
       agentQuery={agentQuery}
+      hasNothingToAnswer={
+        !!sources && !known.isReading && ready + processing === 0
+      }
       homeHref={paths.index}
       deployHref={paths.agents.deploy(agentId)}
       channelsHref={paths.agents.channels(agentId)}
+      onAddKnowledge={() => add("text")}
       onPublished={async () => {
         await Promise.all([
           queryClient.invalidateQueries({

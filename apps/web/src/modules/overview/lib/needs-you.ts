@@ -87,8 +87,12 @@ export function needsYouGroups({
         )
         .map((item) => ({
           key: item.id,
-          label: item.contactName ?? item.title ?? customer,
-          meta: item.contactName ? item.title : null,
+          label: item.contactName ?? item.title ?? t("inbox.guest"),
+          meta: item.contactName
+            ? item.title
+            : item.title
+              ? null
+              : item.lastCustomerMessage,
           time: {
             iso: item.lastMessageAt,
             text: formatRelativeTime(item.lastMessageAt, locale),

@@ -135,6 +135,7 @@ function AgentRow({
   const [isPausing, setIsPausing] = useState(false);
   const routes = pathsConfig.dashboard.organization(organizationSlug).agents;
   const name = agent.name || t("agents.defaultName");
+  const canTurnOn = canPause && agent.status === "paused";
   const channelNames = channels?.length
     ? new Intl.ListFormat(i18n.language, { type: "unit" }).format(
         channels.map((item) => item.name),
@@ -146,14 +147,21 @@ function AgentRow({
       <div className="flex min-w-0 items-center gap-3">
         <PersonAvatar name={name} />
         <div className={NAME_CLASS}>
-          <div className="flex min-w-0 items-center gap-2">
+          {/* The button takes a line of its own before it takes the name's. */}
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-x-2 gap-y-1",
+              canTurnOn && "flex-wrap",
+            )}
+          >
             <RecordLink
               title={name}
-              // Its own width and direction, so a long name loses its end.
-              dir="auto"
               render={<TurboLink href={routes.detail(agent.id)} />}
             >
-              <bdi dir="auto">{name}</bdi>
+              {/* Its own width and direction, so a long name loses its end. */}
+              <bdi dir="auto" className="block truncate">
+                {name}
+              </bdi>
             </RecordLink>
             {/* Where the Channels column has no room. */}
             {channels?.length ? (
@@ -163,14 +171,13 @@ function AgentRow({
                 ))}
               </span>
             ) : null}
-            {canPause &&
-              agent.status === "paused" && (
-                // Above the row's link, which covers all of it.
-                <TurnOnAgentButton
-                  agent={{ id: agent.id, name }}
-                  className="relative z-1 shrink-0 max-md:min-h-11"
-                />
-              )}
+            {canTurnOn && (
+              // Above the row's link, which covers all of it.
+              <TurnOnAgentButton
+                agent={{ id: agent.id, name }}
+                className="relative z-1 shrink-0 max-md:min-h-11"
+              />
+            )}
           </div>
           {agent.description ? (
             <bdi

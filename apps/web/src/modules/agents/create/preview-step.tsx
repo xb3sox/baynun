@@ -20,6 +20,7 @@ import { PlaygroundView } from "../components/playground-view";
 import { starterQuestions } from "../lib/flow-agent";
 import { summarizeKnowledge } from "../lib/knowledge";
 import { BackButton } from "./back-button";
+import { HostText } from "./host-text";
 import { LoadProblem } from "./load-problem";
 import { StepActions } from "./step-actions";
 import { StepHeading } from "./step-heading";
@@ -206,7 +207,7 @@ function Details({
             )
           }
         >
-          {fact.title}
+          <HostText>{fact.title}</HostText>
         </StatusRow>
       ))}
     </div>
@@ -228,7 +229,9 @@ function PhoneStatus({
         className="min-w-0 flex-1 py-0 not-last:border-b-0 [&_.wrap-anywhere]:line-clamp-2"
         actions={fact?.next}
       >
-        {fact?.title ?? t("agents.create.start.createdTitle")}
+        <HostText>
+          {fact?.title ?? t("agents.create.start.createdTitle")}
+        </HostText>
       </StatusRow>
       <Button variant="ghost" className="-me-3.5" onClick={onOpen}>
         {t("setup.try.details")}

@@ -650,6 +650,11 @@ export function Thread({
             canManage={canManage}
             handleRef={composerRef}
             status={conversation.status}
+            draftOwner={
+              currentUserId
+                ? { userId: currentUserId, conversationId }
+                : undefined
+            }
             answeredBy={
               statusSentence(conversation, currentUserId) === "other"
                 ? (conversation.assignee?.name ?? conversation.assignee?.email)

@@ -1,11 +1,9 @@
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
 import { BillingReference } from "@workspace/billing";
 
-import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { getSession } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
@@ -14,6 +12,7 @@ import { OrdersList } from "~/modules/billing/settings/orders/list/orders-list";
 import { BillingInfo } from "~/modules/billing/settings/portal/billing-info";
 import { SubscriptionsList } from "~/modules/billing/settings/subscriptions/list/subscriptions-list";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
+import { SignInRedirect } from "~/modules/common/session/sign-in-redirect";
 import { SegmentLoading } from "~/modules/common/states/segment-loading";
 import { PersonalBillingEmpty } from "~/modules/user/settings/billing/personal-billing-empty";
 
@@ -26,7 +25,7 @@ export default async function BillingPage() {
   const session = await getSession();
 
   if (!session?.user) {
-    return redirect(pathsConfig.auth.login);
+    return <SignInRedirect />;
   }
 
   const { user } = session;

@@ -99,7 +99,8 @@ export function TeamTabs({
         aria-label={t("common:team")}
         className={cn(
           TAB_ROW,
-          "group-data-horizontal/tabs:max-md:h-11 sm:justify-start",
+          // With large text the row scrolls in itself, not the page.
+          "no-scrollbar overflow-x-auto group-data-horizontal/tabs:max-md:h-11 max-sm:gap-2 sm:justify-start",
         )}
       >
         {TEAM_TABS.map((id) =>
@@ -107,7 +108,7 @@ export function TeamTabs({
             <TabsTrigger
               key={id}
               value={id}
-              className="group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:flex-none group-data-[variant=line]/tabs-list:px-0 group-data-[variant=line]/tabs-list:hover:bg-transparent max-sm:before:absolute max-sm:before:-inset-x-1 max-sm:before:inset-y-0"
+              className="group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:flex-none group-data-[variant=line]/tabs-list:px-0 group-data-[variant=line]/tabs-list:hover:bg-transparent focus-visible:-outline-offset-2 max-sm:before:absolute max-sm:before:-inset-x-1 max-sm:before:inset-y-0"
             >
               {labels[id]}
               {counts[id] ? (

@@ -1,5 +1,4 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
@@ -20,6 +19,7 @@ import { DashboardActionBar } from "~/modules/common/layout/dashboard/action-bar
 import { DashboardInset } from "~/modules/common/layout/dashboard/inset";
 import { ShellSkeleton } from "~/modules/common/layout/dashboard/shell-skeleton";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
+import { SignInRedirect } from "~/modules/common/session/sign-in-redirect";
 import { SkipLink } from "~/modules/common/skip-link";
 
 const menu = [
@@ -95,7 +95,7 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
   const session = await getSession();
 
   if (!session?.user) {
-    return redirect(pathsConfig.auth.login);
+    return <SignInRedirect />;
   }
 
   const { user } = session;
@@ -113,6 +113,15 @@ async function UserWorkspace({ children }: { children: React.ReactNode }) {
               title: t("shell.backTo", {
                 name: `\u2068${lastWorkspace.name}\u2069`,
               }),
+              // A long name in the other direction would push "Back to" out.
+              display: (
+                <span className="flex gap-1">
+                  <span className="shrink-0">
+                    {t("shell.backTo", { name: "" }).trimEnd()}
+                  </span>
+                  <bdi className="min-w-0 truncate">{lastWorkspace.name}</bdi>
+                </span>
+              ),
               href: pathsConfig.dashboard.organization(lastWorkspace.slug)
                 .index,
               icon: <Icons.ArrowLeft className="rtl:-scale-x-100" />,

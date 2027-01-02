@@ -1,9 +1,7 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import { redirect } from "next/navigation";
 
 import { handle } from "@workspace/api/utils";
 
-import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { getSession } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
@@ -17,6 +15,7 @@ import {
   SettingsForm,
 } from "~/modules/common/layout/dashboard/settings-card";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
+import { SignInRedirect } from "~/modules/common/session/sign-in-redirect";
 import { organization } from "~/modules/organization/lib/api";
 import { DeleteAccount } from "~/modules/user/settings/general/delete-account";
 import { EditAvatar } from "~/modules/user/settings/general/edit-avatar";
@@ -33,7 +32,7 @@ export default async function SettingsPage() {
   const session = await getSession();
 
   if (!session?.user) {
-    return redirect(pathsConfig.auth.login);
+    return <SignInRedirect />;
   }
 
   const { user } = session;

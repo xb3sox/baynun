@@ -19,10 +19,21 @@ function leavesPage(event: MouseEvent, link: HTMLAnchorElement) {
   return link.origin === origin && link.pathname !== pathname;
 }
 
+/** How each form with unsaved changes asks; the last one opened is on top. */
+const asking: ((leave: () => void) => void)[] = [];
+
+/** For code that moves the page itself: leaves now, or once they agree to. */
+export const askBeforeLeaving = (leave: () => void) => {
+  const ask = asking.at(-1);
+  if (ask) ask(leave);
+  else leave();
+};
+
 /**
  * Asks before unsaved changes are lost: on links inside the app, on Back where
  * the browser lets a page hold it, and with the browser's own question on
  * reload, close and other sites. Put one on the page that holds the form.
+ * Code that moves the page goes through `askBeforeLeaving`.
  */
 export function LeaveGuard({ isDirty }: { isDirty: boolean }) {
   const { t } = useTranslation("common");
@@ -52,6 +63,8 @@ export function LeaveGuard({ isDirty }: { isDirty: boolean }) {
       const { key } = event.destination;
       setLeaving(() => () => void window.navigation.traverseTo(key));
     };
+    const ask = (leave: () => void) => setLeaving(() => leave);
+    asking.push(ask);
     isLeaving.current = false;
     // Not in every browser yet; Back is then not held.
     const navigation = "navigation" in window ? window.navigation : null;
@@ -60,6 +73,7 @@ export function LeaveGuard({ isDirty }: { isDirty: boolean }) {
     // Capture: ahead of the router's own click handler.
     document.addEventListener("click", handleClick, true);
     return () => {
+      asking.splice(asking.indexOf(ask), 1);
       window.removeEventListener("beforeunload", handleUnload);
       document.removeEventListener("click", handleClick, true);
       navigation?.removeEventListener("navigate", handleNavigate);

@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+
 import { useTranslation } from "@workspace/i18n";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
@@ -9,8 +11,11 @@ import {
   RecordList,
   RecordRow,
 } from "@workspace/ui-web/record-list";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 
 import { pathsConfig } from "~/config/paths";
+import { agentDomainsQuery } from "~/modules/agents/hooks/use-missing-address";
+import { widgetActivityQuery } from "~/modules/agents/lib/widget-activity";
 import { TurboLink as Link } from "~/modules/common/turbo-link";
 
 import { AgentNotLive } from "./agent-not-live";
@@ -20,10 +25,12 @@ import type { AgentOption } from "./agent-not-live";
 
 /** The website chat is set up per agent, on its Deploy tab. */
 export function WebsitePage({
+  organizationId,
   organizationSlug,
   agents,
   agentsReady,
 }: {
+  organizationId: string;
   organizationSlug: string;
   agents: readonly AgentOption[];
   agentsReady: boolean;
@@ -43,7 +50,7 @@ export function WebsitePage({
           </Link>
         </div>
       ) : (
-        <RecordList columns="minmax(0,1fr) auto">
+        <RecordList columns="minmax(0,1fr) auto auto">
           {agents.map((agent) => (
             <RecordRow key={agent.id}>
               <RecordLink
@@ -54,6 +61,14 @@ export function WebsitePage({
               >
                 <bdi>{agent.name}</bdi>
               </RecordLink>
+              <RecordCell phone="below">
+                {agent.isLive === false ? null : (
+                  <SiteState
+                    organizationId={organizationId}
+                    agentId={agent.id}
+                  />
+                )}
+              </RecordCell>
               <RecordCell phone="end">
                 <span className="flex items-center gap-1">
                   {t("channels.website.openDeploy")}
@@ -69,5 +84,27 @@ export function WebsitePage({
         </RecordList>
       )}
     </ChannelPage>
+  );
+}
+
+/** On a website: an allowed address, and seen there, as on the Deploy page. */
+function SiteState({
+  organizationId,
+  agentId,
+}: {
+  organizationId: string;
+  agentId: string;
+}) {
+  const { t } = useTranslation("dashboard");
+  const sites = useQuery(agentDomainsQuery(organizationId, agentId)).data;
+  const activity = useQuery(widgetActivityQuery(organizationId, agentId)).data;
+  if (!sites || !activity) return null;
+  const isOnSite =
+    sites.domains.length > 0 &&
+    !!(activity.embed ?? activity.lastConversationAt);
+  return (
+    <StatusDot tone={isOnSite ? "success" : "neutral"}>
+      {t(isOnSite ? "channels.website.onSite" : "agents.deploy.notOnSite")}
+    </StatusDot>
   );
 }

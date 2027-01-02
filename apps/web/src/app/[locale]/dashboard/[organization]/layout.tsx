@@ -1,5 +1,4 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { getBillingSummaryResponseSchema } from "@workspace/api/schema";
@@ -7,7 +6,6 @@ import { handle } from "@workspace/api/utils";
 import { MemberRole } from "@workspace/auth";
 import { SidebarInset, SidebarProvider } from "@workspace/ui-web/sidebar";
 
-import { pathsConfig } from "~/config/paths";
 import { firstPaint } from "~/lib/api/first-paint";
 import { rateLimitRetryAfter } from "~/lib/api/rate-limit";
 import { api } from "~/lib/api/server";
@@ -29,6 +27,7 @@ import { buildOrganizationMenu } from "~/modules/common/layout/dashboard/nav/bui
 import { toNavRole } from "~/modules/common/layout/dashboard/nav/config";
 import { ShellSkeleton } from "~/modules/common/layout/dashboard/shell-skeleton";
 import { DashboardSidebar } from "~/modules/common/layout/dashboard/sidebar/index";
+import { SignInRedirect } from "~/modules/common/session/sign-in-redirect";
 import { SkipLink } from "~/modules/common/skip-link";
 import { RateLimited } from "~/modules/common/states/rate-limited";
 import { SegmentLoading } from "~/modules/common/states/segment-loading";
@@ -36,6 +35,7 @@ import { inbox } from "~/modules/inbox/lib/api";
 import { NOTIFICATION_PAGE } from "~/modules/inbox/lib/notifications";
 import { ActiveOrganizationProvider } from "~/modules/organization/hooks/active-organization-context";
 import { organization } from "~/modules/organization/lib/api";
+import { NoAccess } from "~/modules/organization/no-access";
 
 /** Private area: never indexed (also disallowed in robots.txt). */
 export const metadata = noindexMetadata;
@@ -71,21 +71,14 @@ const MENU_SHAPE = [
   { items: 1, isFoot: true },
 ] as const;
 
-async function getWorkspace(params: Promise<{ organization: string }>) {
-  const session = await getSession();
+type Session = NonNullable<Awaited<ReturnType<typeof getSession>>>;
 
-  if (!session?.user) {
-    return redirect(pathsConfig.auth.login);
-  }
-
+/** Null when they are not in it, or when there is no such workspace. */
+async function getWorkspace(session: Session, organizationSlug: string) {
   const { user } = session;
-
-  const organizationSlug = (await params).organization;
   const activeOrganization = await getOrganization({ slug: organizationSlug });
 
-  if (!activeOrganization) {
-    return redirect(pathsConfig.dashboard.user.index);
-  }
+  if (!activeOrganization) return null;
 
   const member = await getMemberByUserId({
     organizationId: activeOrganization.id,
@@ -100,10 +93,8 @@ async function getWorkspace(params: Promise<{ organization: string }>) {
     !!member?.role.split(",").includes(MemberRole.OWNER);
 
   return {
-    user,
     role,
     activeOrganization,
-    organizationSlug,
     items,
     asksAgreement,
   };
@@ -126,14 +117,13 @@ async function OrganizationWorkspace({
   params: Promise<{ organization: string }>;
   children: React.ReactNode;
 }) {
-  const {
-    user,
-    role,
-    activeOrganization,
-    organizationSlug,
-    items,
-    asksAgreement,
-  } = await getWorkspace(params);
+  const session = await getSession();
+  if (!session?.user) return <SignInRedirect />;
+  const { user } = session;
+  const organizationSlug = (await params).organization;
+  const workspace = await getWorkspace(session, organizationSlug);
+  if (!workspace) return <NoAccess user={user} />;
+  const { role, activeOrganization, items, asksAgreement } = workspace;
 
   const queryClient = getQueryClient();
   queryClient.setQueryData(

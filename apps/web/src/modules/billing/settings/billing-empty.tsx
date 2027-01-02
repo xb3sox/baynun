@@ -11,10 +11,10 @@ import {
   SettingsCardHeader,
   SettingsCardTitle,
 } from "~/modules/common/layout/dashboard/settings-card";
+import { formatCount } from "~/modules/overview/lib/format";
 
 import { ReloadLine } from "./reload-line";
-
-const BYTES_PER_MB = 1024 * 1024;
+import { storageFormat } from "./usage-meters";
 
 interface BillingEmptyProps {
   readonly workspace?: {
@@ -40,17 +40,26 @@ export const BillingEmpty = ({ workspace, note }: BillingEmptyProps) => {
   const free = getPlanEntitlements(BillingPlan.FREE);
   const limits = workspace?.limits ?? free;
   const trial = workspace?.trial;
-  const sources = t("settings.notEnabled.sources", {
-    count: limits.maxSourcesPerAgent,
+  /** `count` picks the word, `value` is what people read. */
+  const counted = (count: number) => ({
+    count,
+    value: formatCount(count, i18n.language),
   });
+  const sources = t(
+    "settings.notEnabled.sources",
+    counted(limits.maxSourcesPerAgent),
+  );
   // On the free plan, Usage below says the other three.
   const items = trial?.isActive
     ? [
-        t("settings.notEnabled.agents", { count: limits.maxAgents }),
-        t("settings.notEnabled.messages", { count: limits.maxMonthlyMessages }),
+        t("settings.notEnabled.agents", counted(limits.maxAgents)),
+        t("settings.notEnabled.messages", counted(limits.maxMonthlyMessages)),
         sources,
         t("settings.notEnabled.storage", {
-          count: Math.round(limits.maxStorageBytes / BYTES_PER_MB),
+          size: storageFormat(
+            limits.maxStorageBytes,
+            i18n.language,
+          )(limits.maxStorageBytes),
         }),
       ]
     : [sources];
@@ -72,7 +81,7 @@ export const BillingEmpty = ({ workspace, note }: BillingEmptyProps) => {
                   calendar: "gregory",
                   numberingSystem: "latn",
                 }).format(new Date(trial.endsAt)),
-                credits: free.maxMonthlyMessages,
+                ...counted(free.maxMonthlyMessages),
               })
             : t("settings.notEnabled.title")}
         </SettingsCardDescription>

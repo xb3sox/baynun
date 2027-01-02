@@ -39,9 +39,13 @@ export function AgentHeaderSkeleton({ tab }: { tab: AgentTab }) {
   );
 }
 
-/** Edge to edge on a phone, so nothing shows beside the row while it stays. */
+/**
+ * Edge to edge on a phone, so nothing shows beside the row while it stays.
+ * With large text the row scrolls in itself, not the page. Its line is a
+ * shadow: a scrolling row would cut a tab that lies over a border.
+ */
 export const MAIN_ROW =
-  "bg-background flex shrink-0 border-b max-md:sticky max-md:top-(--shell-top,0px) max-md:-mx-4 max-md:px-4 sm:max-md:-mx-6 sm:max-md:px-6";
+  "no-scrollbar bg-background flex shrink-0 overflow-x-auto shadow-[inset_0_-1px_0_var(--border)] max-md:sticky max-md:top-(--shell-top,0px) max-md:-mx-4 max-md:px-4 sm:max-md:-mx-6 sm:max-md:px-6";
 
 export const SECOND_ROW =
   "flex shrink-0 items-center justify-between gap-3 max-md:-my-2 max-md:h-11 md:h-6";

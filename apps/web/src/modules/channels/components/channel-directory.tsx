@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
@@ -18,6 +18,7 @@ import {
 import { StatusDot } from "@workspace/ui-web/status-dot";
 
 import { appConfig } from "~/config/app";
+import { agentDomainsQuery } from "~/modules/agents/hooks/use-missing-address";
 import { SettingsHeading } from "~/modules/common/layout/dashboard/settings-heading";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
@@ -110,11 +111,15 @@ function useChannelRows({
   const meta = useQuery(channels.queries.metaPages(organizationId));
   const chatwoot = useQuery(channels.queries.chatwootBots(organizationId));
   const helpdesk = useQuery(channels.queries.helpdesk(organizationId));
+  const sites = useQueries({
+    queries: agents.map(({ id }) => agentDomainsQuery(organizationId, id)),
+  });
   const agentsKey = ["agents", organizationId, "names"];
   const [now] = useState(() => Date.now());
 
   const isLoading =
     agentsPending ||
+    sites.some((site) => site.isLoading) ||
     [
       whatsapp,
       email,
@@ -187,20 +192,28 @@ function useChannelRows({
     };
   };
 
+  // The chat opens only on an allowed address: without one it is nowhere yet.
+  const onSites = sites.filter((site) => site.data?.domains.length).length;
+  const failedSites = sites.filter((site) => site.isError);
+  const areAgentsUnknown =
+    queryClient.getQueryState(agentsKey)?.status === "error";
   const website: Row =
-    queryClient.getQueryState(agentsKey)?.status === "error"
+    areAgentsUnknown || failedSites.length
       ? {
           key: "website",
           group: "unknown",
           status: "error",
-          retry: () => queryClient.refetchQueries({ queryKey: agentsKey }),
+          retry: () =>
+            areAgentsUnknown
+              ? queryClient.refetchQueries({ queryKey: agentsKey })
+              : Promise.all(failedSites.map((site) => site.refetch())),
         }
-      : agents.length
+      : onSites
         ? {
             key: "website",
             group: "connected",
             status: "agents",
-            detail: t("channels.row.agents", { count: agents.length }),
+            detail: t("channels.row.agents", { count: onSites }),
           }
         : { key: "website", group: "add", status: "connect" };
 

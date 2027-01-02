@@ -69,7 +69,7 @@ export function AgentTabs({
             href={group.pages[0].href}
             onNavigate={group.pages[0].onNavigate}
             aria-current={group === currentGroup ? "location" : undefined}
-            className="text-muted-foreground hover:text-foreground aria-[current]:text-foreground aria-[current]:border-primary focus-visible:outline-ring -mb-px flex h-10 items-center justify-center border-b-2 border-transparent text-sm font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid max-md:h-11 max-sm:flex-auto max-sm:px-1.5"
+            className="text-muted-foreground hover:text-foreground aria-[current]:text-foreground aria-[current]:border-primary focus-visible:outline-ring flex h-10 items-center justify-center border-b-2 border-transparent text-sm font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid max-md:h-11 max-sm:flex-auto max-sm:px-1.5"
           >
             {group.label}
           </Link>

@@ -48,8 +48,8 @@ export function LeadFacts({
       ) : null}
       {lead.interest ? (
         <DetailRow label={t("leads.fields.interest")}>
-          <p dir="auto" className="whitespace-pre-wrap">
-            {lead.interest}
+          <p className="whitespace-pre-wrap">
+            <bdi>{lead.interest}</bdi>
           </p>
         </DetailRow>
       ) : null}

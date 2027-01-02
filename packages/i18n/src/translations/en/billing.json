@@ -14,14 +14,18 @@
     "notEnabled": {
       "title": "Billing is not enabled yet",
       "limitsTitle": "Current limits",
-      "agents": "Up to {{count}} agents",
-      "messages": "Up to {{count}} AI credits per month",
-      "sources": "Up to {{count}} knowledge sources per agent",
-      "storage": "Up to {{count}} MB of storage",
+      "storage": "Up to {{size}} of storage",
       "trialTitle": "Current trial limits",
-      "trialEnd": "Your trial ends on {{date}}. Without a subscription, your free allowance will be {{credits}} AI credits per month.",
       "unavailable": "Couldn't load your limits. Reload the page.",
-      "freeTitle": "You are on the free plan"
+      "freeTitle": "You are on the free plan",
+      "agents_one": "Up to {{value}} agent",
+      "messages_one": "Up to {{value}} AI credit per month",
+      "sources_one": "Up to {{value}} knowledge source per agent",
+      "trialEnd_one": "Your trial ends on {{date}}. Without a subscription, your free allowance will be {{value}} AI credit per month.",
+      "agents_other": "Up to {{value}} agents",
+      "messages_other": "Up to {{value}} AI credits per month",
+      "sources_other": "Up to {{value}} knowledge sources per agent",
+      "trialEnd_other": "Your trial ends on {{date}}. Without a subscription, your free allowance will be {{value}} AI credits per month."
     },
     "information": {
       "title": "Billing information",
