@@ -255,6 +255,28 @@ export const confirmWaitlist = async (
   return true;
 };
 
+/**
+ * The shop link somebody gave on the waitlist, for their own set-up. Only for
+ * the signed-in person, and only once both the account's email and the entry's
+ * are confirmed: anybody can type an address into the form.
+ */
+export const getOwnWaitlistStoreUrl = async (person: {
+  readonly email: string;
+  readonly emailVerified: boolean;
+}): Promise<string | null> => {
+  if (!person.emailVerified) return null;
+  const [entry] = await db
+    .select({ storeUrl: waitlistEntry.storeUrl })
+    .from(waitlistEntry)
+    .where(
+      and(
+        eq(waitlistEntry.email, person.email.toLowerCase()),
+        isNotNull(waitlistEntry.confirmedAt),
+      ),
+    );
+  return entry?.storeUrl ?? null;
+};
+
 /** Leaves the waitlist: the entry is deleted. False for a bad token only. */
 export const unsubscribeWaitlist = async (id: string, token: string) => {
   if (!verifyToken("unsubscribe", id, token)) return false;

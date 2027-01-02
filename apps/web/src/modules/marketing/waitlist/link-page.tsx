@@ -6,6 +6,7 @@ import { TurboLink } from "~/modules/common/turbo-link";
 import styles from "~/modules/marketing/focused/focused.module.css";
 import { SubmitButton } from "~/modules/marketing/focused/submit-button";
 import { TaskCard } from "~/modules/marketing/focused/task-card";
+import pageStyles from "~/modules/marketing/layout/page.module.css";
 import site from "~/modules/marketing/layout/site.module.css";
 
 import { confirmWaitlistAction, unsubscribeWaitlistAction } from "./actions";
@@ -56,11 +57,13 @@ export async function WaitlistLinkPage({
     : result === "done" && kind === "confirm"
       ? t("waitlist.confirm.doneTitle")
       : t(`${key}.title`);
-  const description =
-    isBroken && !canRetry ? undefined : t(`${key}.${result ?? "description"}`);
 
   return (
-    <TaskCard title={title} description={description} result={result}>
+    <TaskCard
+      title={title}
+      description={t(`${key}.${result ?? "description"}`)}
+      result={result}
+    >
       {result ? (
         <div className={styles.acts}>
           <TurboLink
@@ -70,6 +73,14 @@ export async function WaitlistLinkPage({
           >
             {canRetry ? t("waitlist.form.submit") : t("waitlist.back")}
           </TurboLink>
+          {isBroken && !canRetry && (
+            <TurboLink
+              href={pathsConfig.marketing.contact}
+              className={pageStyles.link}
+            >
+              {t("contact.title")}
+            </TurboLink>
+          )}
         </div>
       ) : (
         <form action={ACTIONS[kind]} className={styles.acts}>

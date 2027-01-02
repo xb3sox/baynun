@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { getOwnWaitlistStoreUrl } from "@workspace/api/waitlist";
 import { hasAcceptedAgreement } from "@workspace/auth/server";
 import { localizeHref } from "@workspace/i18n";
 
@@ -30,11 +31,16 @@ export default async function SetupPage() {
   const user = { id, name, email };
 
   if (target.screen === "start") {
+    const [hasAccepted, knownSite] = await Promise.all([
+      hasAcceptedAgreement(id).catch(() => false),
+      getOwnWaitlistStoreUrl(session.user).catch(() => null),
+    ]);
     return (
       <FirstRun
         user={user}
         workspace={null}
-        hasAcceptedAgreement={await hasAcceptedAgreement(id).catch(() => false)}
+        hasAcceptedAgreement={hasAccepted}
+        knownSite={knownSite}
       />
     );
   }

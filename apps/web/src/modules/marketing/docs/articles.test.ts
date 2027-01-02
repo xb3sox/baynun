@@ -93,6 +93,15 @@ describe("help articles", () => {
   });
 });
 
+/** Arabic readers type a brand in either script (the search reads the tags). */
+it.each([
+  ["connect-whatsapp", ["WhatsApp", "واتساب", "Meta", "ميتا"]],
+  ["salla-store", ["Salla", "سلة"]],
+])("%s is found by its brand in both scripts", (id, brands) => {
+  const tags = field(read(id, "ar").frontmatter, "tags") ?? "";
+  for (const brand of brands) expect(tags).toContain(brand);
+});
+
 /** A channel that is not open yet says so before its first step (#1161). */
 describe.each([
   ["salla-store", claims.orderStatusLive],
@@ -106,5 +115,10 @@ describe.each([
     ).replaceAll("\r\n", "\n");
     const body = raw.replace(/\r\n/g, "\n").split("\n---\n")[1] ?? "";
     expect(body.trimStart().startsWith("> ")).toBe(!isLive);
+  });
+
+  it.each(LOCALES)("does not speak in lists as if it works (%s)", (locale) => {
+    const text = field(read(id, locale).frontmatter, "description") ?? "";
+    expect(/^(When it opens, |عند إتاحته، )/.test(text)).toBe(!isLive);
   });
 });

@@ -26,6 +26,7 @@ import {
 } from "~/modules/billing/pricing/plans";
 import styles from "~/modules/billing/pricing/pricing.module.css";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { contactPath } from "~/modules/marketing/contact/utils/about";
 import {
   PageBand,
   PageHead,
@@ -175,7 +176,7 @@ const PricingPage = async ({ searchParams }: PricingPageProps) => {
               </p>
             </div>
             <TurboLink
-              href={pathsConfig.marketing.contact}
+              href={contactPath("founding")}
               className={cn(site.btn, site.two)}
             >
               {t("landing.pricing.foundingAsk")}

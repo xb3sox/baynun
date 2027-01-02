@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ContactForm } from "./contact-form";
+import { contactPath } from "./utils/about";
 
 import type { Root } from "react-dom/client";
 
@@ -47,6 +48,17 @@ const fillAndSend = async () => {
   });
 };
 
+const messageField = () =>
+  host.querySelector<HTMLTextAreaElement>('[name="message"]')!;
+
+/** Opens the page anew, from a link that says what the message is about. */
+const openFrom = async (search: string) => {
+  await act(async () => root.unmount());
+  window.history.replaceState(null, "", `/en/contact${search}`);
+  root = createRoot(host);
+  await act(async () => root.render(<ContactForm />));
+};
+
 beforeEach(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
@@ -58,7 +70,29 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  window.history.replaceState(null, "", "/");
 });
+
+it.each(["starter", "growth", "founding"] as const)(
+  "starts the message with what the link was about: %s",
+  async (about) => {
+    await openFrom(contactPath(about).replace(/^[^?]*/, ""));
+    expect(messageField().value).toBe(`contact.form.about.${about}\n`);
+
+    send.mockResolvedValue({ error: null });
+    await fillAndSend();
+    await act(async () => host.querySelector("button")!.click());
+    expect(messageField().value).toBe("");
+  },
+);
+
+it.each(["", "?about=", "?about=free", "?about=Call%20this%20number"])(
+  "puts nothing else from the address in the message: %s",
+  async (search) => {
+    await openFrom(search);
+    expect(messageField().value).toBe("");
+  },
+);
 
 it("says in place that the message arrived, then offers an empty form", async () => {
   send.mockResolvedValue({ error: null });
@@ -72,7 +106,8 @@ it("says in place that the message arrived, then offers an empty form", async ()
   await act(async () => host.querySelector("button")!.click());
   const name = host.querySelector<HTMLInputElement>('[name="name"]')!;
   expect(name.value).toBe("");
-  expect(document.activeElement).toBe(name);
+  // The form library moves the focus a moment later.
+  await vi.waitFor(() => expect(document.activeElement).toBe(name));
 });
 
 it.each([

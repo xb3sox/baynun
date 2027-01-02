@@ -44,7 +44,7 @@ Scores are out of 10: honesty against the code / difference from rivals / natura
 - **What we are:** وكيل ذكي لخدمة العملاء · AI customer agent for your website. One name everywhere; today there are seven.
 - **Under the headline:** على موقعك، يمكنه أن يحفظ رقم جوال العميل، ويسجّل طلب الموعد، ويتبع خطوات طلب الإرجاع التي كتبتها، ويجيب من المعلومات التي أضفتها.
 - **Proof:** the home screen panel «بانتظار متابعتك»: customers waiting for a person, unanswered questions, today's appointments, new leads.
-- **Button:** اطلب دعوة للانضمام · Request an invite, because launch is by invitation (D6).
+- **Button:** اطلب دعوة · Request an invite, because launch is by invitation (D6).
 - **We never say:** books appointments, processes returns, moves the chat to a person by itself, 24/7, best, first, WhatsApp or Salla as working today.
 
 ### What it depends on

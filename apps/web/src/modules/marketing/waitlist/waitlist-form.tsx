@@ -7,6 +7,7 @@ import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
 import { Checkbox } from "@workspace/ui-web/checkbox";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
+import { FocusCardHeader } from "@workspace/ui-web/focus-card";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import {
@@ -32,12 +33,13 @@ export interface WaitlistFormProps {
     readonly placeholder: string;
     readonly items: SelectItemOption[];
   };
+  readonly onSent?: () => void;
 }
 
 const ID = "waitlist-form";
 
 /** The waitlist form (issue #582) where sign-up is invite-only (#1030). */
-export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
+export function WaitlistForm({ heardFrom, onSent }: WaitlistFormProps) {
   const { t } = useTranslation(["common", "marketing"]);
   const {
     control,
@@ -47,7 +49,7 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
     platforms,
     submitRef,
     successRef,
-  } = useWaitlistForm();
+  } = useWaitlistForm(onSent);
 
   if (isSent) {
     return (
@@ -55,16 +57,14 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
         ref={successRef}
         tabIndex={-1}
         role="status"
-        className="flex flex-col items-center gap-3 text-center"
+        className="outline-none"
         data-testid="waitlist-success"
       >
-        <Icons.CheckCircle2 className="text-success size-12" aria-hidden />
-        <p className="text-lg font-semibold">
-          {t("marketing:waitlist.form.success.title")}
-        </p>
-        <p className="text-muted-foreground">
-          {t("marketing:waitlist.form.success.description")}
-        </p>
+        <FocusCardHeader
+          icon={<Icons.Mail />}
+          title={t("marketing:waitlist.form.success.title")}
+          description={t("marketing:waitlist.form.success.description")}
+        />
       </div>
     );
   }
@@ -89,6 +89,7 @@ export function WaitlistForm({ heardFrom }: WaitlistFormProps) {
               {...field}
               id={`${ID}-email`}
               type="email"
+              dir="ltr"
               autoComplete="email"
               inputMode="email"
               spellCheck={false}

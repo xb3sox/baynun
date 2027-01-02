@@ -13,6 +13,7 @@ import {
   priceBreakdown,
 } from "~/modules/billing/pricing/plans";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { contactPath } from "~/modules/marketing/contact/utils/about";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
 import site from "~/modules/marketing/layout/site.module.css";
 
@@ -96,7 +97,7 @@ export const Pricing = async () => {
                 />
               ) : (
                 <TurboLink
-                  href={pathsConfig.marketing.contact}
+                  href={contactPath(plan.id)}
                   className={cn(site.btn, site.two, styles.action)}
                 >
                   {t("landing.pricing.cta")}

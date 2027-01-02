@@ -8,6 +8,8 @@ import { cn } from "@workspace/ui";
 import { pathsConfig } from "~/config/paths";
 import { TurboLink } from "~/modules/common/turbo-link";
 
+import { claimsInvitation } from "../lib/invite-only";
+
 /** Everything on these pages that is pressed and is not a button. One look. */
 export const TEXT_LINK =
   "text-foreground decoration-muted-foreground hover:decoration-foreground focus-visible:outline-ring inline-flex min-h-6 cursor-pointer items-center justify-center gap-2 rounded-sm text-center text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 max-md:min-h-11";
@@ -58,11 +60,23 @@ const FooterLink = ({
   );
 };
 
-export const RegisterCta = () => {
-  const { t } = useTranslation("auth");
+/** While sign-up is invite-only, the page behind it asks for an invite. */
+export const RegisterCta = ({
+  isInviteOnly = false,
+}: {
+  readonly isInviteOnly?: boolean;
+}) => {
+  const { t } = useTranslation(["auth", "marketing"]);
+  const isInvited = claimsInvitation(Object.fromEntries(useSearchParams()));
+
   return (
-    <FooterLink lead={t("login.noAccount")} href={pathsConfig.auth.register}>
-      {t("login.createAccount")}
+    <FooterLink
+      lead={t("auth:login.noAccount")}
+      href={pathsConfig.auth.register}
+    >
+      {isInviteOnly && !isInvited
+        ? t("marketing:landing.final.cta")
+        : t("auth:login.createAccount")}
     </FooterLink>
   );
 };

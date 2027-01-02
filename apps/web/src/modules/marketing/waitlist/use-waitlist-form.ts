@@ -17,7 +17,7 @@ import type { JoinWaitlistInput } from "@workspace/api/lib/waitlist-schema";
  * What every waitlist form does (issue #582), whatever it looks like: checks,
  * sends the double opt-in email, says so when that fails, and keeps the focus.
  */
-export const useWaitlistForm = () => {
+export const useWaitlistForm = (onSent?: () => void) => {
   const { t, i18n } = useTranslation(["common", "marketing"]);
   const form = useForm({
     resolver: standardSchemaResolver(joinWaitlistSchema),
@@ -50,6 +50,7 @@ export const useWaitlistForm = () => {
       toast.add({ title: error, type: "error" });
       throw new Error(error);
     }
+    onSent?.();
   };
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     form
