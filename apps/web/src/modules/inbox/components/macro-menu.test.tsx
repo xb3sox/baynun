@@ -26,6 +26,10 @@ const MACRO = "Say thanks";
 const route = { conversationId: "conv-1" };
 
 vi.mock("../../../../env.client", () => ({ default: {} }));
+// A server action: the command palette's language switch calls it.
+vi.mock("~/modules/common/i18n/actions", () => ({
+  setLocaleCookie: () => undefined,
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => route,
   usePathname: () => "/en/dashboard/org",

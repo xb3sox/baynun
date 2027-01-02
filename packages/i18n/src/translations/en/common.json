@@ -875,9 +875,9 @@
     },
     "handover": {
       "tooFew": "Too few conversations to measure requests for a person",
-      "ok": "{{percent}}% of conversations were passed on to the team",
-      "elevated": "{{percent}}% of conversations were passed on to the team",
-      "high": "{{percent}}% of conversations were passed on to the team"
+      "ok": "A person joined {{percent}}% of conversations",
+      "elevated": "A person joined {{percent}}% of conversations",
+      "high": "A person joined {{percent}}% of conversations"
     },
     "quota": {
       "noLimit": "No monthly AI limit",

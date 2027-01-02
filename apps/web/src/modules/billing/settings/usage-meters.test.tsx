@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BillingPlan, getPlanEntitlements } from "@workspace/billing";
 
+import { formatCount } from "~/modules/overview/lib/format";
+
 import { BillingEmpty } from "./billing-empty";
 import { UsageMeters, UsageUnavailable } from "./usage-meters";
 
@@ -221,7 +223,7 @@ describe("Current workspace allowance", () => {
     expect(
       [...host.querySelectorAll("li")].map((item) => item.textContent),
     ).toEqual([
-      `settings.notEnabled.sources {"count":${limits.maxSourcesPerAgent}}`,
+      `settings.notEnabled.sources {"count":${limits.maxSourcesPerAgent},"value":"${formatCount(limits.maxSourcesPerAgent, "en")}"}`,
     ]);
   });
 
@@ -239,12 +241,12 @@ describe("Current workspace allowance", () => {
     );
     expect(host.textContent).toContain("settings.notEnabled.trialTitle");
     expect(host.textContent).toContain("April 15, 2027");
-    expect(host.textContent).toContain(`"credits":${free.maxMonthlyMessages}`);
+    expect(host.textContent).toContain(`"count":${free.maxMonthlyMessages},`);
     expect(host.querySelector("ul")?.textContent).toContain(
-      `"count":${limits.maxMonthlyMessages}}`,
+      `"count":${limits.maxMonthlyMessages},`,
     );
     expect(host.querySelector("ul")?.textContent).not.toContain(
-      `"count":${free.maxMonthlyMessages}}`,
+      `"count":${free.maxMonthlyMessages},`,
     );
   });
 

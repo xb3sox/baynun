@@ -20,6 +20,7 @@ import { PlaygroundView } from "../components/playground-view";
 import { starterQuestions } from "../lib/flow-agent";
 import { summarizeKnowledge } from "../lib/knowledge";
 import { BackButton } from "./back-button";
+import { HostText } from "./host-text";
 import { LoadProblem } from "./load-problem";
 import { StepActions } from "./step-actions";
 import { StepHeading } from "./step-heading";
@@ -61,7 +62,12 @@ export function PreviewStep({
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const facts = useStatusFacts(site, known, actions);
   const agent = agentQuery.data;
-  const [first] = facts;
+  // What is ready says more than a website that failed: a text just written
+  // must not look lost.
+  const first =
+    (facts[0]?.state === "failed" &&
+      facts.find((fact) => fact.id === "sources" && fact.state !== "failed")) ||
+    facts[0];
   const hasAnswers = summarizeKnowledge(known.sources.data ?? []).ready > 0;
   const hasFinishedHere = useFinishedHere(known.isReading);
 
@@ -206,7 +212,7 @@ function Details({
             )
           }
         >
-          {fact.title}
+          <HostText>{fact.title}</HostText>
         </StatusRow>
       ))}
     </div>
@@ -228,7 +234,9 @@ function PhoneStatus({
         className="min-w-0 flex-1 py-0 not-last:border-b-0 [&_.wrap-anywhere]:line-clamp-2"
         actions={fact?.next}
       >
-        {fact?.title ?? t("agents.create.start.createdTitle")}
+        <HostText>
+          {fact?.title ?? t("agents.create.start.createdTitle")}
+        </HostText>
       </StatusRow>
       <Button variant="ghost" className="-me-3.5" onClick={onOpen}>
         {t("setup.try.details")}

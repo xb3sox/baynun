@@ -37,6 +37,11 @@ import {
 } from "../chat/attachments";
 import { withFlowStarters } from "../chat/flows";
 import {
+  findKeyedMessageId,
+  findStartedConversation,
+  MESSAGE_KEY_PATTERN,
+} from "../chat/message-key";
+import {
   createVisitorToken,
   evaluateBusinessHours,
   executeConversationEscalation,
@@ -44,6 +49,7 @@ import {
   requestWaitUntil,
   getEnrichedConversationMessages,
   executeVisitorMessageRetry,
+  isUniqueViolation,
   messageFeedbackInputSchema,
   publicIncomingMessageSchema,
   resolveActiveVersion,
@@ -111,6 +117,8 @@ const widgetChatStreamSchema = z
      * `X-Visitor-Message-Id`): answered by id, never stored again.
      */
     retryOfMessageId: z.string().min(1).max(128).optional(),
+    /** The browser's random name for this message; a repeat sends it again. */
+    messageKey: z.string().regex(MESSAGE_KEY_PATTERN).optional(),
     visitorId: z.string().min(1).max(128).optional(),
     channel: z.enum(["widget", "hosted"]).default("widget"),
     requestHandoff: z.boolean().optional(),
@@ -371,6 +379,57 @@ async function requireWidgetConversationAuth(input: {
   });
 
   return Object.assign(conv, { tokenExp: verified.exp });
+}
+
+/**
+ * The conversation a repeated first message already started, whose answer
+ * never reached the browser. Only for the visitor and the signed-in user it
+ * belongs to; anyone else's message starts a new one.
+ */
+async function resolveRepeatedFirstMessage(input: {
+  foundAgent: typeof agent.$inferSelect;
+  visitorId: string;
+  messageKey: string;
+  identity: WidgetIdentity;
+}): Promise<{ conversationId?: string; messageKey?: string }> {
+  const { foundAgent, visitorId, messageKey, identity } = input;
+  const started = await findStartedConversation({
+    workspaceId: foundAgent.workspaceId,
+    agentId: foundAgent.id,
+    visitorId,
+    messageKey,
+  });
+  if (!started) return { messageKey };
+  try {
+    await assertConversationIdentity({
+      workspaceId: foundAgent.workspaceId,
+      contactId: started.contactId,
+      identity,
+    });
+  } catch (error) {
+    if (error instanceof HttpException) return {};
+    throw error;
+  }
+  return { conversationId: started.id, messageKey };
+}
+
+/**
+ * A repeat that gets no answer now (409: it is being answered, or others
+ * were written since) still names its conversation, so a browser that never
+ * learnt it can read the answer there.
+ */
+function withConversationHeaders(
+  error: unknown,
+  headers: Record<string, string>,
+): unknown {
+  return error instanceof HttpException &&
+    error.status === HttpStatusCode.CONFLICT
+    ? new HttpException(error.status, {
+        code: error.code,
+        message: error.message,
+        headers: { ...error.headers, ...headers },
+      })
+    : error;
 }
 
 /** The conversation a visitor may read: its agent, origin, token and identity. */
@@ -668,7 +727,7 @@ export const widgetRouter = new Hono()
     const agentSlug = c.req.param("agentSlug") ?? "";
 
     const [match] = await db
-      .select({ found: agent })
+      .select({ found: agent, workspaceName: organization.name })
       .from(agent)
       .innerJoin(organization, eq(organization.id, agent.workspaceId))
       .where(
@@ -688,11 +747,19 @@ export const widgetRouter = new Hono()
     }
     await assertPublicAgentLive(match.found);
 
+    // The business, by the name its help center shows. A demo bot (#580) lives
+    // in Baynun's own workspace, whose name means nothing to the shop.
+    const workspaceName = isDemoWorkspace(match.found.workspaceId)
+      ? undefined
+      : match.workspaceName;
     return c.json({
-      agent: await serializePublicAgent(
-        match.found,
-        hostedLocale(match.found, c),
-      ),
+      agent: {
+        ...(await serializePublicAgent(
+          match.found,
+          hostedLocale(match.found, c),
+        )),
+        workspaceName,
+      },
     });
   })
   .get("/:agentId/config", async (c) => {
@@ -798,17 +865,37 @@ export const widgetRouter = new Hono()
       // Signed website user (#514): body, or headers for older snippets.
       const identity =
         body.identity ?? widgetIdentityFromHeaders(c.req.raw.headers);
-      if (body.conversationId) {
+      // Also set for a repeated first message that does not know it.
+      let conversationId = body.conversationId;
+      let visitorId = body.visitorId ?? "";
+      let messageKey = body.messageKey;
+      if (conversationId) {
         const conv = await requireWidgetConversationAuth({
           foundAgent: found,
-          conversationId: body.conversationId,
+          conversationId,
           visitorToken,
           identity,
         });
-        verifiedSessionKey = `visitor:${conv.visitorId}`;
+        visitorId = conv.visitorId;
+        verifiedSessionKey = `visitor:${visitorId}`;
         // The chat service checks its own internal token: hand it one only
         // after the visitor's issued token passed above.
-        visitorToken = createVisitorToken(found.id, conv.id, conv.visitorId);
+        visitorToken = createVisitorToken(found.id, conv.id, visitorId);
+      } else if (messageKey && visitorId) {
+        ({ conversationId, messageKey } = await resolveRepeatedFirstMessage({
+          foundAgent: found,
+          visitorId,
+          messageKey,
+          identity,
+        }));
+        if (conversationId) {
+          verifiedSessionKey = `visitor:${visitorId}`;
+          visitorToken = createVisitorToken(
+            found.id,
+            conversationId,
+            visitorId,
+          );
+        }
       }
 
       // A conversation verified as another user was refused above; bind this
@@ -819,11 +906,11 @@ export const widgetRouter = new Hono()
         identity,
       );
       let isIdentityLinked = false;
-      if (body.conversationId && verifiedUserId) {
+      if (conversationId && verifiedUserId) {
         const link = await linkVerifiedIdentity({
           workspaceId: found.workspaceId,
           agentId: found.id,
-          conversationId: body.conversationId,
+          conversationId,
           externalId: verifiedUserId,
         });
         if (link === "conflict") throw identityMismatch();
@@ -841,7 +928,7 @@ export const widgetRouter = new Hono()
       // retry for a save that failed) is never refused; problems store nothing.
       const check = checkPreChatSubmission(found.preChatForm, body.visitor);
       const hasErrors = Object.keys(check.errors).length > 0;
-      if (hasErrors && !body.conversationId) {
+      if (hasErrors && !conversationId) {
         return c.json(
           {
             code: "widget.prechat_invalid",
@@ -858,9 +945,10 @@ export const widgetRouter = new Hono()
       const turn = {
         foundAgent: found,
         workspaceId: found.workspaceId,
-        visitorId: body.visitorId ?? "",
+        visitorId,
         visitorToken,
         requireVisitorToken: true,
+        requestHandoff: body.requestHandoff,
         channel: body.channel,
         abortSignal: c.req.raw.signal,
         waitUntil: requestWaitUntil(c),
@@ -869,34 +957,92 @@ export const widgetRouter = new Hono()
           visitorMessageId = id;
         },
       };
-      const turnResponse =
-        body.retryOfMessageId && body.conversationId
-          ? await executeVisitorMessageRetry({
-              ...turn,
-              conversationId: body.conversationId,
-              retryOfMessageId: body.retryOfMessageId,
+      const retryStored = (input: {
+        conversationId: string;
+        visitorToken: string | undefined;
+        retryOfMessageId: string;
+      }) =>
+        executeVisitorMessageRetry({ ...turn, ...input }).catch(
+          (error: unknown) => {
+            throw messageKey && input.visitorToken
+              ? withConversationHeaders(error, {
+                  "X-Conversation-Id": input.conversationId,
+                  "X-Visitor-Token": issueVisitorToken(
+                    {
+                      workspaceId: found.workspaceId,
+                      agentId: found.id,
+                      conversationId: input.conversationId,
+                    },
+                    visitorId,
+                  ),
+                  "X-Visitor-Message-Id": input.retryOfMessageId,
+                })
+              : error;
+          },
+        );
+      const runTurn = async (): Promise<Response> => {
+        const retryOfMessageId =
+          body.retryOfMessageId ??
+          (conversationId && messageKey
+            ? await findKeyedMessageId(found.id, conversationId, messageKey)
+            : undefined);
+        if (retryOfMessageId && conversationId) {
+          return retryStored({
+            conversationId,
+            visitorToken,
+            retryOfMessageId,
+          });
+        }
+        try {
+          return await executeGroundedChatTurn({
+            ...turn,
+            messageKey,
+            conversationId,
+            attachmentIds: body.attachmentIds,
+            messages: body.messages,
+            // A new conversation is linked before its first prompt, so a
+            // returning verified user's memory is read (issue #603).
+            beforeMemoryLoad:
+              verifiedUserId && !conversationId
+                ? async (newConversationId) => {
+                    isIdentityLinked =
+                      (await linkVerifiedIdentity({
+                        workspaceId: found.workspaceId,
+                        agentId: found.id,
+                        conversationId: newConversationId,
+                        externalId: verifiedUserId,
+                      })) === "linked";
+                  }
+                : undefined,
+          });
+        } catch (error) {
+          if (!messageKey || !isUniqueViolation(error)) throw error;
+          // The same message arrived twice at once and the other one was
+          // stored first: this one gets its answer.
+          conversationId ??= (
+            await resolveRepeatedFirstMessage({
+              foundAgent: found,
+              visitorId,
+              messageKey,
+              identity,
             })
-          : await executeGroundedChatTurn({
-              ...turn,
-              requestHandoff: body.requestHandoff,
-              conversationId: body.conversationId,
-              attachmentIds: body.attachmentIds,
-              messages: body.messages,
-              // A new conversation is linked before its first prompt, so a
-              // returning verified user's memory is read (issue #603).
-              beforeMemoryLoad:
-                verifiedUserId && !body.conversationId
-                  ? async (conversationId) => {
-                      isIdentityLinked =
-                        (await linkVerifiedIdentity({
-                          workspaceId: found.workspaceId,
-                          agentId: found.id,
-                          conversationId,
-                          externalId: verifiedUserId,
-                        })) === "linked";
-                    }
-                  : undefined,
-            });
+          ).conversationId;
+          const storedId =
+            conversationId &&
+            (await findKeyedMessageId(found.id, conversationId, messageKey));
+          if (!conversationId || !storedId) throw error;
+          return retryStored({
+            conversationId,
+            visitorToken: createVisitorToken(
+              found.id,
+              conversationId,
+              visitorId,
+            ),
+            retryOfMessageId: storedId,
+          });
+        }
+      };
+      const turnResponse = await runTurn();
       // Text parts only: reasoning, tool and metadata parts stay server-side.
       const response = toPublicChatResponse(turnResponse);
 
@@ -909,7 +1055,7 @@ export const widgetRouter = new Hono()
       const turnConversationId = response.headers.get("X-Conversation-Id");
       // A new conversation exists only now; before the pre-chat save, so its
       // details fill the verified contact.
-      if (verifiedUserId && turnConversationId && !body.conversationId) {
+      if (verifiedUserId && turnConversationId && !conversationId) {
         isIdentityLinked =
           (await linkVerifiedIdentity({
             workspaceId: found.workspaceId,
@@ -925,7 +1071,7 @@ export const widgetRouter = new Hono()
           agentId: found.id,
           conversationId: turnConversationId,
           details: preChat,
-          onlyIfNoLead: !!body.conversationId,
+          onlyIfNoLead: !!conversationId,
         });
         // Clients stop sending their answers once this is set.
         if (stored) response.headers.set("X-Pre-Chat-Stored", "true");

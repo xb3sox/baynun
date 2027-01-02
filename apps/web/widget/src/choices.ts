@@ -18,34 +18,30 @@ export interface Choices {
   items: Choice[];
 }
 
-const isHttps = (value: unknown): value is string =>
-  typeof value === "string" && /^https:\/\//i.test(value);
+const httpsOf = (value: unknown): string | undefined =>
+  typeof value === "string" && /^https:\/\//i.test(value) ? value : undefined;
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
 
 /** The server's `interactive` field, malformed entries dropped. */
 export function choicesOf(value: unknown): Choices | null {
-  if (!value || typeof value !== "object") return null;
-  const { type, items } = value as { type?: unknown; items?: unknown };
+  const { type, items } = (value ?? {}) as { type?: unknown; items?: unknown };
   if ((type !== "list" && type !== "cards") || !Array.isArray(items)) {
     return null;
   }
   const kept = items.flatMap((item: unknown): Choice[] => {
-    if (!item || typeof item !== "object") return [];
-    const fields = item as Record<string, unknown>;
+    const fields = (item ?? {}) as Record<string, unknown>;
     const label = text(fields.label);
     if (typeof fields.id !== "string" || !label) return [];
-    const description = text(fields.description);
-    const price = text(fields.price);
     return [
       {
         id: fields.id,
         label,
-        ...(description ? { description } : {}),
-        ...(price ? { price } : {}),
-        ...(isHttps(fields.imageUrl) ? { imageUrl: fields.imageUrl } : {}),
-        ...(isHttps(fields.url) ? { url: fields.url } : {}),
+        description: text(fields.description),
+        price: text(fields.price),
+        imageUrl: httpsOf(fields.imageUrl),
+        url: httpsOf(fields.url),
       },
     ];
   });

@@ -3,6 +3,8 @@ export type NavBadge = "inbox";
 
 export interface Item {
   title: string;
+  /** Drawn in the menu in place of the title, to cut a long name on its own. */
+  display?: React.ReactNode;
   href: string;
   icon: React.ReactNode;
   exact?: boolean;

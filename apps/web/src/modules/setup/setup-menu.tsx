@@ -29,6 +29,7 @@ import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
 import { setLocaleCookie } from "~/modules/common/i18n/actions";
 import { PersonAvatar } from "~/modules/common/records/person-avatar";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { forgetDrafts } from "~/modules/inbox/lib/kept-draft";
 
 const ROW = "min-h-9 gap-2.5 max-md:min-h-11 pointer-coarse:min-h-11";
 
@@ -46,6 +47,7 @@ export function SetupMenu({ user }: { readonly user: SetupUser }) {
   const signOut = useMutation({
     ...auth.mutations.signOut,
     onSuccess: () => {
+      forgetDrafts();
       router.replace(pathsConfig.index);
       router.refresh();
     },

@@ -12,15 +12,9 @@ import {
   SelectValue,
 } from "#components/select";
 
-import type { Icon } from "#components/icons";
-
-export const LocaleIcon: Record<Locale, Icon> = {
-  [Locale.AR]: Icons.Globe2,
-  [Locale.EN]: Icons.UnitedKingdom,
-} as const;
-
 interface LocaleCustomizerProps {
-  readonly onChange?: (lang: Locale) => Promise<void>;
+  /** Moves the page to the language, which changes the words with it. */
+  readonly onChange: (lang: Locale) => void;
   readonly variant?: "default" | "icon";
   readonly container?: HTMLElement | null;
 }
@@ -33,25 +27,17 @@ export const LocaleCustomizer = ({
   const { i18n, t } = useTranslation("common");
   const locale = i18n.language as Locale;
 
-  const handleLocaleChange = async (locale: Locale | null) => {
-    if (!locale) return;
-    await onChange?.(locale);
-    await i18n.changeLanguage(locale);
+  const handleLocaleChange = (locale: Locale | null) => {
+    if (locale) onChange(locale);
   };
 
-  const Icon = LocaleIcon[locale];
-
   const items = config.locales.map((lang) => ({
-    label: (() => {
-      const Icon = LocaleIcon[lang];
-
-      return (
-        <span className="flex items-center gap-2">
-          <Icon className="size-4" />
-          {LocaleLabel[lang]}
-        </span>
-      );
-    })(),
+    label: (
+      <span className="flex items-center gap-2">
+        <Icons.Globe2 className="size-4" />
+        {LocaleLabel[lang]}
+      </span>
+    ),
     value: lang,
   }));
 
@@ -69,7 +55,7 @@ export const LocaleCustomizer = ({
           <SelectValue aria-label={LocaleLabel[locale]} />
         ) : (
           <SelectValue aria-label={LocaleLabel[locale]}>
-            <Icon className="size-10" />
+            <Icons.Globe2 className="size-10" />
           </SelectValue>
         )}
       </SelectTrigger>

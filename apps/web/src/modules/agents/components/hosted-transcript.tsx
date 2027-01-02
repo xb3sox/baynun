@@ -59,7 +59,7 @@ export function HostedTranscript({
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const { shownMessages, handling, isLoading, conversationId } = chat;
   // The answer's formatter loads while the visitor waits for the first word.
-  useEffect(() => void import("./chat-message"), []);
+  useEffect(() => void import("./chat-message").catch(() => undefined), []);
   const last = shownMessages.at(-1);
   const lastText = messageText(last);
 

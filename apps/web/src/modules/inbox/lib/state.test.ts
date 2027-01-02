@@ -482,12 +482,13 @@ describe("statusSentence", () => {
 });
 
 describe("handoverReasonKey", () => {
-  it("knows the agent's three reasons and hides every other value", () => {
+  it("knows the reasons we can say in words and hides every other value", () => {
     expect(handoverReasonKey("user_request")).toBe("user_request");
     expect(handoverReasonKey("frustration_detected")).toBe(
       "frustration_detected",
     );
     expect(handoverReasonKey("unsupported_query")).toBe("unsupported_query");
+    expect(handoverReasonKey("left_workspace")).toBe("left_workspace");
     expect(handoverReasonKey("chatwoot:open")).toBeNull();
     expect(handoverReasonKey(null)).toBeNull();
   });

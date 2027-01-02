@@ -483,6 +483,27 @@ describe("public widget endpoints return allowlisted fields only", () => {
     }
   }, 30_000);
 
+  it("the chat link's agent adds the business's public name, and nothing else", async () => {
+    const read = async (path: string) => {
+      const res = await appRouter.request(`${ORIGIN}/api/widget/${path}`, {
+        headers: { origin: SITE },
+      });
+      expect(res.status).toBe(200);
+      return z
+        .object({ agent: z.record(z.string(), z.unknown()) })
+        .parse(await res.json()).agent;
+    };
+    const embedded = await read(`${agentId}/config`);
+    const hosted = await read(
+      `by-workspace/fields-${RUN_ID}/fields-bot-${RUN_ID}`,
+    );
+    expect(hosted).toEqual({
+      ...embedded,
+      workspaceName: `Fields Org ${RUN_ID}`,
+    });
+    expect(embedded).not.toHaveProperty("workspaceName");
+  });
+
   it("the messages read (widget and hosted chat) has the exact key set", async () => {
     const res = await call("/messages");
     expect(res.status).toBe(200);

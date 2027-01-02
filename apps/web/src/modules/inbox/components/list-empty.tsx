@@ -53,15 +53,10 @@ export function ListEmpty({
   // The other views say what comes to them, in a new workspace too.
   if (isFirstUse && view === "open") {
     return (
-      <>
-        {/* From 1024 px the pane beside the list says it. */}
-        <div className="lg:hidden">
-          <FirstUse agentsHref={agentsHref} />
-        </div>
-        <p className="text-muted-foreground px-4 py-10 text-center text-sm max-lg:hidden">
-          {t("inbox.emptyTitle")}
-        </p>
-      </>
+      // From 1024 px the pane beside the list says it.
+      <div className="lg:hidden">
+        <FirstUse agentsHref={agentsHref} />
+      </div>
     );
   }
   return (

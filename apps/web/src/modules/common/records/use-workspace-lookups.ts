@@ -50,6 +50,8 @@ export function useAgents(
   return {
     agents,
     nameOf: (id: string) => agents.find((a) => a.id === id)?.name,
+    /** Known to have no agent that answers customers: time to set one up. */
+    needsAgent: query.isSuccess && !agents.some((a) => a.isLive !== false),
     /** True until the first answer (or failure) arrives. */
     isPending: query.isPending,
   };

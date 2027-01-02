@@ -13,7 +13,7 @@ import {
   writeSession,
 } from "./session";
 import { createSseParser } from "./sse";
-import { findAnswer, storedRetry } from "./turn";
+import { findAnswer, isFollowed } from "./turn";
 
 import type { KeyValueStore } from "./session";
 import type { StreamEvent } from "./sse";
@@ -319,19 +319,14 @@ describe("turn recovery", () => {
     expect(findAnswer(twoTabs(), "r1")).toBeUndefined();
   });
 
-  it("retries a stored turn by id, shown by its stored copy (#180)", () => {
-    const retry = storedRetry(twoTabs(), "a2", true);
-    expect(retry.id).toBe("a2");
-    expect(retry.copy?.id).toBe("a2");
-    // Not read back yet: still retried by id; the local copy stays.
-    expect(storedRetry(twoTabs(), "x9", true)).toEqual({ id: "x9" });
-  });
-
-  it("sends the turn afresh when it was never stored or the session is gone", () => {
-    expect(storedRetry(twoTabs(), undefined, true)).toEqual({});
-    expect(storedRetry(twoTabs(), "a2", false)).toEqual({});
-    // Only a visitor turn stands for the retried turn on screen.
-    expect(storedRetry(twoTabs(), "r1", true).copy).toBeUndefined();
+  it("keeps a turn to retry until the business stored something after it", () => {
+    const waiting = { role: "user" as const };
+    const stored = { id: "a2", role: "user" as const };
+    expect(isFollowed([...twoTabs(), waiting], waiting)).toBe(false);
+    // Stored, its answer lost: it can still be asked for.
+    expect(isFollowed([stored, waiting], stored)).toBe(false);
+    const answer = { id: "ra", role: "assistant" as const, replyTo: "a2" };
+    expect(isFollowed([stored, answer, waiting], stored)).toBe(true);
   });
 });
 

@@ -6,7 +6,7 @@ import { siteDomain } from "../lib/deploy";
 import { agentDomainsKey, fetchAgentDomains } from "../lib/domains-api";
 import { fetchSources, sourcesKey } from "../lib/knowledge-api";
 
-const agentDomainsQuery = (orgId: string, agentId: string) => ({
+export const agentDomainsQuery = (orgId: string, agentId: string) => ({
   queryKey: agentDomainsKey(orgId, agentId),
   enabled: !!orgId && !!agentId,
   queryFn: () => fetchAgentDomains(orgId, agentId),

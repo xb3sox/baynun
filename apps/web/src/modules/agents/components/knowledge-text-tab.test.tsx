@@ -26,9 +26,8 @@ vi.mock("../hooks/use-api-error-text", () => ({
 vi.mock("../hooks/use-reason-text", () => ({
   useReasonText: () => (reason: string) => reason,
 }));
-vi.mock("@workspace/ui-web/toast", () => ({
-  toast: { add: vi.fn<() => void>() },
-}));
+const { addToast } = vi.hoisted(() => ({ addToast: vi.fn<() => void>() }));
+vi.mock("@workspace/ui-web/toast", () => ({ toast: { add: addToast } }));
 
 const FIRST_RUN = {
   name: "About us 2",
@@ -64,6 +63,7 @@ describe("KnowledgeTextTab", () => {
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     onAdded.mockReset();
+    addToast.mockReset();
     answer = () => Response.json({ sourceId: "src_1", jobId: "job_1" });
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (input) =>
@@ -187,6 +187,15 @@ describe("KnowledgeTextTab", () => {
     await act(async () => send());
     await until(() => expect(onAdded).toHaveBeenCalledOnce());
     expect(sent()).toHaveLength(2);
+  });
+
+  // It would lie over the next step's Send button, which says it too.
+  it("shows no message over the page after somebody's first text", async () => {
+    await render(FIRST_RUN);
+    await write(TEXT);
+    await act(async () => send());
+    await until(() => expect(onAdded).toHaveBeenCalledOnce());
+    expect(addToast).not.toHaveBeenCalled();
   });
 
   it("still asks for a title everywhere else", async () => {

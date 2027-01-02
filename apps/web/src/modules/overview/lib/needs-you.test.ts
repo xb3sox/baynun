@@ -37,6 +37,7 @@ const waiting = (count: number, shown = count): Attention["waiting"] => ({
     title: "Late order",
     contactName: `Customer ${i}`,
     lastMessageAt: NOW,
+    lastCustomerMessage: "Where is it?",
   })),
 });
 const failed = (
@@ -100,6 +101,7 @@ describe("needsYouGroups", () => {
             title: null,
             contactName: "Huda",
             lastMessageAt: hoursAgo(hours),
+            lastCustomerMessage: null,
           })),
         },
       },
@@ -112,6 +114,19 @@ describe("needsYouGroups", () => {
       ["h168", true],
       ["h24", false],
       ["h14", false],
+    ]);
+  });
+
+  it("names a guest as the inbox does, with their own words", () => {
+    const [row] = waiting(1).items;
+    const guest = { ...row!, title: null, contactName: null };
+    const labels = (item: typeof guest) =>
+      only({ waiting: { count: 1, items: [item] } }).items.map(
+        ({ label, meta }) => [label, meta],
+      );
+    expect(labels(guest)).toEqual([["inbox.guest", "Where is it?"]]);
+    expect(labels({ ...guest, lastCustomerMessage: null })).toEqual([
+      ["inbox.guest", null],
     ]);
   });
 

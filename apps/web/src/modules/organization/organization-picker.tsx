@@ -102,12 +102,16 @@ const sameName = (name: string) =>
   normalizeSearchText(name).replace(/[^\p{L}\p{N}]/gu, "");
 
 /** Beside the page title: a second business is rare, so it is one button. */
-export const CreateWorkspaceButton = () => {
+export const CreateWorkspaceButton = ({
+  variant,
+}: {
+  readonly variant?: "outline";
+}) => {
   const { t } = useTranslation("organization");
   return (
     <CreateOrganizationModal
       render={
-        <Button type="button">
+        <Button type="button" variant={variant}>
           <Icons.Plus aria-hidden />
           {t("create.cta")}
         </Button>

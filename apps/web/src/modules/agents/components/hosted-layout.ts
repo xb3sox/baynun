@@ -22,4 +22,6 @@ export const PILL_EDGE = "dark:border-input/55";
 
 /** The window's height, or the frame's when another page shows the chat. */
 export const chatHeight = (isEmbedded: boolean) =>
-  isEmbedded ? "h-full min-h-0" : "h-dvh min-h-[22rem]";
+  isEmbedded
+    ? "h-full min-h-0"
+    : "h-[calc(100dvh-var(--offline-height,0px))] min-h-[22rem]";

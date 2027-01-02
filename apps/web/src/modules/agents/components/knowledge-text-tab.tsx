@@ -79,7 +79,8 @@ export function KnowledgeTextTab({
     // Said in place, so the shared error message stays out.
     onError: () => undefined,
     onSuccess: async () => {
-      addedToast(t("agents.sources.text.added"));
+      // The next step says it, and the message would cover its Send button.
+      if (!firstRun) addedToast(t("agents.sources.text.added"));
       setName("");
       setContent("");
       await queryClient.invalidateQueries({

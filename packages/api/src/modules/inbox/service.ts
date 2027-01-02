@@ -226,10 +226,13 @@ function decodeConversationCursor(raw: string): ConversationCursor {
 // Conversation list / detail
 // ---------------------------------------------------------------------------
 
-const lastVisibleMessage = (column: string) =>
+const lastVisibleMessage = (
+  column: string,
+  senderTypes: readonly string[] = VISITOR_VISIBLE_SENDER_TYPES,
+) =>
   sql.raw(`(select m.${column} from message m
     where m.conversation_id = "conversation"."id"
-      and m.sender_type in (${VISITOR_VISIBLE_SENDER_TYPES.map((t) => `'${t}'`).join(", ")})
+      and m.sender_type in (${senderTypes.map((t) => `'${t}'`).join(", ")})
     order by m.created_at desc, m.id desc limit 1)`);
 
 /**
@@ -297,6 +300,10 @@ const conversationSummarySelect = {
   lastMessageSenderType: sql<
     (typeof VISITOR_VISIBLE_SENDER_TYPES)[number] | null
   >`${lastVisibleMessage("sender_type")}`,
+  /** The customer's own last words, which tell one guest from another. */
+  lastCustomerMessage: sql<
+    string | null
+  >`${lastVisibleMessage("content", ["visitor"])}`,
 };
 
 function summaryQuery(workspaceId: string) {

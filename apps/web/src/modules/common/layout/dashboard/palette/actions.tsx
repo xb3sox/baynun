@@ -104,11 +104,7 @@ export function usePaletteActions({
           `language-${locale}`,
           t("shell.palette.languageTo", { language: LocaleLabel[locale] }),
           <Icons.Globe2 />,
-          {
-            run: () => {
-              void switchLocale(locale).then(() => i18n.changeLanguage(locale));
-            },
-          },
+          { run: () => switchLocale(locale) },
         ),
       ),
   ];

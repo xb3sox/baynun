@@ -6,6 +6,7 @@ import { Icons } from "@workspace/ui-web/icons";
 import { appConfig } from "~/config/app";
 
 import { STRINGS } from "../../../widget/src/i18n";
+import { DEFAULT_BRAND } from "../agents/lib/hosted-page";
 import { nameFromHost } from "./business-name";
 
 import type { AgentLanguage } from "../agents/lib/create-flow";
@@ -59,7 +60,10 @@ function AgentPreview({
     <div
       aria-hidden
       data-testid="setup-agent-preview"
-      className="bg-card sticky top-6 hidden h-[clamp(26rem,calc(100svh-13rem),36rem)] flex-col overflow-hidden rounded-xl border select-none lg:flex"
+      className={cn(
+        "bg-card sticky top-6 hidden h-[clamp(26rem,calc(100svh-13rem),36rem)] flex-col overflow-hidden rounded-xl border select-none lg:flex",
+        DEFAULT_BRAND,
+      )}
     >
       <div className="flex h-12 shrink-0 items-center justify-center border-b px-4">
         <p

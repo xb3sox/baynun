@@ -13,6 +13,13 @@ function isAgentStatus(status: string): status is (typeof STATUSES)[number] {
   return (STATUSES as readonly string[]).includes(status);
 }
 
+const BADGES = {
+  draft: "secondary",
+  active: "success",
+  paused: "warning",
+  archived: "secondary",
+} as const;
+
 const TONES: Record<(typeof STATUSES)[number], StatusDotTone> = {
   draft: "neutral",
   active: "success",
@@ -25,7 +32,7 @@ export function AgentStatus({ status }: { status: string }) {
   const { t } = useTranslation("dashboard");
 
   return (
-    <Badge variant={status === "active" ? "success" : "secondary"}>
+    <Badge variant={isAgentStatus(status) ? BADGES[status] : "secondary"}>
       <span aria-hidden className="size-1.5 rounded-full bg-current" />
       {isAgentStatus(status) ? t(`agents.agentStatus.${status}`) : status}
     </Badge>

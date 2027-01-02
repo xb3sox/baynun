@@ -197,6 +197,7 @@ function Channels({
     case "website":
       return (
         <WebsitePage
+          organizationId={organizationId}
           organizationSlug={organizationSlug}
           agents={agents}
           agentsReady={!agentsPending}

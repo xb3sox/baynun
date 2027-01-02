@@ -14,7 +14,13 @@ import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
 import { Bone } from "~/modules/common/states/skeletons";
 import { LEADS_HEADER_CLASS } from "~/modules/leads/components/leads-skeleton";
 
-import { LIST_CLASS, PHONE_LINES, ROW_CLASS } from "./appointments-layout";
+import {
+  ACTIONS_CLASS,
+  LIST_CLASS,
+  NARROW_LINES,
+  ROW_CLASS,
+  WIDE_ONLY,
+} from "./appointments-layout";
 
 /** The title and the one Filter button share the first line. */
 export const HEADER_LINE = "grid *:[grid-area:1/1]";
@@ -61,7 +67,7 @@ export function AppointmentsListSkeleton() {
           >
             {Array.from({ length: rows }, (_, row) => (
               <RecordRow key={row} className={ROW_CLASS}>
-                <RecordCell>
+                <RecordCell className={WIDE_ONLY}>
                   <Bone className="h-3 w-32 rounded-full" />
                 </RecordCell>
                 <div className="flex h-lh items-center">
@@ -75,14 +81,14 @@ export function AppointmentsListSkeleton() {
                 <RecordCell className="@max-4xl:hidden">
                   <Bone className="h-3 w-24 rounded-full" />
                 </RecordCell>
-                <RecordCell>
+                <RecordCell className={WIDE_ONLY}>
                   <Bone className="h-3 w-20 rounded-full" />
                 </RecordCell>
-                <RecordActions>
+                <RecordActions className={ACTIONS_CLASS}>
                   <Bone className="h-11 w-20 rounded-md md:h-8" />
                   <span className="size-11 md:size-8" />
                 </RecordActions>
-                <div className={PHONE_LINES}>
+                <div className={NARROW_LINES}>
                   <div className="flex h-lh items-center">
                     <Bone className="h-3 w-48 rounded-full" />
                   </div>

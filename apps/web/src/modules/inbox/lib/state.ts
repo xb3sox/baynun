@@ -151,11 +151,12 @@ const HANDOVER_REASONS = [
   "frustration_detected",
   "unsupported_query",
   "agent_not_live",
+  "left_workspace",
 ] as const;
 export type HandoverReason = (typeof HANDOVER_REASONS)[number];
 
 /**
- * Why the agent asked for a person, when the stored reason is one we can say
+ * Why the chat is with a person, when the stored reason is one we can say
  * in words. Anything else (`chatwoot:open`) is null and never shown.
  */
 export function handoverReasonKey(

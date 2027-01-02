@@ -64,6 +64,7 @@ const conversation = (lastMessageUnanswered: boolean): ConversationDetail => ({
   mergedIntoId: null,
   customStatus: null,
   lastMessage: { content: "How much?", senderType: "visitor" },
+  lastCustomerMessage: "How much?",
   labels: [],
   sla: null,
   leadId: null,

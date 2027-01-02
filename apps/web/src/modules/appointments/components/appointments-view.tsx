@@ -80,7 +80,7 @@ function Appointments({
   const queryClient = useQueryClient();
   const selection = useSelectedParam("appointment");
   const list = useAppointmentList();
-  const { agents, nameOf: agentName } = useAgents(organizationId);
+  const { agents, needsAgent, nameOf: agentName } = useAgents(organizationId);
   const query = useInfiniteQuery({
     ...appointments.queries.list(organizationId, list.params),
     placeholderData: keepPreviousData,
@@ -148,7 +148,9 @@ function Appointments({
           title={t("appointments.emptyTitle")}
           description={t("appointments.emptyDescription")}
         >
-          <SetUpAgentLink organizationSlug={organizationSlug} />
+          {needsAgent ? (
+            <SetUpAgentLink organizationSlug={organizationSlug} />
+          ) : null}
         </EmptyState>
       ) : query.isPending ? (
         <AppointmentsListSkeleton />

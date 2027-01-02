@@ -121,6 +121,8 @@ export async function saveTypedContactDetails(input: {
         )
         .limit(1);
       if (conv?.status !== "waiting" || conv.channel === "playground") return;
+      // An email can carry the business's own details, quoted or in a signature.
+      if (conv.channel === "email") return;
       const [saved] = await tx
         .select({ email: lead.email, phone: lead.phone })
         .from(lead)

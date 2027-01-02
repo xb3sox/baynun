@@ -101,6 +101,8 @@ export function HomeNumbers({
     };
   };
   const { used, limit } = aiReplyQuota;
+  const creditsLabel = t("home.numbers.creditsUsed");
+  const lastWord = creditsLabel.lastIndexOf(" ") + 1;
   const share = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
   return (
     <section aria-labelledby="home-numbers-title">
@@ -122,7 +124,11 @@ export function HomeNumbers({
           className={STAT}
           label={
             <>
-              {t("home.numbers.creditsUsed")} <CreditsNote t={t} />
+              {creditsLabel.slice(0, lastWord)}
+              {/* The note never stands alone on a line. */}
+              <span className="whitespace-nowrap">
+                {creditsLabel.slice(lastWord)} <CreditsNote t={t} />
+              </span>
             </>
           }
           value={
@@ -146,9 +152,10 @@ export function HomeNumbers({
               {limit > 0 ? (
                 <Progress
                   value={share}
-                  aria-label={t("home.numbers.creditsUsed")}
+                  aria-label={creditsLabel}
                   className={cn(
-                    "w-32 min-w-0 max-md:hidden",
+                    // A tablet has room for the words only.
+                    "w-32 min-w-0 max-lg:hidden",
                     share >= 90 &&
                       "[&_[data-slot=progress-indicator]]:bg-warning",
                   )}

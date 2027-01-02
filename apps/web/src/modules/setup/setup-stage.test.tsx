@@ -49,6 +49,12 @@ describe("the picture beside the set-up questions", () => {
     expect(html).toContain("Where are you located?");
   });
 
+  it("has the colour customers get until the business picks one", () => {
+    expect(show({ address: "rose-corner.sa" })).toContain(
+      "[--primary:#2b2788]",
+    );
+  });
+
   it("says nothing to a screen reader, and offers nothing to press", () => {
     const html = show({ address: "rose-corner.sa" });
     expect(html).toContain('aria-hidden="true"');

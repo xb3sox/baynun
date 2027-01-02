@@ -10,9 +10,6 @@ export interface SourceRef {
 /** Only `/help/<workspace>/<item>`: never another path, host or scheme. */
 const ARTICLE_PATH = /^\/help\/[^/?#\\]+\/[^/?#\\]+$/;
 
-const field = (item: object, key: string): unknown =>
-  key in item ? Reflect.get(item, key) : undefined;
-
 /**
  * The cited sources of a stored reply, once per name, linked to their help
  * center page (in the widget's language) when the server gives one.
@@ -21,10 +18,13 @@ export function sourceRefs(raw: unknown, articleBase: string): SourceRef[] {
   if (!Array.isArray(raw)) return [];
   const byName = new Map<string, SourceRef>();
   for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const name = field(item, "sourceName");
+    const source = item as {
+      sourceName?: unknown;
+      articlePath?: unknown;
+    } | null;
+    const name = source?.sourceName;
     if (typeof name !== "string" || !name) continue;
-    const path = field(item, "articlePath");
+    const path = source?.articlePath;
     const url =
       typeof path === "string" && ARTICLE_PATH.test(path)
         ? `${articleBase}${path}`

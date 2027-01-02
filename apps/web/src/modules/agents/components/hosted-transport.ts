@@ -1,6 +1,7 @@
 import { DefaultChatTransport } from "ai";
 import * as z from "zod";
 
+import { isMessageKey } from "../lib/hosted-chat";
 import { preChatRefusalFromResponse } from "../lib/pre-chat";
 import { isSessionRefused } from "./hosted-conversation";
 
@@ -68,14 +69,18 @@ export function createHostedTransport({
         const parsedBody = z
           .record(z.string(), z.unknown())
           .parse(JSON.parse(init.body));
+        // The server keeps the conversation history; send only the new turn.
+        const turn = z
+          .array(z.looseObject({ id: z.unknown() }))
+          .parse(parsedBody.messages)
+          .slice(-1);
         nextInit = {
           ...nextInit,
           body: JSON.stringify({
             ...parsedBody,
-            // The server keeps the conversation history; send only the new turn.
-            messages: Array.isArray(parsedBody.messages)
-              ? parsedBody.messages.slice(-1)
-              : parsedBody.messages,
+            messages: turn,
+            // The same each time this message is sent: it is stored once.
+            messageKey: turn.map((m) => m.id).find(isMessageKey),
             conversationId: currentConvId ?? undefined,
             // A turn stored before its stream broke is not stored again.
             retryOfMessageId: retryTarget.forRequest(

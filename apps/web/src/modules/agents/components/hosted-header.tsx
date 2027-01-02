@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 
-import { BRAND_EDGE } from "../lib/hosted-page";
+import { BRAND_EDGE, businessName } from "../lib/hosted-page";
 import { COLUMN } from "./hosted-layout";
 
 import type { HostedAgentPublic as HostedAgent } from "../lib/hosted-page";
@@ -41,20 +41,28 @@ export function HostedHeader({
   // The conversation it asked about is gone, so the question is too.
   if (isAsking && !conversationId) setIsAsking(false);
   // On a phone a long name needs the room more than the button's second word.
+  const business = businessName(agent);
   const isTight = agent.name.length > PHONE_NAME_CHARS;
 
   return (
     <header className="shrink-0 border-be">
       <div className={cn(COLUMN, "flex h-14 items-center gap-3")}>
         <HostedLogo src={agent.branding?.avatarUrl} />
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Name dir="auto" className="truncate text-base font-semibold">
-            {agent.name}
-          </Name>
-          {/* AI disclosure is mandatory (BRAND §7.1.7). */}
-          <span className="bg-secondary text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-medium">
-            {t(isWithTeam ? "agents.hostedTeamChip" : "agents.hostedAiChip")}
-          </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <Name dir="auto" className="truncate text-base font-semibold">
+              {agent.name}
+            </Name>
+            {/* AI disclosure is mandatory (BRAND §7.1.7). */}
+            <span className="bg-secondary text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-medium">
+              {t(isWithTeam ? "agents.hostedTeamChip" : "agents.hostedAiChip")}
+            </span>
+          </div>
+          {business ? (
+            <p className="text-muted-foreground truncate text-xs">
+              <bdi>{business}</bdi>
+            </p>
+          ) : null}
         </div>
         {conversationId && !isAsking ? (
           <Button
