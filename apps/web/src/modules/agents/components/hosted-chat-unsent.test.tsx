@@ -296,12 +296,10 @@ describe("a message that did not reach the business", () => {
     network = "answer-lost";
     await write(QUESTION);
     network = "up";
-    const { promise, resolve } = Promise.withResolvers<void>();
-    gate = promise;
+    gate = new Promise((resolve) => setTimeout(resolve, 500));
     await write("And to Riyadh?");
     await type("And to Riyadh? And Abha?");
-    resolve();
-    await settle();
+    await settle(500);
 
     expect(sent.map((turn) => turn.text)).toEqual([QUESTION, "And to Riyadh?"]);
     expect(host.querySelector("textarea")?.value).toBe(
