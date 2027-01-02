@@ -49,7 +49,9 @@ export function HostedRating({
       }
       if (res.status === 409) {
         // Reopened meanwhile: the fresh read hides the prompt.
-        const hydrated = await chat.fetchHistory(conversationId, token);
+        const hydrated = await chat
+          .fetchHistory(conversationId, token)
+          .catch(() => []);
         // Never over a turn in flight: its local copy is not stored yet.
         if (chat.isChatIdle()) chat.showHistory(conversationId, hydrated);
         return;

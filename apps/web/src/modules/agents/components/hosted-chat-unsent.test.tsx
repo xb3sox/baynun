@@ -30,6 +30,7 @@ let stored: Stored[] = [];
 let sent: Sent[] = [];
 /** How the next messages end; reads work whenever the network does. */
 let network: "up" | "down" | "answer-lost" | "busy" = "up";
+let isHistoryBusy = false;
 /** Holds reads back until it resolves. */
 let gate: Promise<void> | undefined;
 let host: HTMLElement;
@@ -45,6 +46,7 @@ const api = async (url: string, init?: { body?: string }) => {
   if (network === "down") throw new TypeError("Failed to fetch");
   if (!url.includes("/chat/stream")) {
     await gate;
+    if (isHistoryBusy) return new Response("{}", { status: 503 });
     return Response.json({ status: "active", messages: stored });
   }
   const body = JSON.parse(init?.body ?? "{}") as {
@@ -132,6 +134,7 @@ const tryAgain = async () => {
 describe("a message that did not reach the business", () => {
   beforeEach(async () => {
     gate = undefined;
+    isHistoryBusy = false;
     vi.useFakeTimers();
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     Object.defineProperty(window, "localStorage", {
@@ -305,6 +308,17 @@ describe("a message that did not reach the business", () => {
     expect(host.querySelector("textarea")?.value).toBe(
       "And to Riyadh? And Abha?",
     );
+  });
+
+  it("waits while the business cannot say whether it arrived", async () => {
+    network = "answer-lost";
+    await write(QUESTION);
+    isHistoryBusy = true;
+    await reconnect();
+    await write("And to Riyadh?");
+
+    expect(sent.map((turn) => turn.text)).toEqual([QUESTION]);
+    expect(host.querySelector("textarea")?.value).toBe("And to Riyadh?");
   });
 
   it("leaves the next message in the box while there is no connection", async () => {
