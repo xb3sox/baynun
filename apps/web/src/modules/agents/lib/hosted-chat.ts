@@ -244,14 +244,14 @@ export function createRetryTarget() {
     isUnsent: () => isUnsent,
     /** Before a request: the stored id this request retries, if any. */
     forRequest: (trigger: unknown, conversationId: string | null) => {
-      isUnsent = true;
-      if (trigger !== "regenerate-message") {
-        stored = null;
-        return undefined;
-      }
-      return stored && stored.conversationId === conversationId
-        ? stored.messageId
-        : undefined;
+      if (trigger !== "regenerate-message") stored = null;
+      const messageId =
+        stored?.conversationId === conversationId
+          ? stored?.messageId
+          : undefined;
+      // A turn the server stored stays stored, however its retry ends.
+      isUnsent = !messageId;
+      return messageId;
     },
     /** After a response: the turn the server stored, if it named one. */
     record: (conversationId: string | null, messageId: string | null) => {

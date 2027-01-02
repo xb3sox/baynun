@@ -212,6 +212,22 @@ describe("a message that did not reach the business", () => {
     expect(timesShown(QUESTION)).toBe(1);
   });
 
+  it("stays one message when asking for its lost answer fails too", async () => {
+    network = "answer-lost";
+    await write(QUESTION);
+    network = "up";
+    await settle(POLL_MS);
+    network = "busy";
+    await tryAgain();
+    stored.push({ id: "late", senderType: "agent", content: "Yes, we do" });
+    await settle(POLL_MS);
+
+    expect(timesShown(QUESTION)).toBe(1);
+    network = "up";
+    await write("Thanks");
+    expect(sent.at(-1)).toEqual({ text: "Thanks", retryOf: undefined });
+  });
+
   it("shows the answer that came while the connection was down", async () => {
     network = "answer-lost";
     await write(QUESTION);
