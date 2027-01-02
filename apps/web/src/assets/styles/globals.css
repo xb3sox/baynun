@@ -406,6 +406,8 @@ html:has([data-testid="consent-banner-root"][data-variant="floating"])
 @media (width >= 62.5rem) {
   html:root[data-theme]:has([data-home]) {
     --consent-banner-max-width: 22rem;
+    /* Narrower, so taller: 270px in English. */
+    --consent-page-reserve: 18rem;
   }
 }
 
@@ -418,11 +420,13 @@ html:has([data-testid="consent-banner-root"][data-variant="floating"])
 }
 
 /* Every other public page keeps the card at the bottom of the window. Focus
-   scrolls clear of it, and the last links have room to (WCAG 2.4.11). */
+   scrolls clear of it, and the last links have room to (WCAG 2.4.11). The
+   start is written out: left at `auto`, Linux WebKit moves the page by 15% of
+   the window as a button is pressed, and the press misses it. */
 html:has([data-testid="consent-banner-root"][data-variant="floating"]):not(
     :has([data-consent-placement])
   ) {
-  scroll-padding-block-end: var(--consent-page-reserve);
+  scroll-padding-block: 0 var(--consent-page-reserve);
 
   body {
     padding-block-end: var(--consent-page-reserve);

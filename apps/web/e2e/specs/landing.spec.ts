@@ -266,6 +266,23 @@ for (const {
       await expect(page.getByTestId("waitlist-success")).toHaveCount(0);
     });
 
+    test("the consent card leaves room for what the keyboard reaches", async ({
+      page,
+    }) => {
+      const card = page.getByTestId("consent-banner-card");
+      for (const width of [320, 800, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(card).toBeVisible();
+        const box = await card.boundingBox();
+        const reserve = await page.evaluate(() =>
+          Number.parseFloat(
+            getComputedStyle(document.documentElement).scrollPaddingBottom,
+          ),
+        );
+        expect(800 - (box?.y ?? 0), `${width}px`).toBeLessThanOrEqual(reserve);
+      }
+    });
+
     test("a request that fails says so and keeps the answers", async ({
       page,
     }) => {

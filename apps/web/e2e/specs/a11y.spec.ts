@@ -31,6 +31,13 @@ for (const { locale, dir } of MATRIX_LOCALES) {
       test.describe(`${locale} ${theme} ${viewport.name}px`, () => {
         test.use({
           viewport: { width: viewport.width, height: viewport.height },
+          // WebKit stops refreshing a fade once it is off screen, so axe read
+          // the text at 77% of its colour. It is whole when scrolled to.
+          contextOptions: async ({ browserName }, use) => {
+            await use(
+              browserName === "webkit" ? { reducedMotion: "reduce" } : {},
+            );
+          },
         });
 
         test("public routes fit the viewport", async ({ page }, testInfo) => {

@@ -233,6 +233,7 @@ for (const primaryColor of ["#facc15", "#777777"]) {
     const bubble = page.locator(".msg.user .b");
     await expect(bubble).toBeVisible();
     expect(await contrastOf(bubble)).toBeGreaterThanOrEqual(4.5);
-    expect(await violations(page)).toEqual([]);
+    // Polled: a message fades in, and is pale until it has.
+    await expect.poll(() => violations(page)).toEqual([]);
   });
 }
