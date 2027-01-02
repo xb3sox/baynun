@@ -1,5 +1,7 @@
 import * as z from "zod";
 
+import { newCallId } from "../../../../widget/src/voice";
+
 import type { UIMessage } from "ai";
 
 // Must match PUBLIC_MESSAGE_MAX_CHARS in packages/api chat/service.ts.
@@ -15,6 +17,17 @@ const messageSourceSchema = z.object({
 });
 
 export type CitationSource = z.infer<typeof messageSourceSchema>;
+
+/**
+ * An answer without its `[1]` markers: the buttons under it name the sources
+ * and have no numbers. Code and links stay as written, and a marker that is
+ * still being written never shows.
+ */
+export const withoutCitations = (text: string): string =>
+  text.replace(
+    /(`[^`]*(?:`|$))|[^\S\n]*\[\d{1,3}(?:\](?!\()|$)/g,
+    (_, code: string | undefined) => code ?? "",
+  );
 
 /**
  * The accessible name of a source pill. The pill draws only the name, so the
@@ -79,6 +92,8 @@ export const conversationMessagesSchema = z.object({
       id: z.string(),
       senderType: z.enum(["visitor", "agent", "human"]),
       content: z.string(),
+      /** The start of the key a visitor message was sent with. */
+      messageKey: z.string().optional().catch(undefined),
       sources: z.array(messageSourceSchema).optional(),
       // A reply's buttons; an unreadable list hides them, not the history.
       buttons: z.array(quickReplySchema).optional().catch(undefined),
@@ -144,6 +159,7 @@ export function toHostedHistory(body: unknown): HostedHistory | null {
       id: m.id,
       role: m.senderType === "visitor" ? "user" : "assistant",
       parts: [{ type: "text", text: m.content }],
+      ...(m.messageKey ? { metadata: { messageKey: m.messageKey } } : {}),
     };
   });
   const last = parsed.data.messages.at(-1);
@@ -178,6 +194,26 @@ export const messageText = (message: UIMessage | undefined) =>
     .map((part) => (part.type === "text" ? part.text : ""))
     .join("");
 
+const MESSAGE_KEY = /^[0-9a-f]{32}$/;
+
+/**
+ * The id of a message written here. It goes along each time the message is
+ * sent, so the server stores it once; ids from the server look different.
+ */
+export const newMessageKey = () =>
+  newCallId((bytes) => globalThis.crypto.getRandomValues(bytes));
+
+export const isMessageKey = (id: unknown): id is string =>
+  typeof id === "string" && MESSAGE_KEY.test(id);
+
+const storedKeySchema = z.object({ messageKey: z.string().min(1) });
+
+/** Whether a stored message is the one that was sent with this key. */
+export const isStoredAs = (stored: UIMessage, key: string): boolean => {
+  const parsed = storedKeySchema.safeParse(stored.metadata);
+  return parsed.success && key.startsWith(parsed.data.messageKey);
+};
+
 /** Same messages in the same order: a poll can keep the current list. */
 export function sameMessageIds(a: UIMessage[], b: UIMessage[]): boolean {
   return a.length === b.length && a.every((m, i) => m.id === b[i]?.id);
@@ -199,7 +235,8 @@ export function withUnsentMessage(
     (m) =>
       m.role === "user" &&
       !known.has(m.id) &&
-      messageText(m) === messageText(unsent),
+      (isStoredAs(m, unsent.id) ||
+        (!m.metadata && messageText(m) === messageText(unsent))),
   );
   return copy
     ? { messages: history, storedId: copy.id }

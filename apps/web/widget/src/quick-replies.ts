@@ -11,8 +11,7 @@ export interface QuickReply {
 export function quickRepliesOf(value: unknown): QuickReply[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item: unknown) => {
-    if (!item || typeof item !== "object") return [];
-    const { id, label } = item as { id?: unknown; label?: unknown };
+    const { id, label } = (item ?? {}) as { id?: unknown; label?: unknown };
     return typeof id === "string" && typeof label === "string" && label.trim()
       ? [{ id, label: label.trim() }]
       : [];

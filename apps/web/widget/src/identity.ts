@@ -29,16 +29,11 @@ export function identityHeaders(
 
 export async function isIdentityMismatch(res: Response): Promise<boolean> {
   if (res.status !== 409) return false;
-  const body: unknown = await res
+  const body = (await res
     .clone()
     .json()
-    .catch(() => null);
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    "code" in body &&
-    body.code === "widget.identity_mismatch"
-  );
+    .catch(() => null)) as { code?: unknown } | null;
+  return body?.code === "widget.identity_mismatch";
 }
 
 /**

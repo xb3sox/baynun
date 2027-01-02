@@ -11,6 +11,6 @@ export default async function Image({
   params: Promise<{ locale: string; slug: string; agentSlug: string }>;
 }) {
   const { locale, slug, agentSlug } = await params;
-  const agent = await getHostedAgent(slug, agentSlug);
+  const agent = await getHostedAgent(slug, agentSlug, locale);
   return renderHostedAgentOgImage(locale, agent?.name);
 }

@@ -26,15 +26,8 @@ export function createSseParser(onEvent: (event: StreamEvent) => void) {
       }
       if (!data) continue;
       try {
-        const event: unknown = JSON.parse(data);
-        if (
-          event !== null &&
-          typeof event === "object" &&
-          "type" in event &&
-          typeof event.type === "string"
-        ) {
-          onEvent(event as StreamEvent);
-        }
+        const event = JSON.parse(data) as StreamEvent | null;
+        if (typeof event?.type === "string") onEvent(event);
       } catch {
         // Not JSON: ignore.
       }

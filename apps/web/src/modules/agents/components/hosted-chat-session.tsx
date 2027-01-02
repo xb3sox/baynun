@@ -11,7 +11,7 @@ import { Icons } from "@workspace/ui-web/icons";
 import { pathsConfig } from "~/config/paths";
 
 import { MAX_MESSAGE_CHARS, messageText } from "../lib/hosted-chat";
-import { readBrandTheme } from "../lib/hosted-page";
+import { DEFAULT_BRAND, readBrandTheme } from "../lib/hosted-page";
 import { ChatReplyAnnouncer, lastReply } from "./chat-reply-announcer";
 import { useHostedChat } from "./hosted-chat-state";
 import { HostedComposer } from "./hosted-composer";
@@ -23,6 +23,7 @@ import { HostedPersonPanel } from "./hosted-person-panel";
 import { useHostedPersonRequest } from "./hosted-person-request";
 import { HostedPreChatForm } from "./hosted-pre-chat-form";
 import { HostedTranscript } from "./hosted-transcript";
+import { useUnsentDraft } from "./hosted-unsent-draft";
 
 import type { HostedAgentPublic as HostedAgent } from "../lib/hosted-page";
 
@@ -47,6 +48,12 @@ export function HostedChatSession({
   const [isPersonOpen, setIsPersonOpen] = useState(false);
 
   const chat = useHostedChat({ agent, onStartOver });
+  const changeDraft = useUnsentDraft({
+    session: chat.session,
+    messages: chat.messages,
+    isHistoryPending: chat.isHistoryPending,
+    setDraft,
+  });
   const request = useHostedPersonRequest({
     agentId: agent.id,
     chat,
@@ -95,6 +102,7 @@ export function HostedChatSession({
     !chat.isCountryBlocked &&
     handling === "ai";
   const isPersonPanel = canAskPerson && isPersonOpen;
+  const brand = readBrandTheme(agent.branding?.primaryColor);
   const showPoweredBy = agent.branding?.showPoweredBy !== false;
 
   // The business's own words. As a reply in the thread they are said already.
@@ -114,10 +122,11 @@ export function HostedChatSession({
     <div
       className={cn(
         "bg-card flex w-full flex-col",
+        !brand && DEFAULT_BRAND,
         // The form is taller than a phone: the page scrolls, not the chat.
         needsPreChat && !isEmbedded ? "min-h-dvh" : chatHeight(isEmbedded),
       )}
-      style={readBrandTheme(agent.branding?.primaryColor)}
+      style={brand}
     >
       <HostedHeader
         agent={agent}
@@ -196,7 +205,7 @@ export function HostedChatSession({
                 text={draft}
                 isBusy={isLoading || request.isAsking}
                 hasEnded={handling === "resolved"}
-                onTextChange={setDraft}
+                onTextChange={changeDraft}
                 onSend={() => submit(draft, "composer")}
               />
             </div>

@@ -27,7 +27,7 @@ import {
 import { sourcePills, sourceRefs } from "./sources";
 import { createSseParser } from "./sse";
 import { canVote, closedTextOf, showsClosed } from "./tail";
-import { findAnswer, storedRetry } from "./turn";
+import { findAnswer, isFollowed } from "./turn";
 import { canCall, newCallId, startVoiceCall, turnFailure } from "./voice";
 
 import type { Choices } from "./choices";
@@ -71,6 +71,8 @@ interface PublicAgent {
 interface ServerMessage {
   id?: unknown;
   senderType?: unknown;
+  /** The start of the key a visitor message was sent with. */
+  messageKey?: unknown;
   content?: unknown;
   sources?: unknown;
   replyTo?: unknown;
@@ -88,8 +90,10 @@ interface Msg {
   text: string;
   sources?: SourceRef[];
   el?: HTMLElement;
-  /** For a local user turn: the id the server stored it under. */
-  storedId?: string;
+  /** For a turn written here: sent with it each time, so it is stored once. */
+  key?: string;
+  /** Written here, and not known to be stored and answered. */
+  unsent?: boolean;
   /** For a stored reply: the visitor message it answers. */
   replyTo?: string | null;
   /** A reply's quick replies: a flow's (#494) or the AI's (#510). */
@@ -151,6 +155,15 @@ const PAGE_PATH =
   "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8";
 const THUMB_PATH =
   "M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z";
+
+/** Nothing is left to send for this message. */
+const settle = (msg: Msg) => {
+  msg.unsent = false;
+  msg.el?.classList.remove("failed");
+};
+
+// getRandomValues, not randomUUID: customer sites may be plain http.
+const newId = () => newCallId((b) => crypto.getRandomValues(b));
 
 const isSmall = () => window.matchMedia("(max-width: 480px)").matches;
 const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
@@ -287,11 +300,13 @@ function boot() {
     /** Pre-chat answers: in memory only, sent until the server stores them. */
     let pre: PreValues | null = null;
     let preStored = false;
-    /** A message the server refused for a form field, resent after the form. */
-    let held: { text: string; msg?: Msg } | null = null;
 
     let session: StoredSession | null = readSession(store, agentId, Date.now());
     let messages: Msg[] = [];
+    /** The message of the turn that runs, or ran last. */
+    let sending: Msg | null = null;
+    /** Also where nothing can be saved: a repeated first message needs it. */
+    let visitorId = "";
     let lastId: string | null = null;
     let isOpen = false;
     let busy = false;
@@ -493,6 +508,8 @@ function boot() {
       return f;
     }
 
+    const focusForm = () => preInputs[preFields[0]?.key ?? "name"]?.focus();
+
     function setPreError(key: PreKey, error: PreError | null) {
       const field = preInputs[key];
       const err = preErrs[key];
@@ -538,9 +555,7 @@ function boot() {
       preStored = false;
       updateView();
       input.focus();
-      const again = held;
-      held = null;
-      if (again) void send(again.text, again.msg);
+      resend();
     }
 
     /** The form until the visitor answers it, then the conversation. */
@@ -769,7 +784,7 @@ function boot() {
       launcher.setAttribute("aria-expanded", "true");
       onInput();
       updateView();
-      if (needsPre()) preInputs[preFields[0]?.key ?? "name"]?.focus();
+      if (needsPre()) focusForm();
       else focusIn();
       if (session && (!historyLoaded || unread)) {
         // Something is coming: the stored conversation, or new replies.
@@ -949,7 +964,7 @@ function boot() {
       keepEnd();
     }
 
-    function render(msg: Msg) {
+    function render(msg: Msg, before: HTMLElement = vote.box) {
       const bubble = h("div", "b");
       if (msg.role === "user") {
         bubble.append(h("p", "", { dir: "auto" }, msg.text));
@@ -969,13 +984,18 @@ function boot() {
         keepEnd();
         return;
       }
-      log.insertBefore(el, vote.box);
+      log.insertBefore(el, before);
       scrollDown();
     }
 
     function add(msg: Msg) {
-      messages.push(msg);
-      render(msg);
+      // What the business has stands above what still waits to be sent.
+      const next =
+        msg.unsent && !msg.id
+          ? undefined
+          : messages.find((m) => m.unsent && !m.id && m !== sending);
+      messages.splice(next ? messages.indexOf(next) : messages.length, 0, msg);
+      render(msg, next?.el);
       updateTail();
       return msg;
     }
@@ -1000,17 +1020,18 @@ function boot() {
       onInput();
     }
 
+    function keepSession(conversationId: string, token: string) {
+      session =
+        writeSession(store, agentId, { conversationId, token }, Date.now()) ??
+        session;
+    }
+
     /** True when the team has the chat: no AI answer to this turn. */
     function saveSession(res: Response) {
       const conversationId = res.headers.get("X-Conversation-Id");
       const token = res.headers.get("X-Visitor-Token") ?? session?.token;
       if (conversationId && token) {
-        session = writeSession(
-          store,
-          agentId,
-          { conversationId, token },
-          Date.now(),
-        );
+        keepSession(conversationId, token);
         // Closed mid-turn: that turn may have asked for a person.
         watching = true;
       }
@@ -1044,8 +1065,13 @@ function boot() {
       expired = true;
       clearTimeout(pollTimer);
       setUnread(0);
-      for (const msg of messages) msg.el?.remove();
-      messages = [];
+      // Unsent words stay, for the next conversation.
+      messages = messages.filter((m) => {
+        if (!m.unsent) m.el?.remove();
+        m.id = undefined;
+        m.key = newId();
+        return m.unsent;
+      });
       updateBanner();
     }
 
@@ -1081,10 +1107,10 @@ function boot() {
       humanBusy = false;
       // Also with no session yet (a first message that failed): the old
       // user's messages leave the screen either way. Not "expired" for B.
+      messages.forEach(settle);
       expire();
       expired = false;
       pre = null;
-      held = null;
       preForm?.remove();
       preForm = null;
       for (const key of Object.keys(preInputs) as PreKey[]) {
@@ -1162,15 +1188,7 @@ function boot() {
         // The server re-issues an ageing token on reads; an open, polling
         // widget is not idle, so the stored session restarts its clock too.
         const fresh = res.headers.get("X-Visitor-Token");
-        if (fresh && session?.conversationId === current.conversationId) {
-          session =
-            writeSession(
-              store,
-              agentId,
-              { conversationId: current.conversationId, token: fresh },
-              Date.now(),
-            ) ?? session;
-        }
+        if (fresh) keepSession(current.conversationId, fresh);
         const data = (await res.json()) as {
           status?: unknown;
           csat?: unknown;
@@ -1191,13 +1209,6 @@ function boot() {
           (m): m is ServerMessage & { id: string; content: string } =>
             typeof m.id === "string" && typeof m.content === "string",
         );
-        const incomingIds = new Set(incoming.map((m) => m.id));
-        // Text is only a display fallback for servers without the id header.
-        const visitorTexts = new Set(
-          incoming
-            .filter((m) => m.senderType === "visitor")
-            .map((m) => m.content),
-        );
         const hasReply = incoming.some((m) => m.senderType !== "visitor");
         // A streamed reply that is not stored yet: keep the local copy, try later.
         if (
@@ -1206,24 +1217,36 @@ function boot() {
         ) {
           return null;
         }
-        // Replace local copies only with what this response confirms.
-        messages = messages.filter((m) => {
-          const confirmed =
-            !m.id &&
-            (m.role !== "user"
-              ? hasReply
-              : m.storedId
-                ? incomingIds.has(m.storedId)
-                : visitorTexts.has(m.text));
-          if (confirmed) m.el?.remove();
-          return !confirmed;
-        });
+        // Replace local replies only with what this response confirms.
+        if (hasReply) {
+          messages = messages.filter((m) => {
+            const isLocal = !m.id && m.role !== "user";
+            if (isLocal) m.el?.remove();
+            return !isLocal;
+          });
+        }
         updateTail();
-        const known = new Set(messages.map((m) => m.id));
         const added: Msg[] = [];
         for (const m of incoming) {
           lastId = m.id;
-          if (known.has(m.id)) continue;
+          // Here already: it moves, so a late answer follows its own question.
+          // Or our own, named by its key. Text only stands in for the key once
+          // it is sent, for servers that do not name it.
+          const own = messages.find(
+            (o) =>
+              (o.id && o.id === m.id) ||
+              (!o.id &&
+                m.senderType === "visitor" &&
+                (o.key?.startsWith(String(m.messageKey)) ||
+                  (!o.unsent && o.text === m.content))),
+          );
+          if (own) {
+            own.id = m.id;
+            own.el?.remove();
+            messages.splice(messages.indexOf(own), 1);
+            add(own);
+            continue;
+          }
           const role: Role =
             m.senderType === "visitor"
               ? "user"
@@ -1247,6 +1270,10 @@ function boot() {
               suggestions: followUpsOf(m.suggestions),
             }),
           );
+        }
+        for (const m of messages) if (isFollowed(messages, m)) settle(m);
+        if (retryAction === resend && !messages.some((m) => m.unsent)) {
+          showError(null);
         }
         // New replies (e.g. staff) found by polling; not the restored history.
         if (wasLoaded && !quiet) {
@@ -1343,6 +1370,7 @@ function boot() {
     window.addEventListener("online", () => {
       updateBanner();
       schedulePoll(true);
+      resend();
     });
     window.addEventListener("offline", updateBanner);
 
@@ -1377,11 +1405,11 @@ function boot() {
       if (call) return;
       if (needsPre()) {
         // Details first, as for a typed message.
-        preInputs[preFields[0]?.key ?? "name"]?.focus();
+        focusForm();
         return;
       }
       showError(null);
-      const id = newCallId((b) => crypto.getRandomValues(b));
+      const id = newId();
       callId = id;
       call = startVoiceCall({
         // Bound to this call: a turn left over from it never bills the next.
@@ -1572,11 +1600,7 @@ function boot() {
     }
 
     // ── Sending ──
-    function post(
-      text: string,
-      retryOfMessageId: string | undefined,
-      signal: AbortSignal,
-    ) {
+    function post(msg: Msg, signal: AbortSignal) {
       // First: it re-reads the site's identity (and drops a changed user's session).
       const current = liveSession();
       const headers: Record<string, string> = {
@@ -1592,71 +1616,81 @@ function boot() {
         headers,
         body: JSON.stringify({
           conversationId: current?.conversationId,
-          // getRandomValues, not randomUUID: customer sites may be plain http.
-          visitorId: getVisitorId(store, agentId, () =>
-            Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-              b.toString(16).padStart(2, "0"),
-            ).join(""),
-          ),
+          visitorId: (visitorId ||= getVisitorId(store, agentId, newId)),
           channel: "widget",
-          // A turn already stored (its stream broke): answered by id, not stored again.
-          retryOfMessageId,
+          // Sent before and stored: answered, not stored again.
+          messageKey: msg.key,
           // Pre-chat answers until the server confirms them (a failed save
           // is retried on the next turn).
           visitor: preStored ? undefined : (pre ?? undefined),
           // The server keeps the history: send only the new turn.
-          messages: [{ role: "user", content: text }],
+          messages: [{ role: "user", content: msg.text }],
         }),
       });
     }
 
-    async function send(
-      text: string,
-      pending?: Msg,
-      isRestart = false,
-    ): Promise<Msg | undefined> {
+    /** New words: on screen at once, sent after any still waiting. */
+    async function send(text: string): Promise<Msg | undefined> {
+      // First: a site user who left takes their messages along, not these.
+      liveSession();
       if (busy || !text || text.length > MAX_CHARS) return;
-      if (needsPre()) {
-        // No conversation yet and no answers: the form first, then this text.
-        held = { text, msg: pending };
-        updateView();
-        preInputs[preFields[0]?.key ?? "name"]?.focus();
-        return;
-      }
-      // The turn belongs to the site's user as of now (needsPre re-read the
-      // identity). A switch noticed later, even while the restored history
-      // loads below, drops the rest of it.
+      // The business has these already: the chat goes on from here.
+      for (const m of messages) if (m.id) settle(m);
+      add({ role: "user", text, key: newId(), unsent: true });
+      return flush();
+    }
+
+    const resend = () => void flush();
+
+    /**
+     * Sends what the business does not have yet, oldest first, and stops at
+     * the first that cannot go. Returns the newest one's stored answer.
+     */
+    async function flush(): Promise<Msg | undefined> {
+      // First: it drops the messages of a site user who left.
+      const hasSession = !!liveSession();
+      if (busy || !messages.some((m) => m.unsent)) return;
       const gen = visitorGen;
-      const isStale = () => gen !== visitorGen;
-      if (liveSession() && !historyLoaded) {
+      if (hasSession && !historyLoaded) {
         // Load the stored history first so it cannot interleave with this turn.
         busy = true;
         await sync(true);
-        if (isStale()) return;
+        if (gen !== visitorGen) return;
         busy = false;
       }
+      let answer: Msg | undefined;
+      for (const msg of messages.filter((m) => m.unsent)) {
+        answer = await turn(msg);
+        if (msg.unsent || gen !== visitorGen) return;
+      }
+      return answer;
+    }
+
+    async function turn(msg: Msg, isRestart = false): Promise<Msg | undefined> {
+      const isFormFirst = needsPre();
+      // The site's user changed just now: these were not the new one's words.
+      if (!msg.unsent) return;
+      if (isFormFirst) {
+        // No conversation yet and no answers: the form first, then this text.
+        updateView();
+        focusForm();
+        return;
+      }
+      // The turn belongs to the site's user as of now. A switch noticed later
+      // drops the rest of it.
+      const gen = visitorGen;
+      const isStale = () => gen !== visitorGen;
       expired = false;
       updateBanner();
       showError(null);
-      const userMsg = pending ?? { role: "user", text };
-      // The stored copy already on screen stands for a retried stored turn.
-      const retry = storedRetry(messages, userMsg.storedId, !!liveSession());
-      const retryOf = retry.id;
-      const shown = retry.copy ?? userMsg;
-      if (shown === userMsg && !userMsg.el?.isConnected) {
-        userMsg.el = undefined;
-        add(userMsg);
-      }
-      shown.el?.classList.remove("failed");
+      msg.el?.classList.remove("failed");
       const fail = (kind: ErrorKind, canRetry = true, message?: string) => {
         if (isStale()) return;
-        shown.el?.classList.add("failed");
-        showError(
-          kind,
-          canRetry ? retryAs(gen, () => void send(text, userMsg)) : undefined,
-          message,
-        );
+        // Those behind it wait as well.
+        for (const m of messages) if (m.unsent) m.el?.classList.add("failed");
+        showError(kind, canRetry ? resend : undefined, message);
       };
+      sending = msg;
       setBusy(true);
       // A reset aborts this turn's request so the next user is not kept waiting.
       const turnAbort = new AbortController();
@@ -1667,7 +1701,7 @@ function boot() {
         // Whether this request carried a session, even if a poll drops it meanwhile.
         const hadSession = !!liveSession();
         try {
-          res = await post(text, retryOf, turnAbort.signal);
+          res = await post(msg, turnAbort.signal);
         } catch {
           fail("network");
           return;
@@ -1686,10 +1720,7 @@ function boot() {
           // belongs to another signed-in user (#514): start fresh once.
           if (isStale()) return;
           expire();
-          setBusy(false);
-          // A new conversation stores the turn afresh.
-          userMsg.storedId = undefined;
-          return await send(text, userMsg, true);
+          return await turn(msg, true);
         }
         if (res.status === 422) {
           const refused = preErrorOf(await res.json().catch(() => null));
@@ -1700,9 +1731,6 @@ function boot() {
             preForm?.remove();
             preForm = null;
             pre = null;
-            held = { text, msg: userMsg };
-            userMsg.el?.remove();
-            messages = messages.filter((m) => m !== userMsg);
             updateView();
             showPreErrors(refused.errors);
             return;
@@ -1715,7 +1743,8 @@ function boot() {
           fail("region", false);
           return;
         }
-        if (!res.ok || !res.body) {
+        // 409: stored already, and its answer is on the way or in the history.
+        if ((!res.ok && res.status !== 409) || !res.body) {
           fail(
             res.status === 429
               ? "rate"
@@ -1731,7 +1760,7 @@ function boot() {
         const isWithTeam = saveSession(res);
         if (res.headers.get("X-Pre-Chat-Stored") === "true") preStored = true;
         // Names this turn's stored message, so recovery never matches by text.
-        userMsg.storedId = res.headers.get("X-Visitor-Message-Id") ?? undefined;
+        msg.id = res.headers.get("X-Visitor-Message-Id") ?? msg.id;
 
         // Until [DONE]: a body that ends without it was cut off mid-answer.
         let broken = true as boolean;
@@ -1780,19 +1809,20 @@ function boot() {
         // A failure the server reported is shown now, not after the history
         // read (bounded by HISTORY_READ_TIMEOUT_MS).
         if (failed) fail("generic", true, failed);
+        if (reply && !broken) msg.unsent = false;
         const added = (await sync(true)) ?? [];
         // The site's user changed during this turn: nothing of it is shown.
         if (isStale()) return;
         // This turn's stored answer, whichever read (this one or a poll) fetched it.
-        const answer = findAnswer(messages, userMsg.storedId);
+        const answer = findAnswer(messages, msg.id);
         const done = reply && !broken ? reply : answer;
         const others = added.filter((m) => m.role === "human" && m !== done);
-        if (!done) {
-          // No stored answer to this turn: offer to send it again.
-          if (failed) fail("generic", true, failed);
-          else if (!isWithTeam) fail("network");
-        } else if (failed) {
+        if (done || !msg.unsent || (isWithTeam && !failed)) {
+          settle(msg);
           showError(null);
+        } else {
+          // No stored answer to this turn: offer to send it again.
+          fail(failed ? "generic" : "network", true, failed ?? undefined);
         }
         announce(done ? [done, ...others] : others);
         schedulePoll(true);

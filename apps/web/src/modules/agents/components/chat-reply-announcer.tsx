@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { withoutCitations } from "../lib/hosted-chat";
+
 import type { UIMessage } from "ai";
 
 /**
@@ -60,7 +62,7 @@ export function lastReply(messages: UIMessage[]): ChatReply | undefined {
 
 /** Drops markdown markers a screen reader would read out loud. */
 function toSpokenText(markdown: string): string {
-  return markdown
+  return withoutCitations(markdown)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/[*_`#>~|]+/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")

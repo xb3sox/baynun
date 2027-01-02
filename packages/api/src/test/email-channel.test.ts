@@ -33,6 +33,7 @@ import {
   message,
   organization,
   user,
+  lead as leadTable,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 
@@ -777,6 +778,26 @@ describe("Issue #108: email channel", () => {
       );
     });
     expect((await staffStateOf(stored!.conversationId)).alerts).toEqual([]);
+  });
+
+  it("leaves a phone in an email to a paused agent in the message: it may be the business's own", async () => {
+    let stored: { conversationId: string } | undefined;
+    await withAgentStatus(agentA, "paused", async () => {
+      stored = await json<{ conversationId: string }>(
+        postInbound(token, {
+          from: `signed-${RUN_ID}@example.com`,
+          subject: "Hours",
+          text: "Open today?\n\nمن: متجرنا\nللتواصل 0551234567",
+          messageId: `<p3-${RUN_ID}@mail.example.com>`,
+        }),
+        200,
+      );
+    });
+    const leads = await db
+      .select({ phone: leadTable.phone })
+      .from(leadTable)
+      .where(eq(leadTable.conversationId, stored!.conversationId));
+    expect(leads.filter((row) => row.phone)).toEqual([]);
   });
 
   it.each([
