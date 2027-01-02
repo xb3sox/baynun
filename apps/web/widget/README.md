@@ -105,8 +105,9 @@ differs from the source, so always commit both.
   next of those first checks. Loading the messages with the panel open
   and visible marks them as seen in the inbox; other reads send `seen=0`.
 - **Opening hours:** while the business is closed (`businessHoursStatus` in the
-  config), its own out-of-hours text stands above the message box. It leaves
-  once the latest answer says the same, or a teammate answers. Every AI turn
+  config), its own out-of-hours text stands above the message box, or the
+  built-in one in the widget's language. It leaves once the latest answer says
+  the same, or a person is asked for. Every AI turn
   says again whether it is closed (`X-Out-Of-Hours`), so a page left open keeps
   up (`tail.ts`).
 - **Was this helpful?** Two thumbs under the newest stored AI answer

@@ -59,7 +59,7 @@ Don't requeue by editing `ingestion_job` in SQL: the source's status is not rese
 1. The limiter answers 429 with `Retry-After`. Limits apply per IP address, visitor session and workspace.
 2. If one address looks like everyone, check `TRUSTED_PROXY_PROVIDER` (section 4): a wrong value puts all visitors behind one address.
 3. Ask the workspace owner to tighten its limits or spend cap. Only the owner can change them (`packages/api/src/modules/abuse/router.ts`).
-4. Still flooding: pause the agent in the dashboard. Its public chat stops until it is active again.
+4. Still flooding: pause the agent in the dashboard. AI replies and their cost stop. The chat stays open: each new chat is still stored and alerts the team.
 
 There is no firewall rule in this repo that drops traffic before the app. Add one at the host or CDN if you need it.
 
@@ -291,7 +291,7 @@ Below 50 is **at risk**, below 75 **watch**, the rest **healthy**. A signed-out 
 
 The worker (`runHandoffEmailLoop`, every 30 seconds) emails the team when a built-in handoff has had no reply from a person for 5 minutes (`HANDOFF_EMAIL_DELAY_MS`, issue #1050). A reply, resolving the conversation or giving it back to the AI cancels the email. Taking the conversation over is not a reply, nor is a WhatsApp campaign message or a reply that failed to reach the customer. An appointment notice is one: only a staff action on the request sends it.
 
-- **Who:** the assignee, else the team's members, else owners and admins; only verified members who are not banned. Each gets it in their inbox language (Arabic or English), else their weekly report's, else the default. It names the AI agent and links to the conversation, with no customer text.
+- **Who:** the assignee, else the team's members, else owners and admins; only verified members who are not banned. Each gets it in the language of their account (`user.locale`, set at sign-up and by the language switch, issue #1128), else their inbox language (Arabic or English), else their weekly report's, else the default. It names the AI agent and the workspace and links to the conversation, with no customer name or text.
 - **Once:** the due time is stored on the handoff's own `system` message (`message.next_attempt_at`) and cleared before the send, so several workers, or a restart, never send it twice. A send the mail server refused for everyone, or that never got past connecting to it, is retried, 5 tries in all; so is a handoff whose email could not be prepared, without holding up the others. A send whose outcome is unknown (a stall once connected, a crash) is not.
 - **Never:** playground chats, demo bots, child tickets, handoffs to an external help desk or Chatwoot (it alerts its own agents), handoffs over a day old, and conversations already waiting when this shipped.
 - **Business hours:** it is sent at any hour. There is no setting to turn it off.
@@ -303,7 +303,7 @@ Auth sends it (`packages/auth/src/lib/welcome-email.ts`, issue #1059), not the w
 
 - **When:** once per person, when their email address is first confirmed. Google, magic link and one-time code confirm it at sign-up.
 - **Once:** an unconfirmed sign-up leaves a `verification` row, `welcome-email:<user id>`, for 30 days. The confirmation that deletes the row sends the email, so requests at the same moment send one.
-- **Never:** guests, accounts created or confirmed by an admin, accounts from before this shipped, and a later change of address.
+- **Never:** guests, people with an open invitation to a workspace, accounts created or confirmed by an admin, accounts from before this shipped, and a later change of address.
 - **If it fails:** sign-up goes on. The log says `Welcome email failed for user <id>`, or Better Auth's own background-task error. It is not sent again.
 - **Needs:** email configured. The link uses `URL`, else the address of the request.
 

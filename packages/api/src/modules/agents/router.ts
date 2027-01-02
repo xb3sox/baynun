@@ -337,6 +337,9 @@ const updateAgentSchema = z.object({
   ifNameEquals: z.string().trim().min(1).max(100).optional(),
 });
 
+/** The off switch: paused, customers' messages wait for the team. */
+const agentStatusSchema = z.object({ status: z.enum(["active", "paused"]) });
+
 const onboardingWizardSchema = z.object({
   name: z.string().trim().min(1).max(100),
   slug: agentSlugSchema.optional(),
@@ -1092,6 +1095,57 @@ export const agentsRouter = new Hono()
       });
 
       return c.json({ agent: updated, version: newVersion });
+    },
+  )
+  .put(
+    "/:agentId/status",
+    (c, next) =>
+      enforceOrganizationPermission({
+        organizationId: c.req.param("id"),
+        permissions: { agent: ["update"] },
+      })(c, next),
+    validate("json", agentStatusSchema),
+    async (c) => {
+      const workspaceId = c.req.param("id") ?? "";
+      const { status } = c.req.valid("json");
+      const found = await assertAgentInWorkspace(
+        workspaceId,
+        c.req.param("agentId") ?? "",
+      );
+
+      await db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({ status: agent.status })
+          .from(agent)
+          .where(
+            and(eq(agent.id, found.id), eq(agent.workspaceId, workspaceId)),
+          )
+          .for("no key update");
+        if (current?.status === status) return;
+        // A draft goes live by publishing it, and an archived one stays off.
+        if (current?.status !== (status === "paused" ? "active" : "paused")) {
+          throw new HttpException(HttpStatusCode.CONFLICT, {
+            code: "agent.not_published",
+            message: "Only a published agent can be paused or turned on",
+          });
+        }
+        await tx.update(agent).set({ status }).where(eq(agent.id, found.id));
+        await recordAuditEvent(
+          {
+            workspaceId,
+            actorType: "user",
+            actorId: c.var.user.id,
+            action: status === "paused" ? "agent.pause" : "agent.resume",
+            resourceType: "agent",
+            resourceId: found.id,
+            ...extractRequestAuditMeta(c),
+            diff: { status },
+          },
+          tx,
+        );
+      });
+
+      return c.json({ status });
     },
   )
   .post(

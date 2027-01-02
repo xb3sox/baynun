@@ -68,3 +68,21 @@ export async function mediaNoticesOf(conversationId: string) {
     .orderBy(asc(message.createdAt));
   return rows.map((row) => row.content);
 }
+
+/** What the customer reads while the agent is paused. */
+export const TEAM_REPLY = MEDIA_NOTICE;
+
+/** Every reply stored for the customer that no person wrote. */
+export async function repliesOf(conversationId: string) {
+  const rows = await db
+    .select({ content: message.content })
+    .from(message)
+    .where(
+      and(
+        eq(message.conversationId, conversationId),
+        eq(message.senderType, "agent"),
+      ),
+    )
+    .orderBy(asc(message.createdAt));
+  return rows.map((row) => row.content);
+}

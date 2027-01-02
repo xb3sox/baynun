@@ -6,6 +6,7 @@
  */
 import { and, asc, eq, inArray, isNotNull, lte, sql } from "@workspace/db";
 import {
+  agent,
   aiCostEvent,
   contact,
   contactSegment,
@@ -66,6 +67,8 @@ const CAMPAIGNS_PER_PASS = 5;
  * minutes (#903): their unused reservations return when they end.
  */
 const QUOTA_BUSY_RETRY_MS = 5 * 60_000;
+/** The agent is paused: look again this much later. */
+const AGENT_PAUSED_RETRY_MS = 15 * 60_000;
 
 /** Saudi numbers are held to the Riyadh limit whatever the campaign zone. */
 const SAUDI_WINDOW: CallingWindow = {
@@ -495,6 +498,25 @@ async function processContact(
   if (!number) {
     await failCampaign(campaign, "number_unavailable", now);
     return "failed";
+  }
+  // Nobody is rung while the agent that would talk is paused.
+  const [caller] = await db
+    .select({ status: agent.status })
+    .from(agent)
+    .where(
+      and(eq(agent.id, number.agentId), eq(agent.workspaceId, row.workspaceId)),
+    );
+  if (caller?.status === "paused") {
+    await db
+      .update(voiceCampaignContact)
+      .set({ nextCallAt: new Date(now.getTime() + AGENT_PAUSED_RETRY_MS) })
+      .where(
+        and(
+          eq(voiceCampaignContact.id, row.id),
+          eq(voiceCampaignContact.status, "queued"),
+        ),
+      );
+    return "deferred";
   }
 
   const dialer = ctx.dialer;

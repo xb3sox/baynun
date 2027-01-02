@@ -59,7 +59,9 @@ import {
   handedOff,
   MEDIA_NOTICE,
   mediaNoticesOf,
+  repliesOf,
   staffStateOf,
+  TEAM_REPLY,
   withAgentStatus,
 } from "./staff-alerts";
 
@@ -758,6 +760,8 @@ describe("Issue #108: email channel", () => {
     expect(await staffStateOf(stored!.conversationId)).toEqual(
       handedOff("agent_not_live"),
     );
+    // Like any reply here, it waits as a draft.
+    expect(await repliesOf(stored!.conversationId)).toEqual([TEAM_REPLY.en]);
     expect(spy.modelCalls).toHaveLength(0);
 
     // An out-of-office answer is never one to hand over.

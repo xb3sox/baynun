@@ -76,7 +76,9 @@ import {
   handedOff,
   MEDIA_NOTICE,
   mediaNoticesOf,
+  repliesOf,
   staffStateOf,
+  TEAM_REPLY,
   withAgentStatus,
 } from "./staff-alerts";
 
@@ -1960,8 +1962,32 @@ describe("Issue #107: Messenger and Instagram DMs", () => {
       expect(await staffStateOf(thread!.conversation.id)).toEqual(
         handedOff("agent_not_live"),
       );
+      expect(await repliesOf(thread!.conversation.id)).toEqual([]);
       expect(spy.modelCalls).toHaveLength(0);
     });
+
+    it.each(["messenger", "instagram"] as const)(
+      "tells a customer on %s once that the team will reply while the agent is paused",
+      async (platform) => {
+        const senderId = metaId(platform === "messenger" ? "69" : "70");
+        const dm = recordedDm(`webhook-${platform}-text`, {
+          accountId: platform === "messenger" ? pageA.id : pageA.igId,
+          senderId,
+        });
+        const sendsBefore = requestsOf("send").length;
+        await withAgentStatus(agentA, "paused", async () => {
+          await postSigned(dm);
+          await postSigned(dm);
+        });
+        const thread = await metaThread(orgA, platform, senderId);
+        const id = thread!.conversation.id;
+        expect(await staffStateOf(id)).toEqual(handedOff("agent_not_live"));
+        expect(Object.values(TEAM_REPLY)).toContain((await repliesOf(id))[0]);
+        expect(await repliesOf(id)).toHaveLength(1);
+        expect(requestsOf("send").slice(sendsBefore)).toHaveLength(1);
+        expect(spy.modelCalls).toHaveLength(0);
+      },
+    );
 
     it("answers a photo without text once and hands it to staff (issue #1062)", async () => {
       const senderId = metaId("12");

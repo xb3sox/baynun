@@ -18,15 +18,14 @@ export function closedTextOf(status: unknown): string {
     : "";
 }
 
-/** Not once the latest answer says it, a person answers or the talk ended. */
+/** Not once the latest answer says it, or the AI no longer answers. */
 export function showsClosed(
   text: string,
   messages: readonly Said[],
   handling: Handling,
 ): boolean {
-  if (!text || handling === "human" || handling === "resolved") return false;
   const answers = messages.filter((m) => m.role === "assistant");
-  return answers.at(-1)?.text.trim() !== text;
+  return !!text && handling === "ai" && answers.at(-1)?.text.trim() !== text;
 }
 
 /**

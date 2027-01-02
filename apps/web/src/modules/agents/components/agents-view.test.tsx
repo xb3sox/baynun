@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   statsRows: [] as StatsRow[],
   statsRefetch: vi.fn<() => void>(),
   hasAgents: true,
+  status: "active",
   listError: false,
   mayCreate: false,
   role: "member",
@@ -91,7 +92,7 @@ vi.mock("@tanstack/react-query", () => ({
               name: "Support",
               slug: "support",
               description: null,
-              status: "active",
+              status: state.status,
               currentReleaseId: "rel_1",
             },
           ],
@@ -138,6 +139,7 @@ describe("AgentsView activity (#128)", () => {
     state.statsRows = [];
     state.statsRefetch.mockReset();
     state.hasAgents = true;
+    state.status = "active";
     state.listError = false;
     state.mayCreate = false;
     state.role = "member";
@@ -222,6 +224,18 @@ describe("AgentsView activity (#128)", () => {
     act(() => root.render(<AgentsView />));
     expect(host.textContent).toContain("agents.loadError");
     expect(host.textContent).not.toContain("agents.emptyTitle");
+  });
+
+  it.each([
+    { status: "active", isReachable: true },
+    { status: "paused", isReachable: true },
+    { status: "draft", isReachable: false },
+  ])("names the hosted chat of a $status agent: $isReachable", (item) => {
+    state.status = item.status;
+    act(() => root.render(<AgentsView />));
+    expect(host.textContent?.includes("agents.hostedChatChannel")).toBe(
+      item.isReachable,
+    );
   });
 
   it("names WhatsApp only when its number really answers customers", () => {

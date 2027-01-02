@@ -32,6 +32,7 @@ import {
   checkAndConsumeRateLimits,
   throwRateLimitExceeded,
 } from "../abuse/rate-limiter";
+import { REACHABLE_AGENT_STATUSES } from "../agents/status";
 import { matchButton, matchTappedChoice } from "../chat/flows";
 import { quickRepliesOf } from "../chat/quick-replies";
 import { executeGroundedChatTurn } from "../chat/service";
@@ -733,11 +734,12 @@ export async function runAiTurnForStoredMessage(
       and(
         eq(agent.id, conn.agentId),
         eq(agent.workspaceId, conn.workspaceId),
-        eq(agent.status, "active"),
+        inArray(agent.status, REACHABLE_AGENT_STATUSES),
       ),
     )
     .limit(1);
-  if (!foundAgent) {
+  // Paused: the chat turn tells the customer the team will reply.
+  if (!foundAgent || (foundAgent.status === "paused" && !stored.aiText)) {
     await handOffUnanswered({
       workspaceId: conn.workspaceId,
       conversationId: stored.conversationId,

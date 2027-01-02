@@ -46,7 +46,9 @@ import {
   handedOff,
   MEDIA_NOTICE,
   mediaNoticesOf,
+  repliesOf,
   staffStateOf,
+  TEAM_REPLY,
   withAgentStatus,
 } from "./staff-alerts";
 
@@ -689,6 +691,9 @@ describe("Issue #525: Chatwoot Agent Bot bridge", () => {
     expect(await staffStateOf(conv!.id)).toEqual(
       handedOff("agent_not_live", "escalated"),
     );
+    // The customer is told once that the team will reply.
+    expect(await repliesOf(conv!.id)).toEqual([TEAM_REPLY.en]);
+    expect(sends()).toHaveLength(1);
     expect(toggles()).toHaveLength(1);
     expect(spy.modelCalls).toBe(0);
   });

@@ -176,7 +176,10 @@ function useAgentsChannels(orgId: string, hasAgents: boolean) {
   });
 
   return (agent: AgentRowData): AgentChannels => {
-    const hasHostedChat = agent.status === "active" && !!agent.currentReleaseId;
+    // A paused agent's chat page still takes messages, for the team.
+    const hasHostedChat =
+      (agent.status === "active" || agent.status === "paused") &&
+      !!agent.currentReleaseId;
     const hasWhatsApp =
       canSee &&
       data?.connections.some(

@@ -10,7 +10,9 @@ import { and, asc, eq, inArray } from "@workspace/db";
 import {
   agent,
   allowedDomain,
+  contact,
   conversation,
+  lead,
   message,
   notification,
   organization,
@@ -84,6 +86,34 @@ async function stateOf(id: string) {
     replies: replies.map((row) => row.content),
     alerts: alerts.map((row) => row.title),
   };
+}
+
+/** What the chat's lead and contact hold. */
+async function savedOf(id: string) {
+  const leads = await db
+    .select({ email: lead.email, phone: lead.phone })
+    .from(lead)
+    .where(and(eq(lead.workspaceId, orgId), eq(lead.conversationId, id)));
+  const contacts = await db
+    .select({ email: contact.email, phone: contact.phone })
+    .from(contact)
+    .innerJoin(conversation, eq(conversation.contactId, contact.id))
+    .where(eq(conversation.id, id));
+  return { leads, contacts };
+}
+
+/** A chat handed over outside business hours; `say` writes on in it. */
+async function closedChat(first: string) {
+  const res = await send(first);
+  await res.text();
+  const id = res.headers.get("X-Conversation-Id") ?? "";
+  const token = res.headers.get("X-Visitor-Token") ?? "";
+  const say = async (text: string) => {
+    const next = await send(text, { id, token });
+    expect(next.status).toBe(200);
+    await next.text();
+  };
+  return { id, say };
 }
 
 const waiting = (reply: string) => ({
@@ -236,5 +266,106 @@ describe("Issue #1061: a message outside business hours", () => {
       ...waiting(EN),
       status: "escalated",
     });
+  });
+
+  it("keeps the email and phone the customer leaves while they wait", async () => {
+    const { id, say } = await closedChat("When do you open?");
+    await say("My order number is 0512345678");
+    expect(await savedOf(id)).toEqual({ leads: [], contacts: [] });
+
+    await say("sara@example.com");
+    await say("جوالي ٠٥٠ ١٢٣ ٤٥٦٧");
+    // A typed phone is not proven, so it stays on the lead.
+    const saved = {
+      leads: [{ email: "sara@example.com", phone: "+966501234567" }],
+      contacts: [{ email: "sara@example.com", phone: null }],
+    };
+    expect(await savedOf(id)).toEqual(saved);
+
+    // Another one later does not replace the first.
+    await say("or 0559876543, other@example.com");
+    expect(await savedOf(id)).toEqual(saved);
+  });
+
+  it("keeps details left in the message that found the shop closed", async () => {
+    const { id } = await closedChat("Call me on +971 50 123 4567");
+    expect((await savedOf(id)).leads).toEqual([
+      { email: null, phone: "+971501234567" },
+    ]);
+  });
+
+  it("never replaces what staff or a form already saved", async () => {
+    const { id, say } = await closedChat("When do you open?");
+    const [known] = await db
+      .insert(contact)
+      .values({ workspaceId: orgId, email: "staff@example.com" })
+      .returning({ id: contact.id });
+    await db
+      .update(conversation)
+      .set({ contactId: known?.id })
+      .where(eq(conversation.id, id));
+    await db.insert(lead).values({
+      workspaceId: orgId,
+      agentId: found.id,
+      conversationId: id,
+      contactId: known?.id,
+      visitorId: `vis_known_${RUN_ID}`,
+      phone: "+966551112233",
+      source: "widget",
+    });
+    await say("0501234567 or sara@example.com");
+    expect(await savedOf(id)).toEqual({
+      leads: [{ email: "sara@example.com", phone: "+966551112233" }],
+      contacts: [{ email: "staff@example.com", phone: null }],
+    });
+  });
+
+  it("saves nothing once a person answers", async () => {
+    const { id, say } = await closedChat("When do you open?");
+    await db
+      .update(conversation)
+      .set({ status: "human_handling" })
+      .where(eq(conversation.id, id));
+    await say("0501234567");
+    expect((await savedOf(id)).leads).toEqual([]);
+  });
+});
+
+describe("the closed line in the widget's settings", () => {
+  const closedLine = async (language: string) => {
+    const res = await appRouter.request(
+      `${ORIGIN}/api/widget/${found.id}/config`,
+      { headers: { origin: SITE, "accept-language": language } },
+    );
+    expect(res.status).toBe(200);
+    const { agent: shown } = (await res.json()) as {
+      agent: { businessHoursStatus: unknown };
+    };
+    return shown.businessHoursStatus;
+  };
+
+  it("is in the visitor's language, in the words of the reply", async () => {
+    await setAgent({ branding: { language: "en" } });
+    expect(await closedLine("ar")).toEqual({
+      isOpen: false,
+      outOfHoursMessage: AR,
+    });
+    await setAgent({ branding: { language: "ar" } });
+    expect(await closedLine("en")).toEqual({
+      isOpen: false,
+      outOfHoursMessage: EN,
+    });
+  });
+
+  it("stays as the owner wrote it", async () => {
+    await setAgent({
+      businessHours: { ...CLOSED, outOfHoursMessage: "Back on Sunday" },
+    });
+    for (const language of ["ar", "en"]) {
+      expect(await closedLine(language)).toEqual({
+        isOpen: false,
+        outOfHoursMessage: "Back on Sunday",
+      });
+    }
   });
 });

@@ -57,7 +57,9 @@ import {
   handedOff,
   MEDIA_NOTICE,
   mediaNoticesOf,
+  repliesOf,
   staffStateOf,
+  TEAM_REPLY,
   withAgentStatus,
 } from "./staff-alerts";
 
@@ -1321,6 +1323,26 @@ describe("Issue #65: WhatsApp inbound webhook", () => {
       expect(await staffStateOf(thread.conversation.id)).toEqual(
         handedOff("agent_not_live"),
       );
+      // The customer is told once that the team will reply.
+      expect(
+        thread.messages
+          .filter((m) => m.senderType === "agent")
+          .map((m) => [m.content, m.deliveryStatus]),
+      ).toEqual([[TEAM_REPLY.en, "pending"]]);
+      expect(spy.modelCalls).toHaveLength(0);
+    });
+
+    it("tells the customer nothing while the agent is a draft", async () => {
+      const from = "966500001066";
+      await withAgentStatus(agentA, "draft", () =>
+        postSigned(
+          payload(change(connA.phoneNumberId, [{ from, body: "Hours?" }])),
+          SECRET_A,
+        ),
+      );
+      const { conversation: conv } = await threadFor(orgA, `+${from}`);
+      expect(await staffStateOf(conv.id)).toEqual(handedOff("agent_not_live"));
+      expect(await repliesOf(conv.id)).toEqual([]);
       expect(spy.modelCalls).toHaveLength(0);
     });
 

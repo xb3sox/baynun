@@ -37,7 +37,8 @@ export function HostedNotices({
             : null}
         </span>
       </div>
-      {closedMessage ? (
+      {/* One line at a time: once asked for, a person is what to wait for. */}
+      {closedMessage && !isWithTeam ? (
         <p data-slot="hosted-closed" className={LINE}>
           <Icons.Clock aria-hidden className={LINE_ICON} />
           <span

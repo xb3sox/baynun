@@ -414,6 +414,26 @@ export interface ListConversationsInput {
   limit: number;
 }
 
+/**
+ * How many of the workspace's latest chats a search reads in full, so it
+ * never scans years of history. Older chats are still found by their contact,
+ * title or last message.
+ */
+const SEARCHED_CHATS = 2_000;
+
+/** Chats with the text in any message the customer could see. */
+const saidIn = (workspaceId: string, pattern: string) =>
+  inArray(
+    conversation.id,
+    sql`(select m.conversation_id from ${message} m
+      where m.conversation_id = any(array(
+          select recent.id from ${conversation} recent
+          where recent.workspace_id = ${workspaceId}
+          order by recent.last_message_at desc limit ${SEARCHED_CHATS}))
+        and ${inArray(sql`m.sender_type`, [...VISITOR_VISIBLE_SENDER_TYPES])}
+        and m.content ilike ${pattern})`,
+  );
+
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
@@ -471,6 +491,7 @@ export async function listConversations(input: ListConversationsInput) {
           sql`${contact.phone} ilike ${pattern}`,
           sql`${conversation.title} ilike ${pattern}`,
           sql`${lastVisibleMessage("content")} ilike ${pattern}`,
+          saidIn(workspaceId, pattern),
         )
       : undefined,
   ];

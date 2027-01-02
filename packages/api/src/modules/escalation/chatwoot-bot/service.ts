@@ -18,7 +18,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 
-import { and, asc, desc, eq, sql } from "@workspace/db";
+import { and, asc, desc, eq, inArray, sql } from "@workspace/db";
 import {
   agent,
   chatwootBotConnection,
@@ -29,6 +29,7 @@ import {
 import { db } from "@workspace/db/server";
 import { logger } from "@workspace/shared/logger";
 
+import { REACHABLE_AGENT_STATUSES } from "../../agents/status";
 import { executeGroundedChatTurn } from "../../chat/service";
 import {
   decryptWorkspaceSecret,
@@ -476,11 +477,12 @@ export async function runChatwootAiTurn(
       and(
         eq(agent.id, conn.agentId),
         eq(agent.workspaceId, conn.workspaceId),
-        eq(agent.status, "active"),
+        inArray(agent.status, REACHABLE_AGENT_STATUSES),
       ),
     )
     .limit(1);
-  if (!foundAgent) {
+  // Paused: the chat turn tells the customer the team will reply.
+  if (!foundAgent || (foundAgent.status === "paused" && !input.aiText)) {
     await handOffUnanswered({
       workspaceId: conn.workspaceId,
       conversationId: input.conversationId,

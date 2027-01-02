@@ -18,7 +18,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { and, desc, eq, gt, ne, or, sql } from "@workspace/db";
+import { and, desc, eq, gt, inArray, ne, or, sql } from "@workspace/db";
 import {
   agent,
   contact,
@@ -32,6 +32,7 @@ import { logger } from "@workspace/shared/logger";
 import { generateId, HttpException } from "@workspace/shared/utils";
 
 import { env } from "../../../env";
+import { REACHABLE_AGENT_STATUSES } from "../../agents/status";
 import { recordAuditEvent } from "../../audit/service";
 import {
   assertAgentInWorkspace,
@@ -594,11 +595,16 @@ export async function runTelegramTurn(
         and(
           eq(agent.id, channel.agentId),
           eq(agent.workspaceId, channel.workspaceId),
-          eq(agent.status, "active"),
+          inArray(agent.status, REACHABLE_AGENT_STATUSES),
         ),
       )
       .limit(1);
-    if (!foundAgent) {
+    // Paused: the chat turn tells the customer the team will reply.
+    if (
+      !foundAgent ||
+      (foundAgent.status === "paused" &&
+        (update.type === "start" || !update.aiText))
+    ) {
       if (update.type === "start") return;
       await handOffUnanswered({
         workspaceId: channel.workspaceId,

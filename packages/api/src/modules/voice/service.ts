@@ -765,8 +765,18 @@ export async function respondToCaller(
     metadata: { channel: "voice", type: "text", voice: { callId: call.id } },
   });
   if (recorded.aiAnswers) {
+    // The agent may have been paused since the call began.
+    const [current] = await db
+      .select({ status: agent.status })
+      .from(agent)
+      .where(
+        and(
+          eq(agent.id, foundAgent.id),
+          eq(agent.workspaceId, call.workspaceId),
+        ),
+      );
     const res = await executeGroundedChatTurn({
-      foundAgent,
+      foundAgent: current ? { ...foundAgent, ...current } : foundAgent,
       workspaceId: call.workspaceId,
       visitorId: "",
       channel: "voice",

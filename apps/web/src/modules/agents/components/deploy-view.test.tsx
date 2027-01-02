@@ -11,6 +11,7 @@ import type { AppRouter } from "@workspace/api";
 import type { Root } from "react-dom/client";
 
 const role = vi.hoisted(() => ({ canEdit: true }));
+const saved = vi.hoisted(() => ({ status: "active" }));
 const open = vi.hoisted(() => ({ channels: [] as string[] }));
 // The real client reads the public env, which unit tests do not have.
 vi.mock("~/lib/api/client", async () => {
@@ -47,7 +48,12 @@ vi.mock("../lib/api", () => ({
       detail: () => ({
         queryKey: ["agent"],
         queryFn: async () => ({
-          agent: { id: "agent-1", name: "Bot", slug: "bot", status: "active" },
+          agent: {
+            id: "agent-1",
+            name: "Bot",
+            slug: "bot",
+            status: saved.status,
+          },
         }),
       }),
     },
@@ -106,6 +112,7 @@ describe("deploy steps for a website (#1051)", () => {
     fetchMock.mockReset();
     embed = null;
     role.canEdit = true;
+    saved.status = "active";
     open.channels = ["email", "chatwoot"];
     fetchMock.mockImplementation(async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
@@ -211,6 +218,19 @@ describe("deploy steps for a website (#1051)", () => {
 
   const deletes = () =>
     fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE");
+
+  it.each([
+    { status: "draft", asksToPublish: true },
+    { status: "active", asksToPublish: false },
+    // The agent's header says it is paused.
+    { status: "paused", asksToPublish: false },
+  ])("asks to publish a $status agent: $asksToPublish", async (item) => {
+    saved.status = item.status;
+    await render([]);
+    expect(host.textContent?.includes("agents.deploy.unpublishedTitle")).toBe(
+      item.asksToPublish,
+    );
+  });
 
   it("asks for the site address before the code, and names what is missing", async () => {
     await render([]);

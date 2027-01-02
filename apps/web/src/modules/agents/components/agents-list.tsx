@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
@@ -20,8 +22,10 @@ import { NotProvided } from "~/modules/common/records/values";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { ChannelIcon } from "~/modules/inbox/components/conversation-meta";
 import { formatDateTime, formatRelativeTime } from "~/modules/inbox/lib/format";
+import { usePermission } from "~/modules/organization/hooks/use-permission";
 import { formatCount } from "~/modules/overview/lib/format";
 
+import { PauseAgentDialog, TurnOnAgentButton } from "./agent-pause";
 import { AgentStatusDot } from "./agent-status";
 
 import type { AgentList, AgentStatsRow } from "../lib/api";
@@ -91,6 +95,7 @@ export function AgentsList({
   channelsOf: (agent: AgentRowData) => AgentChannels;
 }) {
   const { t } = useTranslation("dashboard");
+  const canPause = usePermission({ agent: ["update"] }).allowed;
   return (
     <RecordList
       aria-label={t("agents.listTitle")}
@@ -106,6 +111,7 @@ export function AgentsList({
           organizationSlug={organizationSlug}
           activity={activityOf(agent)}
           channels={channelsOf(agent)}
+          canPause={canPause}
         />
       ))}
     </RecordList>
@@ -117,13 +123,16 @@ function AgentRow({
   organizationSlug,
   activity,
   channels,
+  canPause,
 }: {
   agent: AgentRowData;
   organizationSlug: string;
   activity: AgentActivity;
   channels: AgentChannels;
+  canPause: boolean;
 }) {
   const { t, i18n } = useTranslation("dashboard");
+  const [isPausing, setIsPausing] = useState(false);
   const routes = pathsConfig.dashboard.organization(organizationSlug).agents;
   const name = agent.name || t("agents.defaultName");
   const channelNames = channels?.length
@@ -154,6 +163,14 @@ function AgentRow({
                 ))}
               </span>
             ) : null}
+            {canPause &&
+              agent.status === "paused" && (
+                // Above the row's link, which covers all of it.
+                <TurnOnAgentButton
+                  agent={{ id: agent.id, name }}
+                  className="relative z-1 shrink-0 max-md:min-h-11"
+                />
+              )}
           </div>
           {agent.description ? (
             <bdi
@@ -205,7 +222,19 @@ function AgentRow({
             <Icons.Send aria-hidden />
             {t("agents.deploy.nav")}
           </DropdownMenuItem>
+          {canPause && agent.status === "active" && (
+            <DropdownMenuItem onClick={() => setIsPausing(true)}>
+              <Icons.Pause aria-hidden />
+              {t("agents.pause.action")}
+            </DropdownMenuItem>
+          )}
         </RowMenu>
+        {isPausing && (
+          <PauseAgentDialog
+            agent={{ id: agent.id, name }}
+            onClose={() => setIsPausing(false)}
+          />
+        )}
       </RecordActions>
     </RecordRow>
   );
