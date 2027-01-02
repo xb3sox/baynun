@@ -6,6 +6,7 @@ import {
   getContentItems,
 } from "@workspace/cms";
 import { formatDate } from "@workspace/i18n";
+import { CURRENT_AGREEMENT } from "@workspace/shared/constants";
 import { cn } from "@workspace/ui";
 
 import { pathsConfig } from "~/config/paths";
@@ -14,11 +15,11 @@ import { getTranslation } from "~/lib/i18n";
 import { getMetadata } from "~/lib/metadata";
 import { Mdx } from "~/modules/common/mdx";
 import {
-  Section,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "~/modules/marketing/layout/section";
+  PageBand,
+  PageOpening,
+  SitePage,
+} from "~/modules/marketing/layout/page";
+import reading from "~/modules/marketing/layout/reading.module.css";
 
 import type { SectionHeading } from "@workspace/cms";
 
@@ -47,47 +48,36 @@ export default async function Page({ params }: PageParams) {
 
   const { t } = await getTranslation({ ns: "common", locale });
   const updatedAt = new Date(item.lastModifiedAt);
+  // The agreement opens with the date of the version people accept.
+  const isDatedInText = item.slug === CURRENT_AGREEMENT?.slug;
 
   return (
-    <Section className="items-stretch">
-      {/* Same width as the site header, not the full container. */}
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 sm:gap-12 md:gap-16 lg:gap-20">
-        <SectionHeader className="mx-0 max-w-3xl items-start text-start">
-          <SectionTitle as="h1" className="mt-0">
-            {item.title}
-          </SectionTitle>
-          <SectionDescription className="text-pretty">
-            {item.description}
-          </SectionDescription>
-          <p className="text-muted-foreground text-sm">
+    <SitePage className={reading.reader}>
+      <PageOpening title={item.title} line={item.description}>
+        {!isDatedInText && (
+          <p className={reading.meta}>
             {t("legal.updated")}{" "}
             <time dateTime={updatedAt.toISOString()}>
               {formatDate(updatedAt, locale)}
             </time>
           </p>
-        </SectionHeader>
+        )}
+      </PageOpening>
+      <PageBand className={reading.reading}>
+        <TableOfContents title={t("legal.toc")} headings={item.headings} />
         <div
-          className={cn(
-            "grid w-full gap-8",
-            item.headings.length > 0 &&
-              "lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-16",
-          )}
+          lang={item.locale}
+          dir={item.locale === "ar" ? "rtl" : "ltr"}
+          className={reading.main}
         >
-          {item.headings.length > 0 && (
-            <TableOfContents title={t("legal.toc")} headings={item.headings} />
-          )}
-          <div className="flex min-w-0 flex-col gap-8">
-            <div lang={item.locale} dir={item.locale === "ar" ? "rtl" : "ltr"}>
-              <Mdx mdx={item.mdx} className="[&_h2]:scroll-mt-24" />
-            </div>
-          </div>
+          <Mdx mdx={item.mdx} className={reading.prose} />
         </div>
-      </div>
-    </Section>
+      </PageBand>
+    </SitePage>
   );
 }
 
-/** Sticky on desktop; a collapsed list above the text on phones. */
+/** Beside the text on a wide screen; a closed list above it on phones. */
 const TableOfContents = ({
   title,
   headings,
@@ -95,31 +85,27 @@ const TableOfContents = ({
   title: string;
   headings: readonly SectionHeading[];
 }) => {
+  // The column stays, so the text keeps its place.
+  if (!headings.length) return <div />;
+
   const links = (
-    <ol className="flex flex-col gap-1 text-sm">
+    <ol className={reading.links}>
       {headings.map(({ id, title: label }) => (
         <li key={id}>
-          <a
-            href={`#${id}`}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring block rounded-md px-2 py-1.5 transition-colors duration-(--duration-micro) focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            {label}
-          </a>
+          <a href={`#${id}`}>{label}</a>
         </li>
       ))}
     </ol>
   );
 
   return (
-    <nav aria-label={title} className="lg:sticky lg:top-24 lg:self-start">
-      <details className="rounded-lg border p-2 lg:hidden">
-        <summary className="min-h-11 cursor-pointer px-2 py-1.5 py-2 text-sm font-medium">
-          {title}
-        </summary>
-        <div className="mt-2">{links}</div>
+    <nav aria-label={title} className={cn(reading.side, reading.stay)}>
+      <details className={cn(reading.fold, reading.phone)}>
+        <summary>{title}</summary>
+        {links}
       </details>
-      <div className="hidden lg:flex lg:flex-col lg:gap-3">
-        <p className="px-2 text-sm font-medium">{title}</p>
+      <div className={reading.wide}>
+        <p className={reading.name}>{title}</p>
         {links}
       </div>
     </nav>

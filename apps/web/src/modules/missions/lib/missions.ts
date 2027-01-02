@@ -38,10 +38,31 @@ export const MISSION_CONTACT_STATUSES = [
 ] as const;
 export type MissionContactStatus = (typeof MISSION_CONTACT_STATUSES)[number];
 
-/** The counts shown per mission: outcomes, then messages sent. */
+export const missionTone = {
+  running: "info",
+  completed: "success",
+  cancelled: "neutral",
+  failed: "danger",
+} as const satisfies Record<MissionStatus, string>;
+
+export const missionContactTone = {
+  active: "info",
+  awaiting_approval: "warning",
+  goal_reached: "success",
+  declined: "neutral",
+  opted_out: "danger",
+  limit_reached: "neutral",
+  stopped: "neutral",
+  skipped: "neutral",
+} as const satisfies Record<MissionContactStatus, string>;
+
+/**
+ * The counts beside a mission: where its contacts stand, then messages sent.
+ * How many there are, and how many reached the goal, is its progress line.
+ */
 export const MISSION_STATS = [
-  "contacts",
-  "goalReached",
+  "active",
+  "awaitingApproval",
   "declined",
   "optedOut",
   "limitReached",
@@ -107,21 +128,65 @@ export interface MissionErrors {
   timezone?: "invalid";
 }
 
-/** The order fields are focused in when the form has errors. */
-export const MISSION_FIELDS = [
-  "name",
+/** The questions of a new mission, in the order they are asked. */
+export const MISSION_STEPS = [
   "goal",
-  "connectionId",
-  "templateId",
-  "parameters",
-  "channelId",
+  "who",
   "message",
-  "segmentId",
-  "maxAttempts",
-  "followUpAfterHours",
-  "quietHours",
-  "timezone",
-] as const satisfies readonly (keyof MissionErrors)[];
+  "followUps",
+  "review",
+] as const;
+export type MissionStep = (typeof MISSION_STEPS)[number];
+
+/** What each step asks for, in the order its fields are focused in. */
+const STEP_FIELDS = {
+  goal: ["goal", "name"],
+  who: ["segmentId"],
+  message: ["connectionId", "templateId", "parameters", "channelId", "message"],
+  followUps: ["maxAttempts", "followUpAfterHours", "quietHours", "timezone"],
+  review: [],
+} as const satisfies Record<MissionStep, readonly (keyof MissionErrors)[]>;
+
+/** The first field of a step that needs another answer. */
+export function firstErrorField(
+  errors: MissionErrors,
+  step: MissionStep,
+): keyof MissionErrors | undefined {
+  return STEP_FIELDS[step].find((field) => errors[field]);
+}
+
+/** Only the errors of one step: Continue checks nothing the person has not seen. */
+export function errorsOfStep(
+  errors: MissionErrors,
+  step: MissionStep,
+): MissionErrors {
+  return Object.fromEntries(
+    STEP_FIELDS[step]
+      .filter((field) => errors[field])
+      .map((field) => [field, errors[field]]),
+  );
+}
+
+/**
+ * Where Continue leads. The first time that is the next step. After a change
+ * in an earlier one it is the first answer that is no longer complete, else
+ * the step they had come to: answers that still stand are not asked twice.
+ */
+export function stepAfter(
+  step: MissionStep,
+  furthest: MissionStep,
+  errors: MissionErrors,
+): MissionStep {
+  const from = MISSION_STEPS.indexOf(step) + 1;
+  const to = Math.max(from, MISSION_STEPS.indexOf(furthest));
+  return (
+    MISSION_STEPS.slice(from, to).find((next) =>
+      firstErrorField(errors, next),
+    ) ??
+    MISSION_STEPS[to] ??
+    "review"
+  );
+}
 
 function filledParameters(draft: MissionDraft, variableCount: number) {
   return Array.from({ length: variableCount }, (_, i) =>
@@ -237,6 +302,7 @@ export function canCancelMission(status: MissionStatus): boolean {
 export type MissionReasonKey =
   | "templateUnavailable"
   | "connectionDisabled"
+  | "channelDisabled"
   | "segmentDeleted"
   | "other";
 
@@ -249,9 +315,14 @@ const REASON_KEYS: Record<string, MissionReasonKey> = {
 /** Why a mission stopped on its own (status `failed`). */
 export function missionReasonKey(
   reason: string | null,
+  channel: MissionChannel = "whatsapp",
 ): MissionReasonKey | null {
   if (!reason) return null;
-  return REASON_KEYS[reason] ?? "other";
+  const key = REASON_KEYS[reason] ?? "other";
+  // The API has one code for a number, a bot and a Page.
+  return key === "connectionDisabled" && channel !== "whatsapp"
+    ? "channelDisabled"
+    : key;
 }
 
 export type MissionErrorKey =
@@ -277,6 +348,16 @@ const ERROR_KEYS: Record<string, MissionErrorKey> = {
   "whatsapp.connection_disabled": "connectionDisabled",
   "mission.channel_disabled": "channelDisabled",
 };
+
+/** The step that can put a refused start right; the others say it where they are. */
+export function failedStep(key: MissionErrorKey | null): MissionStep {
+  return key === "templateNotApproved" ||
+    key === "templateParameters" ||
+    key === "connectionDisabled" ||
+    key === "channelDisabled"
+    ? "message"
+    : "review";
+}
 
 /** A mission-specific message for an API failure; null for the generic ones. */
 export function missionErrorKey(

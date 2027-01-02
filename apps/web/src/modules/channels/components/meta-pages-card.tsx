@@ -13,6 +13,11 @@ import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
 import {
+  RecordActions,
+  RecordList,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -23,16 +28,10 @@ import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
-import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsCardDescription,
-  SettingsCardHeader,
-  SettingsCardTitle,
-} from "~/modules/common/layout/dashboard/settings-card";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
 import { channels } from "../lib/api";
+import { signedInState } from "../lib/channel-status";
 import {
   initiallyTicked,
   metaPageLinks,
@@ -41,14 +40,12 @@ import {
   withoutMetaOutcome,
 } from "../lib/meta-pages";
 import { useChannelsErrorText } from "../lib/use-channels-error";
-import { ConfirmAction } from "./confirm-action";
+import { AgentNotLive } from "./agent-not-live";
+import { AddSheet, ChannelPage, formClass, RowsSkeleton } from "./channel-page";
+import { AgentAndState, DisconnectMenu } from "./row-parts";
 
 import type { MetaConnectOutcome, MetaPage, MetaSelection } from "../lib/api";
-
-interface AgentOption {
-  id: string;
-  name: string;
-}
+import type { AgentOption } from "./agent-not-live";
 
 type Platform = "messenger" | "instagram";
 
@@ -85,80 +82,108 @@ export function MetaPagesCard({
   });
   const pages = query.data?.pages ?? [];
 
-  return (
-    <SettingsCard id="channel-metaPages" tabIndex={-1} className="scroll-mt-20">
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("channels.metaPages.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("channels.metaPages.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-      <SettingsCardContent className="flex flex-col gap-4">
-        {!roleKnown ? (
-          <Skeleton className="h-20 w-full" />
-        ) : !canManage ? (
-          <p className="text-muted-foreground text-sm">
-            {t("channels.metaPages.restrictedBody")}
-          </p>
-        ) : (
-          <>
-            <SignInOutcome organizationId={organizationId} />
-            {query.data && !query.data.oauthConfigured ? (
-              <Alert>
-                <Icons.TriangleAlert aria-hidden="true" />
-                <AlertTitle>
-                  {t("channels.metaPages.unconfiguredTitle")}
-                </AlertTitle>
-                <AlertDescription>
-                  {t("channels.metaPages.unconfiguredBody")}
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            <ConnectForm
-              organizationId={organizationId}
-              agents={agents}
-              agentsReady={agentsReady}
-              oauthConfigured={query.data?.oauthConfigured === true}
-              simulatorEnabled={query.data?.simulatorEnabled === true}
-              navigate={navigate}
-            />
+  const [isAdding, setIsAdding] = useState(false);
+  const hasPages = pages.length > 0;
+  const actions = pages.some(needsReconnect) ? "9.5rem" : "2.5rem";
+  const canSignIn = query.data?.oauthConfigured === true;
+  // A page that stopped answering comes before adding one: the first of them
+  // has the page's one filled button.
+  const firstBroken = canSignIn ? pages.find(needsReconnect) : undefined;
+  const form = (inSheet: boolean) => (
+    <ConnectForm
+      organizationId={organizationId}
+      agents={agents}
+      agentsReady={agentsReady}
+      oauthConfigured={query.data?.oauthConfigured === true}
+      simulatorEnabled={query.data?.simulatorEnabled === true}
+      navigate={navigate}
+      inSheet={inSheet}
+      onAdded={() => setIsAdding(false)}
+    />
+  );
 
-            {query.isPending ? (
-              <Skeleton className="h-16 w-full" aria-hidden="true" />
-            ) : query.isError ? (
-              <LoadErrorRow
-                title={t("channels.metaPages.loadError")}
-                retryLabel={t("channels.retry")}
-                onRetry={() => void query.refetch()}
+  return (
+    <ChannelPage
+      channel="metaPages"
+      gate={{
+        roleKnown,
+        canManage,
+        restricted: t("channels.metaPages.restrictedBody"),
+      }}
+      action={
+        hasPages ? (
+          <Button
+            type="button"
+            variant={firstBroken ? "outline" : "default"}
+            onClick={() => setIsAdding(true)}
+          >
+            <Icons.Plus aria-hidden="true" />
+            {t("channels.metaPages.add")}
+          </Button>
+        ) : null
+      }
+    >
+      <SignInOutcome organizationId={organizationId} />
+      {query.data && !query.data.oauthConfigured ? (
+        <Alert>
+          <Icons.TriangleAlert aria-hidden="true" />
+          <AlertTitle>{t("channels.metaPages.unconfiguredTitle")}</AlertTitle>
+          <AlertDescription>
+            {t("channels.metaPages.unconfiguredBody")}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {query.isPending ? (
+        <RowsSkeleton />
+      ) : query.isError ? (
+        <LoadErrorRow
+          title={t("channels.metaPages.loadError")}
+          retryLabel={t("channels.retry")}
+          onRetry={() => query.refetch()}
+        />
+      ) : null}
+
+      {hasPages ? (
+        <div className="flex flex-col gap-3">
+          <RecordList
+            columns={`minmax(0,1.5fr) minmax(0,1fr) 9rem ${actions}`}
+            headers={[
+              t("channels.columns.page"),
+              t("channels.columns.agent"),
+              t("channels.columns.status"),
+              null,
+            ]}
+            aria-label={t("channels.metaPages.listLabel")}
+          >
+            {pages.map((page) => (
+              <PageRow
+                key={page.id}
+                organizationId={organizationId}
+                page={page}
+                agentName={nameOf(page.agentId)}
+                agents={agents}
+                canSignIn={canSignIn}
+                isNextStep={page === firstBroken}
+                navigate={navigate}
               />
-            ) : pages.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                {t("channels.metaPages.empty")}
-              </p>
-            ) : (
-              <>
-                <ul
-                  aria-label={t("channels.metaPages.listLabel")}
-                  className="flex flex-col gap-2"
-                >
-                  {pages.map((page) => (
-                    <PageRow
-                      key={page.id}
-                      organizationId={organizationId}
-                      page={page}
-                      agentName={nameOf(page.agentId)}
-                    />
-                  ))}
-                </ul>
-                <p className="text-muted-foreground text-xs">
-                  {t("channels.metaPages.routingHint")}
-                </p>
-              </>
-            )}
-          </>
-        )}
-      </SettingsCardContent>
-    </SettingsCard>
+            ))}
+          </RecordList>
+          <p className="text-muted-foreground text-sm">
+            {t("channels.metaPages.routingHint")}
+          </p>
+        </div>
+      ) : null}
+
+      {query.isSuccess && !hasPages ? form(false) : null}
+      <AddSheet
+        open={isAdding}
+        onOpenChange={setIsAdding}
+        title={t("channels.metaPages.formTitle")}
+      >
+        {form(true)}
+      </AddSheet>
+    </ChannelPage>
   );
 }
 
@@ -380,12 +405,12 @@ function SelectionForm({
       onSubmit={submit}
       noValidate
       aria-labelledby={`${id}-title`}
-      className="flex flex-col gap-3 rounded-lg border p-4"
+      className="bg-card flex flex-col gap-3 rounded-xl border p-4 sm:p-5"
     >
       <div className="flex flex-col gap-1">
-        <h3 id={`${id}-title`} className="font-semibold">
+        <h2 id={`${id}-title`} className="text-base font-semibold">
           {t("channels.metaPages.selection.title")}
-        </h3>
+        </h2>
         <p id={`${id}-hint`} className="text-muted-foreground text-sm">
           {t("channels.metaPages.selection.hint")}
         </p>
@@ -462,6 +487,8 @@ function ConnectForm({
   oauthConfigured,
   simulatorEnabled,
   navigate,
+  inSheet,
+  onAdded,
 }: {
   organizationId: string;
   agents: readonly AgentOption[];
@@ -469,6 +496,8 @@ function ConnectForm({
   oauthConfigured: boolean;
   simulatorEnabled: boolean;
   navigate: (url: string) => void;
+  inSheet: boolean;
+  onAdded: () => void;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -516,11 +545,13 @@ function ConnectForm({
     addTestPage.mutate(
       { organizationId, agentId: agent },
       {
-        onSuccess: () =>
+        onSuccess: () => {
           toast.add({
             title: t("channels.metaPages.testPageAdded"),
             type: "success",
-          }),
+          });
+          onAdded();
+        },
         onError: (error) => setFormError(errorText(error)),
       },
     );
@@ -535,13 +566,15 @@ function ConnectForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-labelledby="meta-page-form-title"
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      aria-label={t("channels.metaPages.formTitle")}
+      className={formClass(inSheet)}
     >
       <div className="flex flex-col gap-1">
-        <h3 id="meta-page-form-title" className="font-semibold">
-          {t("channels.metaPages.formTitle")}
-        </h3>
+        {inSheet ? null : (
+          <h2 className="text-base font-semibold">
+            {t("channels.metaPages.formTitle")}
+          </h2>
+        )}
         <p className="text-muted-foreground text-sm">
           {t("channels.metaPages.formHint")}
         </p>
@@ -557,7 +590,7 @@ function ConnectForm({
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-1.5 sm:max-w-sm">
+      <div className="flex flex-col gap-2 sm:max-w-sm">
         <Label htmlFor="meta-page-agentId">{t("channels.fields.agent")}</Label>
         <Select
           items={agentItems}
@@ -569,6 +602,7 @@ function ConnectForm({
         >
           <SelectTrigger
             id="meta-page-agentId"
+            className="w-full"
             aria-invalid={agentMissing ? true : undefined}
             aria-describedby={
               agentMissing ? "meta-page-agentId-error" : undefined
@@ -596,11 +630,7 @@ function ConnectForm({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={!oauthConfigured || start.isPending}
-        >
+        <Button type="submit" disabled={!oauthConfigured || start.isPending}>
           {start.isPending ? (
             <Spinner aria-hidden="true" />
           ) : (
@@ -611,7 +641,6 @@ function ConnectForm({
         {simulatorEnabled ? (
           <Button
             type="button"
-            size="sm"
             variant="outline"
             disabled={addTestPage.isPending}
             onClick={createTestPage}
@@ -633,10 +662,19 @@ function PageRow({
   organizationId,
   page,
   agentName,
+  agents,
+  canSignIn,
+  isNextStep,
+  navigate,
 }: {
   organizationId: string;
   page: MetaPage;
   agentName: string | undefined;
+  agents: readonly AgentOption[];
+  canSignIn: boolean;
+  /** Its Reconnect is what to press now. */
+  isNextStep: boolean;
+  navigate: (url: string) => void;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
@@ -661,125 +699,116 @@ function PageRow({
     },
   });
 
+  // Signing in again gives the Page a fresh access; its agent stays.
+  const signIn = useMutation({
+    ...channels.mutations.startMetaOAuth,
+    onSuccess: (data) => navigate(data.url),
+    onError: (error) => {
+      toast.add({ title: errorText(error), type: "error" });
+    },
+  });
+
   return (
-    <li className="flex flex-col gap-3 rounded-lg border p-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {links.facebook ? (
-              <a
-                href={links.facebook}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium break-all underline-offset-4 hover:underline"
-                aria-label={t("channels.metaPages.openFacebook", { name })}
-              >
-                <bdi>{name}</bdi>
-              </a>
-            ) : (
-              <bdi className="font-medium">{name}</bdi>
-            )}
-            {reconnect ? (
-              <Badge variant="destructive">
-                {t("channels.metaPages.reconnect.badge")}
-              </Badge>
-            ) : (
-              <Badge
-                variant={page.status === "connected" ? "success" : "secondary"}
-              >
-                {page.status === "connected"
-                  ? t("channels.status.connected")
-                  : t("channels.metaPages.pending")}
-              </Badge>
-            )}
-            {page.sandbox ? (
-              <Badge variant="outline">
-                {t("channels.metaPages.testPage")}
-              </Badge>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge variant="secondary">
-              <Icons.MessagesSquare aria-hidden="true" />
-              {t("channels.metaPages.messenger")}
-            </Badge>
-            {page.instagramAccountId ? (
-              <Badge variant="secondary">
-                <Icons.Camera aria-hidden="true" />
-                {t("channels.metaPages.instagram")}
-                {page.instagramUsername ? (
-                  links.instagram ? (
-                    <a
-                      href={links.instagram}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline-offset-4 hover:underline"
-                      aria-label={t("channels.metaPages.openInstagram", {
-                        username: page.instagramUsername,
-                      })}
-                    >
-                      <bdi dir="ltr">@{page.instagramUsername}</bdi>
-                    </a>
-                  ) : (
-                    <bdi dir="ltr">@{page.instagramUsername}</bdi>
-                  )
-                ) : null}
-              </Badge>
-            ) : null}
-          </div>
-          <p className="text-muted-foreground text-sm">
-            {t("channels.whatsapp.routedTo")}{" "}
-            <bdi>{agentName ?? t("channels.whatsapp.unknownAgent")}</bdi>
-          </p>
-          {reconnect ? (
-            <p className="text-destructive text-sm">
-              {t("channels.metaPages.reconnect.body")}
-            </p>
-          ) : null}
-        </div>
-        <ConfirmAction
-          trigger={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={disconnect.isPending}
+    <RecordRow className="py-3 md:py-3">
+      <div className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          {links.facebook ? (
+            <a
+              href={links.facebook}
+              target="_blank"
+              rel="noopener noreferrer"
+              dir="auto"
+              className="line-clamp-2 leading-6 font-medium wrap-anywhere underline-offset-4 hover:underline"
+              aria-label={t("channels.metaPages.openFacebook", { name })}
             >
-              {disconnect.isPending ? (
-                <Spinner aria-hidden="true" />
-              ) : (
-                <Icons.Plug aria-hidden="true" />
-              )}
-              {t("channels.metaPages.disconnect")}
-            </Button>
-          }
+              {name}
+            </a>
+          ) : (
+            <bdi dir="auto" className="line-clamp-2 font-medium wrap-anywhere">
+              {name}
+            </bdi>
+          )}
+          {page.sandbox ? (
+            <Badge variant="outline">{t("channels.metaPages.testPage")}</Badge>
+          ) : null}
+        </span>
+        <span className="text-muted-foreground flex flex-wrap items-center gap-x-1.5">
+          <span>{t("channels.metaPages.messenger")}</span>
+          {page.instagramAccountId ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{t("channels.metaPages.instagram")}</span>
+              {page.instagramUsername ? (
+                links.instagram ? (
+                  <a
+                    href={links.instagram}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block leading-6 underline-offset-4 hover:underline"
+                    aria-label={t("channels.metaPages.openInstagram", {
+                      username: page.instagramUsername,
+                    })}
+                  >
+                    <bdi dir="ltr">@{page.instagramUsername}</bdi>
+                  </a>
+                ) : (
+                  <bdi dir="ltr">@{page.instagramUsername}</bdi>
+                )
+              ) : null}
+            </>
+          ) : null}
+        </span>
+      </div>
+      <AgentAndState agentName={agentName} state={signedInState(page)}>
+        {reconnect
+          ? t("channels.metaPages.reconnect.badge")
+          : page.status === "connected"
+            ? t("channels.status.connected")
+            : t("channels.metaPages.pending")}
+      </AgentAndState>
+      <RecordActions className="max-md:self-start">
+        {reconnect ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={isNextStep ? "default" : "outline"}
+            disabled={!canSignIn || signIn.isPending}
+            onClick={() =>
+              signIn.mutate({ organizationId, agentId: page.agentId })
+            }
+          >
+            {signIn.isPending ? <Spinner aria-hidden="true" /> : null}
+            {t("channels.metaPages.reconnect.action")}
+          </Button>
+        ) : null}
+        <DisconnectMenu
+          name={name}
+          agentName={agentName}
+          label={t("channels.metaPages.disconnect")}
           title={t("channels.metaPages.disconnectTitle", { name })}
-          description={
-            t("channels.metaPages.disconnectBody") +
-            " " +
-            t("channels.affected", {
-              name:
-                "\u2068" +
-                (agentName ?? t("channels.whatsapp.unknownAgent")) +
-                "\u2069",
-            })
-          }
-          confirmLabel={t("channels.metaPages.disconnect")}
-          destructive
-          pending={disconnect.isPending}
+          body={t("channels.metaPages.disconnectBody")}
+          isPending={disconnect.isPending}
           onConfirm={() =>
             disconnect.mutate({ organizationId, channelId: page.id })
           }
         />
-      </div>
-      {page.sandbox && page.status !== "disabled" ? (
-        <TestMessageForm
-          organizationId={organizationId}
-          page={page}
-          name={name}
-        />
+      </RecordActions>
+      {reconnect ? (
+        <p className="text-destructive col-span-full pt-1.5">
+          {t("channels.metaPages.reconnect.body")}
+        </p>
       ) : null}
-    </li>
+      {page.sandbox && page.status !== "disabled" ? (
+        <div className="relative z-1 col-span-full pt-2">
+          <TestMessageForm
+            organizationId={organizationId}
+            page={page}
+            name={name}
+          />
+        </div>
+      ) : null}
+      <AgentNotLive agents={agents} agentId={page.agentId} kind="messages" />
+    </RecordRow>
   );
 }
 

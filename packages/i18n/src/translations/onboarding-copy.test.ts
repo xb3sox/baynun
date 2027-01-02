@@ -66,8 +66,6 @@ const LOAD_ERRORS: Record<string, string> = {
   "channels.stuck.loadError": "channels.retry",
   "agents.loadError": "agents.retry",
   "agents.knowledgeLoadError": "agents.retry",
-  "agents.analyticsError": "agents.retry",
-  "agents.inquiriesError": "agents.retry",
   "agents.unanswered.error": "agents.retry",
   "agents.health.error": "agents.retry",
   "agents.deploy.loadError": "agents.retry",

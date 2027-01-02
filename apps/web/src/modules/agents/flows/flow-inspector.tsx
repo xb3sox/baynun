@@ -2,43 +2,48 @@
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@workspace/ui-web/field";
+import { Field, FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui-web/select";
-import { Textarea } from "@workspace/ui-web/textarea";
 
+import {
+  FieldNote,
+  OptionSelect,
+  TextField,
+  VariableField,
+} from "./flow-fields";
+import { useFlowProblemText } from "./flow-problem-text";
 import {
   exitTarget,
   FLOW_ANSWER_KINDS,
   FLOW_BUTTON_LABEL_MAX_LENGTH,
   FLOW_BUTTONS_MAX,
+  FLOW_NEXT,
   FLOW_OPERATORS,
-  FLOW_TEXT_MAX_LENGTH,
   FLOW_VALUE_MAX_LENGTH,
   makeFlowId,
   nodeExits,
 } from "./flows";
 
 import type { FlowCanvasStep } from "./flow-canvas";
-import type { FlowDraft, FlowNode, FlowOperator } from "./flows";
+import type {
+  FlowDraft,
+  FlowNode,
+  FlowOperator,
+  FlowProblemCode,
+} from "./flows";
 
 const ID = "flow-inspector";
 const NONE = "__none__";
 /** Lead fields a question can fill (see packages/api chat/flow-turn.ts). */
 const LEAD_FIELDS = "name, email, phone";
-const VARIABLE_MAX_LENGTH = 32;
+const BUTTON_PROBLEMS: readonly FlowProblemCode[] = [
+  "buttonsRequired",
+  "tooManyButtons",
+  "buttonLabelRequired",
+  "buttonLabelTooLong",
+  "buttonLabelDuplicate",
+];
 
 export interface FlowTool {
   id: string;
@@ -65,8 +70,8 @@ export function FlowInspector({
   /** The agent's enabled actions. */
   tools: FlowTool[];
   readOnly: boolean;
-  /** Translated problems of this step. */
-  problems: string[];
+  /** What is wrong with this step; each is said under its own field. */
+  problems: readonly FlowProblemCode[];
   describe: (node: FlowNode) => FlowCanvasStep;
   onChange: (node: FlowNode) => void;
   onExit: (exit: string, target: string | null) => void;
@@ -74,8 +79,13 @@ export function FlowInspector({
 }) {
   const { t } = useTranslation("dashboard");
   const step = describe(node);
-  const errorId = `${ID}-${node.id}-problems`;
-  const invalid = problems.length > 0;
+  const problemText = useFlowProblemText();
+  const errorOf = (...codes: FlowProblemCode[]) => {
+    const code = codes.find((item) => problems.includes(item));
+    return code && problemText(code);
+  };
+  const textError = errorOf("textRequired", "textTooLong");
+  const buttonsError = errorOf(...BUTTON_PROBLEMS);
   const targets = flow.nodes
     .filter((other) => other.type !== "start" && other.id !== node.id)
     .map((other) => {
@@ -94,37 +104,6 @@ export function FlowInspector({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">{step.title}</h3>
-        {node.type !== "start" && !readOnly && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-destructive"
-            onClick={onDelete}
-          >
-            <Icons.Trash aria-hidden />
-            {t("agents.flows.inspector.deleteStep")}
-          </Button>
-        )}
-      </div>
-
-      {invalid && (
-        <ul id={errorId} className="flex flex-col gap-1">
-          {problems.map((problem) => (
-            <li key={problem}>
-              <FieldError>{problem}</FieldError>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {node.type === "start" && (
-        <p className="text-muted-foreground text-sm">
-          {t("agents.flows.inspector.startHint")}
-        </p>
-      )}
       {node.type === "ai" && (
         <p className="text-muted-foreground text-sm">
           {t("agents.flows.inspector.aiHint")}
@@ -142,8 +121,7 @@ export function FlowInspector({
           })}
           value={node.data.text}
           readOnly={readOnly}
-          invalid={invalid}
-          errorId={errorId}
+          error={textError}
           onChange={(text) => onChange(withText(node, text))}
         />
       )}
@@ -166,6 +144,12 @@ export function FlowInspector({
                     aria-label={t("agents.flows.inspector.buttonText", {
                       number,
                     })}
+                    aria-invalid={
+                      (!!buttonsError && !button.label.trim()) || undefined
+                    }
+                    aria-describedby={
+                      buttonsError ? `${ID}-buttons-note` : undefined
+                    }
                     onChange={(event) =>
                       onChange({
                         ...node,
@@ -232,12 +216,14 @@ export function FlowInspector({
               {t("agents.flows.inspector.addButton")}
             </Button>
           )}
-          <FieldDescription>
-            {t("agents.flows.inspector.buttonsHint", {
+          <FieldNote
+            id={`${ID}-buttons-note`}
+            error={buttonsError}
+            hint={t("agents.flows.inspector.buttonsHint", {
               max: FLOW_BUTTONS_MAX,
               length: FLOW_BUTTON_LABEL_MAX_LENGTH,
             })}
-          </FieldDescription>
+          />
         </fieldset>
       )}
 
@@ -249,6 +235,7 @@ export function FlowInspector({
             hint={t("agents.flows.inspector.variableHint", {
               fields: LEAD_FIELDS,
             })}
+            error={errorOf("variableInvalid")}
             value={node.data.variable}
             readOnly={readOnly}
             onChange={(variable) =>
@@ -288,6 +275,7 @@ export function FlowInspector({
           <VariableField
             id={`${ID}-variable`}
             label={t("agents.flows.inspector.conditionVariable")}
+            error={errorOf("variableInvalid")}
             value={node.data.variable}
             readOnly={readOnly}
             onChange={(variable) =>
@@ -310,7 +298,7 @@ export function FlowInspector({
             }}
           />
           {comparesValue(node.data.operator) && (
-            <Field>
+            <Field data-invalid={!!errorOf("valueRequired", "valueTooLong")}>
               <FieldLabel htmlFor={`${ID}-value`}>
                 {t("agents.flows.inspector.valueLabel")}
               </FieldLabel>
@@ -320,12 +308,20 @@ export function FlowInspector({
                 maxLength={FLOW_VALUE_MAX_LENGTH}
                 value={node.data.value ?? ""}
                 readOnly={readOnly}
+                aria-invalid={
+                  !!errorOf("valueRequired", "valueTooLong") || undefined
+                }
+                aria-describedby={`${ID}-value-note`}
                 onChange={(event) =>
                   onChange({
                     ...node,
                     data: { ...node.data, value: event.target.value },
                   })
                 }
+              />
+              <FieldNote
+                id={`${ID}-value-note`}
+                error={errorOf("valueRequired", "valueTooLong")}
               />
             </Field>
           )}
@@ -341,6 +337,8 @@ export function FlowInspector({
           )}
           <OptionSelect
             label={t("agents.flows.inspector.toolLabel")}
+            error={errorOf("toolRequired", "toolUnavailable")}
+            hint={t("agents.flows.inspector.toolHint")}
             value={node.data.toolId ?? NONE}
             disabled={readOnly}
             items={[
@@ -364,15 +362,13 @@ export function FlowInspector({
               })
             }
           />
-          <p className="text-muted-foreground text-xs">
-            {t("agents.flows.inspector.toolHint")}
-          </p>
           <VariableField
             id={`${ID}-save-as`}
             label={t("agents.flows.inspector.saveAsLabel")}
             hint={t("agents.flows.inspector.saveAsHint", {
               example: `${node.data.saveAs || "order"}_status`,
             })}
+            error={errorOf("variableInvalid")}
             value={node.data.saveAs ?? ""}
             readOnly={readOnly}
             onChange={(saveAs) =>
@@ -391,13 +387,23 @@ export function FlowInspector({
               : t("agents.flows.inspector.endText")
           }
           hint={t("agents.flows.inspector.optionalHint")}
+          error={textError}
           value={node.data.text ?? ""}
           readOnly={readOnly}
           onChange={(text) => onChange(withText(node, text))}
         />
       )}
 
-      {nodeExits(node).length > 0 && (
+      {nodeExits(node).length === 1 && step.exits[0]?.id === FLOW_NEXT ? (
+        <OptionSelect
+          label={t("agents.flows.inspector.exitsLegend")}
+          value={exitTarget(flow, node.id, FLOW_NEXT) ?? NONE}
+          disabled={readOnly}
+          error={errorOf("startUnconnected")}
+          items={targetItems}
+          onChange={(value) => onExit(FLOW_NEXT, value === NONE ? null : value)}
+        />
+      ) : nodeExits(node).length > 0 ? (
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-sm font-medium">
             {t("agents.flows.inspector.exitsLegend")}
@@ -415,119 +421,20 @@ export function FlowInspector({
             />
           ))}
         </fieldset>
+      ) : null}
+
+      {node.type !== "start" && !readOnly && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-destructive -ms-3 w-fit"
+          onClick={onDelete}
+        >
+          <Icons.Trash aria-hidden />
+          {t("agents.flows.inspector.deleteStep")}
+        </Button>
       )}
-    </div>
-  );
-}
-
-function TextField({
-  id,
-  label,
-  hint,
-  value,
-  readOnly,
-  invalid = false,
-  errorId,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  hint: string;
-  value: string;
-  readOnly: boolean;
-  invalid?: boolean;
-  errorId?: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Textarea
-        id={id}
-        dir="auto"
-        rows={3}
-        maxLength={FLOW_TEXT_MAX_LENGTH}
-        value={value}
-        readOnly={readOnly}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? errorId : undefined}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <FieldDescription>{hint}</FieldDescription>
-    </Field>
-  );
-}
-
-function VariableField({
-  id,
-  label,
-  hint,
-  value,
-  readOnly,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  value: string;
-  readOnly: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        dir="ltr"
-        className="font-mono"
-        maxLength={VARIABLE_MAX_LENGTH}
-        autoComplete="off"
-        spellCheck={false}
-        value={value}
-        readOnly={readOnly}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {hint && <FieldDescription>{hint}</FieldDescription>}
-    </Field>
-  );
-}
-
-/** A labelled Select over plain string values. */
-export function OptionSelect({
-  label,
-  value,
-  items,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  items: Array<{ value: string; label: string }>;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium">{label}</span>
-      <Select
-        items={items}
-        value={value}
-        disabled={disabled}
-        onValueChange={(next) => {
-          if (typeof next === "string") onChange(next);
-        }}
-      >
-        <SelectTrigger className="w-full" aria-label={label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="start">
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              <bdi dir="auto">{item.label}</bdi>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
     </div>
   );
 }

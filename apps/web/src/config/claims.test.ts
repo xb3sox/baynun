@@ -378,16 +378,12 @@ interface LandingAbility {
 }
 
 const LANDING_ABILITIES: Readonly<Record<string, readonly LandingAbility[]>> = {
-  // Its four rows: waiting, unanswered, appointment, contact details.
-  picture: [
+  // Its line and four films: cited answers, an appointment request, a person.
+  hero: [
     {
-      proof: "handoff-state-machine.test.ts",
-      test: "built-in escalation (default) moves to waiting",
-      feature: "HUMAN_HANDOFF",
-    },
-    {
-      proof: "unanswered-queue.test.ts",
-      test: "shows the open count on the Home overview",
+      proof: "chat-embedding-fallback.test.ts",
+      test: "answers from the knowledge base, cites it",
+      feature: "CITED_ANSWERS",
     },
     {
       proof: "leads-appointments.test.ts",
@@ -395,14 +391,8 @@ const LANDING_ABILITIES: Readonly<Record<string, readonly LandingAbility[]>> = {
       feature: "APPOINTMENTS",
     },
     {
-      proof: "leads-appointments.test.ts",
-      test: "lead with null email linked to a contact",
-    },
-  ],
-  inbox: [
-    {
       proof: "handoff-state-machine.test.ts",
-      test: "stores visitor messages and makes no AI call while a human handles the conversation",
+      test: "built-in escalation (default) moves to waiting",
       feature: "HUMAN_HANDOFF",
     },
   ],
@@ -423,6 +413,10 @@ const LANDING_ABILITIES: Readonly<Record<string, readonly LandingAbility[]>> = {
       proof: "leads-appointments.test.ts",
       test: "appointment transitions follow the table",
     },
+    {
+      proof: "leads-appointments.test.ts",
+      test: "lead with null email linked to a contact",
+    },
   ],
   steps: [
     {
@@ -434,11 +428,20 @@ const LANDING_ABILITIES: Readonly<Record<string, readonly LandingAbility[]>> = {
       test: "built-in escalation (default) moves to waiting",
       feature: "HUMAN_HANDOFF",
     },
+    {
+      proof: "handoff-state-machine.test.ts",
+      test: "stores visitor messages and makes no AI call while a human handles the conversation",
+      feature: "HUMAN_HANDOFF",
+    },
   ],
   gaps: [
     {
       proof: "phase-2-slice-2.test.ts",
       test: "auto-captures unresolved inquiries on refusal and resolves them via one-click Q&A ingestion",
+    },
+    {
+      proof: "unanswered-queue.test.ts",
+      test: "shows the open count on the Home overview",
     },
   ],
 };
@@ -449,7 +452,6 @@ const LANDING_REST = [
   "faq",
   "final",
   "footer",
-  "hero",
   "meta",
   "pricing",
   "share",
@@ -488,17 +490,12 @@ describe("landing abilities (#1057)", () => {
   });
 
   it.each(["ar", "en"] as const)(
-    "names the groups of the sample panel as the dashboard does (%s)",
+    "names the unanswered questions as the dashboard does (%s)",
     (locale) => {
-      const { rows } = (read(locale).landing as Tree).picture as {
-        rows: Record<string, { kind: string }>;
-      };
+      const { gaps } = read(locale).landing as { gaps: { kind: string } };
       const panel = (read(locale, "dashboard").home as Tree)
         .attention as Record<string, string>;
-      expect(rows.question?.kind).toBe(panel.unanswered);
-      // An unanswered request is not yet an appointment (#1054).
-      expect(rows.appointment?.kind).toBe(panel.appointmentRequests);
-      expect(rows.lead?.kind).toBe(panel.newLeads);
+      expect(gaps.kind).toBe(panel.unanswered);
     },
   );
 

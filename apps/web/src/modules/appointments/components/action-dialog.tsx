@@ -1,20 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { DatePicker } from "@workspace/ui-web/date-range-picker";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui-web/dialog";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from "@workspace/ui-web/modal";
+import { Spinner } from "@workspace/ui-web/spinner";
 
 import {
   formatDateTime,
@@ -22,16 +25,20 @@ import {
   isolate,
   joinInputValue,
   splitInputValue,
-  timeZoneLabel,
+  timeZoneCity,
   toZonedInputValue,
 } from "~/modules/common/records/format";
+import { DATE_FIELD } from "~/modules/contacts/components/contact-layout";
 
-import { dialogNoticeKey } from "../lib/notice";
+import { formatSlot } from "../lib/slot";
 import {
   effectiveTime,
   isAiReadTime,
   isConfirmedAppointment,
+  isPastAppointment,
 } from "../lib/state";
+import { useCustomerNotice } from "../lib/use-customer-notice";
+import { findControl } from "../lib/use-kept-focus";
 
 import type { AppointmentSummary } from "../lib/types";
 
@@ -47,10 +54,11 @@ export interface DialogTarget {
 }
 
 /**
- * Where focus goes when the dialog closes: the row's control for this action
- * if it is still there (the primary button), else the row's overflow menu
- * button (the menu item that opened the dialog is gone with the menu), else
- * the row itself. `true` keeps the default when the row is gone.
+ * Where focus goes when the dialog closes: the control for this action if it
+ * is still there (the primary button), else the "..." button (the menu item
+ * that opened the dialog is gone with the menu), else the row itself. With its
+ * sheet open, that is the sheet and not the row behind it. `true` keeps the
+ * default when both are gone.
  */
 export function dialogReturnFocus(
   appointmentId: string,
@@ -59,13 +67,14 @@ export function dialogReturnFocus(
 ): HTMLElement | true {
   const row = Array.from(
     root.querySelectorAll<HTMLElement>("[data-appointment-id]"),
-  ).find((element) => element.dataset.appointmentId === appointmentId);
+  ).findLast((element) => element.dataset.appointmentId === appointmentId);
   if (!row) return true;
-  const byKey = (key: string) =>
-    Array.from(row.querySelectorAll<HTMLElement>("[data-focus-key]")).find(
-      (element) => element.dataset.focusKey === key,
-    );
-  return byKey(action) ?? byKey("overflow") ?? row;
+  return (
+    findControl(row, action) ??
+    findControl(row, "overflow") ??
+    row.querySelector("a") ??
+    row
+  );
 }
 
 /** Confirm needs a picker only when there is no time yet; the rest always do. */
@@ -73,13 +82,8 @@ export function needsTime(action: DialogAction): boolean {
   return action === "confirm" || action === "reschedule";
 }
 
-export function ActionDialog({
-  target,
-  pending,
-  focusSignal,
-  onSubmit,
-  onClose,
-}: {
+interface ActionDialogProps {
+  organizationId: string;
   target: DialogTarget | null;
   pending: boolean;
   /** Bumped when the API said a time is missing: refocus the picker. */
@@ -90,45 +94,61 @@ export function ActionDialog({
     override?: boolean,
   ) => void;
   onClose: () => void;
-}) {
+}
+
+/** Asks for the time, or for a yes, before the customer is told anything. */
+export function ActionDialog({ target, ...props }: ActionDialogProps) {
+  // The question on show stays while the window goes away.
+  const [shown, setShown] = useState(target);
+  if (target && target !== shown) setShown(target);
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !props.pending) props.onClose();
+  };
+  const timeRef = useRef<HTMLButtonElement>(null);
   return (
-    <Dialog open={!!target} onOpenChange={(open) => !open && onClose()}>
-      {target ? (
-        <ActionDialogBody
-          key={`${target.appointment.id}-${target.action}`}
-          target={target}
-          pending={pending}
-          focusSignal={focusSignal}
-          onSubmit={onSubmit}
-          onClose={onClose}
-        />
+    <Modal
+      open={target !== null}
+      dialog={{ onOpenChange: handleOpenChange }}
+      drawer={{ onOpenChange: handleOpenChange }}
+    >
+      {shown ? (
+        <ModalContent
+          initialFocus={needsTime(shown.action) ? timeRef : undefined}
+          finalFocus={() =>
+            dialogReturnFocus(shown.appointment.id, shown.action)
+          }
+        >
+          <ActionForm
+            key={`${shown.appointment.id}-${shown.action}`}
+            {...props}
+            target={shown}
+            timeRef={timeRef}
+          />
+        </ModalContent>
       ) : null}
-    </Dialog>
+    </Modal>
   );
 }
 
-function ActionDialogBody({
+function ActionForm({
+  organizationId,
   target,
+  timeRef,
   pending,
   focusSignal,
   onSubmit,
   onClose,
-}: {
+}: ActionDialogProps & {
   target: DialogTarget;
-  pending: boolean;
-  focusSignal: number;
-  onSubmit: (
-    target: DialogTarget,
-    time: string | undefined,
-    override?: boolean,
-  ) => void;
-  onClose: () => void;
+  /** The date: where a time is asked for, it takes the focus. */
+  timeRef: React.RefObject<HTMLButtonElement | null>;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const { appointment, action } = target;
   const timeZone = appointment.timezone;
-  const inputRef = useRef<HTMLButtonElement>(null);
+  const id = useId();
   const initial = effectiveTime(appointment);
+  const [now] = useState(Date.now);
   // A localized date picker plus a time field (#287): no native mm/dd/yyyy.
   const [parts, setParts] = useState(() => {
     const start = target.conflictTime ?? initial;
@@ -154,14 +174,17 @@ function ActionDialogBody({
     if (withTime) setError(t("appointments.timeRequired"));
   }
   useEffect(() => {
-    if (focusSignal > 0 && withTime) inputRef.current?.focus();
-  }, [focusSignal, withTime]);
+    if (focusSignal > 0 && withTime) timeRef.current?.focus();
+  }, [focusSignal, withTime, timeRef]);
 
   // The picker still shows the time the API reported as taken: submitting
   // it is "confirm anyway", for exactly that instant.
   const overriding =
     !!target.conflictTime &&
     value === toZonedInputValue(target.conflictTime, timeZone);
+
+  const isTimeChanged =
+    initial !== null && value !== toZonedInputValue(initial, timeZone);
 
   const submit = (event: React.SyntheticEvent) => {
     event.preventDefault();
@@ -173,7 +196,7 @@ function ActionDialogBody({
     // An untouched picker keeps the stored instant: a wall time that repeats
     // when clocks go back would otherwise resolve to the earlier hour.
     const iso =
-      initial && value === toZonedInputValue(initial, timeZone)
+      initial && !isTimeChanged
         ? new Date(initial).toISOString()
         : fromZonedInputValue(value, timeZone);
     if (!iso) {
@@ -182,53 +205,93 @@ function ActionDialogBody({
           ? t("appointments.timeInvalid", { zone: timeZone })
           : t("appointments.timeRequired"),
       );
-      inputRef.current?.focus();
+      timeRef.current?.focus();
       return;
     }
     setError(null);
     onSubmit(target, iso);
   };
 
-  const destructive = action === "reject" || action === "cancel";
+  // Another time than the one they have shows what it replaces.
+  const note =
+    initial && isTimeChanged
+      ? t("appointments.dialog.current", {
+          time: formatDateTime(initial, i18n.language, timeZone),
+        })
+      : isPastAppointment(appointment, now)
+        ? t("appointments.timePassed")
+        : isAiReadTime(appointment)
+          ? t("appointments.timeKind.aiRead")
+          : null;
+  // Whose it is and what is lost: the window covers the row it came from.
+  const facts = [
+    appointment.contactName ?? t("contacts.guest"),
+    initial ? formatSlot(initial, i18n.language, timeZone, now) : null,
+    appointment.service,
+  ].filter((fact) => fact !== null);
+
+  const isEnd = action === "reject" || action === "cancel";
+  const noticeKey = useCustomerNotice(organizationId, target);
+  const notice = noticeKey ? (
+    t(`appointments.${noticeKey}`)
+  ) : (
+    // One line, as the answer that takes its place; a box cannot stand in text.
+    <span className="bg-foreground/8 inline-block h-3 w-48 animate-pulse rounded-full motion-reduce:animate-none">
+      <span className="sr-only">{t("records.loading")}</span>
+    </span>
+  );
+  const words = appointment.requestedTimeText;
+  const shownError =
+    error ?? (overriding ? t("appointments.dialog.timeTaken") : null);
+  const describedBy = `${id}-zone ${id}-error`;
 
   return (
-    <DialogContent
-      initialFocus={withTime ? inputRef : undefined}
-      finalFocus={() => dialogReturnFocus(target.appointment.id, action)}
-      className="sm:max-w-md"
-    >
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <DialogHeader>
-          <DialogTitle className="font-heading">
-            {t(`appointments.dialog.${action}.${noun}`)}
-          </DialogTitle>
-          <DialogDescription>
-            {t(`appointments.dialog.${action}.description`)}{" "}
-            {t(`appointments.${dialogNoticeKey(appointment.channel)}`)}
-          </DialogDescription>
-        </DialogHeader>
-
-        {withTime ? (
+    <form noValidate onSubmit={submit} className="contents">
+      <ModalHeader>
+        <ModalTitle>{t(`appointments.dialog.${action}.${noun}`)}</ModalTitle>
+        {isEnd ? (
+          <p className="text-sm font-medium wrap-anywhere">
+            {facts.map((fact, index) => (
+              <Fragment key={index}>
+                {index > 0 ? " · " : null}
+                <bdi>{fact}</bdi>
+              </Fragment>
+            ))}
+          </p>
+        ) : null}
+        {isEnd ? (
+          <ModalDescription>
+            {t(`appointments.dialog.${action}.description`)} {notice}
+          </ModalDescription>
+        ) : null}
+      </ModalHeader>
+      {withTime ? (
+        <ModalBody className="flex flex-col gap-4 text-sm">
+          {words ? (
+            <p className="wrap-anywhere">
+              {t("appointments.visitorWrote", { text: isolate(words) })}
+            </p>
+          ) : null}
           <div
             role="group"
-            aria-labelledby="appointment-time-label"
+            aria-labelledby={`${id}-label`}
             className="flex flex-col gap-2"
           >
-            <Label id="appointment-time-label" htmlFor="appointment-date">
+            <Label id={`${id}-label`} htmlFor="appointment-date">
               {t("appointments.dialog.timeLabel")}
             </Label>
             <div className="flex gap-2">
               <DatePicker
-                ref={inputRef}
+                ref={timeRef}
                 id="appointment-date"
                 value={parts.date}
                 onChange={(date) => change({ date })}
                 locale={i18n.language}
                 label={t("appointments.dialog.dateLabel")}
                 placeholder={t("appointments.dialog.datePlaceholder")}
-                aria-invalid={error ? true : undefined}
-                aria-describedby="appointment-time-zone appointment-time-error"
-                className="min-w-0 flex-1"
+                aria-invalid={shownError ? true : undefined}
+                aria-describedby={describedBy}
+                className={cn(DATE_FIELD, "flex-1")}
               />
               <Input
                 id="appointment-time"
@@ -236,73 +299,62 @@ function ActionDialogBody({
                 value={parts.time}
                 aria-label={t("appointments.dialog.timeOnlyLabel")}
                 aria-required
-                aria-invalid={error ? true : undefined}
-                aria-describedby="appointment-time-zone appointment-time-error"
-                onChange={(e) => change({ time: e.target.value })}
-                className="w-32 shrink-0"
+                aria-invalid={shownError ? true : undefined}
+                aria-describedby={describedBy}
+                onChange={(event) => change({ time: event.target.value })}
+                className="w-36 shrink-0 md:w-32"
               />
             </div>
-            <p
-              id="appointment-time-zone"
-              className="text-muted-foreground text-xs"
-            >
-              {t("appointments.dialog.timeZone", {
-                zone: timeZoneLabel(timeZone, i18n.language),
+            <p id={`${id}-zone`} className="text-muted-foreground">
+              {t("appointments.zone", {
+                zone: timeZoneCity(timeZone, i18n.language),
               })}
             </p>
-            {appointment.requestedTimeText ? (
-              <p className="text-muted-foreground text-xs">
-                {t("appointments.visitorWrote", {
-                  text: isolate(appointment.requestedTimeText),
-                })}
-              </p>
-            ) : null}
-            {initial && isAiReadTime(appointment) ? (
-              <p className="text-muted-foreground text-xs">
-                {t("appointments.dialog.aiRead", {
-                  time: formatDateTime(initial, i18n.language, timeZone),
-                })}
-              </p>
-            ) : initial ? (
-              <p className="text-muted-foreground text-xs">
-                {t("appointments.dialog.current", {
-                  time: formatDateTime(initial, i18n.language, timeZone),
-                })}
-              </p>
-            ) : null}
             <p
-              id="appointment-time-error"
+              id={`${id}-error`}
               role="alert"
-              className="text-destructive text-sm"
+              className="text-destructive empty:hidden"
             >
-              {error ??
-                (overriding ? t("appointments.dialog.timeTaken") : null)}
+              {shownError}
             </p>
           </div>
-        ) : null}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={onClose}
-          >
-            {destructive ? t("appointments.keep") : t("records.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            variant={destructive ? "destructive" : "default"}
-            disabled={pending}
-          >
-            {overriding
-              ? t(
-                  `appointments.dialog.anyway.${action as "confirm" | "reschedule"}`,
-                )
-              : t(`appointments.actions.${action}`)}
-          </Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
+          {note ? (
+            <p
+              className={
+                isTimeChanged ? "text-muted-foreground" : "text-warning"
+              }
+            >
+              {note}
+            </p>
+          ) : null}
+          <ModalDescription className="max-md:text-start">
+            {notice}
+          </ModalDescription>
+        </ModalBody>
+      ) : null}
+      <ModalFooter>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={onClose}
+        >
+          {isEnd ? t("appointments.keep") : t("records.cancel")}
+        </Button>
+        <Button
+          type="submit"
+          variant={isEnd ? "destructive" : "default"}
+          disabled={pending}
+          focusableWhenDisabled
+        >
+          {pending ? <Spinner aria-hidden /> : null}
+          {overriding && needsTime(action)
+            ? t(
+                `appointments.dialog.anyway.${action === "confirm" ? "confirm" : "reschedule"}`,
+              )
+            : t(`appointments.actions.${action}`)}
+        </Button>
+      </ModalFooter>
+    </form>
   );
 }

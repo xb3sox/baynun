@@ -48,7 +48,7 @@ the claim (#121). Only PDPL wording has a flag (`pdplReviewed`):
 
 - Prices may be public while `paymentsLive` is `false`. Paid-plan CTAs then
   say "Talk to us" / «تواصل معنا», never "pay online"; the free plan's CTA
-  is "Request an invite" / «اطلب دعوة للانضمام». `/llms.txt` says online payment isn't open yet, and
+  is "Request an invite" / «اطلب دعوة» (`/pricing`: «اطلب دعوة للانضمام»). `/llms.txt` says online payment isn't open yet, and
   `/pricing.json` sets `onlinePayment: false`.
 - Every price is shown before VAT, with the VAT-inclusive amount and the
   VAT note beside it.

@@ -4,10 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Alert, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
 import { Icons } from "@workspace/ui-web/icons";
 import { Label } from "@workspace/ui-web/label";
+import {
+  RecordActions,
+  RecordCell,
+  RecordList,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
 import {
   Select,
   SelectContent,
@@ -18,6 +25,8 @@ import {
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+
 import { channels } from "../lib/api";
 import {
   isConsentUrl,
@@ -27,7 +36,6 @@ import {
   withoutMailboxOutcome,
 } from "../lib/mailboxes";
 import { useChannelsErrorText } from "../lib/use-channels-error";
-import { ConfirmAction } from "./confirm-action";
 import { StatusBadge } from "./connection-badges";
 
 import type { Mailbox } from "../lib/api";
@@ -58,11 +66,14 @@ export function EmailMailboxesSection({
   organizationId,
   agents,
   agentsReady,
+  part = "all",
   navigate = (url) => window.location.assign(url),
 }: {
   organizationId: string;
   agents: readonly AgentOption[];
   agentsReady: boolean;
+  /** The connected mailboxes, the sign-in buttons, or both. */
+  part?: "list" | "connect" | "all";
   /** Tests replace the top-level navigation to the consent screen. */
   navigate?: (url: string) => void;
 }) {
@@ -72,34 +83,40 @@ export function EmailMailboxesSection({
   const list = Array.isArray(query.data?.mailboxes) ? query.data : null;
   if (!list) return null;
 
+  const connectForm = (
+    <ConnectForm
+      organizationId={organizationId}
+      agents={agents}
+      agentsReady={agentsReady}
+      providers={list.providers}
+      navigate={navigate}
+    />
+  );
   return (
-    <section
-      aria-labelledby="email-mailboxes-title"
-      className="flex flex-col gap-3 rounded-lg border p-3"
-    >
-      <div className="flex flex-col gap-1">
-        <h3 id="email-mailboxes-title" className="text-sm font-medium">
-          {t("channels.email.mailboxes.title")}
-        </h3>
-        <p className="text-muted-foreground text-xs">
-          {t("channels.email.mailboxes.description")}
-        </p>
-      </div>
-      <SignInOutcome />
-      <ConnectForm
-        organizationId={organizationId}
-        agents={agents}
-        agentsReady={agentsReady}
-        providers={list.providers}
-        navigate={navigate}
-      />
-      {list.mailboxes.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {t("channels.email.mailboxes.empty")}
-        </p>
-      ) : (
-        <ul
-          className="flex flex-col gap-2"
+    <>
+      {part === "connect" ? null : <SignInOutcome />}
+      {part === "list" ? null : (
+        <section
+          aria-labelledby="email-mailboxes-title"
+          className={cn(
+            "flex flex-col gap-3",
+            part === "all" && "bg-card rounded-xl border p-4 sm:p-5",
+          )}
+        >
+          <div className="flex flex-col gap-1">
+            <h2 id="email-mailboxes-title" className="text-base font-semibold">
+              {t("channels.email.mailboxes.title")}
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              {t("channels.email.mailboxes.description")}
+            </p>
+          </div>
+          {connectForm}
+        </section>
+      )}
+      {part !== "connect" && list.mailboxes.length > 0 ? (
+        <RecordList
+          columns="minmax(0,1.5fr) minmax(0,1fr) 8rem 7rem"
           aria-label={t("channels.email.mailboxes.listLabel")}
         >
           {list.mailboxes.map((mailbox) => (
@@ -109,9 +126,9 @@ export function EmailMailboxesSection({
               mailbox={mailbox}
             />
           ))}
-        </ul>
-      )}
-    </section>
+        </RecordList>
+      ) : null}
+    </>
   );
 }
 
@@ -128,7 +145,7 @@ function SignInOutcome() {
   const dismiss = () => {
     const query = withoutMailboxOutcome(window.location.search);
     window.history.replaceState(
-      window.history.state,
+      null,
       "",
       query ? `?${query}` : window.location.pathname,
     );
@@ -228,7 +245,7 @@ function ConnectForm({
         >
           <SelectTrigger
             id="mailbox-agent"
-            className="w-full sm:w-72"
+            className="w-full sm:max-w-sm"
             aria-invalid={isAgentMissing}
             aria-describedby={
               isAgentMissing ? "mailbox-agent-error" : undefined
@@ -261,7 +278,6 @@ function ConnectForm({
           <Button
             key={provider}
             type="button"
-            size="sm"
             variant="outline"
             disabled={!providers[provider] || start.isPending}
             onClick={() => connect(provider)}
@@ -314,48 +330,50 @@ function MailboxRow({
   const provider = t(PROVIDER_LABEL[mailbox.provider]);
 
   return (
-    <li className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate font-medium" dir="ltr">
-            {mailbox.accountEmail}
-          </span>
-          <span className="text-muted-foreground text-xs">{provider}</span>
-          <StatusBadge status={mailbox.status} />
-        </div>
+    <RecordRow>
+      <div className="min-w-0">
+        <bdi
+          dir="ltr"
+          title={mailbox.accountEmail}
+          className="block truncate text-start font-medium"
+        >
+          {mailbox.accountEmail}
+        </bdi>
         {reconnect ? (
-          <p role="status" className="text-destructive text-xs">
+          <p role="status" className="text-destructive text-sm">
             {t("channels.email.mailboxes.reconnect", { provider })}
           </p>
         ) : null}
       </div>
-      <ConfirmAction
-        trigger={
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={disconnect.isPending}
-          >
-            {disconnect.isPending ? (
-              <Spinner aria-hidden="true" />
-            ) : (
-              <Icons.Plug aria-hidden="true" />
-            )}
-            {t("channels.email.mailboxes.disconnect")}
-          </Button>
-        }
-        title={t("channels.email.mailboxes.disconnectTitle", {
-          address: mailbox.accountEmail,
-        })}
-        description={t("channels.email.mailboxes.disconnectBody")}
-        confirmLabel={t("channels.email.mailboxes.disconnect")}
-        destructive
-        pending={disconnect.isPending}
-        onConfirm={() =>
-          disconnect.mutate({ organizationId, mailboxId: mailbox.id })
-        }
-      />
-    </li>
+      <RecordCell phone="below">{provider}</RecordCell>
+      <RecordCell phone="below">
+        <StatusBadge status={mailbox.status} />
+      </RecordCell>
+      <RecordActions>
+        <ConfirmDialog
+          trigger={
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={disconnect.isPending}
+            >
+              {disconnect.isPending ? <Spinner aria-hidden="true" /> : null}
+              {t("channels.email.mailboxes.disconnect")}
+            </Button>
+          }
+          title={t("channels.email.mailboxes.disconnectTitle", {
+            address: mailbox.accountEmail,
+          })}
+          description={t("channels.email.mailboxes.disconnectBody")}
+          confirmLabel={t("channels.email.mailboxes.disconnect")}
+          destructive
+          pending={disconnect.isPending}
+          onConfirm={() =>
+            disconnect.mutate({ organizationId, mailboxId: mailbox.id })
+          }
+        />
+      </RecordActions>
+    </RecordRow>
   );
 }

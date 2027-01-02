@@ -11,6 +11,7 @@ import { savedProcedureSchema } from "./procedures";
  * on the agent, so they apply on save, without a release. Limits mirror
  * updateAgentSchema in packages/api agents/router.ts.
  */
+export const INSTRUCTIONS_MAX_LENGTH = 10_000;
 export const STARTER_PROMPTS_MAX = 6;
 export const STARTER_PROMPT_MAX_LENGTH = 160;
 /** Three per day keeps the week within the API's 21 slots. */
@@ -54,6 +55,7 @@ export const agentBehaviourSchema = z.object({
   latestVersion: z
     .object({
       systemPrompt: z.string(),
+      modelName: z.string().optional(),
       /** The draft's procedures (issue #476): live once published. */
       procedures: z.array(savedProcedureSchema).default([]),
     })
@@ -176,6 +178,62 @@ export function buildBusinessHoursPatch(
   return { ok: true, patch: unchanged ? null : patch };
 }
 
+export interface HoursGroup {
+  /** First and last day that share the hours, Sunday first. */
+  from: number;
+  to: number;
+  slots: { startTime: string; endTime: string }[];
+}
+
+/** The week in as few lines as it takes: days in a row with the same hours. */
+export function groupSchedule(schedule: readonly HoursSlot[]): HoursGroup[] {
+  const groups: HoursGroup[] = [];
+  for (const day of WEEK_DAYS) {
+    const slots = slotsOf(schedule, day);
+    if (slots.length === 0) continue;
+    const last = groups.at(-1);
+    const isSame = JSON.stringify(last?.slots) === JSON.stringify(slots);
+    if (last && last.to === day - 1 && isSame) last.to = day;
+    else groups.push({ from: day, to: day, slots });
+  }
+  return groups;
+}
+
+/** A date on that weekday: 1 January 2023 was a Sunday. */
+const dateOf = (index: number) => new Date(Date.UTC(2023, 0, 1 + index));
+
+/** "Sun – Thu", or one day's name. */
+export function weekdayRange(from: number, to: number, locale: string): string {
+  const format = new Intl.DateTimeFormat(locale, {
+    numberingSystem: "latn",
+    weekday: "short",
+    timeZone: "UTC",
+  });
+  return from === to
+    ? format.format(dateOf(from))
+    : `${format.format(dateOf(from))} – ${format.format(dateOf(to))}`;
+}
+
+/** The hours of `day` on every day that is open. */
+export function copyDayToOpenDays(
+  schedule: readonly HoursSlot[],
+  day: number,
+): HoursSlot[] {
+  const hours = slotsOf(schedule, day);
+  return WEEK_DAYS.flatMap((dayOfWeek) =>
+    schedule.some((slot) => slot.dayOfWeek === dayOfWeek)
+      ? hours.map((slot) => ({ dayOfWeek, ...slot }))
+      : [],
+  );
+}
+
+function slotsOf(schedule: readonly HoursSlot[], day: number) {
+  return schedule
+    .filter((slot) => slot.dayOfWeek === day)
+    .map(({ startTime, endTime }) => ({ startTime, endTime }))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+}
+
 /** Localised week day name, from a fixed Sunday (2023-01-01). */
 export function weekdayName(dayOfWeek: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
@@ -185,7 +243,9 @@ export function weekdayName(dayOfWeek: number, locale: string): string {
   }).format(new Date(Date.UTC(2023, 0, 1 + dayOfWeek)));
 }
 
-function toBusinessHoursPatch(draft: BusinessHoursDraft): BusinessHoursPatch {
+export function toBusinessHoursPatch(
+  draft: BusinessHoursDraft,
+): BusinessHoursPatch {
   const schedule = draft.schedule
     .map(({ dayOfWeek, startTime, endTime }) => ({
       dayOfWeek,

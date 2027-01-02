@@ -10,6 +10,7 @@
  * conversations stopped. If every send fails, the claim is released so a
  * later turn retries.
  */
+import { QUOTA_THRESHOLDS, reachedThreshold } from "@workspace/billing";
 import { inArray } from "@workspace/db";
 import { quotaNotice } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -22,12 +23,8 @@ import { creditPeriodEnd } from "./credits";
 import { billingPageUrl, billingRecipients } from "./price-change";
 
 import type { checkWorkspaceChatQuota } from "./entitlements";
+import type { QuotaThreshold } from "@workspace/billing";
 import type { QuotaKind } from "@workspace/email";
-
-/** Percent of the monthly limit that triggers an email, ascending. */
-export const QUOTA_THRESHOLDS = [80, 100] as const;
-
-export type QuotaThreshold = (typeof QUOTA_THRESHOLDS)[number];
 
 interface QuotaEmail {
   to: string;
@@ -77,19 +74,6 @@ export const quotaPeriod = ({
   QuotaNoticeInput["quota"],
   "checkedAt" | "limit" | "conversationLimit"
 >) => `${marginPeriod(checkedAt)}:${limit}/${conversationLimit ?? "none"}`;
-
-/** The highest threshold `used` has reached, or null below the first. */
-export function reachedThreshold(
-  used: number,
-  limit: number,
-): QuotaThreshold | null {
-  if (limit <= 0) return null;
-  let reached: QuotaThreshold | null = null;
-  for (const threshold of QUOTA_THRESHOLDS) {
-    if (used * 100 >= limit * threshold) reached = threshold;
-  }
-  return reached;
-}
 
 interface ReachedLimit {
   kind: QuotaKind;

@@ -24,6 +24,8 @@ const versionsSchema = z.object({
       versionNumber: z.number(),
       createdAt: z.string(),
       flowCount: z.number(),
+      /** Missing from an older API: the reader then shows no count. */
+      procedureCount: z.number().optional(),
       isLive: z.boolean(),
     }),
   ),
@@ -69,15 +71,16 @@ export async function saveFlows(
   if (!res.ok) throw await toApiError(res);
 }
 
-/** Copies a version's flows into a new draft version. */
-export async function restoreFlows(
+/** Copies a version (or only its flows) into a new draft version. */
+export async function restoreVersion(
   orgId: string,
   agentId: string,
   versionId: string,
+  scope: "all" | "flows",
 ) {
   const res = await agent().versions[":versionId"].restore.$post({
     param: { id: orgId, agentId, versionId },
-    json: { scope: "flows" },
+    json: { scope },
   });
   if (!res.ok) throw await toApiError(res);
 }

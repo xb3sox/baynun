@@ -5,6 +5,7 @@ import * as React from "react";
 
 import { cn } from "@workspace/ui";
 
+/** Round by default; a corner class here also shapes the picture and letter. */
 function Avatar({
   className,
   size = "default",
@@ -30,7 +31,7 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
     <AvatarPrimitive.Image
       data-slot="avatar-image"
       className={cn(
-        "aspect-square size-full rounded-full object-cover",
+        "aspect-square size-full rounded-[inherit] object-cover",
         className,
       )}
       {...props}
@@ -46,7 +47,7 @@ function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "bg-muted text-muted-foreground flex size-full items-center justify-center rounded-full border text-sm group-data-[size=sm]/avatar:text-xs",
+        "bg-muted text-muted-foreground flex size-full items-center justify-center rounded-[inherit] border text-sm group-data-[size=sm]/avatar:text-xs",
         className,
       )}
       {...props}
@@ -54,7 +55,12 @@ function AvatarFallback({
   );
 }
 
-function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
+/** `neutral` holds an icon, such as the channel a customer writes on. */
+function AvatarBadge({
+  className,
+  tone = "primary",
+  ...props
+}: React.ComponentProps<"span"> & { tone?: "primary" | "neutral" }) {
   return (
     <span
       data-slot="avatar-badge"
@@ -63,6 +69,8 @@ function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
         "group-data-[size=sm]/avatar:size-2 group-data-[size=sm]/avatar:[&>svg]:hidden",
         "group-data-[size=default]/avatar:size-2.5 group-data-[size=default]/avatar:[&>svg]:size-2",
         "group-data-[size=lg]/avatar:size-3 group-data-[size=lg]/avatar:[&>svg]:size-2",
+        tone === "neutral" &&
+          "bg-card text-muted-foreground -end-1 -bottom-1 size-4.5! bg-blend-normal [&>svg]:size-3!",
         className,
       )}
       {...props}

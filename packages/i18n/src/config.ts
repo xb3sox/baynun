@@ -41,6 +41,15 @@ export const getInitOptions = ({
   interpolation: {
     escapeValue: false,
   },
+  react: {
+    // `Trans` reads a sentence as markup after its values are filled in, and
+    // values can come from people or from the address bar. So they are escaped
+    // on the way in and turned back into text on the way out.
+    transDefaultProps: {
+      shouldUnescape: true,
+      tOptions: { interpolation: { escapeValue: true } },
+    },
+  },
   missingInterpolationHandler: (text, value, options) => {
     logger.debug(
       `Missing interpolation value for key: ${text}`,

@@ -2,16 +2,13 @@ import { notFound, redirect } from "next/navigation";
 
 import { getTaxInvoiceResponseSchema } from "@workspace/api/schema";
 import { handle } from "@workspace/api/utils";
-import { buttonVariants } from "@workspace/ui-web/button";
-import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
 import { api } from "~/lib/api/server";
 import { getOrganization, getSession } from "~/lib/auth/server";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { InvoiceDocument } from "~/modules/billing/invoices/invoice-document";
-import { PrintButton } from "~/modules/billing/invoices/print-button";
-import { TurboLink } from "~/modules/common/turbo-link";
+import { InvoiceFrame } from "~/modules/billing/invoices/invoice-frame";
 
 import type { Metadata } from "next";
 
@@ -62,20 +59,14 @@ export default async function InvoicePage({
       : { ar: second.t, en: first.t };
 
   return (
-    <main className="bg-muted/30 min-h-svh px-4 py-6 sm:py-10 print:bg-white print:p-0">
-      <div className="mx-auto mb-4 flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 print:hidden">
-        <TurboLink
-          href={
-            pathsConfig.dashboard.organization(organization).settings.billing
-          }
-          className={buttonVariants({ variant: "ghost" })}
-        >
-          <Icons.ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden />
-          <span>{first.t("invoice.document.back")}</span>
-        </TurboLink>
-        <PrintButton label={first.t("invoice.document.print")} />
-      </div>
+    <InvoiceFrame
+      backHref={
+        pathsConfig.dashboard.organization(organization).settings.billing
+      }
+      backLabel={first.t("invoice.document.back")}
+      printLabel={first.t("invoice.document.print")}
+    >
       <InvoiceDocument detail={detail} labels={labels} />
-    </main>
+    </InvoiceFrame>
   );
 }

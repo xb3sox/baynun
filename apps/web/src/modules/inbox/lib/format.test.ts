@@ -6,7 +6,22 @@ import {
   formatDateTime,
   formatDayLabel,
   formatRelativeTime,
+  textDirection,
 } from "./format";
+
+describe("textDirection", () => {
+  it("follows the first letter, past digits and signs", () => {
+    expect(textDirection("20418 طلبي")).toBe("rtl");
+    expect(textDirection("«عود» Oud")).toBe("rtl");
+    expect(textDirection("Order عود")).toBe("ltr");
+  });
+
+  it("leaves a text without letters to the screen", () => {
+    expect(textDirection("+966 50 123 4567")).toBeUndefined();
+    expect(textDirection("👍")).toBeUndefined();
+    expect(textDirection("")).toBeUndefined();
+  });
+});
 
 describe("formatBadgeCount", () => {
   it("uses Latin digits in both languages (BRAND §7.2)", () => {

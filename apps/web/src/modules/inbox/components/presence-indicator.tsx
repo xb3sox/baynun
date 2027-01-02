@@ -21,7 +21,7 @@ export function PresenceLine({ presence }: { presence: ConversationPresence }) {
     <div
       role="status"
       aria-label={t("inbox.presence.label")}
-      className="text-muted-foreground flex flex-col gap-0.5 px-4 text-xs has-[p]:pb-2 lg:px-6"
+      className="text-muted-foreground mx-auto flex w-full max-w-180 flex-col gap-0.5 px-5.5 text-xs has-[p]:pb-2 md:px-7.5"
     >
       {typing.length > 0 ? (
         <p className="text-foreground flex items-center gap-1.5">
@@ -74,8 +74,11 @@ export function RowPresenceIcon({
     .join(" ");
   const Icon = typing.length > 0 ? Icons.Pencil : Icons.Eye;
   return (
-    <span title={text} className="text-primary flex shrink-0 items-center">
-      <Icon aria-hidden className="size-3.5" />
+    <span
+      title={text}
+      className="text-muted-foreground flex shrink-0 items-center"
+    >
+      <Icon aria-hidden className="size-4" />
       <span className="sr-only">{text}</span>
     </span>
   );

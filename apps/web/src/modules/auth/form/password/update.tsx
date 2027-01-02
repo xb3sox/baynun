@@ -2,28 +2,27 @@
 
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation } from "@tanstack/react-query";
-import { memo } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 import { updatePasswordSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
-import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
-import { PasswordInput } from "@workspace/ui-web/input";
-import { Spinner } from "@workspace/ui-web/spinner";
+import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
-import { TurboLink } from "~/modules/common/turbo-link";
 import { onPromise } from "~/utils";
 
+import { QuietLink } from "../../layout/auth-links";
 import { auth } from "../../lib/api";
+import { shownInForm, useFormProblem } from "../../lib/form-problem";
+import { NewPasswordField } from "../new-password-field";
+import { FormError, SubmitButton } from "../parts";
 
 interface UpdatePasswordFormProps {
-  readonly token?: string;
+  readonly token: string;
 }
 
-export const UpdatePasswordForm = memo<UpdatePasswordFormProps>(({ token }) => {
+export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
   const { t } = useTranslation("auth");
   const router = useLocaleRouter();
   const form = useForm({
@@ -35,10 +34,14 @@ export const UpdatePasswordForm = memo<UpdatePasswordFormProps>(({ token }) => {
 
   const resetPassword = useMutation({
     ...auth.mutations.password.reset,
+    ...shownInForm,
     onSuccess: () => {
+      toast.add({ title: t("login.passwordChanged"), type: "success" });
       router.replace(pathsConfig.auth.login);
     },
   });
+  const problem = useFormProblem(resetPassword.error);
+  const isSubmitting = resetPassword.isPending || resetPassword.isSuccess;
 
   return (
     <form
@@ -46,74 +49,48 @@ export const UpdatePasswordForm = memo<UpdatePasswordFormProps>(({ token }) => {
       id="update-password-form"
       noValidate
       onSubmit={onPromise(
-        form.handleSubmit((data) =>
-          resetPassword.mutateAsync({
-            newPassword: data.password,
-            token,
-          }),
-        ),
+        form.handleSubmit((data) => {
+          if (isSubmitting) return;
+          resetPassword.mutate({ newPassword: data.password, token });
+        }),
       )}
-      className="space-y-6"
+      className="flex flex-col gap-5"
     >
       <Controller
         name="password"
         control={form.control}
         render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor="update-password-password">
-              {t("password")}
-            </FieldLabel>
-            <PasswordInput
-              {...field}
-              id="update-password-password"
-              autoComplete="new-password"
-              required
-              aria-invalid={fieldState.invalid}
-              aria-describedby={
-                fieldState.invalid
-                  ? "update-password-hint update-password-password-error"
-                  : "update-password-hint"
-              }
-              disabled={form.formState.isSubmitting}
-            />
-            <p
-              className="text-muted-foreground text-sm"
-              id="update-password-hint"
-            >
-              {t("account.password.update.description")}
-            </p>
-            {fieldState.invalid && (
-              <FieldError
-                id="update-password-password-error"
-                errors={[fieldState.error]}
-              />
-            )}
-          </Field>
+          <NewPasswordField
+            {...field}
+            id="update-password-password"
+            label={t("newPassword")}
+            isInvalid={fieldState.invalid}
+            // About the password that was sent, not the one typed since.
+            refusal={
+              problem?.isPassword &&
+              field.value === resetPassword.variables?.newPassword
+                ? problem.message
+                : undefined
+            }
+            disabled={isSubmitting}
+          />
         )}
       />
 
-      {resetPassword.isError && (
-        <TurboLink
-          className="text-primary underline"
-          href={pathsConfig.auth.forgotPassword}
-        >
-          {t("account.password.update.newLink")}
-        </TurboLink>
+      {problem && !problem.isPassword && (
+        <div className="flex flex-col gap-1">
+          <FormError message={problem.message} />
+          <QuietLink
+            className="self-start"
+            href={pathsConfig.auth.forgotPassword}
+          >
+            {t("account.password.update.newLink")}
+          </QuietLink>
+        </div>
       )}
-      <Button
-        type="submit"
-        className="w-full"
-        size="lg"
-        disabled={form.formState.isSubmitting}
-      >
-        {form.formState.isSubmitting ? (
-          <Spinner />
-        ) : (
-          t("account.password.update.cta")
-        )}
-      </Button>
+      <SubmitButton isSubmitting={isSubmitting}>
+        {t("account.password.update.cta")}
+      </SubmitButton>
     </form>
   );
-});
-
-UpdatePasswordForm.displayName = "UpdatePasswordForm";
+};

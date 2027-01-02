@@ -63,6 +63,20 @@ export function useInboxMutations(organizationId: string) {
     },
     onError: toastError,
   });
+  const flagConversation = useMutation({
+    ...inbox.mutations.flagConversation,
+    onSuccess: async (_data, { pinned, priority }) => {
+      await refreshConversations();
+      const title =
+        pinned === undefined
+          ? t("inbox.actionDone.priority", {
+              priority: t(`inbox.sla.priorities.${priority ?? "normal"}`),
+            })
+          : t(pinned ? "inbox.actionDone.pin" : "inbox.actionDone.unpin");
+      done(title)();
+    },
+    onError: toastError,
+  });
   const addLabel = useMutation({
     ...inbox.mutations.addLabel,
     onSuccess: async () => {
@@ -182,6 +196,7 @@ export function useInboxMutations(organizationId: string) {
 
   return {
     rateConversation,
+    flagConversation,
     addLabel,
     removeLabel,
     createLabel,

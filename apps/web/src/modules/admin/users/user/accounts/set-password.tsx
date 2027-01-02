@@ -1,149 +1,128 @@
-import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useMutation } from "@tanstack/react-query";
+import { useId, useState } from "react";
 
 import { passwordSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@workspace/ui-web/field";
+import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { PasswordInput } from "@workspace/ui-web/input";
 import {
   Modal,
+  ModalBody,
+  ModalClose,
   ModalContent,
-  ModalHeader,
-  ModalTitle,
   ModalDescription,
   ModalFooter,
-  ModalClose,
-  ModalTrigger,
-  ModalBody,
+  ModalHeader,
+  ModalTitle,
 } from "@workspace/ui-web/modal";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
 import { admin } from "~/modules/admin/lib/api";
+import { isolate } from "~/modules/common/records/format";
+
+import { errorMessage } from "../../table/error-message";
 
 interface SetPasswordModalProps {
-  id: string;
-  render?: React.ReactElement;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  readonly user: { id: string; name: string };
+  readonly onClose: () => void;
 }
 
-export const SetPasswordModal = ({
-  id,
-  render,
-  open: _open,
-  onOpenChange: _onOpenChange,
-}: SetPasswordModalProps) => {
-  const { t } = useTranslation(["common", "auth", "admin"]);
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const controlled = _open !== undefined;
-  const open = controlled ? _open : uncontrolledOpen;
+export const SetPasswordModal = ({ user, onClose }: SetPasswordModalProps) => {
+  const { t } = useTranslation(["common", "admin", "auth"]);
+  const formId = useId();
+  const [password, setPassword] = useState("");
+  const [invalid, setInvalid] = useState<string | null>(null);
 
-  const { data: user } = useQuery(admin.queries.users.get({ id }));
-
-  const form = useForm({
-    resolver: standardSchemaResolver(passwordSchema),
-    defaultValues: {
-      password: "",
-    },
-  });
-
-  const setPassword = useMutation({
+  const save = useMutation({
     ...admin.mutations.users.setPassword,
+    onError: () => undefined,
     onSuccess: () => {
       toast.add({
-        title: t("users.user.accounts.password.update.success"),
+        title: t("admin:users.user.accounts.password.update.success"),
         type: "success",
       });
-      onOpenChange(false);
-      form.reset();
+      onClose();
     },
   });
 
-  const onOpenChange = (nextOpen: boolean) => {
-    if (!controlled) {
-      setUncontrolledOpen(nextOpen);
-    }
-    _onOpenChange?.(nextOpen);
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !save.isPending) onClose();
   };
 
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (save.isPending) return;
+    const parsed = passwordSchema.safeParse({ password });
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? "";
+      setInvalid(message);
+      return;
+    }
+    setInvalid(null);
+    save.mutate({ userId: user.id, newPassword: parsed.data.password });
+  };
+
+  const failure = errorMessage(save.error, t("common:error.general"));
+
   return (
-    <Modal open={open} drawer={{ onOpenChange }} dialog={{ onOpenChange }}>
-      {render && <ModalTrigger render={render} />}
+    <Modal
+      open
+      dialog={{ onOpenChange: handleOpenChange }}
+      drawer={{ onOpenChange: handleOpenChange }}
+    >
       <ModalContent>
-        <ModalHeader>
+        <ModalHeader className="max-md:items-start max-md:text-start">
           <ModalTitle>
-            {t("users.user.accounts.password.update.title", {
-              name: user?.name,
+            {t("admin:users.user.accounts.password.update.title", {
+              name: isolate(user.name),
             })}
           </ModalTitle>
           <ModalDescription>
-            {t("users.user.accounts.password.update.description")}
+            {t("admin:users.user.accounts.password.update.description", {
+              name: isolate(user.name),
+            })}
           </ModalDescription>
         </ModalHeader>
-
         <ModalBody>
           <form
-            method="post"
-            id="admin-set-password-form"
-            onSubmit={form.handleSubmit((data) =>
-              setPassword.mutateAsync({
-                userId: id,
-                newPassword: data.password,
-              }),
-            )}
-            className="space-y-6"
+            id={formId}
+            noValidate
+            onSubmit={handleSubmit}
+            className="flex flex-col gap-4"
           >
-            <Controller
-              name="password"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="admin-set-password">
-                    {t("newPassword")}
-                  </FieldLabel>
-                  <PasswordInput
-                    {...field}
-                    id="admin-set-password"
-                    autoComplete="new-password"
-                    required
-                    aria-invalid={fieldState.invalid}
-                    disabled={form.formState.isSubmitting}
-                  />
-                  <FieldDescription>
-                    {t("users.user.accounts.password.update.info")}
-                  </FieldDescription>
-                  {fieldState.invalid && (
-                    <FieldError errors={[fieldState.error]} />
-                  )}
-                </Field>
-              )}
-            />
+            <Field data-invalid={!!invalid}>
+              <FieldLabel htmlFor={`${formId}-password`}>
+                {t("auth:newPassword")}
+              </FieldLabel>
+              <PasswordInput
+                id={`${formId}-password`}
+                autoComplete="new-password"
+                aria-invalid={!!invalid}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              {invalid && <FieldError errors={[{ message: invalid }]} />}
+            </Field>
+            {failure && (
+              <p role="alert" className="text-destructive text-sm">
+                {failure}
+              </p>
+            )}
           </form>
         </ModalBody>
-
         <ModalFooter>
           <ModalClose
             render={
-              <Button variant="outline" type="button">
-                {t("cancel")}
+              <Button type="button" variant="outline" disabled={save.isPending}>
+                {t("common:cancel")}
               </Button>
             }
           />
-          <Button
-            type="submit"
-            form="admin-set-password-form"
-            disabled={form.formState.isSubmitting}
-          >
-            {form.formState.isSubmitting ? <Spinner /> : t("update")}
+          <Button type="submit" form={formId} disabled={save.isPending}>
+            {save.isPending && <Spinner />}
+            {t("admin:users.user.accounts.password.update.action")}
           </Button>
         </ModalFooter>
       </ModalContent>

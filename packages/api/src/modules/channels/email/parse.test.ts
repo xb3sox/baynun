@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  hasWords,
   htmlToText,
   parseHeaderBlock,
   parseInboundEmail,
@@ -39,6 +40,43 @@ describe("email channel parsing (#108)", () => {
     ].join("\n");
     expect(stripQuotedReply(text)).toBe("Thanks, what about Friday?");
     expect(stripQuotedReply("> only quoted")).toBe("> only quoted");
+  });
+
+  const GMAIL_INTRO = "On Thu, Dec 31, 2026 at 12:00 PM Shop Support";
+  const OUTLOOK_RULE = "________________________________";
+  const OUTLOOK_HEADER = "From: Shop Support <help@shop.example.com>";
+
+  it.each([
+    `${GMAIL_INTRO} <help@shop.example.com>\r\nwrote:\r\n\r\n> We open at 9.`,
+    `${GMAIL_INTRO} <\r\nhelp@shop.example.com> wrote:\r\n\r\n> We open at 9.`,
+    `${GMAIL_INTRO}\r\nand Returns <\r\nhelp@shop.example.com> wrote:\r\n> Hi`,
+    "في الخميس، 31 ديسمبر 2026 كتب المتجر <\r\nhelp@shop.example.com>:\r\n> أهلا",
+    `${OUTLOOK_RULE}\r\n${OUTLOOK_HEADER}\r\nSent: Thursday`,
+    `${OUTLOOK_RULE}\r\n\r\n${OUTLOOK_HEADER}\r\nSent: Thursday`,
+  ])("strips a quote header of several lines: %j (issue #1062)", (quote) => {
+    for (const above of [
+      "[image: IMG_2041.jpg]",
+      "On Friday, please\nThanks",
+    ]) {
+      expect(stripQuotedReply(`${above}\r\n\r\n${quote}`)).toBe(above);
+      expect(stripQuotedReply(`${above}\r\n${quote}`)).toBe(above);
+    }
+  });
+
+  it.each([
+    "Name:\n__________\nPlease fill this in",
+    "On Monday I called.\nYour colleague wrote:\nwe are closed",
+    "On Monday a@shop.sa answered\n\nHe wrote:\nwe are closed",
+  ])("keeps the customer's own lines: %j (issue #1062)", (text) => {
+    expect(stripQuotedReply(text)).toBe(text);
+  });
+
+  it("strips a hostile text in linear time", () => {
+    const started = Date.now();
+    for (const part of ["On a\n", "On <a@", "_", "_\n", "_____\n", "\n"]) {
+      stripQuotedReply(`${part.repeat(200_000 / part.length)}\nFrom: a`);
+    }
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   it("prefixes reply subjects once", () => {
@@ -120,6 +158,66 @@ describe("email channel parsing (#108)", () => {
         "form",
       ),
     ).toBeNull();
+  });
+
+  it("keeps an email without text that has a subject or a file (#1062)", () => {
+    const headers = "Message-ID: <file@mail.example.com>";
+    const form = { from: "sara@example.com", text: "", headers };
+    expect(
+      parseInboundEmail({ ...form, subject: "Invoice" }, "form"),
+    ).toMatchObject({ subject: "Invoice", text: "" });
+    expect(
+      parseInboundEmail({ ...form, attachments: "1" }, "form"),
+    ).toMatchObject({ subject: "", text: "" });
+    expect(parseInboundEmail({ ...form, attachments: "0" }, "form")).toBeNull();
+  });
+
+  it.each([
+    "[image: IMG_2041.jpg]",
+    "[cid:image001.png@01DC7A00.1B2C3D40]",
+    "\r\n[image: a.jpg]\r\n\r\n [image: b.jpg] [image: c.jpg]\r\n",
+    // Gmail wraps a long name.
+    "[image: Screenshot 2026-12-31 at\n10.11.12.png]",
+    "",
+  ])("reads no words in a picture's stand-in: %j (issue #1062)", (text) => {
+    expect(hasWords(text)).toBe(false);
+  });
+
+  it.each([
+    "Is this the part?\n\n[image: IMG_2041.jpg]",
+    "[cid:image001.png@01DC7A00.1B2C3D40]\nIs this the part?",
+    "[image: a.jpg] is this the part?",
+    "see [image: a.jpg]",
+    "[urgent] Are you open?",
+    "[urgent]",
+    "[image: never closed",
+  ])("reads the customer's words in %j (issue #1062)", (text) => {
+    expect(hasWords(text)).toBe(true);
+  });
+
+  it("keeps an email that is only a picture, with its name", () => {
+    expect(
+      parseInboundEmail(
+        {
+          from: "sara@example.com",
+          text: "[cid:image001.png@01DC7A00.1B2C3D40]\r\n",
+          messageId: "<pic@mail.example.com>",
+          hasAttachments: false,
+        },
+        "json",
+      ),
+    ).toMatchObject({
+      subject: "",
+      text: "[cid:image001.png@01DC7A00.1B2C3D40]",
+    });
+  });
+
+  it("checks a hostile text for words in linear time", () => {
+    const started = Date.now();
+    for (const part of ["[image: a] ", "[image: ", "[cid:", "\n ", "["]) {
+      hasWords(part.repeat(20_000 / part.length) + "x");
+    }
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   it("converts HTML to text without choking on unclosed blocks", () => {

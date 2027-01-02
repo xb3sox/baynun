@@ -1,12 +1,15 @@
 import { useTranslation } from "@workspace/i18n";
-import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Badge } from "@workspace/ui-web/badge";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
-import { Icons } from "@workspace/ui-web/icons";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
-import { TurboLink } from "~/modules/common/turbo-link";
+import { CopyValue } from "~/modules/common/records/copy-value";
+import { formatDate } from "~/modules/common/records/format";
+import { WorkspaceLogo } from "~/modules/common/records/workspace-logo";
+import { MemberAvatar } from "~/modules/organization/members/member-name";
+
+import { DateCell, NameCell } from "../../users/table/name-cell";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import type { GetCustomersResponse } from "@workspace/api/schema";
@@ -23,7 +26,7 @@ export const useColumns = (options?: {
   max?: { subscriptions: number; orders: number };
   options?: { provider: string[] };
 }): ColumnDef<DataTableFeatures, CustomerRow>[] => {
-  const { t, i18n } = useTranslation(["common", "billing"]);
+  const { t, i18n } = useTranslation(["common", "admin"]);
   const { data: session } = authClient.useSession();
 
   return [
@@ -31,7 +34,7 @@ export const useColumns = (options?: {
       id: "q",
       accessorKey: "q",
       meta: {
-        placeholder: `${t("search")}...`,
+        placeholder: t("admin:list.searchName"),
         variant: "text",
       },
       enableHiding: false,
@@ -44,59 +47,45 @@ export const useColumns = (options?: {
         <DataTableColumnHeader column={column} title={t("name")} />
       ),
       cell: ({ row }) => {
-        const reference = row.original.user ?? row.original.organization;
-        const href = row.original.user
-          ? pathsConfig.admin.users.user(row.original.referenceId)
-          : pathsConfig.admin.organizations.organization(
-              row.original.referenceId,
-            );
-
-        if (!reference) {
-          return <span>-</span>;
-        }
+        const { user, organization, referenceId, externalId } = row.original;
+        const name = user?.name ?? organization?.name ?? "-";
 
         return (
-          <TurboLink href={href} className="group flex items-center gap-3">
-            <Avatar>
-              <AvatarImage
-                src={
-                  row.original.user?.image ??
-                  row.original.organization?.logo ??
-                  undefined
-                }
-                alt={reference.name}
-              />
-              <AvatarFallback>
-                {row.original.user ? (
-                  <Icons.UserRound className="w-5" />
+          <div className="flex min-w-0 flex-col items-start gap-0.5">
+            <NameCell
+              href={
+                user
+                  ? pathsConfig.admin.users.user(referenceId)
+                  : organization
+                    ? pathsConfig.admin.organizations.organization(referenceId)
+                    : undefined
+              }
+              name={name}
+              picture={
+                user ? (
+                  <MemberAvatar name={name} image={user.image} size="sm" />
                 ) : (
-                  <Icons.Building className="w-5" />
-                )}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex items-center gap-2">
-              <span className="group-hover:text-primary truncate font-medium underline underline-offset-4">
-                {reference.name}
-              </span>
-              {row.original.user &&
-                row.original.referenceId === session?.user.id && (
-                  <Badge variant="outline">{t("you")}</Badge>
-                )}
-            </div>
-          </TurboLink>
+                  <WorkspaceLogo
+                    name={name}
+                    logo={organization?.logo}
+                    size={32}
+                  />
+                )
+              }
+            >
+              {user && referenceId === session?.user.id && (
+                <Badge variant="outline">{t("you")}</Badge>
+              )}
+            </NameCell>
+            {/* Above the row's link, so it can be copied. */}
+            <span className="text-muted-foreground relative z-1 ms-11 text-[0.8125rem]">
+              <CopyValue value={externalId} label={t("admin:list.copyId")} />
+            </span>
+          </div>
         );
       },
+      meta: { label: t("name") },
       enableHiding: false,
-    },
-    {
-      id: "externalId",
-      accessorKey: "externalId",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("id")} />
-      ),
-      meta: {
-        label: t("id"),
-      },
     },
     {
       id: "provider",
@@ -105,15 +94,13 @@ export const useColumns = (options?: {
         <DataTableColumnHeader column={column} title={t("provider")} />
       ),
       cell: ({ row }) => (
-        <code className="bg-muted text-muted-foreground rounded-md px-2 py-1 text-xs">
-          {row.original.provider}
-        </code>
+        <span className="capitalize">{row.original.provider}</span>
       ),
       meta: {
         label: t("provider"),
         variant: "multiSelect",
         options: options?.options?.provider.map((provider) => ({
-          label: provider,
+          label: provider.charAt(0).toUpperCase() + provider.slice(1),
           value: provider,
         })),
       },
@@ -149,17 +136,15 @@ export const useColumns = (options?: {
       id: "createdAt",
       accessorKey: "createdAt",
       header: ({ column }) => (
-        <div className="ms-auto w-fit">
-          <DataTableColumnHeader column={column} title={t("createdAt")} />
-        </div>
+        <DataTableColumnHeader
+          column={column}
+          title={t("createdAt")}
+          data-fit=""
+        />
       ),
-      cell: ({ row }) => {
-        return (
-          <div className="ms-auto text-end">
-            {row.original.createdAt.toLocaleDateString(i18n.language)}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <DateCell>{formatDate(row.original.createdAt, i18n.language)}</DateCell>
+      ),
       meta: {
         label: t("createdAt"),
         variant: "dateRange",

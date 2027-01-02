@@ -134,7 +134,7 @@ export function formatReportPeriod(
 
 export function weeklyReportVariables(input: {
   report: WorkspaceReport;
-  previousConversations: number;
+  previous: WorkspaceReport;
   workspace: string;
   url: string;
   settingsUrl: string;
@@ -142,19 +142,27 @@ export function weeklyReportVariables(input: {
 }): WeeklyReportVariables {
   const { report, locale } = input;
   const count = (value: number) => formatNumber(value, locale);
+  const rates = ({
+    resolutionRate,
+    handedOff,
+    unanswered,
+  }: WorkspaceReport) => ({
+    resolutionRate:
+      resolutionRate === null
+        ? ""
+        : `${formatNumber(Math.round(resolutionRate * 100), locale)}%`,
+    handedOff: count(handedOff),
+    unanswered: count(unanswered),
+  });
   return {
     url: input.url,
     settingsUrl: input.settingsUrl,
     workspace: input.workspace,
     period: formatReportPeriod(report.from, report.until, locale),
     conversations: count(report.conversations),
-    previousConversations: count(input.previousConversations),
-    resolutionRate:
-      report.resolutionRate === null
-        ? ""
-        : `${formatNumber(Math.round(report.resolutionRate * 100), locale)}%`,
-    handedOff: count(report.handedOff),
-    unanswered: count(report.unanswered),
+    previousConversations: count(input.previous.conversations),
+    ...rates(report),
+    previous: rates(input.previous),
     topics: report.topTopics
       .slice(0, REPORT_TOPICS)
       .map((row) => `${row.topic} (${count(row.conversations)})`),
@@ -332,7 +340,7 @@ export async function sendDueWeeklyReports(
         locale: recipient.locale,
         variables: weeklyReportVariables({
           report,
-          previousConversations: previous.conversations,
+          previous,
           workspace: workspace.name,
           url: new URL(`${dashboard}/analytics?period=7`, base).toString(),
           settingsUrl: new URL(`${dashboard}/settings`, base).toString(),

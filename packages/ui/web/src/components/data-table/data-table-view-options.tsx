@@ -48,12 +48,10 @@ export function DataTableViewOptions<TData extends RowData>({
           <Button
             aria-label={t("viewColumns")}
             variant="outline"
-            size="sm"
-            className="ms-auto hidden gap-1.5 lg:flex"
+            className="hidden lg:flex"
           >
-            <Icons.Settings2 className="size-4" />
+            <Icons.Settings2 aria-hidden />
             {t("view")}
-            <Icons.ChevronsUpDown className="ms-auto size-4 opacity-50" />
           </Button>
         }
       />

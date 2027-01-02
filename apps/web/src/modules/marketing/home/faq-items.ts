@@ -6,7 +6,13 @@ import type { Claims } from "~/config/claims";
  * The questions left once the page has shown how the agent works. The visible
  * FAQ and the FAQPage JSON-LD both read this list, so they cannot drift apart.
  */
-export const FAQ_ITEMS = ["handoff", "booking", "wrong", "whatsapp"] as const;
+export const FAQ_ITEMS = [
+  "whatsapp",
+  "dialect",
+  "install",
+  "wrong",
+  "booking",
+] as const;
 
 /** An answer without its markup, for structured data. */
 export const toPlainAnswer = (answer: string) =>

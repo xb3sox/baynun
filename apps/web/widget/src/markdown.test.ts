@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { renderMarkdown, safeHref } from "./markdown";
+import { keepUnits, renderMarkdown, safeHref } from "./markdown";
 
 const render = (source: string) => {
   const host = document.createElement("div");
@@ -103,5 +103,26 @@ describe("renderMarkdown", () => {
 
   it("turns single newlines into line breaks", () => {
     expect(render("a\nb").querySelectorAll("p br")).toHaveLength(1);
+  });
+});
+
+describe("keepUnits", () => {
+  it.each([
+    ["within 14 days", "within 14\u00a0days"],
+    ["within **14** days", "within **14**\u00a0days"],
+    ["خلال **14 يومًا** من", "خلال **14\u00a0يومًا** من"],
+  ])("joins the number and its unit in %s", (text, joined) => {
+    expect(keepUnits(text)).toBe(joined);
+  });
+
+  it.each(["1. First\n2. Second", "3 - 5", "run `sleep 5 now`"])(
+    "leaves %j as written",
+    (text) => {
+      expect(keepUnits(text)).toBe(text);
+    },
+  );
+
+  it("reaches the bubble", () => {
+    expect(render("- **14** days").textContent).toBe("14\u00a0days");
   });
 });

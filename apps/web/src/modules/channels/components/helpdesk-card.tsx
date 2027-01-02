@@ -6,9 +6,20 @@ import { useState } from "react";
 import { useTranslation } from "@workspace/i18n";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
 import { Button } from "@workspace/ui-web/button";
+import { Disclosure } from "@workspace/ui-web/disclosure";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
 import { Label } from "@workspace/ui-web/label";
+import {
+  RecordActions,
+  RecordCell,
+  RecordList,
+  RecordRow,
+} from "@workspace/ui-web/record-list";
 import {
   Select,
   SelectContent,
@@ -16,21 +27,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui-web/select";
-import { Skeleton } from "@workspace/ui-web/skeleton";
 import { Spinner } from "@workspace/ui-web/spinner";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 import { toast } from "@workspace/ui-web/toast";
 
 import { CopyButton } from "~/modules/agents/components/copy-button";
-import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsCardDescription,
-  SettingsCardHeader,
-  SettingsCardTitle,
-} from "~/modules/common/layout/dashboard/settings-card";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { RowMenu } from "~/modules/common/records/row-menu";
 import { LoadErrorRow } from "~/modules/common/states/load-error-row";
 
 import { channels } from "../lib/api";
+import { helpdeskState } from "../lib/channel-status";
 import {
   buildHelpdeskWebhookUrl,
   EMPTY_HELPDESK_DRAFT,
@@ -44,11 +51,18 @@ import {
   validateHelpdeskDraft,
 } from "../lib/helpdesk";
 import { useChannelsErrorText } from "../lib/use-channels-error";
-import { ConfirmAction } from "./confirm-action";
-import { StatusBadge } from "./connection-badges";
+import {
+  AddSheet,
+  ChannelPage,
+  fieldsClass,
+  formClass,
+  RowsSkeleton,
+  STATE_TONES,
+} from "./channel-page";
 import { SecretInput } from "./secret-input";
 
 import type { HelpdeskConnection } from "../lib/api";
+import type { ItemState } from "../lib/channel-status";
 import type {
   HelpdeskDraft,
   HelpdeskErrors,
@@ -79,6 +93,14 @@ const SETUP_STEPS = {
   ],
 } as const satisfies Record<HelpdeskProvider, readonly string[]>;
 
+/** The same words the Channels list uses for it. */
+const STATE_LABELS = {
+  attention: "channels.row.attention",
+  waiting: "channels.helpdesk.setupUnfinished",
+  connected: "channels.status.connected",
+  paused: "channels.status.disabled",
+} as const satisfies Record<ItemState, string>;
+
 /**
  * Helpdesk handoff: an admin connects one Zendesk, HubSpot or Freshdesk
  * account. Handoffs then open a ticket there with the transcript and the
@@ -104,30 +126,34 @@ export function HelpdeskCard({
   });
   const connection = query.data?.connection ?? null;
 
+  const form = (inSheet: boolean) => (
+    <HelpdeskForm
+      organizationId={organizationId}
+      connection={connection}
+      inSheet={inSheet}
+      onDone={() => setEditing(false)}
+    />
+  );
+
   return (
-    <SettingsCard id="channel-helpdesk" tabIndex={-1} className="scroll-mt-20">
-      <SettingsCardHeader>
-        <SettingsCardTitle>{t("channels.helpdesk.title")}</SettingsCardTitle>
-        <SettingsCardDescription>
-          {t("channels.helpdesk.description")}
-        </SettingsCardDescription>
-      </SettingsCardHeader>
-      <SettingsCardContent className="flex flex-col gap-4">
-        {!roleKnown ? (
-          <Skeleton className="h-20 w-full" />
-        ) : !canManage ? (
-          <p className="text-muted-foreground text-sm">
-            {t("channels.helpdesk.restrictedBody")}
-          </p>
-        ) : query.isPending ? (
-          <Skeleton className="h-24 w-full" aria-hidden="true" />
-        ) : query.isError ? (
-          <LoadErrorRow
-            title={t("channels.helpdesk.loadError")}
-            retryLabel={t("channels.retry")}
-            onRetry={() => void query.refetch()}
-          />
-        ) : connection && !editing ? (
+    <ChannelPage
+      channel="helpdesk"
+      gate={{
+        roleKnown,
+        canManage,
+        restricted: t("channels.helpdesk.restrictedBody"),
+      }}
+    >
+      {query.isPending ? (
+        <RowsSkeleton />
+      ) : query.isError ? (
+        <LoadErrorRow
+          title={t("channels.helpdesk.loadError")}
+          retryLabel={t("channels.retry")}
+          onRetry={() => query.refetch()}
+        />
+      ) : connection ? (
+        <>
           <ConnectedHelpdesk
             organizationId={organizationId}
             connection={connection}
@@ -137,15 +163,18 @@ export function HelpdeskCard({
             )}
             onEdit={() => setEditing(true)}
           />
-        ) : (
-          <HelpdeskForm
-            organizationId={organizationId}
-            connection={connection}
-            onDone={() => setEditing(false)}
-          />
-        )}
-      </SettingsCardContent>
-    </SettingsCard>
+          <AddSheet
+            open={editing}
+            onOpenChange={setEditing}
+            title={t("channels.helpdesk.updateTitle")}
+          >
+            {form(true)}
+          </AddSheet>
+        </>
+      ) : (
+        form(false)
+      )}
+    </ChannelPage>
   );
 }
 
@@ -199,70 +228,76 @@ function ConnectedHelpdesk({
     },
     onError,
   });
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
   const providerName = t(PROVIDER_NAME[provider]);
-  const urlLabel = t("channels.helpdesk.webhookUrl");
+  const state = helpdeskState(connection);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
+    <>
+      <RecordList columns="minmax(0,1fr) 10rem 2.5rem">
+        <RecordRow>
+          <div className="flex min-w-0 flex-col">
             <span className="font-medium">{providerName}</span>
-            <StatusBadge
-              status={connection.enabled ? "connected" : "disabled"}
-            />
+            <span className="text-muted-foreground truncate">
+              {t("channels.helpdesk.account")}{" "}
+              <bdi dir="ltr">{connection.accountId}</bdi>
+              {connection.email ? (
+                <>
+                  {" · "}
+                  <bdi dir="ltr">{connection.email}</bdi>
+                </>
+              ) : null}
+            </span>
           </div>
-          <p className="text-muted-foreground text-sm">
-            {t("channels.helpdesk.account")}{" "}
-            <bdi dir="ltr">{connection.accountId}</bdi>
-            {connection.email ? (
-              <>
-                {" · "}
-                <bdi dir="ltr">{connection.email}</bdi>
-              </>
-            ) : null}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={onEdit}>
-            {t("channels.helpdesk.update")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={setEnabled.isPending}
-            onClick={() =>
-              setEnabled.mutate({
-                organizationId,
-                enabled: !connection.enabled,
-              })
-            }
-          >
+          <RecordCell phone="below">
+            <StatusDot tone={STATE_TONES[state]}>
+              {t(STATE_LABELS[state])}
+            </StatusDot>
+          </RecordCell>
+          <RecordActions>
             {setEnabled.isPending ? <Spinner aria-hidden="true" /> : null}
-            {t(
-              connection.enabled
-                ? "channels.helpdesk.disable"
-                : "channels.helpdesk.enable",
-            )}
-          </Button>
-          <ConfirmAction
-            trigger={
-              <Button type="button" size="sm" variant="destructive">
+            <RowMenu name={providerName}>
+              <DropdownMenuItem onClick={onEdit}>
+                {t("channels.helpdesk.update")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={setEnabled.isPending}
+                onClick={() =>
+                  setEnabled.mutate({
+                    organizationId,
+                    enabled: !connection.enabled,
+                  })
+                }
+              >
+                {t(
+                  connection.enabled
+                    ? "channels.helpdesk.disable"
+                    : "channels.helpdesk.enable",
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => setIsDisconnecting(true)}
+              >
                 {t("channels.helpdesk.disconnect")}
-              </Button>
-            }
-            title={t("channels.helpdesk.disconnectTitle", {
-              provider: providerName,
-            })}
-            description={t("channels.helpdesk.disconnectBody")}
-            confirmLabel={t("channels.helpdesk.disconnect")}
-            destructive
-            pending={disconnect.isPending}
-            onConfirm={() => disconnect.mutate({ organizationId })}
-          />
-        </div>
-      </div>
+              </DropdownMenuItem>
+            </RowMenu>
+          </RecordActions>
+        </RecordRow>
+      </RecordList>
+      <ConfirmDialog
+        open={isDisconnecting}
+        onOpenChange={setIsDisconnecting}
+        title={t("channels.helpdesk.disconnectTitle", {
+          provider: providerName,
+        })}
+        description={t("channels.helpdesk.disconnectBody")}
+        confirmLabel={t("channels.helpdesk.disconnect")}
+        destructive
+        pending={disconnect.isPending}
+        onConfirm={() => disconnect.mutate({ organizationId })}
+      />
 
       {connection.credentialsReadable ? null : (
         <Alert variant="destructive">
@@ -270,6 +305,9 @@ function ConnectedHelpdesk({
           <AlertTitle>{t("channels.helpdesk.unreadableTitle")}</AlertTitle>
           <AlertDescription>
             {t("channels.helpdesk.unreadableBody")}
+            <Button type="button" className="mt-2" onClick={onEdit}>
+              {t("channels.helpdesk.update")}
+            </Button>
           </AlertDescription>
         </Alert>
       )}
@@ -279,52 +317,78 @@ function ConnectedHelpdesk({
         </p>
       )}
 
-      <section
-        aria-labelledby="helpdesk-sync-title"
-        className="flex flex-col gap-3 rounded-lg border p-4"
-      >
-        <h3 id="helpdesk-sync-title" className="font-semibold">
-          {t("channels.helpdesk.syncTitle")}
-        </h3>
-        {connection.hasWebhookSecret ? null : (
-          <Alert variant="primary">
-            <Icons.Info aria-hidden="true" />
-            <AlertTitle>{t("channels.helpdesk.noSecretTitle")}</AlertTitle>
-            <AlertDescription>
-              {t(`channels.helpdesk.noSecretBody.${provider}`)}
-            </AlertDescription>
-          </Alert>
-        )}
-        <p className="text-sm font-medium">{urlLabel}</p>
-        <bdi dir="ltr" className="block">
-          <code
-            dir="ltr"
-            aria-label={urlLabel}
-            className="bg-muted block rounded-lg border p-3 text-start font-mono text-xs break-all"
-          >
-            {webhookUrl}
-          </code>
-        </bdi>
-        <div>
-          <CopyButton
-            text={webhookUrl}
-            label={t("channels.helpdesk.copyWebhookUrl")}
-          />
-        </div>
-        <ol className="text-muted-foreground flex list-decimal flex-col gap-1.5 ps-5 text-sm">
-          {SETUP_STEPS[provider].map((step) => (
-            <li key={step}>
-              {t(step, {
-                header: FRESHDESK_SECRET_HEADER,
-                method: "POST",
-                format: "JSON",
-              })}
-            </li>
-          ))}
-        </ol>
-        {provider === "freshdesk" ? <FreshdeskRuleBodies /> : null}
-      </section>
-    </div>
+      {/* Nothing here works before the saved credentials do. */}
+      {connection.credentialsReadable ? (
+        <SyncSetup
+          provider={provider}
+          webhookUrl={webhookUrl}
+          hasSecret={connection.hasWebhookSecret}
+          onAddSecret={onEdit}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** What to do in the helpdesk so that it answers back here. */
+function SyncSetup({
+  provider,
+  webhookUrl,
+  hasSecret,
+  onAddSecret,
+}: {
+  provider: HelpdeskProvider;
+  webhookUrl: string;
+  hasSecret: boolean;
+  onAddSecret: () => void;
+}) {
+  const { t } = useTranslation("dashboard");
+  return (
+    <section
+      aria-labelledby="helpdesk-sync-title"
+      className="md:bg-card flex flex-col gap-4 md:rounded-xl md:border md:p-5"
+    >
+      <h2 id="helpdesk-sync-title" className="text-base font-semibold">
+        {t(`channels.helpdesk.syncTitles.${provider}`)}
+      </h2>
+      <ol className="flex list-decimal flex-col gap-3 ps-5 text-sm">
+        {SETUP_STEPS[provider].map((step, index) => (
+          <li key={step}>
+            {t(step, {
+              header: FRESHDESK_SECRET_HEADER,
+              method: "POST",
+              format: "JSON",
+            })}
+            {index === 0 ? (
+              <div className="mt-2 mb-1 flex flex-col items-start gap-2">
+                {/* Whole, not cut: people check it against what they pasted. */}
+                <bdi
+                  dir="ltr"
+                  className="bg-muted/60 block w-full rounded-lg border px-3 py-2.5 text-start font-mono text-xs break-all"
+                >
+                  {webhookUrl}
+                </bdi>
+                <CopyButton
+                  text={webhookUrl}
+                  label={t("channels.helpdesk.copyWebhookUrl")}
+                />
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+      {/* The API saves the secret together with the token, so the sheet asks for both. */}
+      {hasSecret ? null : (
+        <Button type="button" className="self-start" onClick={onAddSecret}>
+          {t("channels.helpdesk.addSecret")}
+        </Button>
+      )}
+      {provider === "freshdesk" ? (
+        <Disclosure label={t("channels.helpdesk.ruleBodies")}>
+          <FreshdeskRuleBodies />
+        </Disclosure>
+      ) : null}
+    </section>
   );
 }
 
@@ -366,10 +430,12 @@ function FreshdeskRuleBodies() {
 function HelpdeskForm({
   organizationId,
   connection,
+  inSheet,
   onDone,
 }: {
   organizationId: string;
   connection: HelpdeskConnection | null;
+  inSheet: boolean;
   onDone: () => void;
 }) {
   const { t } = useTranslation("dashboard");
@@ -456,16 +522,18 @@ function HelpdeskForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-labelledby="helpdesk-form-title"
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      aria-label={t(
+        connection
+          ? "channels.helpdesk.updateTitle"
+          : "channels.helpdesk.connectTitle",
+      )}
+      className={formClass(inSheet)}
     >
-      <h3 id="helpdesk-form-title" className="font-semibold">
-        {t(
-          connection
-            ? "channels.helpdesk.updateTitle"
-            : "channels.helpdesk.connectTitle",
-        )}
-      </h3>
+      {inSheet ? null : (
+        <h2 className="text-base font-semibold">
+          {t("channels.helpdesk.connectTitle")}
+        </h2>
+      )}
       {formError ? (
         <p role="alert" className="text-destructive text-sm">
           {formError}
@@ -477,8 +545,8 @@ function HelpdeskForm({
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
+      <div className={fieldsClass(inSheet)}>
+        <div className="flex flex-col gap-2">
           <Label htmlFor="helpdesk-provider">
             {t("channels.helpdesk.fields.provider")}
           </Label>
@@ -493,7 +561,7 @@ function HelpdeskForm({
               }
             }}
           >
-            <SelectTrigger id="helpdesk-provider">
+            <SelectTrigger id="helpdesk-provider" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="start">
@@ -506,7 +574,7 @@ function HelpdeskForm({
           </Select>
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="helpdesk-accountId">
             {t(`channels.helpdesk.fields.accountId.${provider}`)}
           </Label>
@@ -547,7 +615,7 @@ function HelpdeskForm({
       </div>
 
       {provider === "zendesk" ? (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="helpdesk-email">
             {t("channels.helpdesk.fields.email")}
           </Label>
@@ -557,7 +625,7 @@ function HelpdeskForm({
             dir="ltr"
             autoComplete="off"
             spellCheck={false}
-            className="text-start sm:w-96"
+            className={inSheet ? "text-start" : "text-start sm:w-96"}
             value={draft.email}
             maxLength={320}
             aria-invalid={emailError ? true : undefined}
@@ -614,14 +682,14 @@ function HelpdeskForm({
       />
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={connect.isPending}>
+        <Button type="submit" disabled={connect.isPending}>
           {connect.isPending ? <Spinner aria-hidden="true" /> : null}
           {t(
             connection ? "channels.helpdesk.save" : "channels.helpdesk.connect",
           )}
         </Button>
         {connection ? (
-          <Button type="button" size="sm" variant="outline" onClick={onDone}>
+          <Button type="button" variant="outline" onClick={onDone}>
             {t("channels.cancel")}
           </Button>
         ) : null}

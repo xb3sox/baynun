@@ -2,8 +2,10 @@ import dayjs from "dayjs";
 
 import {
   and,
+  asc,
   between,
   count,
+  desc,
   eq,
   getOrderByFromSort,
   ilike,
@@ -21,6 +23,13 @@ import {
 import { db } from "@workspace/db/server";
 
 import type { GetCustomersInput } from "../../../schema";
+
+// The list joins subscriptions and orders together, so each repeats once per
+// row of the other: count the ids, not the rows.
+const subscriptionCount = sql<number>`CAST(COUNT(DISTINCT ${subscription.id}) AS INTEGER)`;
+const orderCount = sql<number>`CAST(COUNT(DISTINCT ${order.id}) AS INTEGER)`;
+
+const COUNTS = { subscriptions: subscriptionCount, orders: orderCount };
 
 export const getCustomersCount = async () =>
   db
@@ -51,25 +60,22 @@ export const getCustomers = async (input: GetCustomersInput) => {
   const having = and(
     input.subscriptions
       ? between(
-          sql<number>`CAST(COUNT(${subscription.id}) AS INTEGER)`,
+          subscriptionCount,
           input.subscriptions[0],
           input.subscriptions[1],
         )
       : undefined,
     input.orders
-      ? between(
-          sql<number>`CAST(COUNT(${order.id}) AS INTEGER)`,
-          input.orders[0],
-          input.orders[1],
-        )
+      ? between(orderCount, input.orders[0], input.orders[1])
       : undefined,
   );
 
   const orderBy = input.sort
     ? input.sort.flatMap((s) => {
         const field = s.id.split(/[_.]/).pop() ?? s.id;
-        if (["subscriptions", "orders"].includes(field)) {
-          return [s.desc ? sql`${field} DESC` : sql`${field} ASC`];
+        // The count itself: its name would be sent as a value and sort nothing.
+        if (field === "subscriptions" || field === "orders") {
+          return [s.desc ? desc(COUNTS[field]) : asc(COUNTS[field])];
         }
         if (field === "name") {
           return [
@@ -99,11 +105,8 @@ export const getCustomers = async (input: GetCustomersInput) => {
           name: organization.name,
           logo: organization.logo,
         },
-        subscriptions:
-          sql<number>`CAST(COUNT(${subscription.id}) AS INTEGER)`.as(
-            "subscriptions",
-          ),
-        orders: sql<number>`CAST(COUNT(${order.id}) AS INTEGER)`.as("orders"),
+        subscriptions: subscriptionCount.as("subscriptions"),
+        orders: orderCount.as("orders"),
         total: sql<number>`COUNT(*) OVER()`.mapWith(Number).as("total"),
       })
       .from(customer)

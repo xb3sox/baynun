@@ -25,6 +25,7 @@ import {
   checkWhatsAppSendPolicy,
   sendWhatsAppMessage,
 } from "../whatsapp/outbox";
+import { alertAssignment, clearAnsweredAlerts } from "./alerts";
 import { autoAssignInTeam } from "./assignment";
 import {
   assertAssignableMember,
@@ -149,6 +150,15 @@ async function requireRow(check: () => Promise<void>, code: string) {
   }
 }
 
+function alertAssignee(ctx: ActionContext, assigneeId: string) {
+  return alertAssignment(ctx.tx, {
+    workspaceId: ctx.workspaceId,
+    conversationId: ctx.conversationId,
+    assigneeId,
+    actorId: ctx.source.kind === "macro" ? ctx.source.userId : null,
+  });
+}
+
 async function assignUser(
   ctx: ActionContext,
   userId: string,
@@ -158,6 +168,7 @@ async function assignUser(
   if (row.assignedUserId === userId) return "unchanged";
   await setConversation(ctx, { assignedUserId: userId });
   await audit(ctx, "assign", { from: row.assignedUserId, to: userId });
+  await alertAssignee(ctx, userId);
   return "applied";
 }
 
@@ -188,7 +199,10 @@ async function assignTeam(
           ? { type: "system" }
           : { type: "user", id: ctx.source.userId },
     });
-    if (assignee) outcome = "applied";
+    if (assignee) {
+      await alertAssignee(ctx, assignee);
+      outcome = "applied";
+    }
   }
   return outcome;
 }
@@ -356,6 +370,13 @@ async function sendCannedReply(
     });
     // The window closed since the check: the savepoint drops the message.
     if (!queued.queued) throw skip(`whatsapp.${queued.code}`);
+  }
+  if (source.kind === "macro") {
+    await clearAnsweredAlerts(ctx.tx, {
+      workspaceId: ctx.workspaceId,
+      conversationId: ctx.conversationId,
+      userId: source.userId,
+    });
   }
   await ctx.tx
     .update(conversation)

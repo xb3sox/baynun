@@ -6,7 +6,7 @@ import { config, isLocaleSupported } from "@workspace/i18n";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { DEFAULT_VIEWPORT, generateDefaultMetadata } from "~/lib/metadata";
 import { Providers } from "~/lib/providers/providers";
-import { BaseLayout } from "~/modules/common/layout/base";
+import { BaseLayout, preloadBodyFont } from "~/modules/common/layout/base";
 import { OfflineBanner } from "~/modules/common/offline-banner";
 import { Toaster } from "~/modules/common/toast";
 
@@ -27,6 +27,7 @@ export default async function LocaleLayout({
   if (!isLocaleSupported(locale)) {
     return notFound();
   }
+  preloadBodyFont(locale);
   const { t } = await getTranslation({ locale });
 
   return (

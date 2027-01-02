@@ -1,31 +1,18 @@
 import { Suspense } from "react";
 
-import { Skeleton } from "@workspace/ui-web/skeleton";
-
 import { getMetadata } from "~/lib/metadata";
-import { AgentNav } from "~/modules/agents/components/agent-nav";
+import { AgentPageSkeleton } from "~/modules/agents/components/agent-page-skeleton";
 import { AgentSettingsView } from "~/modules/agents/components/agent-settings-view";
 
 export const generateMetadata = getMetadata({
-  title: "common:agents",
+  title: "dashboard:agents.tabs.settings",
   description: "dashboard:organization.home.description",
 });
 
-export default async function AgentSettingsPage({
-  params,
-}: {
-  params: Promise<{ agentId: string }>;
-}) {
-  const { agentId } = await params;
-
+export default function AgentSettingsPage() {
   return (
-    <div className="flex w-full flex-col gap-6">
-      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
-        <AgentNav agentId={agentId} />
-      </Suspense>
-      <Suspense fallback={<Skeleton className="h-32 w-full" />}>
-        <AgentSettingsView agentId={agentId} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AgentPageSkeleton />}>
+      <AgentSettingsView />
+    </Suspense>
   );
 }

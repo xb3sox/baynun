@@ -1,5 +1,11 @@
 import * as z from "zod";
 
+import { AGENT_TEMPLATES } from "@workspace/shared/constants";
+
+import { isolate } from "~/modules/common/records/format";
+
+import type { AgentTemplateLanguage } from "@workspace/shared/constants";
+
 /** How the agent writes Arabic replies (issue #101); mirrors the API. */
 export const AGENT_REPLY_STYLES = ["mirror", "saudi", "msa"] as const;
 export type AgentReplyStyle = (typeof AGENT_REPLY_STYLES)[number];
@@ -13,6 +19,8 @@ export const flowAgentSchema = z.object({
   agent: z.object({
     id: z.string(),
     name: z.string(),
+    /** Its address in the chat link. */
+    slug: z.string(),
     status: z.string(),
     currentReleaseId: z.string().nullable(),
     suggestedPrompts: z.array(z.string()).nullable(),
@@ -27,6 +35,8 @@ export const flowAgentSchema = z.object({
       modelName: z.string().optional(),
     })
     .nullable(),
+  /** The version customers get now; null before the first release. */
+  publishedVersionNumber: z.number().nullable().optional(),
   /**
    * The model of the version chat answers with: the current release's, so a
    * model saved on a published agent waits for the next release.
@@ -40,3 +50,28 @@ export const flowAgentSchema = z.object({
 });
 
 export type FlowAgent = z.infer<typeof flowAgentSchema>;
+
+/** Customers already get the newest version: there is nothing to publish. */
+export const isUpToDate = ({
+  latestVersion,
+  publishedVersionNumber,
+}: Pick<FlowAgent, "latestVersion" | "publishedVersionNumber">) =>
+  !!latestVersion && latestVersion.versionNumber === publishedVersionNumber;
+
+/** The first questions to try: never none, or a new owner faces a blank chat. */
+export const starterQuestions = (
+  suggestedPrompts: readonly string[] | null,
+  language: AgentTemplateLanguage,
+) =>
+  suggestedPrompts?.length
+    ? suggestedPrompts
+    : AGENT_TEMPLATES[0].questions[language];
+
+/**
+ * The instructions with the business by name: the server puts it in the place
+ * of `{{company_name}}` before each reply.
+ */
+export const namedInstructions = (systemPrompt: string, businessName: string) =>
+  systemPrompt.replaceAll(/\{?\{company_name\}\}?/g, () =>
+    isolate(businessName),
+  );

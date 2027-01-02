@@ -42,6 +42,8 @@ import {
   setVoiceProviders,
 } from "../modules/voice/providers";
 import { startInboundCall } from "../modules/voice/service";
+import { transferPromptsOf } from "../modules/voice/transfer";
+import { handedOff, staffStateOf } from "./staff-alerts";
 
 import type { StreamGenerationInput } from "../modules/core/contracts";
 import type {
@@ -266,6 +268,9 @@ function startCall(
     transport,
   });
 }
+
+/** `text` as the fake line plays it in Arabic, word by word. */
+const spoken = (text: string) => text.split(" ").map((word) => `ar-SA:${word}`);
 
 describe("inbound AI phone calls (issue #526)", () => {
   let owner: Actor;
@@ -763,6 +768,67 @@ describe("inbound AI phone calls (issue #526)", () => {
         200,
       );
       expect(listed.minutes.used).toBeGreaterThanOrEqual(1);
+    });
+
+    it("after hours: says it is closed, rings no one, takes a message (issue #1061)", async () => {
+      const closed = "نحن مغلقون الآن. اترك رسالتك وسنعاود الاتصال.";
+      await db
+        .update(agent)
+        .set({
+          businessHours: {
+            enabled: true,
+            timezone: "UTC",
+            schedule: [],
+            outOfHoursMessage: closed,
+          },
+        })
+        .where(eq(agent.id, agentA));
+      try {
+        const transport = createFakeCallTransport({
+          answerTransfer: () => ({ answered: false, reason: "no_answer" }),
+        });
+        const providerCallId = callId();
+        const done = startCall(numberA.phoneNumber, transport, {
+          providerCallId,
+        });
+        await transport.waitForPlayed("ar-SA:مساعدتك؟");
+        const [row] = await db
+          .select()
+          .from(voiceCall)
+          .where(eq(voiceCall.providerCallId, providerCallId));
+        const conversationId = row!.conversationId!;
+        // An assigned teammate is who a handoff would ring.
+        await db
+          .update(conversation)
+          .set({ assignedUserId: member.id })
+          .where(eq(conversation.id, conversationId));
+        const heardBefore = transport.played.length;
+        transport.say("متى تفتحون؟");
+        await transport.waitForPlayed("ar-SA:الاتصال.");
+        transport.say("اتصلوا بي غدًا");
+        await done;
+
+        expect(transport.played.slice(heardBefore)).toEqual([
+          ...spoken(closed),
+          ...spoken(transferPromptsOf("ar-SA").thanks),
+        ]);
+        expect(transport.transfers).toEqual([]);
+        expect(await staffStateOf(conversationId)).toEqual(
+          handedOff("out_of_hours"),
+        );
+        const thread = await db
+          .select({ content: message.content, metadata: message.metadata })
+          .from(message)
+          .where(eq(message.conversationId, conversationId));
+        expect(
+          thread.find((m) => m.content === "اتصلوا بي غدًا")?.metadata,
+        ).toMatchObject({ voice: { voicemail: true } });
+      } finally {
+        await db
+          .update(agent)
+          .set({ businessHours: null })
+          .where(eq(agent.id, agentA));
+      }
     });
 
     it("lets the caller interrupt the agent (barge-in)", async () => {

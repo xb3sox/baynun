@@ -1,14 +1,17 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
 import { Button } from "@workspace/ui-web/button";
-import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
 import { Icons } from "@workspace/ui-web/icons";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupTextarea,
+} from "@workspace/ui-web/input-group";
 import { Spinner } from "@workspace/ui-web/spinner";
-import { Textarea } from "@workspace/ui-web/textarea";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
@@ -41,7 +44,8 @@ const SUGGESTIONS = ["unanswered", "followUp", "summary"] as const;
 /**
  * Issue #512: owners and admins ask about their workspace. Answers link to
  * the conversations they come from; suggested changes apply only on a click,
- * through the same APIs as the inbox and agent pages.
+ * through the same APIs as the inbox and agent pages. It fills the sheet it
+ * stands in: the answers scroll, the question box stays.
  */
 export function OwnerAssistant({
   organizationId,
@@ -57,6 +61,7 @@ export function OwnerAssistant({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
 
   const ask = useMutation({
     ...ownerAssistant.mutations.ask,
@@ -97,44 +102,33 @@ export function OwnerAssistant({
     });
   };
 
+  const canAsk = !!question.trim() && !ask.isPending;
+
+  // The newest turn stays in view, as in any chat.
+  useEffect(() => {
+    const end = endRef.current;
+    if (!end || (turns.length === 0 && !ask.isPending && !error)) return;
+    end.scrollTop = end.scrollHeight;
+  }, [turns.length, ask.isPending, error]);
+
   return (
-    <Card data-testid="owner-assistant">
-      <CardHeader className="gap-1 space-y-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">{t("home.assistant.title")}</h2>
-          {turns.length > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={ask.isPending}
-              onClick={() => {
-                setTurns([]);
-                setError(null);
-              }}
-            >
-              {t("home.assistant.startOver")}
-            </Button>
-          )}
-        </div>
-        <p className="text-muted-foreground text-sm">
-          {t("home.assistant.description")}
-        </p>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {turns.length === 0 && (
+    <div data-testid="owner-assistant" className="flex min-h-0 flex-1 flex-col">
+      <div
+        ref={endRef}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4"
+      >
+        {turns.length === 0 ? (
           <div className="flex flex-col gap-2">
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-[0.8125rem]">
               {t("home.assistant.suggestionsLabel")}
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col items-start gap-2">
               {SUGGESTIONS.map((key) => (
                 <Button
                   key={key}
                   type="button"
-                  size="sm"
                   variant="outline"
-                  className="h-auto max-w-full py-1.5 text-start whitespace-normal"
+                  className="h-auto min-h-9 max-w-full py-1.5 text-start font-normal whitespace-normal max-md:min-h-11"
                   disabled={ask.isPending}
                   onClick={() => submit(t(`home.assistant.suggestions.${key}`))}
                 >
@@ -143,20 +137,21 @@ export function OwnerAssistant({
               ))}
             </div>
           </div>
-        )}
-
-        {turns.length > 0 && (
-          <ol className="flex flex-col gap-4" aria-live="polite">
+        ) : (
+          <ol className="flex flex-col gap-5" aria-live="polite">
             {turns.map((turn) => (
               <li key={turn.id} className="flex flex-col gap-1">
-                <span className="text-muted-foreground text-xs font-medium">
+                <span className="text-muted-foreground text-[0.8125rem] font-medium">
                   {turn.role === "user"
                     ? t("home.assistant.you")
                     : t("home.assistant.assistant")}
                 </span>
                 {turn.role === "user" ? (
-                  <p className="text-sm whitespace-pre-wrap">
-                    <bdi dir="auto">{turn.content}</bdi>
+                  <p
+                    dir="auto"
+                    className="text-sm wrap-anywhere whitespace-pre-wrap"
+                  >
+                    {turn.content}
                   </p>
                 ) : (
                   <AssistantReply
@@ -175,30 +170,35 @@ export function OwnerAssistant({
             )}
           </ol>
         )}
+      </div>
 
+      <form
+        className="flex flex-col gap-2 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(question);
+        }}
+      >
         {error && (
           <p role="alert" className="text-destructive text-sm">
             {error}
           </p>
         )}
-
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit(question);
-          }}
-        >
-          <label htmlFor={inputId} className="sr-only">
-            {t("home.assistant.label")}
-          </label>
-          <Textarea
+        <label htmlFor={inputId} className="sr-only">
+          {t("home.assistant.label")}
+        </label>
+        <InputGroup className="rounded-lg">
+          <InputGroupTextarea
             id={inputId}
+            rows={1}
+            // What is typed picks its own direction; the hint keeps the page's.
+            dir={question ? "auto" : undefined}
             value={question}
             maxLength={ASSISTANT_QUESTION_MAX}
             placeholder={t("home.assistant.placeholder")}
-            className="min-h-16"
-            disabled={ask.isPending}
+            className="max-h-40 min-h-11 w-full py-2.5 md:text-sm md:leading-6"
+            // Not disabled: that would drop the focus, and a phone's keyboard.
+            readOnly={ask.isPending}
             onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={(event) => {
               // Enter asks; Shift+Enter adds a line. Not while composing
@@ -213,23 +213,36 @@ export function OwnerAssistant({
               }
             }}
           />
-          <div className="flex justify-end">
+          <InputGroupAddon align="block-end">
+            {turns.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={ask.isPending}
+                onClick={() => {
+                  setTurns([]);
+                  setError(null);
+                }}
+              >
+                {t("home.assistant.startOver")}
+              </Button>
+            )}
             <Button
               type="submit"
               size="sm"
-              disabled={ask.isPending || !question.trim()}
+              className="ms-auto"
+              // Filled only when it is the next thing to do.
+              variant={canAsk ? "default" : "outline"}
+              disabled={!canAsk}
             >
-              {ask.isPending ? (
-                <Spinner className="size-4" />
-              ) : (
-                <Icons.ArrowRight className="rtl:-scale-x-100" />
-              )}
+              {ask.isPending ? <Spinner className="size-4" /> : null}
               {t("home.assistant.send")}
             </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
+    </div>
   );
 }
 
@@ -247,7 +260,7 @@ function AssistantReply({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm whitespace-pre-wrap">
+      <p dir="auto" className="text-sm wrap-anywhere whitespace-pre-wrap">
         {answer.reply.map((part, index) =>
           part.type === "text" ? (
             <span key={index}>{part.text}</span>
@@ -265,7 +278,7 @@ function AssistantReply({
 
       {answer.conversations.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <p className="text-muted-foreground text-xs font-medium">
+          <p className="text-muted-foreground text-[0.8125rem] font-medium">
             {t("home.assistant.sources")}
           </p>
           <ul className="flex flex-wrap gap-2">
@@ -273,7 +286,7 @@ function AssistantReply({
               <li key={conversation.id}>
                 <TurboLink
                   href={paths.inbox.conversation(conversation.id)}
-                  className="hover:bg-accent inline-flex max-w-64 items-center rounded-md border px-2 py-1 text-xs"
+                  className="hover:bg-muted focus-visible:outline-ring inline-flex min-h-8 max-w-64 items-center rounded-md border px-2.5 text-[0.8125rem] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid max-md:min-h-11"
                 >
                   <bdi dir="auto" className="truncate">
                     {conversation.contactName ?? conversation.title ?? untitled}
@@ -287,15 +300,8 @@ function AssistantReply({
 
       {answer.proposals.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div>
-            <p className="text-sm font-medium">
-              {t("home.assistant.proposals")}
-            </p>
-            <p className="text-muted-foreground text-xs">
-              {t("home.assistant.proposalsHint")}
-            </p>
-          </div>
-          <ul className="flex flex-col gap-2">
+          <p className="text-sm font-medium">{t("home.assistant.proposals")}</p>
+          <ul className="divide-border flex flex-col divide-y border-y">
             {answer.proposals.map((proposal) => (
               <ProposalItem
                 key={proposal.id}
@@ -346,10 +352,10 @@ function ProposalItem({
           });
 
   return (
-    <li className="flex flex-wrap items-start justify-between gap-2 rounded-md border p-3">
+    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-sm font-medium">{label}</p>
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground text-[0.8125rem]">
           <bdi dir="auto">{proposal.reason}</bdi>
         </p>
       </div>

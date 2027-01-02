@@ -16,7 +16,7 @@ import { logger } from "@workspace/shared/logger";
 import type { RenewalPriceChange } from "@workspace/billing-web/moyasar";
 
 /** Members who manage billing (billing `create`: owners and admins). */
-const BILLING_ROLES = ["owner", "admin"];
+export const BILLING_ROLES = ["owner", "admin"];
 
 interface PriceChangeEmail {
   to: string;

@@ -21,6 +21,7 @@ The monthly quota (conversations, AI credits) is counted from `message` rows and
 - Deleting an agent clears `ai_cost_event.agent_id` instead of deleting the event. A turn that ends after the delete is recorded without the agent.
 - The period stays the UTC calendar month for every plan, monthly or yearly, as purchased credits do.
 - Deleting the workspace deletes its kept usage.
+- WhatsApp template fees follow the same rule (#1101): the triggers of migration 0120 write `deleted_template_send` (workspace, UTC month, template category, count), and `countWhatsAppTemplates` (`packages/api/src/modules/admin/margins/queries.ts`) adds it to the live messages.
 
 ## Consequences
 

@@ -1,12 +1,17 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "~/lib/api/client";
-import { unwrap } from "~/modules/common/records/errors";
+import { RecordsApiError, unwrap } from "~/modules/common/records/errors";
 
 import type { MissionBody, MissionContactStatus } from "./missions";
 import type { InferResponseType } from "hono/client";
 
 const KEY = "missions";
+/** The API's page of contacts; there is no second page. */
+export const MAX_MISSION_CONTACTS = 200;
+
+/** The longest page the contact list gives; it has no total. */
+const MAX_COUNTED = 100;
 
 const missionsRoute = () => api.organizations[":id"].missions;
 
@@ -38,6 +43,36 @@ const queries = {
       refetchInterval: 30_000,
       queryFn: () =>
         unwrap(missionsRoute().$get({ param: { id: organizationId } })),
+    }),
+  detail: (organizationId: string, missionId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "detail", missionId],
+      refetchInterval: 30_000,
+      // A missing mission stays missing: say so at once.
+      retry: (failures, error) =>
+        !(error instanceof RecordsApiError && error.status < 500) &&
+        failures < 2,
+      queryFn: () =>
+        unwrap(
+          missionsRoute()[":missionId"].$get({
+            param: { id: organizationId, missionId },
+          }),
+        ).then((res) => res.mission),
+    }),
+  /** How many are in a segment now, up to one page of the contact list. */
+  audience: (organizationId: string, segmentId: string) =>
+    queryOptions({
+      queryKey: [KEY, organizationId, "audience", segmentId],
+      queryFn: () =>
+        unwrap(
+          api.organizations[":id"].contacts.$get({
+            param: { id: organizationId },
+            query: { segmentId, limit: String(MAX_COUNTED) },
+          }),
+        ).then((res) => ({
+          count: res.contacts.length,
+          hasMore: Boolean(res.nextCursor),
+        })),
     }),
   contacts: (
     organizationId: string,

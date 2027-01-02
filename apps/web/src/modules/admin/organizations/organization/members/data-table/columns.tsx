@@ -5,25 +5,20 @@ import { useState } from "react";
 
 import { MemberRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui-web/avatar";
 import { Badge } from "@workspace/ui-web/badge";
-import { Button } from "@workspace/ui-web/button";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@workspace/ui-web/dropdown-menu";
-import { Icons } from "@workspace/ui-web/icons";
-import { Spinner } from "@workspace/ui-web/spinner";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 import { toast } from "@workspace/ui-web/toast";
 
 import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { admin } from "~/modules/admin/lib/api";
-import { TurboLink } from "~/modules/common/turbo-link";
+import { errorMessage } from "~/modules/admin/users/table/error-message";
+import { DateCell, NameCell } from "~/modules/admin/users/table/name-cell";
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { formatDate, isolate } from "~/modules/common/records/format";
+import { RowMenu } from "~/modules/common/records/row-menu";
+import { MemberAvatar } from "~/modules/organization/members/member-name";
 
 import { UpdateMemberRoleModal } from "../update-member-role";
 
@@ -31,39 +26,15 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { Member } from "@workspace/auth";
 import type { DataTableFeatures } from "@workspace/ui-web/data-table/data-table-features";
 
-const useUpdateMemberRoleAction = (member: Member) => {
-  const { t } = useTranslation("auth");
-  const [open, setOpen] = useState(false);
-
-  const Trigger = () => {
-    return (
-      <DropdownMenuItem closeOnClick={false} onClick={() => setOpen(true)}>
-        {t("updateRole")}
-      </DropdownMenuItem>
-    );
-  };
-
-  const Modal = () => {
-    return (
-      <UpdateMemberRoleModal
-        member={member}
-        open={open}
-        onOpenChange={setOpen}
-      />
-    );
-  };
-
-  return { Trigger, Modal };
-};
-
 export const MemberActions = ({ member }: { member: Member }) => {
-  const { t } = useTranslation(["common", "organization", "auth"]);
+  const { t } = useTranslation(["common", "organization", "admin"]);
   const queryClient = useQueryClient();
+  const [dialog, setDialog] = useState<"role" | "remove" | null>(null);
+  const name = member.user?.name ?? "";
 
-  const UpdateMemberRole = useUpdateMemberRoleAction(member);
-
-  const removeMember = useMutation({
+  const remove = useMutation({
     ...admin.mutations.organizations.members.remove,
+    onError: () => undefined,
     onSuccess: async () => {
       await queryClient.invalidateQueries(
         admin.queries.organizations.getMembers({
@@ -75,55 +46,59 @@ export const MemberActions = ({ member }: { member: Member }) => {
           id: member.userId,
         }),
       );
-      toast.add({ title: t("members.remove.success"), type: "success" });
+      toast.add({
+        title: t("organization:members.remove.success"),
+        type: "success",
+      });
+      setDialog(null);
     },
   });
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button variant="ghost" size="icon">
-              <span className="sr-only">{t("actions")}</span>
-              <Icons.Ellipsis className="size-4" />
-            </Button>
-          }
+      <RowMenu name={name}>
+        <DropdownMenuItem onClick={() => setDialog("role")}>
+          {t("organization:members.update.role.cta")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => setDialog("remove")}
+        >
+          {t("common:remove")}
+        </DropdownMenuItem>
+      </RowMenu>
+      {dialog === "role" && (
+        <UpdateMemberRoleModal
+          member={member}
+          onClose={() => setDialog(null)}
         />
-        <DropdownMenuContent align="end" className="w-40">
-          <UpdateMemberRole.Trigger key={`update-role-${member.id}`} />
-          <DropdownMenuSeparator />
-          {(() => {
-            const isPending =
-              removeMember.isPending &&
-              removeMember.variables.memberId === member.id;
-
-            return (
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() =>
-                  removeMember.mutate({
-                    id: member.organizationId,
-                    memberId: member.id,
-                  })
-                }
-                disabled={isPending}
-                key={`remove-${member.id}`}
-              >
-                {t("remove")}
-                {isPending && <Spinner className="ms-auto text-current" />}
-              </DropdownMenuItem>
-            );
-          })()}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <UpdateMemberRole.Modal />
+      )}
+      <ConfirmDialog
+        open={dialog === "remove"}
+        onOpenChange={(open) => {
+          if (open) return;
+          remove.reset();
+          setDialog(null);
+        }}
+        destructive
+        keepOpen
+        pending={remove.isPending}
+        error={errorMessage(remove.error, t("common:error.general"))}
+        title={t("organization:members.remove.title", { name: isolate(name) })}
+        description={t("organization:members.remove.description", {
+          name: isolate(name),
+        })}
+        confirmLabel={t("common:remove")}
+        onConfirm={() =>
+          remove.mutate({ id: member.organizationId, memberId: member.id })
+        }
+      />
     </>
   );
 };
 
 export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
-  const { t, i18n } = useTranslation("common");
+  const { t, i18n } = useTranslation(["common", "admin"]);
   const { data: session } = authClient.useSession();
 
   return [
@@ -131,7 +106,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
       id: "q",
       accessorKey: "q",
       meta: {
-        placeholder: `${t("search")}...`,
+        placeholder: t("admin:list.searchNameEmail"),
         variant: "text",
       },
       enableHiding: false,
@@ -143,32 +118,24 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("name")} />
       ),
-      cell: ({ row }) => {
-        return (
-          <TurboLink
-            href={pathsConfig.admin.users.user(row.original.userId)}
-            className="group flex items-center gap-3"
-          >
-            <Avatar>
-              <AvatarImage
-                src={row.original.user.image ?? undefined}
-                alt={row.original.user.name}
-              />
-              <AvatarFallback>
-                <Icons.UserRound className="w-5" />
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex items-center gap-2">
-              <span className="group-hover:text-primary truncate font-medium underline underline-offset-4">
-                {row.original.user.name}
-              </span>
-              {row.original.userId === session?.user.id && (
-                <Badge variant="outline">{t("you")}</Badge>
-              )}
-            </div>
-          </TurboLink>
-        );
-      },
+      cell: ({ row }) => (
+        <NameCell
+          href={pathsConfig.admin.users.user(row.original.userId)}
+          name={row.original.user.name}
+          picture={
+            <MemberAvatar
+              name={row.original.user.name}
+              image={row.original.user.image}
+              size="sm"
+            />
+          }
+        >
+          {row.original.userId === session?.user.id && (
+            <Badge variant="outline">{t("you")}</Badge>
+          )}
+        </NameCell>
+      ),
+      meta: { label: t("name") },
       enableHiding: false,
     },
     {
@@ -177,9 +144,12 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("email")} />
       ),
-      meta: {
-        label: t("email"),
-      },
+      cell: ({ row }) => (
+        <bdi dir="ltr" className="wrap-anywhere whitespace-normal">
+          {row.original.user.email}
+        </bdi>
+      ),
+      meta: { label: t("email") },
     },
     {
       id: "role",
@@ -187,9 +157,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("role")} />
       ),
-      cell: ({ row }) => {
-        return <Badge variant="outline">{t(row.original.role)}</Badge>;
-      },
+      cell: ({ row }) => t(row.original.role),
       meta: {
         label: t("role"),
         variant: "multiSelect",
@@ -204,17 +172,15 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
       id: "createdAt",
       accessorKey: "createdAt",
       header: ({ column }) => (
-        <div className="ms-auto w-fit">
-          <DataTableColumnHeader column={column} title={t("joinedAt")} />
-        </div>
+        <DataTableColumnHeader
+          column={column}
+          title={t("joinedAt")}
+          data-fit=""
+        />
       ),
-      cell: ({ row }) => {
-        return (
-          <div className="ms-auto text-end">
-            {new Date(row.original.createdAt).toLocaleDateString(i18n.language)}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <DateCell>{formatDate(row.original.createdAt, i18n.language)}</DateCell>
+      ),
       meta: {
         label: t("joinedAt"),
         variant: "dateRange",
@@ -224,7 +190,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Member>[] => {
     {
       id: "actions",
       cell: ({ row }) => (
-        <div className="ms-auto w-fit">
+        <div className="relative z-1 ms-auto w-fit">
           <MemberActions member={row.original} />
         </div>
       ),

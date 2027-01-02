@@ -80,7 +80,7 @@ export const FoundingSeat = ({ id }: FoundingSeatProps) => {
       <ErrorRetry
         title={t("organizations.organization.founding.error.title")}
         retryLabel={t("organizations.organization.founding.error.retry")}
-        onRetry={() => void refetch()}
+        onRetry={() => refetch()}
       />
     );
   }
@@ -92,10 +92,10 @@ export const FoundingSeat = ({ id }: FoundingSeatProps) => {
     <section
       aria-labelledby="founding-seat-title"
       data-testid="founding-seat"
-      className="flex w-full flex-wrap items-center justify-between gap-4 rounded-lg border p-4"
+      className="bg-card flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
     >
       <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-        <h2 id="founding-seat-title" className="text-sm font-medium">
+        <h2 id="founding-seat-title" className="text-base font-semibold">
           {t("organizations.organization.founding.title")}
         </h2>
         {seat && state ? (
@@ -127,7 +127,11 @@ export const FoundingSeat = ({ id }: FoundingSeatProps) => {
       </div>
 
       {(state === "none" || state === "reserved") && (
-        <Button disabled={grant.isPending} onClick={() => grant.mutate({ id })}>
+        <Button
+          variant="outline"
+          disabled={grant.isPending}
+          onClick={() => grant.mutate({ id })}
+        >
           {grant.isPending && <Spinner />}
           {t("organizations.organization.founding.grant.action")}
         </Button>
@@ -146,7 +150,7 @@ export const FoundingSeat = ({ id }: FoundingSeatProps) => {
             }
           />
           <ModalContent>
-            <ModalHeader>
+            <ModalHeader className="max-md:items-start max-md:text-start">
               <ModalTitle>
                 {t("organizations.organization.founding.withdraw.title")}
               </ModalTitle>

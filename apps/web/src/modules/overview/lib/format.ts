@@ -49,6 +49,23 @@ export function computeDelta(
   };
 }
 
+/**
+ * How far a count moved against the period before, in whole things: at a
+ * shop's small numbers "up 2" says more than "+100%". Null when that period
+ * is no longer kept.
+ */
+export function countChange(
+  current: number,
+  previous: number | undefined,
+): { direction: "up" | "down" | "same"; by: number } | null {
+  if (previous === undefined) return null;
+  const change = current - previous;
+  return {
+    direction: change > 0 ? "up" : change < 0 ? "down" : "same",
+    by: Math.abs(change),
+  };
+}
+
 export function formatCount(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { numberingSystem: "latn" }).format(
     value,

@@ -1,14 +1,12 @@
-import { buttonVariants } from "@workspace/ui-web/button";
+import { cn } from "@workspace/ui";
 
 import { pathsConfig } from "~/config/paths";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { TurboLink } from "~/modules/common/turbo-link";
-import {
-  Section,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "~/modules/marketing/layout/section";
+import styles from "~/modules/marketing/focused/focused.module.css";
+import { SubmitButton } from "~/modules/marketing/focused/submit-button";
+import { TaskCard } from "~/modules/marketing/focused/task-card";
+import site from "~/modules/marketing/layout/site.module.css";
 
 import { confirmWaitlistAction, unsubscribeWaitlistAction } from "./actions";
 
@@ -40,53 +38,47 @@ export async function WaitlistLinkPage({
     searchParams,
   ]);
   const key = `waitlist.${kind}` as const;
-  const result = first(params.result);
   const id = first(params.id);
   const token = first(params.token);
-  const message =
-    result === "done"
-      ? t(`${key}.done`)
-      : result === "invalid" || !id || !token
-        ? t(`${key}.invalid`)
+  const answer = first(params.result);
+  const result =
+    answer === "done"
+      ? "done"
+      : answer === "invalid" || !id || !token
+        ? "invalid"
         : null;
+  // A confirm link that no longer works: ask for a new one.
+  const canRetry = result === "invalid" && kind === "confirm";
+  // The title says what happened, never what the page would have asked.
+  const isBroken = result === "invalid";
+  const title = isBroken
+    ? t("waitlist.invalidTitle")
+    : result === "done" && kind === "confirm"
+      ? t("waitlist.confirm.doneTitle")
+      : t(`${key}.title`);
+  const description =
+    isBroken && !canRetry ? undefined : t(`${key}.${result ?? "description"}`);
 
   return (
-    <Section>
-      <SectionHeader>
-        <SectionTitle as="h1">{t(`${key}.title`)}</SectionTitle>
-        <SectionDescription role={message ? "status" : undefined}>
-          {message ?? t(`${key}.description`)}
-        </SectionDescription>
-      </SectionHeader>
-      {message ? (
-        <TurboLink
-          href={
-            result !== "done" && kind === "confirm"
-              ? "/#waitlist"
-              : pathsConfig.index
-          }
-          className={buttonVariants({ variant: "outline", size: "lg" })}
-        >
-          {result !== "done" && kind === "confirm"
-            ? t("waitlist.retry")
-            : t("waitlist.back")}
-        </TurboLink>
+    <TaskCard title={title} description={description} result={result}>
+      {result ? (
+        <div className={styles.acts}>
+          <TurboLink
+            data-button
+            href={canRetry ? "/#waitlist" : pathsConfig.index}
+            className={cn(site.btn, !canRetry && site.two)}
+          >
+            {canRetry ? t("waitlist.form.submit") : t("waitlist.back")}
+          </TurboLink>
+        </div>
       ) : (
-        <form action={ACTIONS[kind]}>
+        <form action={ACTIONS[kind]} className={styles.acts}>
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="token" value={token} />
           <input type="hidden" name="locale" value={locale} />
-          <button
-            type="submit"
-            className={buttonVariants({
-              size: "lg",
-              variant: kind === "unsubscribe" ? "destructive" : "default",
-            })}
-          >
-            {t(`${key}.submit`)}
-          </button>
+          <SubmitButton>{t(`${key}.submit`)}</SubmitButton>
         </form>
       )}
-    </Section>
+    </TaskCard>
   );
 }

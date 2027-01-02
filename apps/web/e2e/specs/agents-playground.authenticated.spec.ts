@@ -148,12 +148,9 @@ test("an agent saved with a retired model answers with the default one", async (
       ]);
 
       await page.goto(localized(routes.agents.settings(agentId)));
-      await page
-        .getByRole("button", { name: "Edit name, instructions and language" })
-        .click();
-      const settings = page.getByRole("dialog", { name: "Agent settings" });
+      const settings = page.getByRole("main");
       await expect(settings).toContainText(
-        "The saved model gpt-4o isn't available, so gpt-6-luna answers instead.",
+        "gpt-4o isn't available, so gpt-6-luna answers instead.",
       );
       // Each option names its provider (#534): "<model> <provider>".
       const luna = settings.getByRole("radio", {
@@ -202,7 +199,7 @@ async function expectCreditsUsed(
   value: string,
 ) {
   const credits = page
-    .locator("dt", { hasText: "AI credits this month" })
+    .locator("dt", { hasText: "AI credits used" })
     .locator("xpath=following-sibling::dd[1]");
   // The reply is stored as its stream ends: reload until it is counted.
   await expect(async () => {

@@ -17,6 +17,7 @@ import {
   moveFlowNode,
   newFlowDraft,
   nodeExits,
+  orderedSteps,
   parseKeywords,
   removeFlowNode,
   savedFlowSchema,
@@ -393,5 +394,24 @@ describe.each(["en", "ar"] as const)("%s templates", (locale) => {
     expect(
       flowListProblems(FLOW_TEMPLATES.map((kind) => flowTemplate(kind, texts))),
     ).toEqual([]);
+  });
+});
+
+describe("the step list", () => {
+  it("reads from the start outwards, then the loose steps", () => {
+    const flow = linear();
+    flow.nodes.push({
+      id: "x",
+      type: "ai",
+      position: { x: 0, y: -100 },
+      data: {},
+    });
+    flow.nodes.reverse();
+    expect(orderedSteps(flow).map((s) => [s.node.id, s.isReached])).toEqual([
+      ["s", true],
+      ["m", true],
+      ["e", true],
+      ["x", false],
+    ]);
   });
 });

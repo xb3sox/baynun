@@ -69,7 +69,7 @@ export function DateRangePicker({
         <Icons.Calendar aria-hidden className="size-4" />
         <span className="truncate">{text}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
+      <PopoverContent align="start" aria-label={label} className="w-auto p-0">
         <Calendar
           mode="range"
           numberOfMonths={1}
@@ -160,7 +160,8 @@ export function DatePicker({
             aria-label={`${label}: ${text}`}
             {...aria}
             className={cn(
-              "justify-start gap-2 font-normal",
+              // A field among fields: it looks like an input.
+              "border-input hover:bg-card hover:text-foreground min-w-0 justify-start gap-2 font-normal shadow-none active:scale-100",
               !selected && "text-muted-foreground",
               className,
             )}
@@ -170,7 +171,7 @@ export function DatePicker({
         <Icons.Calendar aria-hidden className="size-4" />
         <span className="truncate">{text}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
+      <PopoverContent align="start" aria-label={label} className="w-auto p-0">
         <Calendar
           mode="single"
           locale={locale.startsWith("ar") ? arSA : enUS}

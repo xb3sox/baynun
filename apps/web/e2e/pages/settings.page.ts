@@ -16,9 +16,7 @@ export class SettingsPage {
 
   async waitForReady() {
     await expect(
-      this.page
-        .getByRole("navigation", { name: "breadcrumb" })
-        .getByText("Settings"),
+      this.page.getByRole("heading", { name: "Account settings", level: 1 }),
     ).toBeVisible();
     await expect(this.page.locator("#user-edit-name")).toBeVisible();
   }

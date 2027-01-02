@@ -1,10 +1,8 @@
 import { Suspense } from "react";
 
-import { Skeleton } from "@workspace/ui-web/skeleton";
-
 import { getMetadata } from "~/lib/metadata";
-import { AgentNav } from "~/modules/agents/components/agent-nav";
 import { UnansweredQueue } from "~/modules/agents/components/unanswered-queue";
+import { UnansweredSkeleton } from "~/modules/agents/components/unanswered-skeleton";
 
 export const generateMetadata = getMetadata({
   title: "dashboard:agents.unanswered.title",
@@ -19,13 +17,8 @@ export default async function AgentUnansweredPage({
   const { agentId } = await params;
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
-        <AgentNav agentId={agentId} />
-      </Suspense>
-      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-        <UnansweredQueue agentId={agentId} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<UnansweredSkeleton />}>
+      <UnansweredQueue agentId={agentId} />
+    </Suspense>
   );
 }

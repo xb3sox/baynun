@@ -1,6 +1,6 @@
 name: CI / Lighthouse
 
-# Mobile lab performance of the public pages (#97): /, /ar, /pricing and the
+# Mobile lab performance of the public pages (#97): /en, /ar, /en/pricing and the
 # seeded hosted chat, against a local production build. Thresholds live in
 # apps/web/lighthouserc.json, baselines in docs/QUALITY_GATES.md.
 # Lighthouse CI (@lhci/cli, Apache-2.0) runs through `pnpm dlx` at a pinned

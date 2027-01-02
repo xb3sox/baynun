@@ -33,7 +33,7 @@ export const {
       });
     }
     await sendNewInvitationEmail(invitation, {
-      inviter: inviter.name,
+      inviter,
       workspace: organization.name,
     });
   },

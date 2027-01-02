@@ -1,21 +1,29 @@
 "use client";
 
 import * as React from "react";
-import { z } from "zod";
 
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 
-import { Button } from "#components/button";
+import { DateRangePicker } from "#components/date-range-picker";
+import { AppliedFilters, FilterMenu } from "#components/filter-menu";
 import { Icons } from "#components/icons";
-import { Input } from "#components/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "#components/input-group";
 
-import { DataTableDateFilter } from "./data-table-date-filter";
-import { DataTableFacetedFilter } from "./data-table-faceted-filter";
-import { DataTableSliderFilter } from "./data-table-slider-filter";
+import {
+  filterText,
+  fromIsoDay,
+  toDayRange,
+  toText,
+} from "./data-table-filters";
+import { DataTableRangeFilter } from "./data-table-range-filter";
 import { DataTableViewOptions } from "./data-table-view-options";
 
-import type { Icon } from "#components/icons";
+import type { AppliedFilter, FilterValue } from "#components/filter-menu";
 import type { DataTableFeatures } from "./data-table-features";
 import type { Column, ReactTable, RowData } from "@tanstack/react-table";
 
@@ -25,18 +33,10 @@ interface DataTableToolbarProps<
   table: ReactTable<DataTableFeatures, TData>;
 }
 
-function getTextFilterValue(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (typeof value === "number") return String(value);
-  if (Array.isArray(value)) {
-    const [first] = value;
-    if (typeof first === "string" || typeof first === "number") {
-      return String(first);
-    }
-  }
-  return "";
-}
+const isPicker = (variant?: string) =>
+  variant === "select" || variant === "multiSelect";
 
+/** Search, one Filter button and what it filters now, built from the columns. */
 export function DataTableToolbar<TData extends RowData>({
   table,
   children,
@@ -45,184 +45,164 @@ export function DataTableToolbar<TData extends RowData>({
 }: DataTableToolbarProps<TData>) {
   "use no memo";
 
-  const { t } = useTranslation("common");
-  const isFiltered = table.state.columnFilters.length > 0;
-
-  const columns = React.useMemo(
-    () => table.getAllColumns().filter((column) => column.getCanFilter()),
-    [table],
+  const { t, i18n } = useTranslation("common");
+  const columns = table
+    .getAllColumns()
+    .filter((column) => column.getCanFilter() && column.columnDef.meta);
+  const search = columns.find(
+    (column) => column.columnDef.meta?.variant === "text",
   );
+  const pickers = columns.filter((column) =>
+    isPicker(column.columnDef.meta?.variant),
+  );
+  const spans = columns.filter((column) => {
+    const variant = column.columnDef.meta?.variant;
+    return variant === "range" || variant === "dateRange";
+  });
 
-  const onReset = React.useCallback(() => {
-    table.resetColumnFilters();
-  }, [table]);
+  const value: FilterValue = Object.fromEntries(
+    pickers.flatMap((column) => {
+      const picked = column.getFilterValue();
+      return Array.isArray(picked) && picked.length > 0
+        ? [[column.id, picked.map(String)]]
+        : [];
+    }),
+  );
+  const activeSpans = spans.filter(
+    (column) => column.getFilterValue() !== undefined,
+  );
+  const clear = () => {
+    for (const column of [...pickers, ...activeSpans]) {
+      column.setFilterValue(undefined);
+    }
+  };
+
+  const applied: AppliedFilter[] = [
+    ...pickers.flatMap((column) =>
+      (value[column.id] ?? []).map((picked) => ({
+        key: `${column.id}:${picked}`,
+        label: `${nameOf(column)}: ${
+          column.columnDef.meta?.options?.find(
+            (option) => option.value === picked,
+          )?.label ?? picked
+        }`,
+        onRemove: () => {
+          const left = value[column.id]?.filter((item) => item !== picked);
+          column.setFilterValue(left?.length ? left : undefined);
+        },
+      })),
+    ),
+    ...activeSpans.map((column) => ({
+      key: column.id,
+      label: `${nameOf(column)}: ${filterText(
+        column.getFilterValue(),
+        column.columnDef.meta?.variant,
+        i18n.language,
+      )}`,
+      onRemove: () => column.setFilterValue(undefined),
+    })),
+  ];
 
   return (
-    <div
-      role="toolbar"
-      aria-orientation="horizontal"
-      className={cn("flex w-full items-start justify-between gap-2", className)}
-      {...props}
-    >
-      <div className="flex flex-1 flex-wrap items-center gap-2">
-        {columns.map((column) => (
-          <DataTableToolbarFilter key={column.id} column={column} />
-        ))}
-        {isFiltered && (
-          <Button
-            aria-label={t("resetFilters")}
-            variant="ghost"
-            size="sm"
-            onClick={onReset}
+    <div className={cn("flex w-full flex-col gap-3", className)} {...props}>
+      <div className="flex w-full flex-wrap items-center gap-2">
+        {search ? (
+          <InputGroup className="min-h-11 w-auto min-w-0 flex-1 md:min-h-9 md:max-w-80">
+            <InputGroupAddon>
+              <Icons.Search aria-hidden />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              className="min-w-0"
+              aria-label={t("search")}
+              placeholder={search.columnDef.meta?.placeholder ?? t("search")}
+              value={toText(search.getFilterValue())}
+              onChange={(event) =>
+                search.setFilterValue(event.target.value || undefined)
+              }
+            />
+          </InputGroup>
+        ) : null}
+        {/* Filter ends the line, so its menu opens over the last columns. On a
+            phone it stands beside the search. */}
+        <div className="ms-auto flex items-center gap-2 max-md:contents max-md:*:order-last">
+          {children}
+          <DataTableViewOptions table={table} />
+        </div>
+        {pickers.length + spans.length > 0 ? (
+          <FilterMenu
+            groups={pickers.map((column) => ({
+              key: column.id,
+              label: nameOf(column),
+              options: column.columnDef.meta?.options ?? [],
+              multiple: column.columnDef.meta?.variant === "multiSelect",
+              anyLabel: t("ui.any"),
+              emptyText: t("noResults"),
+            }))}
+            value={value}
+            onChange={(next) => {
+              for (const column of pickers) {
+                if (next[column.id] !== value[column.id]) {
+                  column.setFilterValue(next[column.id]);
+                }
+              }
+            }}
+            label={t("filter")}
+            clearLabel={t("ui.clearAll")}
+            doneLabel={t("ui.showResults")}
+            extraCount={activeSpans.length}
+            onClear={clear}
           >
-            <Icons.X />
-            {t("reset")}
-          </Button>
-        )}
+            {spans.map((column) => (
+              <SpanField key={column.id} column={column} />
+            ))}
+          </FilterMenu>
+        ) : null}
       </div>
-      <div className="flex items-center gap-2">
-        {children}
-        <DataTableViewOptions table={table} />
-      </div>
+      <AppliedFilters
+        filters={applied}
+        removeLabel={(label) => t("ui.removeFilter", { label })}
+        clearLabel={t("ui.clearAll")}
+        onClear={clear}
+      />
     </div>
   );
 }
-interface DataTableToolbarFilterProps<TData extends RowData> {
-  column: Column<DataTableFeatures, TData>;
-}
 
-const optionSchema = z
-  .object({
-    label: z.string(),
-    value: z.any(),
-    count: z.number().optional(),
-    icon: z.unknown().optional(),
-  })
-  .transform((opt) => {
-    let parsedIcon: Icon | undefined;
-    if (typeof opt.icon === "string" && opt.icon in Icons) {
-      parsedIcon = Icons[opt.icon as keyof typeof Icons] as Icon;
-    } else if (typeof opt.icon === "function") {
-      parsedIcon = opt.icon as Icon;
-    }
-    return { ...opt, icon: parsedIcon };
-  });
+const nameOf = <TData extends RowData>(
+  column: Column<DataTableFeatures, TData>,
+) => column.columnDef.meta?.label ?? column.id;
 
-const metaSchema = z.object({
-  variant: z
-    .enum([
-      "text",
-      "number",
-      "range",
-      "date",
-      "dateRange",
-      "select",
-      "multiSelect",
-    ])
-    .optional(),
-  label: z.string().optional(),
-  placeholder: z.string().optional(),
-  unit: z.string().optional(),
-  range: z.tuple([z.number(), z.number()]).optional(),
-  options: z.array(optionSchema).optional(),
-});
-
-function parseMeta(meta: unknown): {
-  variant?:
-    | "text"
-    | "number"
-    | "range"
-    | "date"
-    | "dateRange"
-    | "select"
-    | "multiSelect";
-  label?: string;
-  placeholder?: string;
-  unit?: string;
-  options: { label: string; value: string; count?: number; icon?: Icon }[];
-} {
-  const result = metaSchema.safeParse(meta ?? {});
-  if (!result.success) {
-    return { options: [] };
-  }
-  const { variant, label, placeholder, unit, options } = result.data;
-  return {
-    variant,
-    label,
-    placeholder,
-    unit,
-    options: options ?? [],
-  };
-}
-
-function DataTableToolbarFilter<TData extends RowData>({
+function SpanField<TData extends RowData>({
   column,
-}: DataTableToolbarFilterProps<TData>) {
+}: {
+  column: Column<DataTableFeatures, TData>;
+}) {
   "use no memo";
 
-  const { variant, label, placeholder, unit, options } = parseMeta(
-    column.columnDef.meta,
-  );
-
-  if (!variant) return null;
-
-  switch (variant) {
-    case "text":
-      return (
-        <Input
-          placeholder={placeholder ?? label}
-          value={getTextFilterValue(column.getFilterValue())}
-          onChange={(event) => column.setFilterValue(event.target.value)}
-          className="h-9 w-52 lg:w-72"
-        />
-      );
-
-    case "number":
-      return (
-        <div className="relative">
-          <Input
-            type="number"
-            inputMode="numeric"
-            placeholder={placeholder ?? label}
-            value={getTextFilterValue(column.getFilterValue())}
-            onChange={(event) => column.setFilterValue(event.target.value)}
-            className={cn("h-8 w-[120px]", unit ? "pe-8" : undefined)}
-          />
-          {unit && (
-            <span className="bg-accent text-muted-foreground absolute end-0 top-0 bottom-0 flex items-center rounded-e-md px-2 text-sm">
-              {unit}
-            </span>
-          )}
-        </div>
-      );
-
-    case "range":
-      return (
-        <DataTableSliderFilter column={column} title={label ?? column.id} />
-      );
-
-    case "date":
-    case "dateRange":
-      return (
-        <DataTableDateFilter
-          column={column}
-          title={label ?? column.id}
-          multiple={variant === "dateRange"}
-        />
-      );
-
-    case "select":
-    case "multiSelect":
-      return (
-        <DataTableFacetedFilter
-          column={column}
-          title={label ?? column.id}
-          options={options}
-          multiple={variant === "multiSelect"}
-        />
-      );
-
-    default:
-      return null;
+  const { t, i18n } = useTranslation("common");
+  const label = nameOf(column);
+  if (column.columnDef.meta?.variant === "range") {
+    return <DataTableRangeFilter column={column} label={label} />;
   }
+  return (
+    <div>
+      <div className="text-muted-foreground mb-1 text-xs font-medium">
+        {label}
+      </div>
+      <DateRangePicker
+        {...toDayRange(column.getFilterValue())}
+        onChange={({ from, to }) =>
+          column.setFilterValue(
+            from || to ? [fromIsoDay(from), fromIsoDay(to)] : undefined,
+          )
+        }
+        locale={i18n.language}
+        placeholder={t("ui.anyDate")}
+        label={label}
+        clearLabel={t("clear")}
+        className="w-full"
+      />
+    </div>
+  );
 }

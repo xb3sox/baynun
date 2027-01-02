@@ -2,59 +2,39 @@ import { cookies } from "next/headers";
 
 import { Flag, isFlagEnabled } from "@workspace/flags";
 import { cn } from "@workspace/ui";
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from "@workspace/ui-web/accordion";
 import { Button } from "@workspace/ui-web/button";
-import { Card, CardContent, CardHeader } from "@workspace/ui-web/card";
-import { Count } from "@workspace/ui-web/count";
+import { EmptyState } from "@workspace/ui-web/empty-state";
 import { Icons } from "@workspace/ui-web/icons";
-import { Progress } from "@workspace/ui-web/progress";
 
 import { pathsConfig } from "~/config/paths";
 import { getMemberByUserId, getSession } from "~/lib/auth/server";
 import { getTranslation } from "~/lib/i18n";
-import { embedDomain } from "~/modules/agents/lib/widget-activity";
 import {
   canUseNav,
   toNavRole,
 } from "~/modules/common/layout/dashboard/nav/config";
 import { PageHeader } from "~/modules/common/layout/dashboard/page-header";
-import { isolate } from "~/modules/common/records/format";
 import { TurboLink } from "~/modules/common/turbo-link";
-import { formatRelativeTime } from "~/modules/inbox/lib/format";
 
-import { formatCount, OVERVIEW_PERIODS } from "../lib/format";
+import { formatCount } from "../lib/format";
+import { isSetupNews, needsYouGroups, totalOf } from "../lib/needs-you";
 import { setupComplete, setupProgress, setupSteps } from "../lib/setup";
 import { isSetupHidden, setupHiddenCookie } from "../lib/setup-visibility";
-import {
-  loadOverview,
-  Metric,
-  metricDelta,
-  OverviewError,
-  PeriodSwitch,
-} from "./overview-parts";
-import { OwnerAssistant } from "./owner-assistant";
-import { SetupHideButton, SetupVisibility } from "./setup-visibility";
+import { AskSheet } from "./ask-sheet";
+import { CreditsAlert } from "./credits-alert";
+import { HomeNumbers, HomePeriod } from "./home-numbers";
+import { NeedsYou } from "./needs-you";
+import { loadOverview } from "./overview-parts";
+import { RepliesPaused } from "./replies-paused";
+import { SetupCard, SetupDone } from "./setup-card";
+import { SetupVisibility } from "./setup-visibility";
 
 import type { OverviewPeriod } from "../lib/format";
-import type { SetupStep } from "../lib/setup";
-import type { Overview, T } from "./overview-parts";
-
-type Paths = ReturnType<typeof pathsConfig.dashboard.organization>;
-
-interface SetupAction {
-  href: string;
-  label: string;
-}
+import type { T } from "./overview-parts";
 
 /**
- * The workspace Home (issue #291): what needs the team today. The "needs
- * you" list first, the setup checklist beside it until it is done (then one
- * line), and at most three numbers that Analytics does not repeat. Trends
+ * The workspace Home (#291), read from the top in a few seconds: how it is
+ * going (three numbers), who needs a person, and what to set up next. Trends
  * live on Analytics.
  */
 export async function HomeView({
@@ -82,14 +62,7 @@ export async function HomeView({
   const paths = pathsConfig.dashboard.organization(slug);
 
   if (!overview) {
-    return (
-      <OverviewError
-        title={t("home.error.title")}
-        description={t("home.error.description")}
-        retry={t("home.error.retry")}
-        href={`${paths.index}?period=${period}`}
-      />
-    );
+    return <HomeError t={t} href={`${paths.index}?period=${period}`} />;
   }
 
   // Beta (#849): no WhatsApp step until the connect flow is on.
@@ -99,24 +72,35 @@ export async function HomeView({
   );
   const progress = setupProgress(steps);
   const isSetupDone = setupComplete(steps);
-  const hasAgent = overview.setup.agentCount > 0;
-  // The assistant reads every conversation: owners and admins only (#512).
-  const canAskAssistant = canUseNav("admin", toNavRole(member?.role));
+  const role = toNavRole(member?.role);
+  const isManager = canUseNav("admin", role);
+  const groups = needsYouGroups({
+    t,
+    attention: overview.attention,
+    agentCount: overview.agents.length,
+    paths,
+    locale,
+  });
+  const total = totalOf(groups);
+  const isQuiet = total === 0;
+  const isPaused = overview.aiReplyQuota.paused !== null;
+
   const setupCookie = setupHiddenCookie(
     session?.user.id ?? "anonymous",
     organizationId,
   );
-  const setupHidden = isSetupHidden(cookieStore.get(setupCookie)?.value);
-  const progressLabel = t("home.setup.progress", {
-    done: formatCount(progress.done, locale),
-    total: formatCount(progress.total, locale),
-  });
-  const setup = !isSetupDone && (
+  // A member can do none of the steps: one line, and the steps on request.
+  const setup = isSetupDone ? null : (
     <SetupVisibility
-      defaultHidden={setupHidden}
+      defaultHidden={
+        !isManager || isSetupHidden(cookieStore.get(setupCookie)?.value)
+      }
       cookieName={setupCookie}
-      title={t("home.setup.title")}
-      progress={progressLabel}
+      title={isManager ? t("home.setup.title") : t("home.setupByOthers")}
+      progress={t("home.setup.progress", {
+        done: formatCount(progress.done, locale),
+        total: formatCount(progress.total, locale),
+      })}
       showLabel={t("home.setup.show")}
     >
       <SetupCard
@@ -125,751 +109,143 @@ export async function HomeView({
         setup={overview.setup}
         paths={paths}
         locale={locale}
+        isQuiet={isQuiet}
+        role={role}
       />
     </SetupVisibility>
   );
-  const metrics = (
-    <Metrics t={t} overview={overview} locale={locale} period={period} />
+
+  // Nothing is counted until customers can reach the agent: the steps that
+  // get it there come first, and the zeros after them.
+  const isLive = overview.setup.published;
+  const numbers = (
+    <HomeNumbers
+      t={t}
+      overview={overview}
+      hrefs={{
+        leads: paths.leads,
+        appointments: paths.appointments,
+        credits: paths.settings.billing,
+      }}
+      locale={locale}
+      period={period}
+    />
   );
+
+  // Before the first agent there is nothing to count and nobody waits.
+  if (overview.setup.agentCount === 0) {
+    return (
+      // Alone on the page, so in the middle of it.
+      <div className="mx-auto flex w-full max-w-180 flex-col gap-6">
+        <PageHeader title={t("home.heading")} />
+        <div className="group/first flex w-full flex-col gap-4">
+          {setup}
+          <EmptyState
+            icon={<Icons.MessagesSquare />}
+            title={isManager ? t("home.setup.noAgent") : t("home.noAgentYet")}
+            // Only where the steps are hidden: they say the same, and more.
+            className="hidden group-has-data-[testid=home-setup-hidden]/first:flex"
+          >
+            {isManager ? (
+              <Button
+                nativeButton={false}
+                render={<TurboLink href={paths.agents.new} />}
+              >
+                {t("home.setup.resume")}
+              </Button>
+            ) : null}
+          </EmptyState>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-4 md:gap-6">
       <PageHeader
         title={t("home.heading")}
-        description={t("home.description")}
+        description={
+          isQuiet
+            ? undefined
+            : t("home.summary", {
+                count: total,
+                formatted: formatCount(total, locale),
+              })
+        }
         actions={
-          hasAgent && (
-            <PeriodSwitch
-              label={t("home.periodLabel")}
-              periods={OVERVIEW_PERIODS}
-              period={period}
-              href={(days) => `${paths.index}?period=${days}`}
-              periodLabel={(days) => t(`home.period.${days}`)}
-            />
-          )
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto">
+            <HomePeriod t={t} period={period} href={paths.index} />
+            {/* It reads every conversation: owners and admins only (#512). */}
+            {isManager ? (
+              <AskSheet organizationId={organizationId} slug={slug} />
+            ) : null}
+          </div>
         }
       />
-
-      {hasAgent && (
-        <NeedsYou
+      {isPaused ? (
+        <RepliesPaused
           t={t}
-          overview={overview}
-          paths={paths}
           locale={locale}
-          isWide
+          quota={overview.aiReplyQuota}
+          billingHref={paths.settings.billing}
         />
-      )}
-      {!hasAgent ? (
-        <div className="max-w-3xl">{setup}</div>
-      ) : isSetupDone || setupHidden ? (
-        <>
-          {metrics}
-          {setup}
-          {isSetupDone && (
-            <SetupDone
-              label={t("home.setup.complete")}
-              action={{
-                href: paths.agents.index,
-                label: t("home.setup.completeAction"),
-              }}
-            />
-          )}
-        </>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-5">
-          <div className="min-w-0 lg:col-span-2">{setup}</div>
-          <div className="min-w-0 lg:col-span-3">{metrics}</div>
-        </div>
+        <CreditsAlert
+          t={t}
+          quota={overview.aiReplyQuota}
+          href={paths.settings.billing}
+          locale={locale}
+        />
       )}
-      {hasAgent && canAskAssistant && (
-        <details className="rounded-xl border p-4">
-          <summary className="cursor-pointer py-2 font-medium">
-            {t("home.assistant.title")}
-          </summary>
-          <OwnerAssistant organizationId={organizationId} slug={slug} />
-        </details>
-      )}
-    </div>
-  );
-}
-
-/** The finished checklist, collapsed to one line. */
-function SetupDone({ label, action }: { label: string; action: SetupAction }) {
-  return (
-    <div
-      data-testid="home-setup-done"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2"
-    >
-      <p className="flex items-center gap-2 text-sm">
-        <span
-          aria-hidden
-          className="bg-success text-success-foreground grid size-5 place-items-center rounded-full"
-        >
-          <Icons.Check className="size-3" />
-        </span>
-        {label}
-      </p>
-      <Button
-        size="sm"
-        variant="ghost"
-        nativeButton={false}
-        render={<TurboLink href={action.href} />}
-      >
-        {action.label}
-        <Icons.ArrowRight className="rtl:-scale-x-100" />
-      </Button>
-    </div>
-  );
-}
-
-function SetupCard({
-  t,
-  steps,
-  setup,
-  paths,
-  locale,
-}: {
-  t: T;
-  steps: SetupStep[];
-  setup: Overview["setup"];
-  paths: Paths;
-  locale: string;
-}) {
-  const progress = setupProgress(steps);
-  const progressLabel = t("home.setup.progress", {
-    done: formatCount(progress.done, locale),
-    total: formatCount(progress.total, locale),
-  });
-  const agent = setup.agent;
-  const name = isolate(agent?.name ?? "");
-  const since = (value: string | null) =>
-    value ? formatRelativeTime(value, locale) : "";
-
-  const copy = (
-    step: SetupStep,
-  ): { title: string; body: string; actions: SetupAction[] } => {
-    switch (step.id) {
-      case "create":
-        return {
-          title: t("home.setup.create.title"),
-          body: step.done
-            ? t("home.setup.create.done", { name })
-            : t("home.setup.create.todo"),
-          actions: step.done
-            ? []
-            : [
-                {
-                  href: paths.agents.new,
-                  label: t("home.setup.create.action"),
-                },
-              ],
-        };
-      case "knowledge":
-        return {
-          title: t("home.setup.knowledge.title"),
-          body:
-            step.state === "todo"
-              ? t("home.setup.knowledge.todo")
-              : step.state === "needs-knowledge"
-                ? t("home.setup.knowledge.needsKnowledge", { name })
-                : step.state === "processing"
-                  ? t("home.setup.knowledge.processing", { name })
-                  : t("home.setup.knowledge.done", { name }),
-          actions:
-            step.state === "needs-knowledge" && agent
-              ? [
-                  {
-                    href: paths.agents.knowledge(agent.id),
-                    label: t("home.setup.knowledge.action"),
-                  },
-                ]
-              : [],
-        };
-      case "preview":
-        return {
-          title: t("home.setup.preview.title"),
-          body: step.done
-            ? t("home.setup.preview.done")
-            : t("home.setup.preview.todo"),
-          actions:
-            !step.done && agent
-              ? [
-                  {
-                    href: paths.agents.detail(agent.id),
-                    label: t("home.setup.preview.action"),
-                  },
-                ]
-              : [],
-        };
-      case "live":
-        return {
-          title: t("home.setup.live.title"),
-          body:
-            step.state === "done"
-              ? setup.widgetOrigin
-                ? t("home.setup.live.done", {
-                    host: isolate(embedDomain(setup.widgetOrigin)),
-                  })
-                : t("home.setup.live.doneVisitor", {
-                    when: since(setup.widgetSeenAt),
-                  })
-              : step.state === "waiting"
-                ? t("home.setup.live.waiting")
-                : t("home.setup.live.todo"),
-          actions:
-            step.state === "waiting" && agent
-              ? [
-                  {
-                    href: paths.agents.deploy(agent.id),
-                    label: t("home.setup.live.embedAction"),
-                  },
-                ]
-              : step.state === "todo" && agent
-                ? [
-                    {
-                      href: `${paths.agents.new}?step=live&agent=${agent.id}`,
-                      label: t("home.setup.live.action"),
-                    },
-                  ]
-                : [],
-        };
-      case "conversation":
-        return {
-          title: t("home.setup.conversation.title"),
-          body:
-            step.state === "done"
-              ? t("home.setup.conversation.done", {
-                  when: since(setup.firstConversationAt),
-                })
-              : step.state === "waiting"
-                ? t("home.setup.conversation.waiting")
-                : t("home.setup.conversation.todo"),
-          actions: [],
-        };
-      case "whatsapp":
-        return {
-          title: t("home.setup.whatsapp.title"),
-          body:
-            step.state === "done"
-              ? t("home.setup.whatsapp.done")
-              : step.state === "waiting"
-                ? t("home.setup.whatsapp.waiting")
-                : t("home.setup.whatsapp.todo"),
-          actions:
-            step.state === "todo" && agent
-              ? [
-                  {
-                    href: paths.agents.channels(agent.id),
-                    label: t("home.setup.whatsapp.action"),
-                  },
-                ]
-              : [],
-        };
-    }
-  };
-
-  // The first unfinished required step gets the primary button.
-  const next = steps.find((step) => !step.done && !step.optional)?.id;
-
-  return (
-    <Card data-testid="home-setup">
-      <CardHeader className="gap-1 space-y-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t("home.setup.title")}</h2>
-          <div className="flex items-center gap-2">
-            <p className="text-muted-foreground text-sm tabular-nums">
-              {progressLabel}
-            </p>
-            <SetupHideButton
-              label={t("home.setup.hide")}
-              description={t("home.setup.hideLabel")}
-            />
-          </div>
-        </div>
-        <Progress
-          value={progress.done}
-          max={progress.total}
-          aria-label={t("home.setup.title")}
-          aria-valuetext={progressLabel}
-          className="mt-2"
-        />
-      </CardHeader>
-      <CardContent>
-        <ol className="flex flex-col gap-4">
-          {steps.map((step, index) => {
-            const { title, body, actions } = copy(step);
-            return (
-              <li
-                key={step.id}
-                data-step={step.id}
-                aria-current={step.id === next ? "step" : undefined}
-                data-done={step.done}
-                data-state={step.state}
-                className="flex gap-3"
-              >
-                <span
-                  aria-hidden
-                  className={
-                    step.done
-                      ? "bg-primary text-primary-foreground flex size-7 flex-none items-center justify-center rounded-full"
-                      : step.optional
-                        ? "text-muted-foreground flex size-7 flex-none items-center justify-center rounded-full border border-dashed"
-                        : "text-muted-foreground flex size-7 flex-none items-center justify-center rounded-full border text-sm font-medium tabular-nums"
-                  }
-                >
-                  {step.done ? (
-                    <Icons.Check className="size-4" />
-                  ) : step.optional ? (
-                    <Icons.Plus className="size-4" />
-                  ) : (
-                    formatCount(index + 1, locale)
-                  )}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <h3 className="text-sm font-medium">
-                    {title}
-                    {step.optional && (
-                      <span className="text-muted-foreground font-normal">
-                        {" "}
-                        · {t("home.setup.optional")}
-                      </span>
-                    )}
-                    <span className="sr-only">
-                      {" "}
-                      (
-                      {step.done
-                        ? t("home.setup.done")
-                        : t("home.setup.notDone")}
-                      )
-                    </span>
-                  </h3>
-                  {/* Show context for the next task and for states that report actual progress. */}
-                  {(step.id === next ||
-                    step.state !== "todo" ||
-                    step.optional) && (
-                    <p
-                      className="text-muted-foreground text-sm"
-                      data-volatile={step.done || undefined}
-                    >
-                      {body}
-                    </p>
-                  )}
-                  {actions.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {actions.map((action, actionIndex) => (
-                        <Button
-                          key={action.href}
-                          size="sm"
-                          variant={
-                            step.id === next && actionIndex === 0
-                              ? "default"
-                              : "outline"
-                          }
-                          nativeButton={false}
-                          render={<TurboLink href={action.href} />}
-                        >
-                          {action.label}
-                          <Icons.ArrowRight className="rtl:-scale-x-100" />
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </CardContent>
-    </Card>
-  );
-}
-
-/**
- * At most three numbers, none repeated on Analytics (issue #291): leads and
- * appointment requests in the period, and this month's AI credits.
- * Conversations, handoffs and unanswered questions are Analytics' tiles.
- */
-function Metrics({
-  t,
-  overview,
-  locale,
-  period,
-}: {
-  t: T;
-  overview: Overview;
-  locale: string;
-  period: OverviewPeriod;
-}) {
-  const { totals, previousTotals, aiReplyQuota } = overview;
-  const delta = (key: "leads" | "appointments") =>
-    metricDelta(t, totals[key], previousTotals[key], period, locale);
-  // "No data yet" only when there were no conversations in either period: a
-  // busy workspace with zero leads shows 0, which is a real result.
-  const noData =
-    totals.conversations === 0 && previousTotals.conversations === 0
-      ? t("home.metrics.noData")
-      : null;
-  const quotaPercent =
-    aiReplyQuota.limit > 0
-      ? Math.min(
-          100,
-          Math.round((aiReplyQuota.used / aiReplyQuota.limit) * 100),
-        )
-      : 0;
-  return (
-    <section aria-labelledby="home-metrics" className="flex flex-col gap-3">
-      <h2 id="home-metrics" className="sr-only">
-        {t("home.metrics.title")}
-      </h2>
-      <dl
-        data-testid="home-metrics"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3"
-      >
-        <Metric
-          label={t("home.metrics.leads")}
-          value={formatCount(totals.leads, locale)}
-          delta={delta("leads")}
-          empty={noData}
-        />
-        <Metric
-          label={t("home.metrics.appointments")}
-          value={formatCount(totals.appointments, locale)}
-          delta={delta("appointments")}
-          empty={noData}
-        />
-        <Metric
-          label={t("home.metrics.aiReplies")}
-          value={t("home.metrics.aiRepliesValue", {
-            used: formatCount(aiReplyQuota.used, locale),
-            limit: formatCount(aiReplyQuota.limit, locale),
-          })}
-          isVolatile
-          className="col-span-2 sm:col-span-1"
-        >
-          <dd className="py-1">
-            <Progress
-              value={quotaPercent}
-              aria-label={t("home.metrics.aiReplies")}
-              className={
-                quotaPercent >= 90
-                  ? "[&_[data-slot=progress-indicator]]:bg-warning"
-                  : undefined
-              }
-            />
-          </dd>
-          <dd>
-            <Accordion>
-              <AccordionItem>
-                <AccordionTrigger className="min-h-11 py-2 text-sm">
-                  {t("home.metrics.uxCredits")}
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground text-sm motion-reduce:transition-none">
-                  {t("home.metrics.aiRepliesNote")}
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
-          </dd>
-        </Metric>
-      </dl>
-    </section>
-  );
-}
-
-interface NeedsYouItem {
-  key: string;
-  label: string;
-  /** Secondary text after the label: the agent, the service. */
-  meta?: string | null;
-  /** A time shown before the label (appointments). */
-  time?: { iso: string; text: string } | null;
-  href: string;
-}
-
-interface NeedsYouGroup {
-  id: string;
-  title: string;
-  icon: React.ReactNode;
-  count: number;
-  items: NeedsYouItem[];
-  /** The page that lists all of them. */
-  more?: { href: string; label: string };
-}
-
-/**
- * Everything waiting on a person today (issue #291), most urgent first:
- * handoffs, unanswered questions, today's appointments, new appointment
- * requests, new leads, then failed sends and sources. Each row opens the record it names.
- */
-function NeedsYou({
-  t,
-  overview,
-  paths,
-  locale,
-  isWide = false,
-}: {
-  t: T;
-  overview: Overview;
-  paths: Paths;
-  locale: string;
-  /** Full width: the groups flow into two columns. */
-  isWide?: boolean;
-}) {
-  const {
-    waiting,
-    failedWhatsApp,
-    failedSources,
-    unanswered,
-    newLeads,
-    todayAppointments,
-    appointmentRequests,
-  } = overview.attention;
-  const visitor = t("home.attention.visitor");
-  const iconClass = "text-muted-foreground size-4";
-  const warnClass = "text-warning size-4";
-  const groups: NeedsYouGroup[] = [
-    {
-      id: "waiting",
-      title: t("home.attention.waiting"),
-      icon: <Icons.Headset aria-hidden className={warnClass} />,
-      count: waiting.count,
-      items: waiting.items.map((item) => ({
-        key: item.id,
-        label: item.contactName ?? item.title ?? visitor,
-        href: paths.inbox.conversation(item.id),
-      })),
-      more: { href: paths.inbox.index, label: t("home.attention.openInbox") },
-    },
-    {
-      id: "unanswered",
-      title: t("home.attention.unanswered"),
-      icon: <Icons.MessageCircleQuestion aria-hidden className={iconClass} />,
-      count: unanswered.count,
-      items: unanswered.items.map((item) => ({
-        key: item.id,
-        label: item.question,
-        meta: item.agentName,
-        href: paths.agents.unanswered(item.agentId),
-      })),
-    },
-    {
-      id: "appointments",
-      title: t("home.attention.todayAppointments"),
-      icon: <Icons.Calendar aria-hidden className={iconClass} />,
-      count: todayAppointments.count,
-      items: todayAppointments.items.map((item) => ({
-        key: item.id,
-        label:
-          item.contactName ?? item.service ?? t("home.attention.appointment"),
-        meta: item.contactName ? item.service : null,
-        // In the appointment's own zone, as on the Appointments page.
-        time: {
-          iso: item.startsAt,
-          text: formatTime(item.startsAt, locale, item.timezone),
-        },
-        href: paths.inbox.conversation(item.conversationId),
-      })),
-      more: {
-        href: paths.appointments,
-        label: t("home.attention.openAppointments"),
-      },
-    },
-    {
-      id: "appointmentRequests",
-      title: t("home.attention.appointmentRequests"),
-      icon: <Icons.ClockFading aria-hidden className={iconClass} />,
-      count: appointmentRequests.count,
-      items: appointmentRequests.items.map((item) => ({
-        key: item.id,
-        label:
-          item.contactName ?? item.service ?? t("home.attention.appointment"),
-        // Without a read time, the customer's own words for it.
-        meta: item.startsAt
-          ? item.contactName && item.service
-          : (item.requestedTimeText ?? (item.contactName && item.service)),
-        time: item.startsAt && {
-          iso: item.startsAt,
-          text: formatTime(item.startsAt, locale, item.timezone, true),
-        },
-        href: paths.inbox.conversation(item.conversationId),
-      })),
-      more: {
-        href: paths.appointments,
-        label: t("home.attention.openAppointments"),
-      },
-    },
-    {
-      id: "leads",
-      title: t("home.attention.newLeads"),
-      icon: <Icons.UserRoundPlus aria-hidden className={iconClass} />,
-      count: newLeads.count,
-      items: newLeads.items.map((item) => ({
-        key: item.id,
-        label: item.name ?? item.phone ?? item.email ?? visitor,
-        meta: item.name ? (item.phone ?? item.email) : null,
-        href: item.conversationId
-          ? paths.inbox.conversation(item.conversationId)
-          : paths.leads,
-      })),
-      more: { href: paths.leads, label: t("home.attention.openLeads") },
-    },
-    {
-      id: "failedWhatsApp",
-      title: t("home.attention.failedWhatsApp"),
-      icon: <Icons.TriangleAlert aria-hidden className={warnClass} />,
-      count: failedWhatsApp.count,
-      items: failedWhatsApp.items.map((item) => ({
-        key: item.messageId,
-        label: item.contactName ?? visitor,
-        href: paths.inbox.conversation(item.conversationId),
-      })),
-    },
-    {
-      id: "failedSources",
-      title: t("home.attention.failedSources"),
-      icon: <Icons.TriangleAlert aria-hidden className={warnClass} />,
-      count: failedSources.count,
-      items: failedSources.items.map((item) => ({
-        key: item.id,
-        label: item.name,
-        meta: item.agentName,
-        href: paths.agents.knowledge(item.agentId),
-      })),
-    },
-  ];
-  const open = groups.filter((group) => group.count > 0);
-  const total = open.reduce((sum, group) => sum + group.count, 0);
-
-  return (
-    <Card
-      data-testid="home-needs-you"
-      className="flex flex-col gap-4 p-4 sm:p-5"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-heading text-lg font-semibold">
-          {t("home.attention.title")}
-        </h2>
-        {total > 0 && (
-          <Count tone="secondary">{formatCount(total, locale)}</Count>
+      {isLive ? numbers : null}
+      <div
+        className={cn(
+          // Side by side while the steps show; hidden, they are one line.
+          "grid items-start gap-4 md:gap-6 xl:has-data-[testid=home-setup]:grid-cols-[minmax(0,1fr)_20rem]",
+          // Nobody waits: the steps are the work now, so they get the room.
+          isQuiet &&
+            "xl:has-data-[testid=home-setup]:*:data-[testid=home-needs-you]:order-last",
         )}
-      </div>
-      {open.length === 0 ? (
-        <p
-          data-testid="home-needs-you-empty"
-          className="text-muted-foreground flex items-center gap-2 text-sm"
-        >
-          <Icons.CircleCheck aria-hidden className="text-success size-4" />
-          {t("home.attention.empty")}
-        </p>
-      ) : (
-        <div
-          className={cn(
-            "grid gap-x-6 gap-y-5",
-            isWide && open.length > 1 && "md:grid-cols-2",
-          )}
-        >
-          {open.map((group) => (
-            <NeedsYouSection
-              key={group.id}
-              t={t}
-              group={group}
-              locale={locale}
-            />
-          ))}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function NeedsYouSection({
-  t,
-  group,
-  locale,
-}: {
-  t: T;
-  group: NeedsYouGroup;
-  locale: string;
-}) {
-  const hidden = group.count - group.items.length;
-  return (
-    <section
-      data-group={group.id}
-      aria-labelledby={`needs-you-${group.id}`}
-      className="flex min-w-0 flex-col gap-1"
-    >
-      <h3
-        id={`needs-you-${group.id}`}
-        className="flex items-center gap-2 text-sm font-medium"
       >
-        {group.icon}
-        <span className="min-w-0">{group.title}</span>
-        <Count tone="secondary">{formatCount(group.count, locale)}</Count>
-      </h3>
-      <ul className="-mx-2 flex flex-col">
-        {group.items.map((item) => (
-          <li key={item.key}>
-            <TurboLink
-              href={item.href}
-              className="hover:bg-muted focus-visible:outline-ring flex min-h-9 min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm transition-colors duration-(--duration-micro) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
-            >
-              {item.time && (
-                <time
-                  dateTime={item.time.iso}
-                  className="text-muted-foreground flex-none tabular-nums"
-                >
-                  {item.time.text}
-                </time>
-              )}
-              {/* On the clipped box itself: a Latin name on an Arabic page
-                  clips at its own end, not its start. */}
-              <bdi dir="auto" className="min-w-0 truncate">
-                {item.label}
-              </bdi>
-              {item.meta && (
-                <span className="text-muted-foreground max-w-[40%] flex-none truncate text-xs">
-                  <bdi dir="auto">{item.meta}</bdi>
-                </span>
-              )}
-            </TurboLink>
-          </li>
-        ))}
-      </ul>
-      {(hidden > 0 || group.more) && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {hidden > 0 && (
-            <span className="text-muted-foreground">
-              {t("home.attention.more", { n: formatCount(hidden, locale) })}
-            </span>
-          )}
-          {group.more && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="-ms-2"
-              nativeButton={false}
-              render={<TurboLink href={group.more.href} />}
-            >
-              {group.more.label}
-              <Icons.ArrowRight className="rtl:-scale-x-100" />
-            </Button>
-          )}
-        </div>
-      )}
-    </section>
+        {/* "Nothing needs you" is not true while the agent is paused. */}
+        {isPaused && isQuiet ? null : (
+          <NeedsYou t={t} groups={groups} locale={locale} />
+        )}
+        {setup}
+        {isSetupDone && isSetupNews(overview.setup.firstConversationAt) ? (
+          <SetupDone
+            label={t("home.setup.complete")}
+            action={{
+              href: paths.agents.index,
+              label: t("home.setup.completeAction"),
+            }}
+          />
+        ) : null}
+      </div>
+      {isLive ? null : numbers}
+    </div>
   );
 }
 
-/** A time of day in the given IANA zone, with its day when asked. */
-function formatTime(
-  value: string,
-  locale: string,
-  timeZone: string,
-  withDay = false,
-) {
-  return new Intl.DateTimeFormat(locale, {
-    numberingSystem: "latn",
-    ...(withDay && { day: "numeric", month: "short" }),
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(value));
+function HomeError({ t, href }: { t: T; href: string }) {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader title={t("home.heading")} />
+      <EmptyState
+        role="alert"
+        icon={<Icons.TriangleAlert />}
+        title={t("home.error.title")}
+        description={t("home.error.description")}
+      >
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<TurboLink href={href} />}
+        >
+          <Icons.RotateCcw aria-hidden />
+          {t("home.error.retry")}
+        </Button>
+      </EmptyState>
+    </div>
+  );
 }

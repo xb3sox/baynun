@@ -346,6 +346,17 @@ describe("API keys and public v1 messages (issue #75)", () => {
     expect(
       await statusOf(call(owner, "DELETE", `${keysPath(orgA)}/${key.id}`)),
     ).toBe(404);
+    const [entry] = await db
+      .select({ diff: auditEvent.diff })
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.workspaceId, orgA),
+          eq(auditEvent.resourceId, key.id),
+          eq(auditEvent.action, "api_key.revoked"),
+        ),
+      );
+    expect(entry?.diff).toEqual({ name: "Server" });
   });
 
   it("refuses a key without the messages:send scope with 403", async () => {
@@ -471,6 +482,8 @@ describe("API keys and public v1 messages (issue #75)", () => {
   it("rate limits failed key attempts per client IP", async () => {
     // The client IP comes from X-Forwarded-For only behind a trusted proxy.
     setTrustedProxyProviderForTest("forwarded");
+    // The limit counts per clock minute: hold the clock so none starts midway.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
     try {
       const ip = nextIp();
       const body = { publicId: agentA, message: "hi" };
@@ -492,6 +505,7 @@ describe("API keys and public v1 messages (issue #75)", () => {
       // Another client is unaffected.
       expect(await statusOf(sendMessage(null, body))).toBe(401);
     } finally {
+      clock.mockRestore();
       setTrustedProxyProviderForTest(null);
     }
   });

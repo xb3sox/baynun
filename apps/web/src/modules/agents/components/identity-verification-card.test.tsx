@@ -39,6 +39,15 @@ const urlOf = (call: Parameters<typeof fetch> | undefined) => {
   return input instanceof Request ? input.url : String(input);
 };
 
+// The confirmation opens over the page, outside the card.
+const button = (key: string) => {
+  const found = [...document.querySelectorAll("button")].find(
+    (item) => item.textContent === key,
+  );
+  if (!found) throw new Error(`No button ${key}`);
+  return found;
+};
+
 describe("identity verification card (#514)", () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -47,6 +56,20 @@ describe("identity verification card (#514)", () => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    // jsdom has neither; the dialog asks for both.
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -66,14 +89,13 @@ describe("identity verification card (#514)", () => {
         </QueryClientProvider>,
       ),
     );
-  };
-
-  const button = (key: string) => {
-    const found = [...host.querySelectorAll("button")].find((item) =>
-      item.textContent?.includes(key),
-    );
-    if (!found) throw new Error(`No button ${key}`);
-    return found;
+    // Closed until a developer opens it.
+    if (canManage) {
+      const row = button("agents.identity.title");
+      expect(row.getAttribute("aria-expanded")).toBe("false");
+      await act(async () => row.click());
+      expect(row.getAttribute("aria-expanded")).toBe("true");
+    }
   };
 
   it("does not load the secret until an admin asks to see it", async () => {

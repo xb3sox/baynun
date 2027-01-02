@@ -81,8 +81,8 @@ const chatbase: Comparison = {
       en: "Chatbase alternative for Arabic customer service",
     },
     description: {
-      ar: "تبحث عن بديل Chatbase؟ قارن الحقائق بمصادرها، ثم اطّلع على خطوات إعداد وكيلك في بَيْنُون.",
-      en: "Looking for a Chatbase alternative? Compare the sourced facts, then see the steps to set up your agent in Baynun.",
+      ar: "تبحث عن بديل Chatbase؟ اطّلع على خطوات إعداد وكيلك في بَيْنُون، ثم قارن الحقائق بمصادرها.",
+      en: "Looking for a Chatbase alternative? See the steps to set up your agent in Baynun, then compare the sourced facts.",
     },
   },
   rows: [
@@ -90,8 +90,8 @@ const chatbase: Comparison = {
       id: "pricing",
       label: { ar: "الأسعار", en: "Pricing" },
       baynun: {
-        ar: "البدء مجاني ضمن حدود الخطة المجانية وبدون بطاقة. الخطط المدفوعة وأسعارها لم تُعتمد بعد.",
-        en: "Free to start within the free plan's limits, no card needed. Paid plans and their prices aren't final yet.",
+        ar: "البدء مجاني ضمن حدود الخطة المجانية وبدون بطاقة. الخطط المدفوعة بـ149 و449 ريالًا سعوديًا في الشهر، ولا تشمل ضريبة القيمة المضافة 15%.",
+        en: "Free to start within the free plan's limits, no card needed. Paid plans are SAR\u00a0149 and SAR\u00a0449 a month, before 15% VAT.",
       },
       competitor: {
         value: {
@@ -106,7 +106,7 @@ const chatbase: Comparison = {
       label: { ar: "اللغات", en: "Languages" },
       baynun: {
         ar: "العربية والإنجليزية. لوحة التحكم وويدجت الموقع من اليمين إلى اليسار.",
-        en: "Arabic and English. The dashboard and the chat widget are right to left.",
+        en: "Arabic and English. In Arabic, the dashboard and the chat widget run right to left.",
       },
       competitor: {
         value: {
@@ -222,8 +222,8 @@ const chatbase: Comparison = {
       id: "price",
       question: { ar: "كم سعر بَيْنُون؟", en: "How much does Baynun cost?" },
       answer: {
-        ar: "الأسعار لم تُعتمد بعد. التسجيل مجاني ولا يحتاج بطاقة، وتبدأ ضمن حدود الخطة المجانية.",
-        en: "Prices aren't final yet. Signing up is free and needs no card, and you start within the free plan's limits.",
+        ar: "البدء مجاني ضمن حدود الخطة المجانية وبدون بطاقة. الخطط المدفوعة بـ149 و449 ريالًا سعوديًا في الشهر، ولا تشمل ضريبة القيمة المضافة 15%. لتفعيل خطة مدفوعة، تواصل معنا.",
+        en: "Free to start within the free plan's limits, no card needed. Paid plans are SAR\u00a0149 and SAR\u00a0449 a month, before 15% VAT. Contact us to activate a paid plan.",
       },
     },
   ],

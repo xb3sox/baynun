@@ -88,6 +88,9 @@ const findLowContrastControls = (page: Page) =>
   page.evaluate(() => {
     const CONTROLS =
       "input:not([type=hidden],[type=checkbox],[type=radio],[data-slot=input-group-control]),textarea:not([data-slot=input-group-control]),[role=checkbox],[role=radio],[role=switch],[data-slot=select-trigger],[data-slot=input-group],[data-slot=input-otp-slot]";
+    // A choice in a segmented control is named by its text (axe checks that
+    // contrast); the edge of the chosen one shows the state, so it must pass.
+    const UNCHOSEN = "[data-slot=segmented-option]:not([data-checked])";
     type Rgba = [number, number, number, number];
     const pixel = document.createElement("canvas").getContext("2d", {
       willReadFrequently: true,
@@ -136,6 +139,7 @@ const findLowContrastControls = (page: Page) =>
       // Visually hidden inputs (sr-only) draw nothing; their label does.
       if (width < 4 || height < 4) continue;
       if (control.closest("[aria-hidden=true],[inert]")) continue;
+      if (control.matches(UNCHOSEN)) continue;
       const style = getComputedStyle(control);
       if (style.visibility === "hidden") continue;
       const outside = surface(control.parentElement);
@@ -173,7 +177,7 @@ export const ROUTE_WALK_TIMEOUT = 60_000;
  * Keyboard pass (#946, WCAG 2.1.2, 2.4.3, 2.4.7): Tabs through the whole page
  * from the top and lists every stop that shows no focus indicator (a solid
  * outline of 2 px or more, or an outline or shadow that appears on focus on
- * the element or a near ancestor), sits off screen, or holds focus. Fails
+ * the element, its ::after (a row's link rings the whole row) or a near ancestor), sits off screen, or holds focus. Fails
  * with "trap" when focus never leaves the page or loops early.
  */
 export const findKeyboardIssues = async (
@@ -294,8 +298,13 @@ export const findKeyboardIssues = async (
       }
       // A solid outline of 2 px or more, or a box-shadow ring.
       const look = () =>
-        chain.map((node) => {
-          const style = getComputedStyle(node);
+        [
+          ...chain.map((node) => getComputedStyle(node)),
+          getComputedStyle(element, "::after"),
+        ].map((style) => {
+          // A pseudo-element without content is not drawn.
+          if (style.content === "none" || style.display === "none")
+            return { outline: "", shadow: "none" };
           const outline =
             style.outlineStyle !== "none" &&
             style.outlineStyle !== "auto" &&

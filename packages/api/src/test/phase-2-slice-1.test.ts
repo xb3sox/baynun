@@ -8,7 +8,9 @@ import * as z from "zod";
 import { auth } from "@workspace/auth/server";
 import { and, eq, inArray } from "@workspace/db";
 import {
+  agent,
   auditEvent,
+  chatwootMapping,
   conversation,
   dataSource,
   documentChunk,
@@ -17,6 +19,7 @@ import {
   user,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
+import { EmailTemplate } from "@workspace/email";
 
 import { env } from "../env";
 import { appRouter } from "../index";
@@ -48,10 +51,24 @@ vi.mock("../modules/escalation/builtin-adapter", async (importOriginal) => {
   };
 });
 
-const ORIGIN = "http://localhost:3000";
+// Emails are read here instead of being sent.
+const mail = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("@workspace/email/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/email/server")>()),
+  sendEmail: async (email: Record<string, unknown>) => {
+    mail.push(email);
+  },
+}));
+const replyEmails = () =>
+  mail.filter(({ template }) => template === EmailTemplate.VISITOR_REPLY);
+
+/** The app's own address: hosted chat pages are allowed from there. */
+const ORIGIN = process.env.URL ?? "http://localhost:3000";
 const PASSWORD = "TestPassword123!";
 const RUN_ID = crypto.randomUUID().slice(0, 8);
 const WEBHOOK_SECRET = "phase2-chatwoot-secret";
+const unsubscribeUrl = (id: string, token = createUnsubscribeToken(id)) =>
+  `http://localhost/unsubscribe/${id}?token=${token}`;
 
 const createdOrgIds: string[] = [];
 const createdUserIds: string[] = [];
@@ -886,6 +903,24 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     expect(JSON.stringify(emailAuditsBeforeUnsub[0]?.diff)).not.toContain(
       "visitor@example.com",
     );
+    expect(JSON.stringify(emailAuditsBeforeUnsub[0]?.diff)).not.toContain(
+      `Phase2 Org ${RUN_ID}`,
+    );
+    // One email, from the business by name, in the English this customer wrote.
+    expect(replyEmails()).toEqual([
+      {
+        to: "visitor@example.com",
+        template: EmailTemplate.VISITOR_REPLY,
+        locale: "en",
+        variables: {
+          store: `Phase2 Org ${RUN_ID}`,
+          message: "Hi! Alex from Billing here — reviewing your invoice now.",
+          unsubscribeUrl: expect.stringContaining(
+            `/api/escalation/unsubscribe/${onlineConvId}?token=${createUnsubscribeToken(onlineConvId)}`,
+          ),
+        },
+      },
+    ]);
 
     const syncedMessagesRes = await appRouter.request(
       `${ORIGIN}/api/widget/${agentId}/conversations/${onlineConvId}/messages`,
@@ -984,7 +1019,9 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
       },
     );
     expect(validUnsub.status).toBe(200);
-    expect(await validUnsub.text()).toContain("unsubscribed");
+    const doneHtml = await validUnsub.text();
+    expect(doneHtml).toContain('data-state="unsubscribed"');
+    expect(doneHtml).toContain("تم إلغاء اشتراكك");
     expect(await readEscalatedTo()).toMatch(/:unsubscribed$/);
 
     const secondReplyPayload = JSON.stringify({
@@ -1091,4 +1128,262 @@ describe("Phase 2 Slice 1: Multi-Format/Tabular Ingestion, Widget, Hosted Chat &
     const resumedBody = await resumedTurnRes.text();
     expect(resumedBody).toContain("99.999%");
   }, 30_000);
+
+  describe("reply email and unsubscribe page", () => {
+    const router = createEscalationRouter(WEBHOOK_SECRET);
+    const FORM = "application/x-www-form-urlencoded";
+
+    /**
+     * A conversation handed to a teammate, whose customer left an email and
+     * wrote `messages`, oldest first.
+     */
+    const startThread = async (
+      language?: "ar" | "en",
+      messages: readonly string[] = [],
+    ) => {
+      const key = `${RUN_ID}-${crypto.randomUUID().slice(0, 8)}`;
+      const [created] = await db
+        .insert(agent)
+        .values({
+          workspaceId: orgId,
+          name: `Agent ${key}`,
+          slug: `p2-lang-${key}`,
+          status: "active",
+          branding: language ? { language } : null,
+        })
+        .returning({ id: agent.id });
+      const [conv] = await db
+        .insert(conversation)
+        .values({
+          workspaceId: orgId,
+          agentId: created!.id,
+          visitorId: `visitor-${key}`,
+          status: "escalated",
+          escalatedTo: "visitor@example.com",
+        })
+        .returning({ id: conversation.id });
+      const startedAt = Date.now() - 60_000;
+      for (const [index, content] of messages.entries()) {
+        await db.insert(message).values({
+          conversationId: conv!.id,
+          senderType: "visitor",
+          content,
+          createdAt: new Date(startedAt + index * 1000),
+        });
+      }
+      await db.insert(chatwootMapping).values({
+        workspaceId: orgId,
+        conversationId: conv!.id,
+        chatwootAccountId: "acct_lang",
+        chatwootInboxId: "inbox_lang",
+        chatwootConversationId: `cw-${key}`,
+      });
+      return { id: conv!.id, key };
+    };
+
+    /** A teammate answers in Chatwoot; returns the email the customer gets. */
+    const reply = async (key: string) => {
+      const body = JSON.stringify({
+        id: `msg-${key}`,
+        event: "message_created",
+        account: { id: "acct_lang" },
+        conversation: { id: `cw-${key}` },
+        content: "Yes.",
+        message_type: "outgoing",
+      });
+      const res = await router.request("http://localhost/webhooks/chatwoot", {
+        method: "POST",
+        headers: {
+          "x-chatwoot-signature": signChatwootPayload(body, WEBHOOK_SECRET),
+          "x-chatwoot-timestamp": String(Math.floor(Date.now() / 1000)),
+        },
+        body,
+      });
+      expect(res.status).toBe(200);
+      return replyEmails().at(-1);
+    };
+
+    it.each([
+      { language: "ar", email: "ar" },
+      { language: "en", email: "en" },
+      { language: undefined, email: "ar" },
+    ] as const)(
+      "no customer message, agent language $language: email in $email",
+      async ({ language, email }) => {
+        const { key } = await startThread(language);
+        expect(await reply(key)).toMatchObject({
+          locale: email,
+          variables: { message: "Yes.", store: `Phase2 Org ${RUN_ID}` },
+        });
+      },
+    );
+
+    it.each([
+      {
+        name: "English customer, Arabic agent",
+        language: "ar",
+        messages: ["What is your refund policy?"],
+        email: "en",
+      },
+      {
+        name: "English customer, no agent language",
+        language: undefined,
+        messages: ["What is your refund policy?"],
+        email: "en",
+      },
+      {
+        name: "Arabic customer, English agent",
+        language: "en",
+        messages: ["كم السعر؟"],
+        email: "ar",
+      },
+      {
+        name: "customer who changed to English",
+        language: "ar",
+        messages: ["كم السعر؟", "What is your refund policy?", "iPhone 15?"],
+        email: "en",
+      },
+      {
+        name: "no readable text, English agent",
+        language: "en",
+        messages: ["iPhone 15?", "👍"],
+        email: "en",
+      },
+      {
+        name: "no readable text, no agent language",
+        language: undefined,
+        messages: ["iPhone 15?", "👍"],
+        email: "ar",
+      },
+    ] as const)(
+      "$name: email in $email",
+      async ({ language, messages, email }) => {
+        const { key } = await startThread(language, messages);
+        expect(await reply(key)).toMatchObject({ locale: email });
+      },
+    );
+
+    // The browser asks for `accept`; it only counts when the agent has no
+    // language of its own.
+    it.each([
+      {
+        language: "ar",
+        accept: "en",
+        email: "ar",
+        page: '<html lang="ar" dir="rtl">',
+        ask: "هل تريد إيقاف رسائل البريد؟",
+        done: "تم إلغاء اشتراكك",
+      },
+      {
+        language: "en",
+        accept: "ar",
+        email: "en",
+        page: '<html lang="en" dir="ltr">',
+        ask: "Stop email updates?",
+        done: "You are unsubscribed",
+      },
+      {
+        language: undefined,
+        accept: "en",
+        email: "ar",
+        page: '<html lang="en" dir="ltr">',
+        ask: "Stop email updates?",
+        done: "You are unsubscribed",
+      },
+    ] as const)(
+      "agent language $language: email in $email, page as $page",
+      async ({ language, accept, email, page, ask, done }) => {
+        const { id, key } = await startThread(language);
+        expect(await reply(key)).toMatchObject({
+          locale: email,
+          variables: { message: "Yes.", store: `Phase2 Org ${RUN_ID}` },
+        });
+
+        const headers = { "accept-language": accept };
+        const asked = await router.request(unsubscribeUrl(id), { headers });
+        const askHtml = await asked.text();
+        expect(asked.status).toBe(200);
+        expect(askHtml).toContain(page);
+        expect(askHtml).toContain(ask);
+
+        const stopped = await router.request(unsubscribeUrl(id), {
+          method: "POST",
+          headers: { ...headers, "content-type": FORM },
+        });
+        const doneHtml = await stopped.text();
+        expect(stopped.status).toBe(200);
+        expect(doneHtml).toContain(page);
+        expect(doneHtml).toContain(done);
+      },
+    );
+
+    it("a dead link shows a page that says nothing about the conversation", async () => {
+      const { id } = await startThread("ar");
+      const headers = { "accept-language": "en" };
+      const pages = await Promise.all(
+        [
+          { address: unsubscribeUrl(id, "bad"), init: { headers } },
+          {
+            address: unsubscribeUrl(id, "bad"),
+            init: {
+              method: "POST",
+              headers: { ...headers, "content-type": FORM },
+            },
+          },
+          { address: unsubscribeUrl("nobody", "bad"), init: { headers } },
+        ].map(async ({ address, init }) => {
+          const res = await router.request(address, init);
+          expect(res.headers.get("content-type")).toContain("text/html");
+          return { status: res.status, html: await res.text() };
+        }),
+      );
+
+      // One answer, whether the conversation exists or not, and always in the
+      // browser's language: the agent's own (Arabic here) would give it away.
+      expect(pages.map(({ status }) => status)).toEqual([401, 401, 401]);
+      expect(new Set(pages.map(({ html }) => html)).size).toBe(1);
+      expect(pages[0]!.html).toContain('<html lang="en" dir="ltr">');
+      expect(pages[0]!.html).toContain("This link does not work");
+      expect(pages[0]!.html).not.toContain("<form");
+
+      const [untouched] = await db
+        .select({ escalatedTo: conversation.escalatedTo })
+        .from(conversation)
+        .where(eq(conversation.id, id));
+      expect(untouched?.escalatedTo).toBe("visitor@example.com");
+    });
+
+    it("only a signed link says that its conversation is gone", async () => {
+      const address = unsubscribeUrl("nobody");
+
+      const asked = await router.request(address);
+      expect(asked.status).toBe(404);
+      expect(await asked.text()).toContain('data-state="invalid"');
+
+      const stopped = await router.request(address, { method: "POST" });
+      expect(stopped.status).toBe(404);
+      expect(await stopped.json()).toMatchObject({ code: "error.not_found" });
+    });
+
+    it("other clients keep getting JSON", async () => {
+      const { id } = await startThread("en");
+      const post = (address: string) =>
+        router.request(address, { method: "POST" });
+
+      for (const conversationId of ["nobody", id]) {
+        const refused = await post(unsubscribeUrl(conversationId, "bad"));
+        expect(refused.status).toBe(401);
+        expect(await refused.json()).toMatchObject({
+          code: "escalation.invalid_unsubscribe_token",
+        });
+      }
+
+      const accepted = await post(unsubscribeUrl(id));
+      expect(accepted.status).toBe(200);
+      expect(await accepted.json()).toEqual({
+        unsubscribed: true,
+        conversationId: id,
+      });
+    });
+  });
 });

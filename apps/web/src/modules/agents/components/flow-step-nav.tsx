@@ -1,11 +1,28 @@
 import { cn } from "@workspace/ui";
+import { Icons } from "@workspace/ui-web/icons";
 
 import type { FlowStep } from "../lib/create-flow";
 
+interface FlowStepNavProps {
+  readonly label: string;
+  readonly steps: readonly { id: FlowStep; label: string }[];
+  readonly current: FlowStep;
+  readonly hasAgent: boolean;
+  /** The current step must not be left yet: the others are shown, not open. */
+  readonly busy: boolean;
+  /** Screen-reader prefix of a step link, e.g. "Go to step 2:". */
+  readonly goToLabel: (index: number) => string;
+  /** Screen-reader prefix of a step that is not a link, e.g. "Step 2:". */
+  readonly numberLabel: (index: number) => string;
+  /** The one line phones get: "Step 1 of 3: Your business". */
+  readonly progressLabel: (index: number, label: string) => string;
+  readonly onGoTo: (step: FlowStep) => void;
+  readonly className?: string;
+}
+
 /**
- * The wizard's step list. Steps after the first need an agent; while the
- * current step is `busy` (it must not be left yet) every other step is shown
- * but disabled. Pure: all text comes in as props.
+ * The first run's steps. Without an agent there is nothing behind the later
+ * ones. Pure: all text comes in as props.
  */
 export function FlowStepNav({
   label,
@@ -15,42 +32,44 @@ export function FlowStepNav({
   busy,
   goToLabel,
   numberLabel,
+  progressLabel,
   onGoTo,
-}: {
-  label: string;
-  steps: readonly { id: FlowStep; label: string }[];
-  current: FlowStep;
-  hasAgent: boolean;
-  busy: boolean;
-  /** Screen-reader prefix of a step link, e.g. "Go to step 2:". */
-  goToLabel: (index: number) => string;
-  /** Screen-reader prefix of a step that is not a link, e.g. "Step 2:". */
-  numberLabel: (index: number) => string;
-  onGoTo: (step: FlowStep) => void;
-}) {
+  className,
+}: FlowStepNavProps) {
+  const currentIndex = Math.max(
+    steps.findIndex((step) => step.id === current),
+    0,
+  );
+
   return (
-    <nav aria-label={label}>
-      <ol className="flex gap-2">
+    <nav aria-label={label} className={className}>
+      <div className="flex items-center gap-3 md:hidden">
+        <p className="shrink-0 text-sm font-medium">
+          {progressLabel(currentIndex + 1, steps[currentIndex]?.label ?? "")}
+        </p>
+        <span aria-hidden className="flex flex-1 justify-end gap-1">
+          {steps.map((step, index) => (
+            <span
+              key={step.id}
+              className={cn(
+                "h-1 w-full max-w-10 rounded-full",
+                index <= currentIndex ? "bg-primary" : "bg-border",
+              )}
+            />
+          ))}
+        </span>
+      </div>
+      <ol className="flex items-center gap-2 text-sm max-md:hidden">
         {steps.map((step, index) => {
-          const isCurrent = step.id === current;
-          const reachable = !isCurrent && (step.id === "start" || hasAgent);
+          const isCurrent = index === currentIndex;
           const content = (
             <>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular-nums",
-                  isCurrent &&
-                    "border-primary bg-primary text-primary-foreground",
-                )}
-              >
-                {index + 1}
-              </span>
-              {/* On phones only the current step shows its name, so it has
-                  room; the others keep it for screen readers. */}
-              <span className={cn("truncate", !isCurrent && "max-sm:sr-only")}>
-                {step.label}
-              </span>
+              <StepMark
+                number={index + 1}
+                isCurrent={isCurrent}
+                isDone={index < currentIndex}
+              />
+              {step.label}
             </>
           );
           return (
@@ -58,27 +77,23 @@ export function FlowStepNav({
               key={step.id}
               aria-current={isCurrent ? "step" : undefined}
               className={cn(
-                "flex min-w-0 flex-1 items-center gap-2 border-t-2 pt-2 text-sm",
-                isCurrent && "max-sm:flex-[3]",
-                isCurrent
-                  ? "border-primary font-medium"
-                  : "text-muted-foreground border-border",
+                "flex items-center gap-2",
+                isCurrent ? "font-medium" : "text-muted-foreground",
               )}
             >
-              {reachable ? (
+              {index > 0 && <span aria-hidden className="bg-border h-px w-8" />}
+              {hasAgent && !isCurrent ? (
                 <button
                   type="button"
                   disabled={busy}
-                  className="hover:text-foreground focus-visible:ring-ring flex min-w-0 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50"
-                  onClick={() => {
-                    if (!busy) onGoTo(step.id);
-                  }}
+                  className="hover:text-foreground focus-visible:outline-ring flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid disabled:pointer-events-none disabled:opacity-50"
+                  onClick={() => onGoTo(step.id)}
                 >
                   <span className="sr-only">{goToLabel(index + 1)}</span>
                   {content}
                 </button>
               ) : (
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-h-9 items-center gap-2 px-1.5">
                   <span className="sr-only">{numberLabel(index + 1)}</span>
                   {content}
                 </span>
@@ -88,5 +103,29 @@ export function FlowStepNav({
         })}
       </ol>
     </nav>
+  );
+}
+
+function StepMark({
+  number,
+  isCurrent,
+  isDone,
+}: {
+  readonly number: number;
+  readonly isCurrent: boolean;
+  readonly isDone: boolean;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
+        !isCurrent && !isDone && "border-input bg-card",
+        isCurrent && "border-primary bg-primary text-primary-foreground",
+        isDone && "text-success bg-success/12 border-transparent",
+      )}
+    >
+      {isDone ? <Icons.Check className="size-3.5" /> : number}
+    </span>
   );
 }

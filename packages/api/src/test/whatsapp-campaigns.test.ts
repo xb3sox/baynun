@@ -559,6 +559,7 @@ describe("sending", () => {
             templateId: wsA.templateId,
             name: "spring_offer",
             languageCode: "ar",
+            category: "marketing",
             parameters: ["نورة", "20%"],
           },
         },

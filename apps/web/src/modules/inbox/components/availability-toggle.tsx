@@ -11,22 +11,24 @@ import { toast } from "@workspace/ui-web/toast";
 import { inbox } from "../lib/api";
 import { useErrorMessage } from "../lib/use-inbox-mutations";
 
+export interface Availability {
+  isOnline: boolean;
+  isPending: boolean;
+  setOnline: (online: boolean) => void;
+}
+
 /**
  * The signed-in member's own availability (issue #478): only available
- * members get conversations auto-assigned in their teams. Shown once the
+ * members get conversations auto-assigned in their teams. Null until the
  * workspace has teams, since nothing is routed before that.
  */
-export function AvailabilityToggle({
-  organizationId,
-  currentUserId,
-}: {
-  organizationId: string;
-  currentUserId: string | undefined;
-}) {
+export function useAvailability(
+  organizationId: string,
+  currentUserId: string | undefined,
+): Availability | null {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const message = useErrorMessage();
-  const switchId = useId();
   const teamsQuery = useQuery(inbox.queries.teams(organizationId));
   const me = teamsQuery.data?.staff.find((s) => s.userId === currentUserId);
   const setAvailability = useMutation({
@@ -46,24 +48,41 @@ export function AvailabilityToggle({
   });
 
   if (!me || (teamsQuery.data?.teams.length ?? 0) === 0) return null;
-  const online = setAvailability.isPending
-    ? setAvailability.variables.online
-    : me.online;
+  return {
+    isOnline: setAvailability.isPending
+      ? setAvailability.variables.online
+      : me.online,
+    isPending: setAvailability.isPending,
+    setOnline: (online) => setAvailability.mutate({ organizationId, online }),
+  };
+}
 
+/** The switch in the list's title row; a phone has it in the "..." menu. */
+export function AvailabilityToggle({
+  availability: { isOnline, isPending, setOnline },
+}: {
+  availability: Availability;
+}) {
+  const { t } = useTranslation("dashboard");
+  const switchId = useId();
   return (
-    <div className="flex items-center gap-2 px-1">
+    <div
+      className="flex shrink-0 items-center gap-2 pe-1 max-md:hidden"
+      title={t("inbox.teams.available")}
+    >
+      <Label
+        htmlFor={switchId}
+        className="text-muted-foreground text-xs font-normal"
+      >
+        {t("inbox.teams.on")}
+      </Label>
       <Switch
         id={switchId}
         size="sm"
-        checked={online}
-        disabled={setAvailability.isPending}
-        onCheckedChange={(next) =>
-          setAvailability.mutate({ organizationId, online: next })
-        }
+        checked={isOnline}
+        disabled={isPending}
+        onCheckedChange={setOnline}
       />
-      <Label htmlFor={switchId} className="text-sm font-normal">
-        {t("inbox.teams.available")}
-      </Label>
     </div>
   );
 }

@@ -41,6 +41,13 @@ export const strategy = {
       errorCode: errorCodeOf(exception),
     });
   },
+  captureExceptionNow: async (exception, extra) => {
+    await getPostHogServer()?.captureExceptionImmediate(
+      withoutErrorText(exception),
+      undefined,
+      { ...extra, errorCode: errorCodeOf(exception) },
+    );
+  },
   flush: async (timeoutMs) => {
     // Waits for captureException's pending work, then sends the queue.
     await posthogInstance?._shutdown(timeoutMs);

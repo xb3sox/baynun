@@ -1,0 +1,72 @@
+/* Colours and sizes come from `site.module.css`. */
+.search {
+  display: flex;
+  gap: 8px;
+  max-width: 620px;
+  margin-block-start: 30px;
+  padding: 5px;
+  border: 1.5px solid var(--field);
+  border-radius: 99px;
+  background: var(--paper);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  padding: 0 20px;
+  border: 0;
+  background: none;
+  font-size: 18px;
+}
+.search input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.search:has(input:focus-visible) {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.search input:focus-visible {
+  outline: 0;
+}
+.notOpen {
+  /* The space before it is enough, and leaves no indent on a new line. */
+  padding: 2px 11px 4px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--mid);
+  font-size: var(--t1);
+  font-weight: 400;
+  white-space: nowrap;
+}
+h1 > .notOpen {
+  display: inline-block;
+  font: 400 var(--t2) / 1.5 var(--body);
+  letter-spacing: 0;
+  vertical-align: 0.35em;
+}
+.empty {
+  font-size: var(--say);
+  overflow-wrap: anywhere;
+}
+.side li + li {
+  margin-block-start: 22px;
+}
+.side li li + li {
+  margin-block-start: 0;
+}
+.side details > ul {
+  padding-block: 4px 8px;
+}
+@media (max-width: 599px) {
+  .search {
+    margin-block-start: 22px;
+  }
+  .search input {
+    padding-inline: 14px 4px;
+    font-size: 16px;
+  }
+  .search button {
+    padding-inline: 18px;
+  }
+}

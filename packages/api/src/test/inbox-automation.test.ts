@@ -374,7 +374,7 @@ describe("Issue #479: inbox automation rules and macros", () => {
       200,
     );
     const audit = await db
-      .select({ action: auditEvent.action })
+      .select({ action: auditEvent.action, diff: auditEvent.diff })
       .from(auditEvent)
       .where(
         and(
@@ -382,6 +382,10 @@ describe("Issue #479: inbox automation rules and macros", () => {
           eq(auditEvent.resourceId, rule.id),
         ),
       );
+    // Every entry says which rule it was, switching it off too.
+    for (const { diff } of audit) {
+      expect(diff).toMatchObject({ name: "Tag billing" });
+    }
     expect(audit.map((a) => a.action).sort()).toEqual([
       "automation_rule.create",
       "automation_rule.delete",

@@ -21,6 +21,7 @@ test("settings sections share one sub-nav, and old URLs redirect", async ({
       "Automation",
       "Billing",
       "Data & privacy",
+      "Audit log",
     ]);
     await expect(nav.getByRole("link", { name: "Workspace" })).toHaveAttribute(
       "aria-current",
@@ -41,6 +42,11 @@ test("settings sections share one sub-nav, and old URLs redirect", async ({
     await expect(page).toHaveURL(
       new RegExp(`/en${escape(routes.channels)}\\?connect=1$`),
     );
+
+    // An unknown settings address keeps the section list around its message.
+    await page.goto(localized(`${routes.settings.index}/no-such-page`));
+    await expect(page.getByText("Page not found")).toBeVisible();
+    await expect(nav.getByRole("link")).toHaveCount(8);
 
     // Delete workspace unlocks only once the workspace name is typed.
     await page.goto(localized(routes.settings.index));
@@ -86,5 +92,39 @@ test("the settings sub-nav is a select on phones", async ({ page }) => {
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+test("a section of Integrations and Automation has its own address", async ({
+  page,
+}) => {
+  const health = watchPageHealth(page);
+  await withWorkspace(page, "settings-tabs", async ({ routes }) => {
+    for (const [route, first, second, address] of [
+      [routes.settings.integrations, "API keys", "Stores", "stores"],
+      [routes.settings.automation, "Rules", "Quick actions", "macros"],
+    ] as const) {
+      await page.goto(localized(route));
+      await expect(
+        page.getByRole("tab", { name: first, exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+      const tab = page.getByRole("tab", { name: second, exact: true });
+      await tab.click();
+      await expect(page).toHaveURL(
+        new RegExp(`/en${escape(route)}\\?tab=${address}$`),
+      );
+      // Not page.reload(): in Firefox that adds a step to the history, on a
+      // blank page too, and Back then only undoes the reload.
+      await Promise.all([
+        page.waitForEvent("load"),
+        page.evaluate(() => location.reload()),
+      ]);
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await page.goBack();
+      await expect(
+        page.getByRole("tab", { name: first, exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+    }
+    expect(health.errors).toEqual([]);
   });
 });

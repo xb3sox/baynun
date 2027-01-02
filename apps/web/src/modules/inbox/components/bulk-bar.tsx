@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useTranslation } from "@workspace/i18n";
+import { cn } from "@workspace/ui";
 import { Button } from "@workspace/ui-web/button";
 import { Checkbox } from "@workspace/ui-web/checkbox";
 import {
@@ -19,36 +20,46 @@ import { toast } from "@workspace/ui-web/toast";
 
 import { inbox } from "../lib/api";
 import { BULK_MAX, bulkSummary } from "../lib/bulk";
+import { ONE_LINE } from "../lib/one-line";
 import { useErrorMessage } from "../lib/use-inbox-mutations";
 import { LabelChip } from "./label-chip";
 
 import type { BulkAction } from "../lib/api";
 import type { SelectionState } from "../lib/bulk";
+import type { InboxView } from "../lib/state";
+
+/** Words only, so all of them fit the narrow list. */
+const ACTION = "px-2 has-[>svg]:pe-1.5";
 
 /**
  * Actions for the conversations checked in the list (issue #517): assign to
- * a person or team, add or remove a label, resolve, reopen. The server
- * checks each conversation and writes each change to the audit log; the
- * toast says how many were updated and skipped.
+ * a person or team, add or remove a label, and resolve them, or reopen them in
+ * the Resolved view. The server checks each conversation and writes each
+ * change to the audit log; the toast says how many were updated and skipped.
+ * As tall as the search and the view picker it stands in for.
  */
 export function BulkBar({
   organizationId,
   currentUserId,
+  view,
   selectedIds,
   selection,
   onToggleAll,
   onDone,
+  onCancel,
 }: {
   organizationId: string;
   currentUserId: string | undefined;
+  view: InboxView;
   /** Selected conversations the list shows, in list order. */
   selectedIds: string[];
   selection: SelectionState;
   onToggleAll: (checked: boolean) => void;
   /** Called after a request, so the selection can be cleared. */
   onDone: () => void;
+  onCancel: () => void;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t } = useTranslation(["dashboard", "common"]);
   const queryClient = useQueryClient();
   const message = useErrorMessage();
   const teamsQuery = useQuery(inbox.queries.teams(organizationId));
@@ -79,6 +90,7 @@ export function BulkBar({
     onError: (error) => toast.add({ title: message(error), type: "error" }),
   });
 
+  const isResolvedView = view === "closed";
   const count = selectedIds.length;
   const tooMany = count > BULK_MAX;
   const disabled = count === 0 || tooMany || bulk.isPending;
@@ -89,32 +101,41 @@ export function BulkBar({
     <div
       role="toolbar"
       aria-label={t("inbox.bulk.barLabel")}
-      className="bg-muted/40 flex flex-col gap-2 border-b px-3 py-2"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        // Not the Escape that closes one of its menus.
+        const isInside = event.currentTarget.contains(event.target as Node);
+        if (event.key === "Escape" && isInside) onCancel();
+      }}
+      className="flex min-h-20 flex-col gap-1 outline-none max-md:min-h-11 max-md:gap-0"
     >
-      <div className="flex items-center gap-2">
-        <Checkbox
-          checked={selection === "all"}
-          indeterminate={selection === "some"}
-          onCheckedChange={(checked) => onToggleAll(checked)}
-          aria-label={t("inbox.bulk.selectAll")}
-        />
-        <span className="text-sm tabular-nums">
-          {t("inbox.bulk.selected", { count })}
-        </span>
+      <div className="flex h-9 items-center gap-1 max-md:h-11">
+        {/* The box stands over the rows' own boxes, and all of it is the target. */}
+        <label className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3">
+          <span className="flex w-9 shrink-0 justify-center">
+            <Checkbox
+              checked={selection === "all"}
+              indeterminate={selection === "some"}
+              onCheckedChange={(checked) => onToggleAll(checked)}
+              aria-label={t("inbox.bulk.selectAll")}
+            />
+          </span>
+          <span className={cn(ONE_LINE, "text-sm font-medium tabular-nums")}>
+            {t("inbox.bulk.selected", { count })}
+          </span>
+        </label>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+          {t("common:cancel")}
+        </Button>
       </div>
-      {tooMany ? (
-        <p role="alert" className="text-destructive text-xs">
-          {t("inbox.bulk.tooMany", { max: BULK_MAX })}
-        </p>
-      ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger
             disabled={disabled}
             render={
-              <Button size="sm" variant="outline">
-                <Icons.UserCheck aria-hidden />
+              <Button size="sm" variant="outline" className={ACTION}>
                 {t("inbox.bulk.assign")}
+                <Icons.ChevronDown aria-hidden />
               </Button>
             }
           />
@@ -133,7 +154,7 @@ export function BulkBar({
                   key={person.userId}
                   onClick={() => run({ type: "assign", userId: person.userId })}
                 >
-                  <span dir="auto" className="truncate">
+                  <span dir="auto" className={ONE_LINE}>
                     {person.name || person.email}
                   </span>
                 </DropdownMenuItem>
@@ -151,9 +172,9 @@ export function BulkBar({
             <DropdownMenuTrigger
               disabled={disabled}
               render={
-                <Button size="sm" variant="outline">
-                  <Icons.UsersRound aria-hidden />
+                <Button size="sm" variant="outline" className={ACTION}>
                   {t("inbox.bulk.team")}
+                  <Icons.ChevronDown aria-hidden />
                 </Button>
               }
             />
@@ -163,7 +184,7 @@ export function BulkBar({
                   key={team.id}
                   onClick={() => run({ type: "team", teamId: team.id })}
                 >
-                  <span dir="auto" className="truncate">
+                  <span dir="auto" className={ONE_LINE}>
                     {team.name}
                   </span>
                 </DropdownMenuItem>
@@ -182,9 +203,9 @@ export function BulkBar({
             <DropdownMenuTrigger
               disabled={disabled}
               render={
-                <Button size="sm" variant="outline">
-                  <Icons.Tag aria-hidden />
+                <Button size="sm" variant="outline" className={ACTION}>
                   {t("inbox.bulk.label")}
+                  <Icons.ChevronDown aria-hidden />
                 </Button>
               }
             />
@@ -226,22 +247,18 @@ export function BulkBar({
         <Button
           size="sm"
           variant="outline"
+          className={ACTION}
           disabled={disabled}
-          onClick={() => run({ type: "resolve" })}
+          onClick={() => run({ type: isResolvedView ? "reopen" : "resolve" })}
         >
-          <Icons.CircleCheck aria-hidden />
-          {t("inbox.bulk.resolve")}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={disabled}
-          onClick={() => run({ type: "reopen" })}
-        >
-          <Icons.Undo2 aria-hidden />
-          {t("inbox.bulk.reopen")}
+          {t(isResolvedView ? "inbox.bulk.reopen" : "inbox.bulk.resolve")}
         </Button>
       </div>
+      {tooMany ? (
+        <p role="alert" className="text-destructive text-xs">
+          {t("inbox.bulk.tooMany", { max: BULK_MAX })}
+        </p>
+      ) : null}
     </div>
   );
 }

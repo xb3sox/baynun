@@ -41,40 +41,21 @@ async function createAgent(page: Page, label: string) {
   );
   expect(created.status()).toBe(201);
   const { agent } = (await created.json()) as { agent: { id: string } };
-  return { slug, origin, agentId: agent.id };
+  return { slug, origin, orgId, agentId: agent.id };
 }
 
 test("agent knowledge: open the sheet from the overview, reject unsupported files, list a processing source and delete it", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  const { slug, origin, agentId } = await createAgent(page, "Knowledge");
+  const { slug, origin, orgId, agentId } = await createAgent(page, "Knowledge");
   const organization = pathsConfig.dashboard.organization(slug);
 
   try {
-    // A real source row in "processing" (an upload that was asked for but
-    // not finished): no embedding provider or storage needed to list it.
-    const orgs = await page.request.get("/api/auth/organization/list");
-    const workspaceId = (
-      (await orgs.json()) as { id: string; slug: string }[]
-    ).find((item) => item.slug === slug)?.id;
-    const allocated = await page.request.post(
-      `/api/organizations/${workspaceId}/agents/${agentId}/sources/upload-url`,
-      {
-        data: {
-          filename: "refund-policy.pdf",
-          contentType: "application/pdf",
-          sizeBytes: 2048,
-        },
-        headers: { origin },
-      },
-    );
-    expect(allocated.status()).toBe(201);
-
-    // The overview card's button deep-links to the sheet. The overview lives
-    // on the Behaviour tab; Test is the agent home.
-    await page.goto(localized(organization.agents.behaviour(agentId)));
-    await page.getByRole("button", { name: "Add sources" }).click();
+    // Nothing to answer from yet: the health card on Test, the agent's home,
+    // links to the sheet.
+    await page.goto(localized(organization.agents.detail(agentId)));
+    await page.getByRole("link", { name: "Add sources" }).click();
     await expect(page).toHaveURL(/\/knowledge\?add=website$/);
     const sheet = page.getByRole("dialog", { name: "Add sources" });
     await expect(sheet).toBeVisible();
@@ -103,6 +84,22 @@ test("agent knowledge: open the sheet from the overview, reject unsupported file
       page.getByRole("button", { name: "Add sources" }).first(),
     ).toBeFocused();
 
+    // A real source row in "processing" (an upload that was asked for but
+    // not finished): no embedding provider or storage needed to list it.
+    const allocated = await page.request.post(
+      `/api/organizations/${orgId}/agents/${agentId}/sources/upload-url`,
+      {
+        data: {
+          filename: "refund-policy.pdf",
+          contentType: "application/pdf",
+          sizeBytes: 2048,
+        },
+        headers: { origin },
+      },
+    );
+    expect(allocated.status()).toBe(201);
+    await page.reload();
+
     // The source is listed as processing, with its type and size.
     const row = page
       .getByRole("listitem")
@@ -111,6 +108,21 @@ test("agent knowledge: open the sheet from the overview, reject unsupported file
     await expect(row).toContainText("Processing");
     await expect(row).toContainText("File");
     await expect(row).toContainText("2 kB");
+
+    // Its name opens the source, at an address of its own.
+    const name = row.getByRole("button", {
+      name: "refund-policy.pdf",
+      exact: true,
+    });
+    await name.click();
+    const source = page.getByRole("dialog", { name: "refund-policy.pdf" });
+    await expect(source).toContainText("Processing");
+    await expect(source).toContainText("2 kB");
+    await expect(page).toHaveURL(/\/knowledge\?source=[\w-]+$/);
+    await page.keyboard.press("Escape");
+    await expect(source).toBeHidden();
+    await expect(page).toHaveURL(/\/knowledge$/);
+    await expect(name).toBeFocused();
 
     // Clear from the keyboard or the touch target without losing the search context.
     const search = page.getByRole("searchbox", { name: "Search sources" });
@@ -127,15 +139,24 @@ test("agent knowledge: open the sheet from the overview, reject unsupported file
     await expect(search).toHaveValue("");
     await expect(row).toBeVisible();
 
-    // Delete asks first.
-    await row.getByRole("button", { name: "Delete refund-policy.pdf" }).click();
+    // Delete is in the row's menu, and asks first.
+    const askToDelete = async () => {
+      await row
+        .getByRole("button", { name: "Actions for refund-policy.pdf" })
+        .click();
+      await page
+        .getByRole("menuitem", { name: "Delete refund-policy.pdf" })
+        .click();
+    };
     const confirm = page.getByRole("dialog", { name: "Delete this source?" });
+    await askToDelete();
     await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toBeHidden();
     await expect(row).toBeVisible();
-    await row.getByRole("button", { name: "Delete refund-policy.pdf" }).click();
+    await askToDelete();
     await confirm.getByRole("button", { name: "Delete" }).click();
     await expect(row).toHaveCount(0);
-    await expect(page.getByText("No knowledge sources yet")).toBeVisible();
+    await expect(page.getByText("No sources yet")).toBeVisible();
   } finally {
     await deleteOrganization(page, slug);
   }
@@ -213,23 +234,23 @@ test("agent knowledge text: the sheet closes on success and keeps the text and t
     await expect(panel).toBeVisible();
 
     await panel.getByRole("button", { name: "Add text" }).click();
-    await expect(panel.getByText("Enter a title for this text.")).toBeVisible();
-    await expect(
-      panel.getByText("Paste the text you want to add."),
-    ).toBeVisible();
+    await expect(panel.getByText("Enter a title.")).toBeVisible();
+    await expect(panel.getByText("Paste the text first.")).toBeVisible();
 
     await panel.getByLabel("Title").fill("Return policy");
-    await panel
-      .getByLabel("Content")
-      .fill("Returns are accepted within 14 days with the receipt.");
-    await expect(panel.getByText("53 / 500,000 characters")).toBeVisible();
+    // The count shows only when the text comes near the limit.
+    const content = panel.getByLabel("Content");
+    await content.fill("a".repeat(450_053));
+    await expect(panel.getByText("450,053 / 500,000 characters")).toBeVisible();
+    await content.fill("Returns are accepted within 14 days with the receipt.");
+    await expect(panel.getByText("/ 500,000 characters")).toHaveCount(0);
 
     await panel.getByRole("button", { name: "Add text" }).click();
     await expect(panel.getByRole("alert")).toContainText(
       "Couldn't add the text",
     );
     await expect(panel.getByRole("alert")).toContainText(
-      "No readable text was found.",
+      "No readable text found. Write it in words.",
     );
     await expect(panel.getByLabel("Title")).toHaveValue("Return policy");
     // The failed source is removed, so a resubmit leaves no failed copy.
@@ -360,9 +381,9 @@ test("agent knowledge files: a failed processing step retries without uploading 
       buffer: Buffer.from("Refunds within 14 days."),
     });
     const notes = sheet.getByRole("listitem").filter({ hasText: "notes.txt" });
-    await expect(notes).toContainText("We couldn't process this file.");
+    await expect(notes).toContainText("Failed");
     await expect(notes).toContainText(
-      "This doesn't look like a valid PDF file.",
+      "This isn't a valid PDF. Save it again, then upload it.",
     );
     await notes.getByRole("button", { name: "Try again" }).click();
     await expect(notes).toContainText("Ready");

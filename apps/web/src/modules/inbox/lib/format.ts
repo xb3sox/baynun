@@ -6,6 +6,16 @@
  */
 const LATN = { numberingSystem: "latn" } as const;
 
+/**
+ * The way a text runs, from its first letter. Undefined when it has none: a
+ * number or an emoji leaves the line as the screen has it.
+ */
+export function textDirection(text: string): "rtl" | "ltr" | undefined {
+  const letter = /\p{L}/u.exec(text)?.[0];
+  if (!letter) return undefined;
+  return /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(letter) ? "rtl" : "ltr";
+}
+
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -76,10 +86,11 @@ export function formatDayLabel(
       (DAY * 1000),
   );
   if (days === 0 || days === -1) {
-    return new Intl.RelativeTimeFormat(locale, {
+    const word = new Intl.RelativeTimeFormat(locale, {
       ...LATN,
       numeric: "auto",
     }).format(days, "day");
+    return word.charAt(0).toLocaleUpperCase(locale) + word.slice(1);
   }
   return new Intl.DateTimeFormat(locale, {
     ...LATN,

@@ -1,8 +1,10 @@
 /*
  * Widget styles, adopted into the shadow root. Logical properties only (a
  * test fails on physical left/right). px only: rem would follow the host
- * page's root font size. Colours are the Baynun tokens (docs/BRAND.md),
- * converted from oklch to hex; contrast ratios are in widget/README.md.
+ * page's root font size. The look is the chat page's (hosted-*.tsx in
+ * apps/web/src/modules/agents/components): one surface, hairlines, no text
+ * under 13px, and the business's colour only as a fill. Colours are the app
+ * theme's tokens as hex; contrast ratios are in widget/README.md.
  */
 
 :host {
@@ -17,20 +19,19 @@
 }
 
 .w {
-  --bg: #f7f5f0;
-  --card: #f7f5f0;
-  --fg: #141416;
-  --mfg: #5d5952;
-  --bd: #e2ddd4;
+  --bg: #ffffff;
+  --fg: #17171c;
+  --mfg: #5f606c;
+  --bd: #e6e6eb;
+  --pe: #e6e6eb;
+  --in: #8c8d99;
+  --ai: #f1f1f4;
   --p: #2b2788;
-  --op: #f7f5f0;
-  --ring: #2b2788;
-  --ai: #ecebf6;
-  --aifg: #2b2788;
-  --acc: #ecebf6;
-  --warn: #8a5a19;
-  --err: #ba1a1a;
-  --code: rgba(127, 127, 127, 0.16);
+  --op: #ffffff;
+  --ring: #4a44d6;
+  --edge: var(--el, transparent);
+  --warn: #97540a;
+  --err: #c0232c;
   color-scheme: light;
   font:
     400 15px/1.6 system-ui,
@@ -54,45 +55,47 @@
 }
 
 .w[data-t="dark"] {
-  --bg: #141416;
-  --card: #1c1c20;
-  --fg: #f7f5f0;
-  --mfg: #ada9a2;
-  --bd: #2a2a30;
+  --bg: #19191e;
+  --fg: #f2f2f5;
+  --mfg: #a4a5b1;
+  --bd: #2a2a32;
+  --pe: #4a4a54;
+  --in: #777885;
+  --ai: #26262d;
   --p: #a3a2ff;
   --op: #0d006a;
-  --ring: #a3a2ff;
-  --ai: #26255a;
-  --aifg: #cfceff;
-  --acc: #26255a;
-  --warn: #e2b56e;
-  --err: #ffb4ab;
+  --ring: #9a97ff;
+  --edge: var(--ed, transparent);
+  --warn: #f0b765;
+  --err: #ff9d97;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   .w[data-t="auto"] {
-    --bg: #141416;
-    --card: #1c1c20;
-    --fg: #f7f5f0;
-    --mfg: #ada9a2;
-    --bd: #2a2a30;
+    --bg: #19191e;
+    --fg: #f2f2f5;
+    --mfg: #a4a5b1;
+    --bd: #2a2a32;
+    --pe: #4a4a54;
+    --in: #777885;
+    --ai: #26262d;
     --p: #a3a2ff;
     --op: #0d006a;
-    --ring: #a3a2ff;
-    --ai: #26255a;
-    --aifg: #cfceff;
-    --acc: #26255a;
-    --warn: #e2b56e;
-    --err: #ffb4ab;
+    --ring: #9a97ff;
+    --edge: var(--ed, transparent);
+    --warn: #f0b765;
+    --err: #ff9d97;
     color-scheme: dark;
   }
 }
 
+/* Where the browser draws scrollbars, a thin one without a track. */
 .w *,
-.w *::before,
-.w *::after {
+.w *::before {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--in) transparent;
 }
 
 .w [hidden] {
@@ -100,16 +103,22 @@
 }
 
 /* Zero-specificity resets, so component classes (.input, .send) win. */
-:where(.w) button,
-:where(.w) textarea {
+:where(.w) :is(button, textarea, input) {
   font: inherit;
   color: inherit;
   margin: 0;
-  cursor: pointer;
 }
 
-:where(.w) textarea {
-  cursor: text;
+:where(.w) :is(p, h2, h3) {
+  margin: 0;
+}
+
+:where(.w) button {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
 }
 
 .w :focus-visible {
@@ -118,8 +127,9 @@
 }
 
 .w svg {
-  width: 22px;
-  height: 22px;
+  flex: none;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -136,26 +146,43 @@
   white-space: nowrap;
 }
 
+/* A white or near-black brand colour still shows where the button is. */
+.launcher,
+.logo,
+.go,
+.send {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--edge);
+  background: var(--p);
+  color: var(--op);
+}
+
 .launcher {
   position: fixed;
   inset-block-end: 20px;
   inset-inline-end: 20px;
   width: 56px;
   height: 56px;
-  border: 0;
   border-radius: 50%;
-  background: var(--p);
-  color: var(--op);
-  display: grid;
-  place-items: center;
   box-shadow: 0 10px 28px -8px rgba(20, 20, 22, 0.45);
+}
+
+.launcher svg {
+  width: 24px;
+  height: 24px;
 }
 
 .launcher:focus-visible {
   outline: 2px solid transparent;
   box-shadow:
-    0 0 0 3px var(--card),
+    0 0 0 3px var(--bg),
     0 0 0 6px var(--ring);
+}
+
+/* The open window stands in the launcher's place, with its own close button. */
+.open .launcher {
+  display: none;
 }
 
 /* Unread staff replies on the closed launcher (issue #1025). */
@@ -167,39 +194,24 @@
   height: 24px;
   padding-inline: 5px;
   border: 2px solid var(--bg);
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--err);
   color: var(--bg);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 20px;
   text-align: center;
 }
 
-.start .launcher,
-.start .panel {
-  inset-inline-start: 20px;
-  inset-inline-end: auto;
-}
-
-.launcher .ix,
-.open .launcher .ic {
-  display: none;
-}
-
-.open .launcher .ix {
-  display: block;
-}
-
 .panel {
   position: fixed;
-  inset-block-end: 88px;
+  inset-block-end: 20px;
   inset-inline-end: 20px;
   width: 380px;
-  max-width: calc(100vw - 32px);
-  height: 600px;
-  max-height: calc(100vh - 112px);
-  max-height: calc(100dvh - 112px);
+  max-width: calc(100vw - 40px);
+  height: 640px;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -209,36 +221,36 @@
   box-shadow: 0 24px 64px -16px rgba(20, 20, 22, 0.4);
 }
 
+.start .launcher,
+.start .panel {
+  inset-inline-start: 20px;
+  inset-inline-end: auto;
+}
+
 .head {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-block: 6px;
-  padding-inline: 16px 6px;
-  background: var(--p);
-  color: var(--op);
-}
-
-.head :focus-visible {
-  outline-color: var(--op);
-}
-
-.head div {
-  flex: 1;
-  min-width: 0;
+  height: 56px;
+  padding-inline: 16px 3px;
+  border-block-end: 1px solid var(--bd);
 }
 
 .logo {
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  margin-inline-end: 12px;
+  border-radius: 10px;
+}
+
+img.logo {
+  border: 0;
+  background: var(--ai);
   object-fit: cover;
-  background: var(--card);
 }
 
 .title {
-  margin: 0;
   font-size: 16px;
   font-weight: 600;
   overflow: hidden;
@@ -246,334 +258,376 @@
   white-space: nowrap;
 }
 
-/* The AI chip (BRAND §7.1.7), outlined in the header's own text colour so
-   it keeps that colour's contrast on any brand. */
+/* The AI tag (BRAND §7.1.7), or the team's: never cut, whatever the name's length. */
 .sub {
-  display: inline-block;
-  margin: 2px 0 0;
+  flex: none;
+  margin-inline: 8px auto;
   padding-inline: 8px;
-  border: 1px solid;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 18px;
+  border-radius: 12px;
+  background: var(--ai);
+  color: var(--mfg);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 24px;
 }
 
 .close {
+  flex: none;
   width: 44px;
   height: 44px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
   display: grid;
   place-items: center;
 }
 
-.banner {
-  padding-block: 8px;
-  padding-inline: 16px;
-  font-size: 13px;
-  color: var(--warn);
-  background: var(--card);
-  border-block-end: 1px solid var(--bd);
+.close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.w .call-btn[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
 }
 
 .log {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .msg {
   max-width: 85%;
-  padding-block: 8px;
-  padding-inline: 12px;
-  border-radius: 14px;
-  overflow-wrap: anywhere;
-  unicode-bidi: isolate;
-  background: var(--ai);
-  color: var(--fg);
   align-self: flex-start;
-  border-end-start-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .msg.user {
   align-self: flex-end;
+}
+
+/* The bubble; its small corner is on the speaker's side. */
+.b {
+  max-width: 100%;
+  padding-block: 8px;
+  padding-inline: 14px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  border-start-start-radius: 4px;
+  background: var(--ai);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+
+.user .b {
+  border-color: var(--edge);
+  border-start-start-radius: 16px;
+  border-start-end-radius: 4px;
   background: var(--p);
   color: var(--op);
   white-space: pre-wrap;
-  border-end-start-radius: 14px;
-  border-end-end-radius: 4px;
 }
 
-.msg.human {
-  background: var(--acc);
+.human .b {
+  border-color: var(--bd);
+  background: var(--bg);
 }
 
-.msg.failed {
-  box-shadow: 0 0 0 2px var(--err);
+.failed .b {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3px var(--err);
 }
 
-.msg p,
-.msg ul,
-.msg ol,
-.msg pre {
+.b > * {
   margin: 0;
 }
 
-.msg * + p,
-.msg * + ul,
-.msg * + ol,
-.msg * + pre {
-  margin-block-start: 6px;
+.b > * + * {
+  margin-block-start: 8px;
 }
 
-.msg ul,
-.msg ol {
-  padding-inline-start: 20px;
+.b :is(ul, ol) {
+  padding: 0;
 }
 
-.msg a {
+/* On the item, which knows its own direction; the list does not. */
+.b li {
+  margin-inline-start: 20px;
+}
+
+.b li + li {
+  margin-block-start: 4px;
+}
+
+.b a {
   color: inherit;
   text-decoration: underline;
   unicode-bidi: isolate;
 }
 
-.msg code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+.b code {
+  font-family: ui-monospace, Consolas, monospace;
   font-size: 13px;
-  background: var(--code);
+  background: rgba(127, 127, 127, 0.16);
   padding-inline: 4px;
   border-radius: 4px;
   unicode-bidi: isolate;
 }
 
-.msg pre {
+.b pre {
   white-space: pre-wrap;
   text-align: start;
   padding: 8px;
   border-radius: 8px;
-  background: var(--code);
+  background: rgba(127, 127, 127, 0.16);
 }
 
-.msg pre code {
+.b pre code {
   padding: 0;
   background: none;
 }
 
-.who {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--aifg);
-}
-
 .cite {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--aifg);
+  font-size: 13px;
   unicode-bidi: isolate;
 }
 
-/* Source pills under a reply, as on the hosted page (#293). */
+.who {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mfg);
+}
+
+/* Said once for several team messages in a row. */
+.human + .human .who {
+  display: none;
+}
+
+.chips,
 .src {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-block-start: 8px;
+  gap: 8px;
 }
 
-.msg .sc {
+/* The sources of a reply (#293): a pill opens its page, the others are text. */
+.src {
+  column-gap: 12px;
+  font-size: 13px;
+}
+
+.sc {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding-block: 2px;
-  padding-inline: 8px;
-  border: 1px solid var(--bd);
-  border-radius: 999px;
-  background: var(--card);
+  gap: 6px;
+  color: var(--mfg);
+}
+
+a.sc {
+  padding-inline: 12px;
+  border: 1px solid var(--pe);
+  border-radius: 22px;
   color: var(--fg);
-  font-size: 12px;
+  font-weight: 500;
   text-decoration: none;
 }
 
-.sc svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--aifg);
+.typing .b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.typing {
-  display: flex;
-  gap: 4px;
-  padding-block: 14px;
+/* As high as one line of the answer that follows. */
+.typing .b::before {
+  content: "\200b";
+  margin-inline-end: -4px;
 }
 
 .typing i {
+  margin: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--mfg);
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-block: 0 8px;
-  padding-inline: 16px;
+/* What the visitor can say next stands on the visitor's side. */
+.quick {
+  justify-content: flex-end;
 }
 
-/* A flow reply's quick replies (issue #494): inside the log, under it. */
-.quick {
-  padding: 0;
+.chip,
+a.sc,
+.rate,
+.retry,
+.ask-human {
+  min-height: 36px;
 }
 
 .chip {
-  min-height: 44px;
-  padding-block: 8px;
+  padding-block: 6px;
   padding-inline: 14px;
-  border: 1px solid var(--bd);
-  border-radius: 999px;
-  background: var(--card);
+  border: 1px solid var(--pe);
+  border-radius: 22px;
   font-size: 14px;
+  font-weight: 500;
   text-align: start;
 }
 
 /* An AI reply's list or product cards (issue #510): under it in the log. */
 .picks {
   display: flex;
-  gap: 8px;
 }
 
-.picks.list {
+.list,
+.card {
   flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--bd);
+  border-radius: 12px;
 }
 
-.picks.cards {
+.cards {
+  gap: 12px;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  scroll-padding-inline: 16px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: inline mandatory;
-  padding-block-end: 4px;
 }
 
 .row,
 .pick {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-height: 44px;
   padding-block: 8px;
-  padding-inline: 14px;
-  border: 1px solid var(--p);
-  border-radius: 12px;
-  background: var(--card);
+  padding-inline: 12px;
+  border-radius: 0;
   font-size: 14px;
   text-align: start;
 }
 
+/* Two taps in one card: choose it, or open its page. */
+.row + .row,
+.view {
+  border-block-start: 1px solid var(--bd);
+}
+
 .pick {
   flex: 1;
-  border: 0;
-  border-radius: 0;
 }
 
 .card {
-  flex: 0 0 180px;
+  flex: 0 0 192px;
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--bd);
-  border-radius: 12px;
-  background: var(--card);
   scroll-snap-align: start;
 }
 
 .card img {
   width: 100%;
-  height: 110px;
+  height: 112px;
   object-fit: cover;
-  background: var(--bd);
+  background: var(--ai);
 }
 
-.picks .t {
+.t {
+  font-weight: 500;
+}
+
+.p {
   font-weight: 600;
 }
 
-.picks .p {
-  color: var(--p);
-}
-
-.picks .d {
+.d {
   font-size: 13px;
   color: var(--mfg);
 }
 
 .view {
-  padding-block: 8px;
-  padding-inline: 14px;
-  border-block-start: 1px solid var(--bd);
+  padding-block: 12px;
+  padding-inline: 12px;
   font-size: 13px;
-  color: var(--p);
+  line-height: 20px;
+  color: inherit;
 }
 
-/* Inside the card's rounded clip. */
+/* Inside their rounded clip. */
+.log:focus-visible,
+.row:focus-visible,
 .card :focus-visible {
   outline-offset: -2px;
+}
+
+/* "Was this helpful?" under an answer, and the rating of the whole talk. */
+.rate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 36px;
+}
+
+/* Thumb down: the same glyph turned over; never mirrored for direction. */
+.down svg {
+  transform: rotate(180deg);
+}
+
+/* A choice is a solid icon, so it does not rest on colour alone. */
+.w [aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.vote {
+  display: flex;
+  align-items: center;
+  margin-block-start: -8px;
+  margin-inline-start: -10px;
+  font-size: 13px;
+  color: var(--mfg);
+}
+
+.vote p {
+  order: 1;
+  margin-inline-start: 4px;
+}
+
+.vote [aria-pressed="true"] {
+  color: var(--fg);
 }
 
 .csat {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
-  padding-block: 8px;
-  padding-inline: 16px;
-  font-size: 13px;
-  background: var(--card);
+  padding-block-start: 12px;
   border-block-start: 1px solid var(--bd);
-}
-
-.csat p {
-  margin: 0;
-  flex-basis: 100%;
-}
-
-.rate {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding-inline: 14px;
-  border: 1px solid var(--mfg);
-  border-radius: 10px;
-  background: var(--card);
   font-size: 14px;
 }
 
-.rate svg {
-  width: 18px;
-  height: 18px;
+.csat p {
+  flex-basis: 100%;
 }
 
-/* Thumb down: the same glyph turned over; never mirrored for direction. */
-.rate.down svg {
-  transform: rotate(180deg);
+.csat .rate,
+.retry {
+  padding-inline: 14px;
+  border: 1px solid var(--bd);
+  font-weight: 500;
 }
 
-/* Baynun tokens, not the brand colour: a mid-tone brand can fail AA with
-   either text colour. The thicker edge marks the choice without colour. */
-.rate[aria-pressed="true"] {
-  background: var(--acc);
-  border-color: var(--aifg);
-  box-shadow: inset 0 0 0 1px var(--aifg);
-  color: var(--aifg);
-  font-weight: 600;
+.csat [aria-pressed="true"] {
+  background: var(--ai);
 }
 
 .pre {
@@ -581,36 +635,36 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   padding: 16px;
   font-size: 14px;
 }
 
-.pre-t {
-  margin-block: 0 8px;
-}
-
-.pre label {
+.pre h3 {
+  font-size: 18px;
   font-weight: 600;
 }
 
-.pre .opt {
-  font-weight: 400;
+.pre label {
+  margin-block: 16px 6px;
+  font-weight: 500;
+}
+
+.opt,
+.consent,
+.pre-t {
   color: var(--mfg);
 }
 
-:where(.w) input {
-  font: inherit;
-  color: inherit;
-  margin: 0;
+.opt {
+  font-weight: 400;
 }
 
 .field {
   min-height: 44px;
   padding-inline: 12px;
-  border: 1px solid var(--mfg);
-  border-radius: 12px;
-  background: var(--card);
+  border: 1px solid var(--in);
+  border-radius: 8px;
+  background: none;
   font-size: 16px;
 }
 
@@ -620,96 +674,118 @@
 }
 
 .ferr {
-  margin: 0;
+  margin-block-start: 4px;
   font-size: 13px;
   color: var(--err);
 }
 
 .consent {
-  margin-block: 8px 4px;
-  font-size: 12px;
-  color: var(--mfg);
+  margin-block: 16px;
+  font-size: 13px;
 }
 
 .consent a {
-  color: inherit;
-  text-decoration: underline;
+  color: var(--fg);
 }
 
-/* Baynun tokens, not the brand colour: a mid-tone brand fails AA with either
-   text colour, and this button has a text label. */
 .go {
   min-height: 44px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--aifg);
-  color: var(--card);
-  font-weight: 600;
+  font-weight: 500;
 }
 
-.err {
+/* Right above the message box, as on the chat page: who answers, opening
+   hours, what failed, the call. */
+.zone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-block: 4px;
+  padding-inline: 16px;
+}
+
+.note,
+.err,
+.call {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-block: 6px;
-  padding-inline: 16px;
   font-size: 13px;
-  color: var(--err);
-  background: var(--card);
-  border-block-start: 1px solid var(--bd);
+  line-height: 20px;
 }
 
-.err span {
+.note {
+  align-items: flex-start;
+  color: var(--mfg);
+}
+
+.note svg {
+  margin-block-start: 2px;
+}
+
+.note span,
+.err span,
+.call span {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A long text is cut here; it comes in full as the reply. */
+.hrs {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.off {
+  color: var(--warn);
+}
+
+.err {
+  color: var(--err);
 }
 
 .retry {
-  min-height: 44px;
-  padding-inline: 14px;
-  border: 1px solid currentColor;
-  border-radius: 10px;
-  background: transparent;
-  font-weight: 600;
-}
-
-.ask-human {
-  min-height: 44px;
-  margin-block: 4px 0;
-  margin-inline: 12px;
-  padding-inline: 14px;
-  align-self: flex-start;
-  border: 1px solid var(--mfg);
-  border-radius: 999px;
-  background: var(--card);
-  font-size: 14px;
-}
-
-.ask-human:disabled {
-  opacity: 0.6;
+  color: var(--fg);
 }
 
 .form {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
-  padding-block: 8px;
-  padding-inline: 12px;
-  background: var(--card);
-  border-block-start: 1px solid var(--bd);
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--in);
+  border-radius: 12px;
 }
 
 .input {
   flex: 1;
+  min-width: 0;
   min-height: 44px;
   max-height: 128px;
   resize: none;
   padding-block: 10px;
-  padding-inline: 12px;
-  border: 1px solid var(--mfg);
-  border-radius: 12px;
-  background: var(--card);
+  padding-inline: 11px 0;
+  /* The last line of a long draft stays off the edge. */
+  scroll-padding-block: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
   font-size: 16px;
-  line-height: 1.4;
+  line-height: 24px;
+}
+
+/* The box around both takes the ring, where the browser can tell. */
+@supports selector(:has(a)) {
+  .input:focus-visible {
+    outline: 0;
+  }
+
+  .form:has(.input:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: -1px;
+  }
 }
 
 .input::placeholder {
@@ -721,17 +797,14 @@
   flex: none;
   width: 44px;
   height: 44px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--p);
-  color: var(--op);
-  display: grid;
-  place-items: center;
 }
 
+/* Nothing to send yet: only the arrow. */
 .send:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  border-color: transparent;
+  background: none;
+  color: var(--mfg);
+  cursor: default;
 }
 
 .w[dir="rtl"] .send svg {
@@ -739,33 +812,76 @@
 }
 
 .count {
-  padding-inline: 16px;
-  font-size: 12px;
+  font-size: 13px;
   text-align: end;
   color: var(--mfg);
-  background: var(--card);
 }
 
-.count.over {
+.over {
   color: var(--err);
   font-weight: 600;
 }
 
 .foot {
-  padding-block: 2px 8px;
-  font-size: 12px;
-  text-align: center;
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 16px;
+  font-size: 13px;
   color: var(--mfg);
-  background: var(--card);
 }
 
-.foot svg {
+.ask-human {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: -8px;
+  padding-inline: 8px;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.by {
+  margin-inline-start: auto;
+}
+
+.by svg {
   width: 12px;
   height: 12px;
   fill: currentColor;
   stroke: none;
   vertical-align: -1px;
   margin-inline-end: 4px;
+}
+
+@media (hover: hover) {
+  .close:hover,
+  .chip:hover,
+  .row:hover,
+  .pick:hover,
+  .rate:hover,
+  .retry:hover,
+  .ask-human:hover,
+  a.sc:hover {
+    background-color: var(--ai);
+  }
+}
+
+@media (pointer: coarse) {
+  .chip,
+  a.sc,
+  .rate,
+  .retry,
+  .ask-human {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .vote {
+    margin-inline-start: -14px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -779,15 +895,11 @@
     border: 0;
     border-radius: 0;
   }
-
-  .open .launcher {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .panel {
-    animation: w-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: w-in 0.15s ease-out;
   }
 
   .typing i {
@@ -814,37 +926,4 @@
   50% {
     opacity: 0.3;
   }
-}
-
-@media (forced-colors: active) {
-  .msg,
-  .launcher,
-  .send,
-  .chip,
-  .row,
-  .card,
-  .rate {
-    border: 1px solid CanvasText;
-  }
-}
-
-/* Web call (issue #527): status and hang-up above the composer. */
-.call {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-block: 6px;
-  padding-inline: 16px;
-  font-size: 13px;
-  background: var(--card);
-  border-block-start: 1px solid var(--bd);
-}
-
-.call span {
-  flex: 1;
-}
-
-.call-btn[aria-pressed="true"] {
-  background: var(--op);
-  color: var(--p);
 }

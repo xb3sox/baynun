@@ -1,261 +1,278 @@
 "use client";
 
-import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Controller, useForm } from "react-hook-form";
+import { useId, useState } from "react";
 
 import { updateUserSchema, UserRole } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
-import { useDebounceCallback } from "@workspace/shared/hooks";
-import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
+import { Button } from "@workspace/ui-web/button";
+import { DetailList, DetailRow } from "@workspace/ui-web/detail-list";
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
 import {
-  Select,
-  SelectValue,
-  SelectTrigger,
-  SelectContent,
-  SelectItem,
-} from "@workspace/ui-web/select";
+  Modal,
+  ModalBody,
+  ModalClose,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from "@workspace/ui-web/modal";
+import { OptionRows } from "@workspace/ui-web/option-rows";
 import { Spinner } from "@workspace/ui-web/spinner";
 import { toast } from "@workspace/ui-web/toast";
 
-import {
-  DetailsList,
-  DetailsListItem,
-} from "~/modules/admin/layout/details-list";
+import { authClient } from "~/lib/auth/client";
 import { admin } from "~/modules/admin/lib/api";
+import { formatDate, formatDateTime } from "~/modules/common/records/format";
 
-const Role = ({ id }: { id: string }) => {
-  const { t } = useTranslation(["common", "admin"]);
-
-  const queryClient = useQueryClient();
-  const { data: user } = useQuery(admin.queries.users.get({ id }));
-
-  const form = useForm({
-    resolver: standardSchemaResolver(updateUserSchema.pick({ role: true })),
-    defaultValues: {
-      role: user?.role as UserRole,
-    },
-  });
-
-  const updateUser = useMutation({
-    ...admin.mutations.users.update,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries(admin.queries.users.get({ id }));
-      toast.add({
-        title: t("users.user.details.role.update.success"),
-        type: "success",
-      });
-    },
-  });
-
-  const roles = Object.values(UserRole).map((role) => ({
-    value: role,
-    label: t(role),
-  }));
-
-  return (
-    <form id="admin-user-role-form">
-      <Controller
-        name="role"
-        control={form.control}
-        render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
-            <div className="flex items-center gap-1.5">
-              <FieldLabel htmlFor="admin-user-role">{t("role")}</FieldLabel>
-              {form.formState.isSubmitting && <Spinner className="size-3" />}
-            </div>
-            <div>
-              <Select
-                items={roles}
-                value={field.value}
-                onValueChange={(value) => {
-                  field.onChange(value);
-                  void form.handleSubmit((data) =>
-                    updateUser.mutateAsync({
-                      data,
-                      userId: id,
-                    }),
-                  )();
-                }}
-                disabled={form.formState.isSubmitting}
-              >
-                <SelectTrigger
-                  id="admin-user-role"
-                  className="w-full"
-                  aria-invalid={fieldState.invalid}
-                >
-                  <SelectValue placeholder={t("role")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {roles.map((role) => (
-                    <SelectItem key={role.value} value={role.value}>
-                      {role.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-          </Field>
-        )}
-      />
-    </form>
-  );
-};
-
-const Name = ({ id }: { id: string }) => {
-  const { t } = useTranslation(["common", "admin"]);
-  const queryClient = useQueryClient();
-  const { data: user } = useQuery(admin.queries.users.get({ id }));
-
-  const form = useForm({
-    resolver: standardSchemaResolver(updateUserSchema.pick({ name: true })),
-    defaultValues: {
-      name: user?.name,
-    },
-  });
-
-  const updateUser = useMutation({
-    ...admin.mutations.users.update,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries(admin.queries.users.get({ id }));
-      toast.add({
-        title: t("users.user.details.name.update.success"),
-        type: "success",
-      });
-    },
-  });
-
-  const debouncedOnSubmit = useDebounceCallback(
-    form.handleSubmit((data) =>
-      updateUser.mutateAsync({
-        data,
-        userId: id,
-      }),
-    ),
-    2000,
-    {
-      trailing: true,
-      leading: false,
-    },
-  );
-
-  return (
-    <form id="admin-user-name-form">
-      <Controller
-        name="name"
-        control={form.control}
-        render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
-            <div className="flex items-center gap-1.5">
-              <FieldLabel htmlFor="admin-user-name">{t("name")}</FieldLabel>
-              {form.formState.isSubmitting && <Spinner className="size-3" />}
-            </div>
-            <Input
-              {...field}
-              id="admin-user-name"
-              aria-invalid={fieldState.invalid}
-              disabled={form.formState.isSubmitting}
-              onChange={(e) => {
-                field.onChange(e.target.value);
-                void debouncedOnSubmit();
-              }}
-            />
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-          </Field>
-        )}
-      />
-    </form>
-  );
-};
+import { errorMessage } from "../table/error-message";
+import { Panel } from "../table/record";
+import { LiftBan } from "./actions/ban";
 
 interface UserDetailsProps {
   readonly id: string;
 }
 
 export const UserDetails = ({ id }: UserDetailsProps) => {
-  const { t, i18n } = useTranslation(["common", "auth"]);
+  const { t, i18n } = useTranslation(["common", "admin"]);
   const { data: user } = useQuery(admin.queries.users.get({ id }));
+  const session = authClient.useSession();
+  const [dialog, setDialog] = useState<"edit" | "lift" | null>(null);
 
-  const details = [
-    {
-      id: "name",
-      component: <Name id={id} />,
-      visible: true,
-    },
-    {
-      id: "role",
-      component: <Role id={id} />,
-      visible: true,
-    },
-    {
-      id: "twoFactorEnabled",
-      component: (
-        <div className="flex flex-col items-start gap-3">
-          <span className="text-sm font-medium">{t("two-factor")}</span>
-          <span>{user?.twoFactorEnabled ? t("enabled") : t("disabled")}</span>
-        </div>
-      ),
-      visible: true,
-    },
-    {
-      id: "createdAt",
-      component: (
-        <div className="flex flex-col items-start gap-3">
-          <span className="text-sm font-medium">{t("createdAt")}</span>
-          <span>{user?.createdAt.toLocaleString(i18n.language)}</span>
-        </div>
-      ),
-      visible: true,
-    },
-    {
-      id: "updatedAt",
-      component: (
-        <div className="flex flex-col items-start gap-3">
-          <span className="text-sm font-medium">{t("updatedAt")}</span>
-          <span>{user?.updatedAt.toLocaleString(i18n.language)}</span>
-        </div>
-      ),
-      visible: true,
-    },
-    {
-      id: "banExpires",
-      component: (
-        <div className="flex flex-col items-start gap-3">
-          <span className="text-sm font-medium">{t("banExpiresIn")}</span>
-          {user?.banExpires ? (
-            <span>{user.banExpires.toLocaleString(i18n.language)}</span>
-          ) : (
-            <span>{t("never")}</span>
-          )}
-        </div>
-      ),
-      visible: !!user?.banned,
-    },
-    {
-      id: "banReason",
-      component: (
-        <div className="flex flex-col items-start gap-3">
-          <span className="text-sm font-medium">{t("banReason")}</span>
-          <p>{user?.banReason}</p>
-        </div>
-      ),
-      visible: !!user?.banned,
-    },
-  ];
+  if (!user) return null;
+
+  const role = (
+    <span className="flex flex-wrap gap-x-2">
+      {(user.role ?? UserRole.USER).split(",").map((value) => (
+        <span key={value}>
+          {value === UserRole.ADMIN || value === UserRole.USER
+            ? t(value)
+            : value}
+        </span>
+      ))}
+    </span>
+  );
 
   return (
-    <section className="@container/details w-full overflow-hidden">
-      <DetailsList>
-        {details
-          .filter((detail) => detail.visible)
-          .map((detail) => (
-            <DetailsListItem key={detail.id}>
-              {detail.component}
-            </DetailsListItem>
-          ))}
-      </DetailsList>
-    </section>
+    <>
+      {user.banned && (
+        <Panel
+          title={t("admin:users.user.ban.card")}
+          action={
+            user.id === session.data?.user.id ? null : (
+              <Button variant="outline" onClick={() => setDialog("lift")}>
+                {t("admin:users.user.unban.action")}
+              </Button>
+            )
+          }
+        >
+          <DetailList>
+            <DetailRow label={t("admin:users.user.ban.until")}>
+              {user.banExpires
+                ? formatDateTime(user.banExpires, i18n.language)
+                : t("common:never")}
+            </DetailRow>
+            {user.banReason && (
+              <DetailRow label={t("common:reason")}>
+                <span dir="auto" className="whitespace-pre-line">
+                  {user.banReason}
+                </span>
+              </DetailRow>
+            )}
+          </DetailList>
+        </Panel>
+      )}
+
+      <Panel
+        title={t("admin:users.user.details.title")}
+        action={
+          <Button variant="outline" onClick={() => setDialog("edit")}>
+            {t("common:edit")}
+          </Button>
+        }
+      >
+        <DetailList>
+          <DetailRow label={t("common:name")}>
+            <bdi>{user.name}</bdi>
+          </DetailRow>
+          <DetailRow label={t("common:role")}>{role}</DetailRow>
+          <DetailRow label={t("admin:users.twoFactor")}>
+            {t(
+              user.twoFactorEnabled
+                ? "admin:users.twoFactorOn"
+                : "admin:users.twoFactorOff",
+            )}
+          </DetailRow>
+          <DetailRow label={t("common:createdAt")}>
+            {formatDate(user.createdAt, i18n.language)}
+          </DetailRow>
+          <DetailRow label={t("common:updatedAt")}>
+            {formatDate(user.updatedAt, i18n.language)}
+          </DetailRow>
+        </DetailList>
+      </Panel>
+
+      {dialog === "edit" && (
+        <EditUser
+          user={{
+            id: user.id,
+            name: user.name,
+            role: user.role === UserRole.ADMIN ? UserRole.ADMIN : UserRole.USER,
+          }}
+          isMe={user.id === session.data?.user.id}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      <LiftBan
+        user={user}
+        open={dialog === "lift"}
+        onOpenChange={(open) => setDialog(open ? "lift" : null)}
+      />
+    </>
   );
 };
+
+/** Nothing is saved before "Save". */
+function EditUser({
+  user,
+  isMe,
+  onClose,
+}: {
+  user: { id: string; name: string; role: UserRole };
+  isMe: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation(["common", "admin"]);
+  const queryClient = useQueryClient();
+  const formId = useId();
+  const [name, setName] = useState(user.name);
+  const [role, setRole] = useState<UserRole>(user.role);
+  const [invalid, setInvalid] = useState<string | null>(null);
+
+  const update = useMutation({
+    ...admin.mutations.users.update,
+    onError: () => undefined,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries(
+        admin.queries.users.get({ id: user.id }),
+      );
+      toast.add({
+        title: t("admin:users.user.details.name.update.success"),
+        type: "success",
+      });
+      onClose();
+    },
+  });
+
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !update.isPending) onClose();
+  };
+  const makesAdmin = role === UserRole.ADMIN && user.role !== UserRole.ADMIN;
+  const failure =
+    invalid ?? errorMessage(update.error, t("common:error.general"));
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (update.isPending) return;
+    const data = {
+      ...(name !== user.name && { name }),
+      ...(role !== user.role && { role }),
+    };
+    if (Object.keys(data).length === 0) return onClose();
+    const parsed = updateUserSchema.safeParse(data);
+    if (!parsed.success) {
+      setInvalid(parsed.error.issues[0]?.message ?? t("common:error.general"));
+      return;
+    }
+    setInvalid(null);
+    update.mutate({ userId: user.id, data: parsed.data });
+  };
+
+  return (
+    <Modal
+      open
+      dialog={{ onOpenChange: handleOpenChange }}
+      drawer={{ onOpenChange: handleOpenChange }}
+    >
+      <ModalContent>
+        <ModalHeader className="max-md:items-start max-md:text-start">
+          <ModalTitle>{t("admin:users.user.edit.title")}</ModalTitle>
+          <ModalDescription>
+            {t("admin:users.user.edit.description")}
+          </ModalDescription>
+        </ModalHeader>
+        <ModalBody>
+          <form
+            id={formId}
+            noValidate
+            onSubmit={handleSubmit}
+            className="flex flex-col gap-4"
+          >
+            <Field>
+              <FieldLabel htmlFor={`${formId}-name`}>
+                {t("common:name")}
+              </FieldLabel>
+              <Input
+                id={`${formId}-name`}
+                dir="auto"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+            <Field>
+              <span aria-hidden className="text-sm font-medium">
+                {t("common:role")}
+              </span>
+              <OptionRows
+                label={t("common:role")}
+                value={role}
+                onChange={setRole}
+                disabled={isMe || update.isPending}
+                options={Object.values(UserRole).map((value) => ({
+                  value,
+                  label: t(value),
+                }))}
+              />
+              {isMe ? (
+                <FieldDescription>
+                  {t("admin:users.user.edit.ownRole")}
+                </FieldDescription>
+              ) : null}
+              {makesAdmin ? (
+                <p role="status" className="text-sm font-medium">
+                  {t("admin:users.user.edit.adminWarning")}
+                </p>
+              ) : null}
+            </Field>
+            {failure && (
+              <p role="alert" className="text-destructive text-sm">
+                {failure}
+              </p>
+            )}
+          </form>
+        </ModalBody>
+        <ModalFooter>
+          <ModalClose
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                disabled={update.isPending}
+              >
+                {t("common:cancel")}
+              </Button>
+            }
+          />
+          <Button type="submit" form={formId} disabled={update.isPending}>
+            {update.isPending && <Spinner />}
+            {makesAdmin
+              ? t("admin:users.user.edit.makeAdmin")
+              : t("common:save")}
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}

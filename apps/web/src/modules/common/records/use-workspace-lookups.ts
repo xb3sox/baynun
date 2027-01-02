@@ -7,14 +7,20 @@ import * as z from "zod";
 import { organization } from "~/modules/organization/lib/api";
 
 const agentsSchema = z.object({
-  agents: z.array(z.object({ id: z.string(), name: z.string() })),
+  agents: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      status: z.string().optional(),
+    }),
+  ),
 });
 
 const MEMBERS_PER_PAGE = "100";
 const MAX_MEMBER_PAGES = 20;
 
 /**
- * The workspace's agents (id and name only). Its own cache entry under the
+ * The workspace's agents (id, name and whether they are live). Its own cache entry under the
  * agents prefix, so the agents screen's invalidations refresh it too.
  */
 export function useAgents(
@@ -33,7 +39,12 @@ export function useAgents(
     },
   });
   const agents = useMemo(
-    () => query.data?.agents.map(({ id, name }) => ({ id, name })) ?? [],
+    () =>
+      query.data?.agents.map(({ id, name, status }) => ({
+        id,
+        name,
+        isLive: status === undefined ? undefined : status === "active",
+      })) ?? [],
     [query.data],
   );
   return {

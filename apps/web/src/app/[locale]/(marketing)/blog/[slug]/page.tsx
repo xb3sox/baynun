@@ -1,14 +1,9 @@
-import dayjs from "dayjs";
-import duration from "dayjs/plugin/duration";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 
 import { CollectionType, getContentItemBySlug } from "@workspace/cms";
-import { formatDate } from "@workspace/i18n";
-import { badgeVariants } from "@workspace/ui-web/badge";
 
 import { appConfig } from "~/config/app";
-import { BLOG_PREFIX, pathsConfig } from "~/config/paths";
+import { pathsConfig } from "~/config/paths";
 import { getContentLocales } from "~/lib/content-locales";
 import { isContentHidden } from "~/lib/flagged-content";
 import { getTranslation } from "~/lib/i18n";
@@ -19,16 +14,10 @@ import {
 } from "~/lib/json-ld";
 import { getMetadata, seoOptions } from "~/lib/metadata";
 import { toAbsoluteUrl } from "~/lib/seo";
-import { Mdx } from "~/modules/common/mdx";
-import { TurboLink } from "~/modules/common/turbo-link";
-import {
-  Section,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "~/modules/marketing/layout/section";
-
-dayjs.extend(duration);
+import { Post } from "~/modules/marketing/blog/post";
+import { getCover } from "~/modules/marketing/blog/posts";
+import { SitePage } from "~/modules/marketing/layout/page";
+import reading from "~/modules/marketing/layout/reading.module.css";
 
 export default async function Page({
   params,
@@ -74,67 +63,13 @@ export default async function Page({
   ];
 
   return (
-    <Section>
+    <SitePage className={reading.reader}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: toJsonLdScript(jsonLd) }}
       />
-      <SectionHeader className="w-full max-w-[65ch] items-start text-start">
-        <div className="flex flex-wrap gap-1 md:gap-1.5">
-          {item.tags.map((tag) => (
-            <TurboLink
-              key={tag}
-              href={`${BLOG_PREFIX}?tag=${tag}`}
-              className={badgeVariants({ variant: "outline" })}
-            >
-              {t(`blog.tag.${tag}`)}
-            </TurboLink>
-          ))}
-        </div>
-        <SectionTitle as="h1" className="mt-2 text-3xl md:text-4xl">
-          {item.title}
-        </SectionTitle>
-        <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm">
-          <time dateTime={item.publishedAt.toISOString()}>
-            {formatDate(item.publishedAt, locale)}
-          </time>
-
-          {item.timeToRead && <span aria-hidden>·</span>}
-          {typeof item.timeToRead !== "undefined" && (
-            <span>
-              {t("blog.timeToRead", {
-                time: Math.ceil(dayjs.duration(item.timeToRead).asMinutes()),
-              })}
-            </span>
-          )}
-        </div>
-
-        <SectionDescription className="text-pretty">
-          {item.description}
-        </SectionDescription>
-
-        <div className="relative mt-4 aspect-12/8 w-full">
-          <Image
-            alt=""
-            fill
-            src={item.thumbnail}
-            className="rounded-lg object-cover"
-          />
-        </div>
-      </SectionHeader>
-
-      <Mdx mdx={item.mdx} />
-      <TurboLink
-        className="text-primary inline-flex min-h-11 items-center underline underline-offset-4"
-        href={
-          tag && item.tags.some((value) => value === tag)
-            ? `${BLOG_PREFIX}?tag=${encodeURIComponent(tag)}`
-            : BLOG_PREFIX
-        }
-      >
-        {t("blog.back")}
-      </TurboLink>
-    </Section>
+      <Post post={item} tag={tag} locale={locale} />
+    </SitePage>
   );
 }
 
@@ -154,19 +89,15 @@ export async function generateMetadata({
     return notFound();
   }
 
+  const cover = getCover(item);
   return getMetadata({
     title: item.title,
     description: item.description,
     type: "article",
     canonical: pathsConfig.marketing.blog.post(item.slug),
     availableIn: getContentLocales(CollectionType.BLOG, item.slug),
-    images: [
-      {
-        url: item.thumbnail,
-        width: 1200,
-        height: 800,
-        alt: item.title,
-      },
-    ],
+    images: cover
+      ? [{ url: cover, width: 1200, height: 800, alt: item.title }]
+      : undefined,
   })({ params });
 }

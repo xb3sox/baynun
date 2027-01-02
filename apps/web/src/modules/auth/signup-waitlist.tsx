@@ -1,11 +1,15 @@
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
+import { FocusCardHeader } from "@workspace/ui-web/focus-card";
+import { Icons } from "@workspace/ui-web/icons";
+
 import { getTranslation } from "~/lib/i18n";
-import { TurboLink } from "~/modules/common/turbo-link";
 import { LazyWaitlistForm } from "~/modules/marketing/waitlist/lazy-waitlist-form";
 import { getHeardFrom } from "~/modules/marketing/waitlist/section";
 
-import { LoginCta } from "./form/login/form";
-import { AuthHeader } from "./layout/header";
+import { AuthCard } from "./layout/auth-card";
+import { LoginCta, QuietLink } from "./layout/auth-links";
 import { invitedRegisterPath } from "./lib/invite-only";
+import { RefusedTitle } from "./refused-title";
 
 interface SignupWaitlistProps {
   readonly redirectTo?: string;
@@ -24,24 +28,40 @@ export const SignupWaitlist = async ({
   ]);
 
   return (
-    <>
-      <AuthHeader
-        title={t("marketing:waitlist.title")}
-        description={t("marketing:waitlist.description")}
-      />
+    <AuthCard footer={<LoginCta />}>
       {isRefused && (
-        <p role="status" className="font-medium">
-          {t("auth:register.inviteOnly.refused")}
-        </p>
+        <Alert role="status">
+          <Icons.Info aria-hidden />
+          <AlertTitle className="line-clamp-none">
+            <RefusedTitle />
+          </AlertTitle>
+          <AlertDescription>
+            <p>{t("auth:register.inviteOnly.refused")}</p>
+            <QuietLink
+              href={invitedRegisterPath(redirectTo)}
+              // The tap area on phones reaches over the notice's own space.
+              className="self-start max-md:-my-2.5"
+            >
+              {t("auth:inbox.changeEmail")}
+            </QuietLink>
+          </AlertDescription>
+        </Alert>
       )}
+      <div className="flex flex-col gap-3">
+        <FocusCardHeader
+          title={t("marketing:waitlist.title")}
+          description={t("marketing:waitlist.description")}
+        />
+        {!isRefused && (
+          <QuietLink
+            href={invitedRegisterPath(redirectTo)}
+            className="self-start"
+          >
+            {t("auth:register.inviteOnly.haveInvitation")}
+          </QuietLink>
+        )}
+      </div>
       <LazyWaitlistForm heardFrom={heardFrom} />
-      <TurboLink
-        href={invitedRegisterPath(redirectTo)}
-        className="hover:text-primary inline-flex min-h-6 items-center justify-center text-sm font-medium underline underline-offset-4"
-      >
-        {t("auth:register.inviteOnly.haveInvitation")}
-      </TurboLink>
-      <LoginCta />
-    </>
+    </AuthCard>
   );
 };

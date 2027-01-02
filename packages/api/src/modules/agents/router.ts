@@ -68,13 +68,21 @@ import {
   resolveChatModel,
 } from "../ai/provider";
 import { analysisSettingsSchema, ruleLabelIds } from "../analysis/settings";
-import { extractRequestAuditMeta, recordAuditEvent } from "../audit/service";
+import {
+  extractRequestAuditMeta,
+  recordAuditEvent,
+  shareEraseGate,
+} from "../audit/service";
 import {
   assertWorkspaceAgentQuota,
   assertWorkspaceCanHidePoweredBy,
   assertWorkspaceStorageQuota,
   resolveWorkspaceEntitlements,
 } from "../billing/entitlements";
+import {
+  detectCustomerLanguage,
+  refusalPhraseFor,
+} from "../chat/customer-language";
 import { isKnowledgeRefusal } from "../chat/degraded";
 import { screenRetrievedChunks } from "../chat/injection-guard";
 import { createDefaultModelGateway } from "../chat/model-gateway";
@@ -662,7 +670,10 @@ export const agentsRouter = new Hono()
         const refusal = createGroundingRefusalGuard().evaluate({
           query: body.testQuestion,
           chunks: retrieval.chunks,
-          refusalPhrase: firstVersion.refusalPhrase,
+          refusalPhrase: await refusalPhraseFor(
+            detectCustomerLanguage(body.testQuestion),
+            firstVersion.refusalPhrase,
+          ),
         });
 
         grounded = !refusal.shouldRefuse && retrieval.chunks.length > 0;
@@ -1559,6 +1570,9 @@ export const agentsRouter = new Hono()
       });
 
       const { deleted, latePaths } = await db.transaction(async (tx) => {
+        // Before any row lock: its chats go with it, as in a contact erase
+        // (#1265).
+        await shareEraseGate(tx, workspaceId);
         // Holds back new attachments (their foreign key needs this row), so
         // the ones saved during the purge are all known here.
         await tx

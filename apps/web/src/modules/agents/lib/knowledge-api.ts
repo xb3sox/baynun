@@ -274,7 +274,7 @@ const qaPairsSchema = z.object({
 
 export type QaPair = z.infer<typeof qaPairsSchema>["pairs"][number];
 
-/** Under `sourcesKey`, so refreshing the list refreshes an open edit too. */
+/** Under `sourcesKey`, with the rest of what the page knows of a source. */
 export const qaPairsKey = (orgId: string, agentId: string, sourceId: string) =>
   [...sourcesKey(orgId, agentId), sourceId, "qa"] as const;
 

@@ -4,13 +4,16 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnsavedChanges } from "~/modules/common/forms/unsaved";
+
 import { CountryAccessCard } from "./country-access-card";
 
 import type { Root } from "react-dom/client";
 
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, values?: Record<string, string>) =>
+      values?.country ? `${key}(${values.country})` : key,
     i18n: { language: "en" },
   }),
 }));
@@ -18,17 +21,26 @@ vi.mock("@workspace/ui-web/toast", () => ({
   toast: { add: vi.fn<() => void>() },
 }));
 
-const fetchMock = vi.fn<typeof fetch>();
+vi.mock("~/modules/common/forms/leave-guard", () => ({
+  LeaveGuard: () => null,
+}));
 
-/** Types like a user: React listens for the native input event. */
-const type = (input: HTMLInputElement | null | undefined, value: string) => {
-  if (!input) throw new Error("No input");
-  Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value",
-  )?.set?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
+const fetchMock = vi.fn<typeof fetch>();
+const onInvalid = vi.fn<() => void>();
+
+const button = (name: string) => {
+  const found = [...document.querySelectorAll("button")].find(
+    (item) =>
+      item.textContent?.includes(name) ||
+      item.getAttribute("aria-label")?.includes(name),
+  );
+  if (!found) throw new Error(`No button ${name}`);
+  return found;
 };
+
+const options = () => [
+  ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+];
 
 describe("country access card", () => {
   let host: HTMLDivElement;
@@ -37,7 +49,18 @@ describe("country access card", () => {
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     fetchMock.mockReset();
+    onInvalid.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    // jsdom has none; the list of countries asks for it.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    Element.prototype.scrollIntoView = () => undefined;
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -49,21 +72,31 @@ describe("country access card", () => {
     vi.unstubAllGlobals();
   });
 
-  const render = async (saved: unknown) => {
+  const render = async (saved: unknown, canEdit = true) => {
     fetchMock.mockResolvedValue(
       Response.json({ agent: { countryAccess: saved } }),
     );
     await act(async () =>
       root.render(
         <QueryClientProvider client={new QueryClient()}>
-          <CountryAccessCard orgId="org-1" agentId="agent-1" canEdit />
+          <UnsavedChanges>
+            <CountryAccessCard
+              orgId="org-1"
+              agentId="agent-1"
+              canEdit={canEdit}
+              onInvalid={onInvalid}
+            />
+          </UnsavedChanges>
         </QueryClientProvider>,
       ),
     );
     // The saved rule loads before the editor shows.
     await vi.waitFor(async () => {
       await act(async () => undefined);
-      expect(host.querySelector('[role="radio"]')).not.toBeNull();
+      expect(
+        host.querySelector('[role="radio"]') !== null ||
+          host.textContent?.includes("agents.countryAccess.modes."),
+      ).toBe(true);
     });
   };
 
@@ -73,12 +106,16 @@ describe("country access card", () => {
     return found;
   };
 
-  const saveButton = () => {
-    const found = [...host.querySelectorAll("button")].find((item) =>
-      item.textContent?.includes("agents.countryAccess.save"),
-    );
-    if (!found) throw new Error("No save button");
-    return found;
+  const save = () => act(async () => button("ui.saveChanges").click());
+
+  /** Opens the list once and picks each country from it. */
+  const pick = async (...names: string[]) => {
+    await act(async () => button("agents.countryAccess.add").click());
+    for (const name of names) {
+      const option = options().find(({ textContent }) => textContent === name);
+      if (!option) throw new Error(`No country ${name}`);
+      await act(async () => option.click());
+    }
   };
 
   const patchBody = (): unknown => {
@@ -91,9 +128,13 @@ describe("country access card", () => {
   it("saves a block list as upper-case codes", async () => {
     await render(null);
     await act(async () => radio(2).click());
-    await act(async () => type(host.querySelector("input[dir=ltr]"), "sa, eg"));
+    await pick("Saudi Arabia", "Egypt");
+    // Named above the list, and no longer in it.
     expect(host.textContent).toContain("Saudi Arabia");
-    await act(async () => saveButton().click());
+    expect(options().map(({ textContent }) => textContent)).not.toContain(
+      "Egypt",
+    );
+    await save();
 
     expect(patchBody()).toEqual({
       countryAccess: { mode: "block", countries: ["SA", "EG"] },
@@ -103,19 +144,42 @@ describe("country access card", () => {
   it("needs a country before an allow list is saved", async () => {
     await render(null);
     await act(async () => radio(1).click());
+    await save();
 
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
       "agents.countryAccess.empty",
     );
-    expect(saveButton().disabled).toBe(true);
+    expect(onInvalid).toHaveBeenCalledOnce();
+    expect(patchBody()).toBeNull();
   });
 
-  it("shows the saved rule", async () => {
-    await render({ mode: "allow", countries: ["AE"] });
+  it("shows the saved rule, and takes a country out of it", async () => {
+    await render({ mode: "allow", countries: ["AE", "SA"] });
 
     expect(radio(1).getAttribute("aria-checked")).toBe("true");
-    expect(host.querySelector<HTMLInputElement>("input[dir=ltr]")?.value).toBe(
-      "AE",
+    expect(host.textContent).toContain("United Arab Emirates");
+    await act(async () =>
+      button("agents.countryAccess.remove(United Arab Emirates)").click(),
     );
+    await save();
+    expect(patchBody()).toEqual({
+      countryAccess: { mode: "allow", countries: ["SA"] },
+    });
+  });
+
+  it("forgets the list once everyone can chat", async () => {
+    await render({ mode: "block", countries: ["AE"] });
+    await act(async () => radio(0).click());
+    await save();
+    expect(patchBody()).toEqual({
+      countryAccess: { mode: "off", countries: [] },
+    });
+  });
+
+  it("shows a member the rule in words, with nothing to change", async () => {
+    await render({ mode: "block", countries: ["AE"] }, false);
+    expect(host.textContent).toContain("agents.countryAccess.modes.block");
+    expect(host.textContent).toContain("United Arab Emirates");
+    expect(host.querySelector('[role="radio"]')).toBeNull();
   });
 });

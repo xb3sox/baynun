@@ -91,17 +91,13 @@ export const DeleteOrganization = ({
       note={blocker}
       action={
         permission.isLoading ? (
-          <Skeleton className="h-9 w-32" />
+          <Skeleton className="h-9 w-36 max-md:h-11" />
         ) : hasDeletePermission && !subscriptionCount ? (
           <ConfirmModal
             organizationId={activeOrganization.id}
             organizationName={activeOrganization.name}
             render={
-              <Button
-                size="sm"
-                variant="destructive-outline"
-                disabled={!canDelete}
-              >
+              <Button variant="destructive-outline" disabled={!canDelete}>
                 {t("delete.cta")}
               </Button>
             }

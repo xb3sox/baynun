@@ -1,15 +1,24 @@
 /**
- * Contacts page state (issue #480): the filter the toolbar builds, and the
- * labels the page shows. Pure, so it is unit-tested without a browser.
+ * Contacts list state (issue #480): the rules that narrow the list, in the
+ * shape the API validates and stores on a segment. Pure, so it is unit-tested
+ * without a browser.
  */
 
+import { formatPhone } from "~/modules/common/records/format";
+
+/** Every channel a contact can come from; the ones for developers last. */
 export const CONTACT_CHANNELS = [
-  "widget",
   "whatsapp",
-  "email",
+  "widget",
   "hosted",
-  "api",
+  "email",
+  "instagram",
+  "messenger",
+  "telegram",
+  "voice",
   "playground",
+  "api",
+  "chatwoot",
 ] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 
@@ -21,75 +30,113 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 
 export type WhatsAppConsent = "opted_out" | "opted_in" | "unknown" | "none";
 
+/** The server's limits, so the menu never builds a filter it refuses. */
+export const MAX_CONDITIONS = 10;
+export const MAX_LABELS = 20;
+
+export interface FieldCondition {
+  key: string;
+  op: FieldOp;
+  value?: string;
+}
+
 /** Same shape the API validates (and stores on a segment). */
 export interface ContactFilter {
   q?: string;
   channel?: ContactChannel;
   labelIds?: string[];
-  fields?: Array<{ key: string; op: FieldOp; value?: string }>;
+  fields?: FieldCondition[];
   whatsappOptedOut?: boolean;
 }
 
-/** What the toolbar holds; empty parts are dropped from the filter. */
-export interface FilterDraft {
-  search: string;
-  channel: ContactChannel | undefined;
-  labelId: string | undefined;
-  fieldKey: string | undefined;
-  fieldOp: FieldOp;
-  fieldValue: string;
-  optedOut: boolean | undefined;
+export const needsValue = (op: FieldOp) => op === "eq" || op === "contains";
+
+/** A row of the field conditions while it is being filled in. */
+export interface ConditionRow {
+  key: string | undefined;
+  op: FieldOp;
+  value: string;
 }
 
-export const EMPTY_DRAFT: FilterDraft = {
-  search: "",
-  channel: undefined,
-  labelId: undefined,
-  fieldKey: undefined,
-  fieldOp: "eq",
-  fieldValue: "",
-  optedOut: undefined,
+export const EMPTY_CONDITION: ConditionRow = {
+  key: undefined,
+  op: "eq",
+  value: "",
 };
 
-const needsValue = (op: FieldOp) => op === "eq" || op === "contains";
+/**
+ * A number as the lists show it, "+966 50 000 0014", finds the one that is
+ * stored without spaces. Any other words stay as typed.
+ */
+export const compactPhone = (text: string) =>
+  /^\+?\d[\d\s()-]*$/.test(text) ? text.replace(/[\s()-]/g, "") : text;
 
-export function toContactFilter(draft: FilterDraft): ContactFilter {
-  const search = draft.search.trim();
-  const value = draft.fieldValue.trim();
-  const field =
-    draft.fieldKey && (!needsValue(draft.fieldOp) || value)
-      ? {
-          key: draft.fieldKey,
-          op: draft.fieldOp,
-          ...(needsValue(draft.fieldOp) ? { value } : {}),
-        }
-      : undefined;
+/** A customer may have typed words as their phone: only a number can be called. */
+export function callableNumber(
+  phone: string | null | undefined,
+): string | undefined {
+  const number = compactPhone(phone?.trim() ?? "");
+  return /^\+?\d+$/.test(number) ? number : undefined;
+}
+
+/** The finished conditions only: a half-filled row filters nothing yet. */
+export function toConditions(rows: readonly ConditionRow[]): FieldCondition[] {
+  return rows.flatMap(({ key, op, value }): FieldCondition[] => {
+    if (!key) return [];
+    if (!needsValue(op)) return [{ key, op }];
+    const text = key === "phone" ? compactPhone(value.trim()) : value.trim();
+    return text ? [{ key, op, value: text }] : [];
+  });
+}
+
+export const toConditionRow = ({
+  key,
+  op,
+  value = "",
+}: FieldCondition): ConditionRow => ({ key, op, value });
+
+/** The filter without its empty parts, in one fixed key order. */
+export function cleanFilter(filter: ContactFilter): ContactFilter {
+  const q = compactPhone(filter.q?.trim() ?? "");
   return {
-    ...(search ? { q: search } : {}),
-    ...(draft.channel ? { channel: draft.channel } : {}),
-    ...(draft.labelId ? { labelIds: [draft.labelId] } : {}),
-    ...(field ? { fields: [field] } : {}),
-    ...(draft.optedOut !== undefined
-      ? { whatsappOptedOut: draft.optedOut }
-      : {}),
+    ...(q ? { q } : {}),
+    ...(filter.channel ? { channel: filter.channel } : {}),
+    ...(filter.labelIds?.length ? { labelIds: filter.labelIds } : {}),
+    ...(filter.fields?.length ? { fields: filter.fields } : {}),
+    ...(filter.whatsappOptedOut === undefined
+      ? {}
+      : { whatsappOptedOut: filter.whatsappOptedOut }),
   };
 }
 
 export const isEmptyFilter = (filter: ContactFilter) =>
-  Object.keys(filter).length === 0;
+  Object.keys(cleanFilter(filter)).length === 0;
 
-/** The toolbar state of a saved segment (its first label and condition). */
-export function draftOf(filter: ContactFilter): FilterDraft {
-  const field = filter.fields?.[0];
-  return {
-    search: filter.q ?? "",
-    channel: filter.channel,
-    labelId: filter.labelIds?.[0],
-    fieldKey: field?.key,
-    fieldOp: field?.op ?? "eq",
-    fieldValue: field?.value ?? "",
-    optedOut: filter.whatsappOptedOut,
+/** Labels match any of them and conditions all of them, so order is nothing. */
+export function isSameFilter(a: ContactFilter, b: ContactFilter): boolean {
+  const canonical = (filter: ContactFilter) => {
+    const { labelIds, fields, ...rest } = cleanFilter(filter);
+    return JSON.stringify([
+      rest,
+      labelIds && [...labelIds].sort(),
+      fields?.map(({ key, op, value }) => [key, op, value].join("\n")).sort(),
+    ]);
   };
+  return canonical(a) === canonical(b);
+}
+
+/**
+ * A column key from a Latin field name: "Loyalty tier" gives `loyalty_tier`.
+ * Empty for an Arabic one, or when the key is taken: the admin types it.
+ */
+export function suggestKey(label: string, taken: readonly string[]): string {
+  if (/[^\p{ASCII}]/u.test(label)) return "";
+  const key = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^[_0-9]+|_+$/g, "")
+    .slice(0, 40);
+  return taken.includes(key) ? "" : key;
 }
 
 export function contactLabel(
@@ -100,7 +147,8 @@ export function contactLabel(
   },
   fallback: string,
 ): string {
-  return contact.name ?? contact.phone ?? contact.email ?? fallback;
+  const phone = contact.phone && formatPhone(contact.phone);
+  return contact.name ?? phone ?? contact.email ?? fallback;
 }
 
 /** Client-side check before upload; the server enforces the same budget. */

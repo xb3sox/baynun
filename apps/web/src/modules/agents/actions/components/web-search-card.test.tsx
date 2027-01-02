@@ -22,7 +22,8 @@ const state = vi.hoisted(() => ({
   saveError: null as Error | null,
 }));
 
-vi.mock("@workspace/i18n", () => ({
+vi.mock("@workspace/i18n", async (original) => ({
+  ...(await original<object>()),
   useTranslation: () => ({
     t: (key: string, values?: Record<string, unknown>) =>
       values ? `${key}:${JSON.stringify(values)}` : key,
@@ -79,7 +80,7 @@ describe("WebSearchCard (issue #509)", () => {
     const { host, text, controls } = renderStatic(true);
     expect(host.querySelector('[role="switch"]')).not.toBeNull();
     expect(text).toContain("example.com");
-    expect(controls).toContain("agents.actions.webSearch.addDomain");
+    expect(host.querySelector("#web-search-sites")).not.toBeNull();
     expect(
       controls.filter((c) =>
         c.startsWith("agents.actions.webSearch.removeDomain"),
@@ -93,7 +94,8 @@ describe("WebSearchCard (issue #509)", () => {
   it("shows other members the settings read-only", () => {
     const { host, text, controls } = renderStatic(false);
     expect(host.querySelector('[role="switch"]')).toBeNull();
-    expect(text).toContain("agents.actions.webSearch.readOnly");
+    expect(host.querySelector("input")).toBeNull();
+    expect(text).toContain("example.com");
     expect(text).toContain("agents.actions.state.on");
     expect(controls).toEqual([]);
   });
@@ -113,7 +115,11 @@ describe("WebSearchCard (issue #509)", () => {
 
   it("says an empty list allows any public site", () => {
     state.settings = { ...SETTINGS, domains: [] };
+    // The field's hint says so to who edits it, the value to who reads it.
     expect(renderStatic(true).text).toContain(
+      "agents.actions.webSearch.domainsHint",
+    );
+    expect(renderStatic(false).text).toContain(
       "agents.actions.webSearch.anyDomain",
     );
   });
@@ -128,9 +134,7 @@ describe("WebSearchCard (issue #509)", () => {
         <WebSearchCard orgId="org_1" agentId="agent_1" canManage={true} />,
       ),
     );
-    const input = host.querySelector<HTMLInputElement>(
-      'input[aria-label="agents.actions.webSearch.addDomainLabel"]',
-    );
+    const input = host.querySelector<HTMLInputElement>("#web-search-sites");
     if (!input) throw new Error("no input");
     act(() => {
       Object.getOwnPropertyDescriptor(
@@ -139,13 +143,18 @@ describe("WebSearchCard (issue #509)", () => {
       )?.set?.call(input, " docs.example.org ");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    // Backspace in the empty field must not delete a saved site.
     act(() => {
-      host
-        .querySelector("form")
-        ?.dispatchEvent(
-          new Event("submit", { bubbles: true, cancelable: true }),
-        );
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
     });
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }),
+      );
+    });
+    expect(state.mutate).toHaveBeenCalledOnce();
     expect(state.mutate).toHaveBeenCalledWith({
       enabled: true,
       domains: [...SETTINGS.domains, "docs.example.org"],

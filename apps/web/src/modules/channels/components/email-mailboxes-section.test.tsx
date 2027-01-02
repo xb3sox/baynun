@@ -126,7 +126,9 @@ describe("EmailMailboxesSection", () => {
       }),
     );
     await vi.waitFor(() =>
-      expect(host.textContent).toContain("channels.email.mailboxes.empty"),
+      expect(host.textContent).toContain(
+        "channels.email.mailboxes.connectGmail",
+      ),
     );
     const gmail = [...host.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("channels.email.mailboxes.connectGmail"),

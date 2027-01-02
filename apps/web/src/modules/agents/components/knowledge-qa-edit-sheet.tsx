@@ -1,48 +1,78 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertTitle } from "@workspace/ui-web/alert";
-import { Icons } from "@workspace/ui-web/icons";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui-web/sheet";
-import { Skeleton } from "@workspace/ui-web/skeleton";
+
+import { ConfirmDialog } from "~/modules/common/confirm-dialog";
+import { LeaveGuard } from "~/modules/common/forms/leave-guard";
+import { LoadErrorRow } from "~/modules/common/states/load-error-row";
+import { FieldsSkeleton } from "~/modules/common/states/skeletons";
+import { neverLoaded } from "~/modules/inbox/lib/api";
 
 import { fetchQaPairs, qaPairsKey } from "../lib/knowledge-api";
 import { KnowledgeQaTab } from "./knowledge-qa-tab";
 
 import type { KnowledgeSource } from "../lib/knowledge-api";
 
+interface EditProps {
+  readonly orgId: string;
+  readonly agentId: string;
+  /** Opens the test chat. */
+  readonly onTest: () => void;
+}
+
 /** Edits a Q&A set's pairs in place; saving reindexes the set. */
 export function KnowledgeQaEditSheet({
-  orgId,
-  agentId,
   source,
   onClose,
-}: {
-  orgId: string;
-  agentId: string;
-  source: KnowledgeSource | null;
-  onClose: () => void;
+  finalFocus,
+  ...props
+}: EditProps & {
+  readonly source: KnowledgeSource | null;
+  readonly onClose: () => void;
+  /** Where the focus goes when the sheet closes; false leaves it alone. */
+  readonly finalFocus: () => HTMLElement | null | false;
 }) {
-  const { t } = useTranslation("dashboard");
+  const { t } = useTranslation(["dashboard", "common"]);
+  // While it slides out, the sheet keeps showing the set it had.
+  const [shown, setShown] = useState(source);
+  const [isDirty, setIsDirty] = useState(false);
+  const [isAsking, setIsAsking] = useState(false);
+  if (source && source !== shown) setShown(source);
+
+  const handleLeave = () => {
+    setIsAsking(false);
+    setIsDirty(false);
+    onClose();
+  };
 
   return (
-    <Sheet open={source !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="data-[side=left]:w-full data-[side=right]:w-full data-[side=left]:sm:max-w-lg data-[side=right]:sm:max-w-lg">
-        <SheetHeader className="pe-12">
-          <SheetTitle className="font-heading text-lg">
+    <Sheet
+      open={source !== null}
+      onOpenChange={(open) => {
+        if (open) return;
+        if (isDirty) setIsAsking(true);
+        else onClose();
+      }}
+    >
+      <SheetContent size="md" finalFocus={finalFocus}>
+        <SheetHeader>
+          <SheetTitle className="wrap-anywhere">
             {t("agents.sources.qa.edit.title")}
-            {source && (
+            {shown && (
               <>
                 {": "}
-                <bdi dir="auto">{source.name}</bdi>
+                <bdi>{shown.name}</bdi>
               </>
             )}
           </SheetTitle>
@@ -50,18 +80,30 @@ export function KnowledgeQaEditSheet({
             {t("agents.sources.qa.edit.description")}
           </SheetDescription>
         </SheetHeader>
-        <div className="flex-1 overflow-y-auto px-4 pb-6">
-          {source && (
+        <SheetBody>
+          {shown && (
             <EditForm
-              key={source.id}
-              orgId={orgId}
-              agentId={agentId}
-              sourceId={source.id}
-              onSaved={onClose}
+              key={shown.id}
+              {...props}
+              sourceId={shown.id}
+              onDirtyChange={setIsDirty}
+              onSaved={handleLeave}
             />
           )}
-        </div>
+        </SheetBody>
       </SheetContent>
+      <ConfirmDialog
+        open={isAsking}
+        onOpenChange={setIsAsking}
+        title={t("common:ui.leaveTitle")}
+        description={t("common:ui.leaveDescription")}
+        confirmLabel={t("common:ui.leave")}
+        cancelLabel={t("common:ui.keepEditing")}
+        destructive
+        keepOpen
+        onConfirm={handleLeave}
+      />
+      <LeaveGuard isDirty={isDirty} />
     </Sheet>
   );
 }
@@ -70,40 +112,39 @@ function EditForm({
   orgId,
   agentId,
   sourceId,
+  onDirtyChange,
   onSaved,
-}: {
-  orgId: string;
-  agentId: string;
-  sourceId: string;
-  onSaved: () => void;
+  onTest,
+}: EditProps & {
+  readonly sourceId: string;
+  readonly onDirtyChange: (isDirty: boolean) => void;
+  readonly onSaved: () => void;
 }) {
   const { t } = useTranslation("dashboard");
   const pairs = useQuery({
     queryKey: qaPairsKey(orgId, agentId, sourceId),
     queryFn: () => fetchQaPairs(orgId, agentId, sourceId),
-    // The form copies the pairs once, so each opening reads the saved set
-    // fresh (nothing cached) and a refetch never changes what is being typed.
+    // Each opening reads the saved set fresh, once: the form copies it, and a
+    // later reading that fails would take away what is being typed.
     gcTime: 0,
-    refetchOnWindowFocus: false,
+    staleTime: "static",
   });
 
-  if (pairs.isPending) {
+  if (neverLoaded(pairs)) {
     return (
-      <div className="flex flex-col gap-3" aria-busy>
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
+      <LoadErrorRow
+        title={t("agents.sources.qa.edit.loadFailed")}
+        retryLabel={t("records.retry")}
+        onRetry={() => pairs.refetch()}
+      />
     );
   }
 
-  if (pairs.isError) {
+  if (!pairs.data) {
     return (
-      <Alert variant="destructive">
-        <Icons.TriangleAlert />
-        <AlertTitle className="line-clamp-none">
-          {t("agents.sources.qa.edit.loadFailed")}
-        </AlertTitle>
-      </Alert>
+      <div aria-busy>
+        <FieldsSkeleton fields={2} tall />
+      </div>
     );
   }
 
@@ -111,12 +152,9 @@ function EditForm({
   // with whatever is typed, so there is nothing to edit here.
   if (pairs.data.length === 0) {
     return (
-      <Alert>
-        <Icons.Info />
-        <AlertTitle className="line-clamp-none">
-          {t("agents.sources.qa.edit.noPairs")}
-        </AlertTitle>
-      </Alert>
+      <p className="text-muted-foreground text-sm">
+        {t("agents.sources.qa.edit.noPairs")}
+      </p>
     );
   }
 
@@ -125,7 +163,9 @@ function EditForm({
       orgId={orgId}
       agentId={agentId}
       edit={{ sourceId, pairs: pairs.data }}
+      onDirtyChange={onDirtyChange}
       onAdded={onSaved}
+      onTest={onTest}
     />
   );
 }

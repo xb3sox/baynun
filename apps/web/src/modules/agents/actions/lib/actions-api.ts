@@ -5,12 +5,24 @@ import { api } from "~/lib/api/client";
 import { ApiError, toApiError } from "../../lib/api-error";
 
 import type { ActionPayload } from "./action-draft";
+import type { ActionPatch } from "./action-edit";
 
 /** Typed calls to the agent's `/tools` and the workspace `/secrets` vault. Failures throw `ApiError`. */
 
+// Every field the API holds is read, so an edit sends back what the form does not show.
 const paramSchema = z.object({
-  type: z.string(),
+  type: z.enum(["string", "number", "boolean", "enum"]),
+  required: z.boolean().optional(),
   description: z.string().optional(),
+  minLength: z.number().optional(),
+  maxLength: z.number().optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  enumValues: z.array(z.string()).optional(),
+});
+
+const paramsSchema = z.object({
+  properties: z.record(z.string(), paramSchema),
 });
 
 export const actionSchema = z.object({
@@ -22,16 +34,24 @@ export const actionSchema = z.object({
   riskLevel: z.enum(["read", "mutation"]),
   requiresApproval: z.boolean(),
   enabled: z.boolean(),
-  inputSchema: z.object({ properties: z.record(z.string(), paramSchema) }),
+  inputSchema: paramsSchema,
   config: z.object({
     kind: z.string(),
-    method: z.string().optional(),
+    method: z.enum(["GET", "POST", "PUT", "PATCH"]).optional(),
     urlTemplate: z.string().optional(),
+    allowedHosts: z.array(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+    bodyTemplate: z.record(z.string(), z.unknown()).optional(),
+    timeoutMs: z.number().optional(),
+    maxResponseBytes: z.number().optional(),
+    secretId: z.string().optional(),
+    responseSchema: paramsSchema.optional(),
   }),
   createdAt: z.string(),
 });
 
 export type AgentAction = z.infer<typeof actionSchema>;
+export type ActionParam = z.infer<typeof paramSchema>;
 
 export const invocationStatuses = [
   "pending_approval",
@@ -133,6 +153,22 @@ export async function setActionEnabled(
   );
 }
 
+/** Sends only what changed; the API keeps the rest. */
+export async function updateAction(
+  orgId: string,
+  agentId: string,
+  toolId: string,
+  patch: ActionPatch,
+) {
+  return parse(
+    await tools()[":toolId"].$patch({
+      param: { id: orgId, agentId, toolId },
+      json: patch,
+    }),
+    z.object({ tool: actionSchema }),
+  );
+}
+
 export async function deleteAction(
   orgId: string,
   agentId: string,
@@ -227,6 +263,26 @@ export async function updateSecretHosts(
     }),
     z.object({ secret: secretSchema }),
   );
+}
+
+/** A new value for the same key; the actions that use it keep working. */
+export async function replaceSecret(
+  orgId: string,
+  secretId: string,
+  value: string,
+) {
+  const res = await secrets()[":secretId"].$put({
+    param: { id: orgId, secretId },
+    json: { value },
+  });
+  if (!res.ok) throw await toApiError(res);
+}
+
+export async function deleteSecret(orgId: string, secretId: string) {
+  const res = await secrets()[":secretId"].$delete({
+    param: { id: orgId, secretId },
+  });
+  if (!res.ok) throw await toApiError(res);
 }
 
 /** The agent's web search (issue #509): settings, server support, month's usage. */

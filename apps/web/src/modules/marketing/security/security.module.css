@@ -1,0 +1,84 @@
+/* Colours and sizes come from `site.module.css`. */
+.jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
+  margin-block-start: 14px;
+}
+.jumps a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* The names stand under the title, so its column is not empty. */
+.controls {
+  padding: 74px var(--in) 80px;
+}
+.rows {
+  margin-block-start: 34px;
+}
+.rows > div {
+  display: grid;
+  /* The wide column of `PageSplit`, inside this band's padding. */
+  grid-template-columns: 1fr calc(min(66%, 814px) - var(--in));
+  gap: 4px 0;
+  padding-block: 21px;
+  border-block-start: 1px solid var(--line);
+}
+.rows > div:last-child {
+  border-block-end: 1px solid var(--line);
+}
+.rows dt {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+[lang="en"] .rows dt {
+  font-size: 18px;
+  font-weight: 500;
+}
+.rows dd {
+  color: var(--mid);
+  text-wrap: pretty;
+}
+.note {
+  max-width: 58ch;
+  font-size: var(--say);
+  line-height: 1.7;
+}
+.note a {
+  display: block;
+  width: fit-content;
+  margin-block-start: 10px;
+}
+.write {
+  margin-block-end: 26px;
+  color: var(--mid);
+  font-size: var(--say);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table :is(th, td) {
+  padding: 14px 0;
+  padding-inline-end: 20px;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+}
+.table td + td {
+  color: var(--mid);
+}
+
+@media (max-width: 999px) {
+  .controls {
+    padding-block: 52px;
+  }
+  .rows {
+    margin-block-start: 20px;
+  }
+  .rows > div {
+    grid-template-columns: 1fr;
+    padding-block: 17px 19px;
+  }
+}

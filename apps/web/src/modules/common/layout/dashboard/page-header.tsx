@@ -17,7 +17,8 @@ interface PageHeaderProps {
 /**
  * The one header every dashboard page uses (#287): title, optional
  * description and status, actions at the inline end, tabs below. Stacks on
- * small screens; the actions align with the bottom of the text on wide ones.
+ * small screens; on wide ones the actions stand level with the title, or with
+ * what leads it, whether or not there is a line below.
  */
 export const PageHeader = ({
   title,
@@ -32,11 +33,11 @@ export const PageHeader = ({
     data-slot="page-header"
     className={cn("flex flex-col gap-4", className)}
   >
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
         {leading}
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="font-heading text-2xl font-semibold text-balance wrap-anywhere sm:text-3xl">
+          <h1 className="font-heading text-xl font-semibold tracking-tight text-balance wrap-anywhere sm:text-2xl">
             {title}
           </h1>
           {(description || status) && (
@@ -48,7 +49,16 @@ export const PageHeader = ({
         </div>
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-2",
+            // Level with the 44 px avatar, or with the title's line, which is
+            // lower than a button by twice this margin.
+            leading ? "sm:min-h-11" : "sm:-mt-1.5 md:-mt-0.5",
+          )}
+        >
+          {actions}
+        </div>
       )}
     </div>
     {children}

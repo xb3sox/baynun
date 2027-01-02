@@ -108,7 +108,7 @@ test("embedded widget opens in Arabic, right-to-left, and answers or shows its e
       // server answers 5xx and the widget shows its translated error state.
       expect(stream.status()).toBeGreaterThanOrEqual(500);
       await expect(alert).toContainText("حدث خطأ");
-      const retry = alert.getByRole("button", { name: "أعد المحاولة" });
+      const retry = alert.getByRole("button", { name: "إعادة المحاولة" });
       await expect(retry).toBeVisible();
       await expect(dialog.locator(".msg.user.failed")).toHaveCount(1);
       // Retry resends the same turn without duplicating the bubble.

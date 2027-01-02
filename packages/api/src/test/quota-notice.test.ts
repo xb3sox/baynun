@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { reachedThreshold } from "@workspace/billing";
 import { eq, inArray } from "@workspace/db";
 import { member, organization, quotaNotice, user } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -13,7 +14,6 @@ import {
   closestReachedLimit,
   notifyQuotaThresholds,
   quotaPeriod,
-  reachedThreshold,
 } from "../modules/billing/quota-notice";
 
 import type { QuotaNoticeDependencies } from "../modules/billing/quota-notice";

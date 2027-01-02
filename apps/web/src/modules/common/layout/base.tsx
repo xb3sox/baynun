@@ -1,59 +1,72 @@
-import {
-  Albert_Sans,
-  Commissioner,
-  IBM_Plex_Sans_Arabic,
-  Source_Code_Pro,
-} from "next/font/google";
+import localFont from "next/font/local";
+import { preload } from "react-dom";
 
 import { getLanguageDirection } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
 
 import { appConfig } from "~/config/app";
 
-// The --font-sans stack in assets/styles/globals.css orders these.
-// Body faces are `optional` like the display face below (#97): a late
-// `swap` re-wraps the Arabic hero copy on a throttled phone (CLS 0.24 on
-// /ar). Within the block period they draw as usual; on a slow first view the
-// page keeps the fallback for that view and has the face cached after.
-const arabic = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic", "latin"],
-  display: "optional",
-  variable: "--font-arabic",
-  weight: ["400", "500", "600", "700"],
-  preload: false,
-});
+import { ArabicFontPreload } from "./arabic-font-preload";
 
-const latin = Commissioner({
-  subsets: ["latin"],
+// The --font-sans stack in assets/styles/globals.css orders the faces, and
+// declares the Arabic ones. Same files as there: the URL is the same.
+const ARABIC_FONTS = {
+  regular: new URL(
+    "../../../assets/fonts/IBMPlexSansArabic-Regular.woff2",
+    import.meta.url,
+  ).toString(),
+  medium: new URL(
+    "../../../assets/fonts/IBMPlexSansArabic-Medium.woff2",
+    import.meta.url,
+  ).toString(),
+  bold: new URL(
+    "../../../assets/fonts/IBMPlexSansArabic-Bold.woff2",
+    import.meta.url,
+  ).toString(),
+};
+
+// Every font file is in the project: a build or a dev server that cannot reach
+// Google Fonts would draw the whole site in Arial.
+
+// Latin text, every number and the headings. Variable: one file. Preloaded and
+// `optional`: it is there for the first paint, and never swaps in late. The
+// letters outside this range (ş, ğ, ł) are the second "Geist" in globals.css.
+const Geist = localFont({
+  src: "../../../assets/fonts/Geist-Latin.woff2",
+  weight: "100 900",
   display: "optional",
   variable: "--font-latin",
-  // Next still emits the "Commissioner Fallback" face (local Arial, which has
-  // Arabic glyphs); globals.css names Plex ahead of it, so it cannot draw Arabic.
-  adjustFontFallback: false,
-  preload: false,
+  declarations: [
+    { prop: "font-family", value: "Geist" },
+    {
+      prop: "unicode-range",
+      value:
+        "U+??, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
 });
 
-const mono = Source_Code_Pro({
-  subsets: ["latin"],
+const mono = localFont({
+  src: "../../../assets/fonts/SourceCodePro-Medium.woff2",
+  weight: "500",
   display: "swap",
   variable: "--font-mono",
-  weight: "500",
   preload: false,
 });
 
-// Display face for headings (design system, #271/#873): Albert Sans, Latin
-// only (SIL OFL 1.1), self-hosted by next/font. Variable, so one file covers
-// the 500 and 600 headings; Arabic headings fall through to Plex. `optional`, not
-// `swap`: a late swap re-wraps the large hero heading and shifts the page
-// (CLS 0.18 on a throttled phone). If the face is not there within the block
-// period, the heading stays in Plex/Commissioner for that view.
-const display = Albert_Sans({
-  subsets: ["latin"],
-  variable: "--font-display",
-  display: "optional",
-  adjustFontFallback: false,
-  preload: false,
-});
+/**
+ * The body text of every Arabic page. Call it on the server before anything is
+ * awaited: it then goes out with the page's first bytes, ahead of the other
+ * weights, and is there for the first paint.
+ */
+export const preloadBodyFont = (locale: string) => {
+  if (locale !== "ar") return;
+  preload(ARABIC_FONTS.regular, {
+    as: "font",
+    type: "font/woff2",
+    crossOrigin: "anonymous",
+  });
+};
 
 interface BaseLayoutProps {
   readonly locale: string;
@@ -65,12 +78,7 @@ export const BaseLayout = ({ children, locale }: BaseLayoutProps) => {
     <html
       lang={locale}
       dir={getLanguageDirection(locale)}
-      className={cn(
-        arabic.variable,
-        latin.variable,
-        mono.variable,
-        display.variable,
-      )}
+      className={cn(Geist.variable, mono.variable)}
       data-scroll-behavior="smooth"
       data-theme={appConfig.theme.color}
       suppressHydrationWarning
@@ -79,6 +87,7 @@ export const BaseLayout = ({ children, locale }: BaseLayoutProps) => {
         suppressHydrationWarning
         className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased"
       >
+        <ArabicFontPreload locale={locale} fonts={ARABIC_FONTS} />
         {children}
       </body>
     </html>

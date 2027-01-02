@@ -7,6 +7,7 @@ import { runAiMarginAlertPass } from "@workspace/api/ai-margin-alerts";
 import { sweepNoticeEmails } from "@workspace/api/appointment-email-outbox";
 import { deleteExpiredAuditExports } from "@workspace/api/audit-retention";
 import { SELECTED_BILLING_PROVIDER } from "@workspace/api/billing-provider";
+import { runTrialEndingPass } from "@workspace/api/billing-trial-ending";
 import { runWinBackPass } from "@workspace/api/billing-win-back";
 import {
   analyzeDueConversations,
@@ -76,6 +77,7 @@ import type { AbandonedCartPassResult } from "@workspace/api/abandoned-carts";
 import type { MarginAlertPassResult } from "@workspace/api/ai-margin-alerts";
 import type { NoticeEmailDependencies } from "@workspace/api/appointment-email-outbox";
 import type { ReconcileResult } from "@workspace/api/billing-reconcile";
+import type { TrialEndingPassResult } from "@workspace/api/billing-trial-ending";
 import type { WinBackPassResult } from "@workspace/api/billing-win-back";
 import type { AnalysisPassResult } from "@workspace/api/conversation-analysis";
 import type { HandoffEmailDependencies } from "@workspace/api/handoff-emails";
@@ -150,6 +152,8 @@ const DEFAULT_AI_MARGIN_ALERT_INTERVAL_MS = 60 * 60_000;
 const DEFAULT_HEALTH_DIGEST_INTERVAL_MS = 60 * 60_000;
 /** One win-back email pass (cancels 14 days old, one batch) this often. */
 const DEFAULT_WIN_BACK_INTERVAL_MS = 60 * 60_000;
+/** One trial-ending email pass (trials in their last 3 days) this often. */
+const DEFAULT_TRIAL_ENDING_INTERVAL_MS = 60 * 60_000;
 /** One abandoned-cart reminder pass (a small batch of due carts) this often. */
 const DEFAULT_ABANDONED_CART_INTERVAL_MS = 60_000;
 const DEFAULT_LIVENESS_INTERVAL_MS = 15_000;
@@ -508,6 +512,12 @@ export interface WorkerLoopOptions {
    * except in a worker scoped to one workspace (the pass is platform-wide).
    */
   winBack?: (() => Promise<WinBackPassResult>) | null;
+  trialEndingIntervalMs?: number;
+  /**
+   * One trial-ending email pass (#1065); null turns it off. Default: on,
+   * except in a worker scoped to one workspace (the pass is platform-wide).
+   */
+  trialEnding?: (() => Promise<TrialEndingPassResult>) | null;
   abandonedCartIntervalMs?: number;
   /**
    * One abandoned-cart reminder pass (issue #535); null turns it off.
@@ -598,6 +608,7 @@ export async function startWorkerLoop(
         start("ai-margin-alerts", runAiMarginAlertLoop),
         start("health-digest", runHealthDigestLoop),
         start("win-back", runWinBackLoop),
+        start("trial-ending", runTrialEndingLoop),
         start("abandoned-carts", runAbandonedCartLoop),
       ]),
     ]);
@@ -1580,17 +1591,25 @@ export async function runEmailOutboxLoop(
  * within a day (and starts any that never started), then syncs a batch:
  * the durable retry for mail a failed or capped post-ack sync left behind. Idle while the feature
  * flag is off. Renewing twice is harmless, so several workers may run it.
+ *
+ * The replies a pass starts run beside the loop, so a slow one never delays
+ * the next pass; the loop ends only once they have (issue #1142).
  */
 export async function runMailboxPushLoop(
   options: WorkerLoopOptions,
 ): Promise<number> {
   if (options.mailboxPush === null) return 0;
   if (options.mailboxPush === undefined && options.workspaceId) return 0;
+  const replies = new Set<Promise<void>>();
+  const schedule = (task: () => Promise<void>) => {
+    const reply = task().finally(() => replies.delete(reply));
+    replies.add(reply);
+  };
   const pass =
     options.mailboxPush ??
     (async () =>
       isMailboxOAuthEnabled()
-        ? runMailboxMaintenance()
+        ? runMailboxMaintenance({}, { schedule, signal: options.signal })
         : { renewed: 0, failed: 0, synced: 0 });
   const intervalMs =
     options.mailboxPushIntervalMs ?? DEFAULT_MAILBOX_PUSH_INTERVAL_MS;
@@ -1619,6 +1638,7 @@ export async function runMailboxPushLoop(
     await waitForNextPass(intervalMs, options);
   }
 
+  await Promise.allSettled(replies);
   return renewed;
 }
 
@@ -1915,6 +1935,50 @@ export async function runWinBackLoop(
       }
     } catch (error) {
       logger.error(safeErrorSummary(error), "Win-back email pass failed");
+    }
+    if (
+      options.maxIterations !== undefined &&
+      iterations >= options.maxIterations
+    ) {
+      break;
+    }
+    await waitForNextPass(intervalMs, options);
+  }
+
+  return sent;
+}
+
+/**
+ * Trial-ending emails (#1065): about 3 days before a trial ends, once per
+ * trial. Several workers may run it: each trial is claimed before its send.
+ */
+export async function runTrialEndingLoop(
+  options: WorkerLoopOptions,
+): Promise<number> {
+  const pass =
+    options.trialEnding === undefined
+      ? options.workspaceId
+        ? null
+        : () => runTrialEndingPass()
+      : options.trialEnding;
+  if (!pass) return 0;
+  const intervalMs =
+    options.trialEndingIntervalMs ?? DEFAULT_TRIAL_ENDING_INTERVAL_MS;
+  let sent = 0;
+  let iterations = 0;
+
+  while (!options.signal?.aborted) {
+    iterations += 1;
+    options.pass?.begin();
+    try {
+      const result = await pass();
+      sent += result.sent;
+      if (result.sent + result.skipped + result.failed > 0) {
+        // Counts only: no workspace ids or addresses.
+        logger.info(result, "Trial-ending email pass");
+      }
+    } catch (error) {
+      logger.error(safeErrorSummary(error), "Trial-ending email pass failed");
     }
     if (
       options.maxIterations !== undefined &&

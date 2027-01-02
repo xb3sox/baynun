@@ -2,6 +2,7 @@ const ADMIN_PREFIX = "/admin";
 const AUTH_PREFIX = "/auth";
 const BLOG_PREFIX = "/blog";
 const DASHBOARD_PREFIX = "/dashboard";
+const SETUP_PREFIX = "/setup";
 const DOCS_PREFIX = "/docs";
 const CHANGELOG_PREFIX = "/changelog";
 const LEGAL_PREFIX = "/legal";
@@ -79,6 +80,11 @@ const pathsConfig = {
     updatePassword: `${AUTH_PREFIX}/password/update`,
     error: `${AUTH_PREFIX}/error`,
   },
+  /** First run and new agents, outside the dashboard shell. */
+  setup: {
+    index: SETUP_PREFIX,
+    organization: (slug: string) => `${SETUP_PREFIX}/${slug}`,
+  },
   /** Printable tax invoice (outside the dashboard shell, for printing). */
   invoice: (organizationSlug: string, invoiceId: string) =>
     `/invoice/${organizationSlug}/${invoiceId}`,
@@ -98,7 +104,8 @@ const pathsConfig = {
       analyticsTeam: `${DASHBOARD_PREFIX}/${slug}/analytics/team`,
       agents: {
         index: `${DASHBOARD_PREFIX}/${slug}/agents`,
-        new: `${DASHBOARD_PREFIX}/${slug}/agents/new`,
+        /** A new agent goes through the same set-up as the first one. */
+        new: `${SETUP_PREFIX}/${slug}`,
         /** The agent home: the Test tab. */
         detail: (agentId: string) =>
           `${DASHBOARD_PREFIX}/${slug}/agents/${agentId}`,
@@ -140,12 +147,16 @@ const pathsConfig = {
       appointments: `${DASHBOARD_PREFIX}/${slug}/appointments`,
       /** Outbound follow-up missions (issue #647). */
       missions: `${DASHBOARD_PREFIX}/${slug}/missions`,
+      newMission: `${DASHBOARD_PREFIX}/${slug}/missions/new`,
+      mission: (missionId: string) =>
+        `${DASHBOARD_PREFIX}/${slug}/missions/${missionId}`,
       settings: {
         index: `${DASHBOARD_PREFIX}/${slug}/settings`,
         billing: `${DASHBOARD_PREFIX}/${slug}/settings/billing`,
         integrations: `${DASHBOARD_PREFIX}/${slug}/settings/integrations`,
         automation: `${DASHBOARD_PREFIX}/${slug}/settings/automation`,
         privacy: `${DASHBOARD_PREFIX}/${slug}/settings/privacy`,
+        audit: `${DASHBOARD_PREFIX}/${slug}/settings/audit`,
       },
       members: `${DASHBOARD_PREFIX}/${slug}/settings/team`,
     }),

@@ -113,6 +113,9 @@ for (const lang of ["ar", "en"] as const) {
     await sendMessage(page, "hello");
     await page.getByRole("button", { name: t.human }).click();
     await expect(page.getByText(t.waiting)).toBeVisible();
+    // Nobody from the team is here yet.
+    const tag = page.getByRole("dialog").locator(".title + span");
+    await expect(tag).toHaveText(t.sub);
     await page.keyboard.press("Escape");
 
     const closed = page.getByRole("button", { name: t.open, exact: true });
@@ -143,6 +146,8 @@ for (const lang of ["ar", "en"] as const) {
       page.getByRole("region", { name: t.log }).getByText(ANSWER),
     ).toBeVisible();
     expect(server.unseen).toBe(0);
+    // A person answers: the tag no longer says an AI does.
+    await expect(tag).toHaveText(t.subTeam);
     await page.keyboard.press("Escape");
     await expect(closed).toBeVisible();
     await expect(closed.locator(".new")).toBeHidden();

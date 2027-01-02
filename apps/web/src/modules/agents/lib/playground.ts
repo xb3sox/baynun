@@ -13,6 +13,13 @@ export const AGENT_TABS = [
 
 export type AgentTab = (typeof AGENT_TABS)[number];
 
+/** The page of an agent that an address names. */
+export function agentTabOf(pathname: string, agentId: string): AgentTab {
+  const [, below = ""] = pathname.split(`/agents/${agentId}`);
+  const segment = below.split("/")[1];
+  return AGENT_TABS.find((tab) => tab === segment) ?? "test";
+}
+
 /** Longest Q&A source name a correction suggests. */
 const CORRECTION_NAME_CHARS = 80;
 

@@ -41,7 +41,7 @@ import { HttpException } from "@workspace/shared/utils";
 
 import { marginPeriod } from "../admin/margins/calc";
 import { DEMO_WORKSPACE_ENTITLEMENTS, isDemoWorkspace } from "../demo/config";
-import { countActiveCredits } from "./credits";
+import { countActiveCredits, creditPeriodEnd } from "./credits";
 import { workspaceStorageBytes } from "./storage-usage";
 
 import type { PlanEntitlements } from "@workspace/billing";
@@ -309,19 +309,30 @@ export async function countMonthlyAgentCredits(
 
 /**
  * The monthly AI quota as enforced: credits used this month and the limit
- * (plan allowance + unexpired purchased credits). Reads
- * `checkWorkspaceChatQuota` so the shown and enforced quota cannot drift.
+ * (plan allowance + unexpired purchased credits), and which automatic replies
+ * a limit has paused until `resetsAt` (#1129). Reads `checkWorkspaceChatQuota`
+ * so the shown and enforced quota cannot drift.
  */
 export async function getMonthlyMessageQuota(
   workspaceId: string,
   now: Date = new Date(),
 ) {
-  const { used, limit, planLimit, credits } = await checkWorkspaceChatQuota(
-    workspaceId,
-    undefined,
-    now,
-  );
-  return { used, limit, planLimit, credits };
+  const { used, limit, planLimit, credits, allowed, isWithinMessageLimit } =
+    await checkWorkspaceChatQuota(workspaceId, undefined, now);
+  // Used-up credits stop every reply; the conversation limit only new ones.
+  const paused: "all" | "new" | null = !isWithinMessageLimit
+    ? "all"
+    : allowed
+      ? null
+      : "new";
+  return {
+    used,
+    limit,
+    planLimit,
+    credits,
+    paused,
+    resetsAt: creditPeriodEnd(now),
+  };
 }
 
 export async function getWorkspaceQuotaUsage(

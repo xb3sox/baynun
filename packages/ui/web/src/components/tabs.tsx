@@ -97,7 +97,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
         "text-muted-foreground hover:text-foreground data-active:text-foreground relative inline-flex h-full flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-micro) group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50",
         "focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid",
         "group-data-[variant=static]/tabs-list:data-active:bg-background dark:group-data-[variant=static]/tabs-list:data-active:bg-secondary group-data-[variant=static]/tabs-list:h-auto group-data-[variant=static]/tabs-list:min-h-11 group-data-[variant=static]/tabs-list:data-active:shadow-sm",
-        "group-data-[variant=line]/tabs-list:hover:bg-accent/60 group-data-[variant=line]/tabs-list:h-8 group-data-[variant=line]/tabs-list:flex-none group-data-[variant=line]/tabs-list:px-3",
+        "group-data-[variant=line]/tabs-list:flex-none group-data-[variant=line]/tabs-list:px-3",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}

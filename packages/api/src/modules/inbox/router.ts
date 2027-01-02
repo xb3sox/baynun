@@ -108,7 +108,8 @@ const listMessagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
-const readBodySchema = z.object({ throughMessageId: id });
+// Null: the thread was opened with no message in it (a new child ticket).
+const readBodySchema = z.object({ throughMessageId: id.nullable() });
 
 const messageBodySchema = z
   .object({
@@ -345,7 +346,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
   .get(conversationPath, member(), async (c) =>
     c.json({
       conversation: await getConversation(
-        c.req.param("id") ?? "",
+        actorOf(c),
         c.req.param("conversationId"),
       ),
     }),
@@ -677,7 +678,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
       );
       return c.json({
         conversation: await getConversation(
-          c.req.param("id") ?? "",
+          actorOf(c),
           c.req.param("conversationId"),
         ),
       });
@@ -695,7 +696,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
       );
       return c.json(
         {
-          conversation: await getConversation(c.req.param("id") ?? "", childId),
+          conversation: await getConversation(actorOf(c), childId),
         },
         201,
       );
@@ -721,7 +722,7 @@ export const inboxRouter = new Hono<{ Variables: { user: User } }>()
       );
       return c.json({
         conversation: await getConversation(
-          c.req.param("id") ?? "",
+          actorOf(c),
           c.req.param("conversationId"),
         ),
       });

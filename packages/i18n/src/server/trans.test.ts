@@ -7,16 +7,16 @@ import { Trans } from "..";
 
 import type { i18n } from "i18next";
 
-const AR = "البريد الإلكتروني الذي تستخدمه";
-const EN = "The email you are trying to use";
+const AR = "هذه الدعوة لبريد آخر.";
+const EN = "This invitation is for another email.";
 
-const render = (instance?: i18n) =>
+const render = (instance?: i18n, email = "a@b.co") =>
   renderToString(
     createElement(Trans, {
       ...(instance ? { i18n: instance } : {}),
       i18nKey: "invitations.emailMismatch.description",
       ns: "organization",
-      values: { email: "a@b.co" },
+      values: { email },
       components: { bold: createElement("strong") },
     } as never),
   );
@@ -40,6 +40,18 @@ describe("server Trans", () => {
     expect(html).toContain(AR);
     expect(html).not.toContain(EN);
     expect(render(en)).toContain(EN);
+  });
+
+  it("shows a value as it was written, never as markup", async () => {
+    const instance = await init("en");
+    const html = render(instance, "<p>Pay here</p><strong>now</strong><br/>");
+    expect(html).toContain(
+      "<strong>&lt;p&gt;Pay here&lt;/p&gt;&lt;strong&gt;now&lt;/strong&gt;&lt;br/&gt;</strong>",
+    );
+    expect(html).not.toMatch(/<(p|br)\b/);
+    expect(render(instance, "o'neil&co@b.co")).toContain(
+      "<strong>o&#x27;neil&amp;co@b.co</strong>",
+    );
   });
 
   it("has no cross-talk across concurrent ar and en requests", async () => {

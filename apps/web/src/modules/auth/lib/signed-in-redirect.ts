@@ -3,6 +3,8 @@ import { toInternalPath } from "@workspace/shared/utils";
 
 import { pathsConfig } from "~/config/paths";
 
+import { AFTER_SIGN_IN } from "./after-sign-in";
+
 /** Pages a signed-in user is sent away from: back to them would loop. */
 const SIGNED_OUT_ONLY = [pathsConfig.auth.login, pathsConfig.auth.register];
 
@@ -37,7 +39,7 @@ export const signedInRedirect = ({
 
   const target = toInternalPath(redirectTo);
   if (!target) {
-    return pathsConfig.dashboard.user.index;
+    return AFTER_SIGN_IN;
   }
 
   const pathname = withoutLocale(new URL(target, "http://internal").pathname);
@@ -45,7 +47,7 @@ export const signedInRedirect = ({
     (page) => pathname === page || pathname.startsWith(`${page}/`),
   );
 
-  return isSignedOutOnly ? pathsConfig.dashboard.user.index : target;
+  return isSignedOutOnly ? AFTER_SIGN_IN : target;
 };
 
 const withoutLocale = (pathname: string) => {

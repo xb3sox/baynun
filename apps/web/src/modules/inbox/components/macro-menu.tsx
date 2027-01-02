@@ -13,6 +13,7 @@ import {
 import { Icons } from "@workspace/ui-web/icons";
 
 import { automation } from "../lib/automation-api";
+import { ONE_LINE } from "../lib/one-line";
 import { useRunMacro } from "../lib/use-run-macro";
 
 /**
@@ -32,7 +33,7 @@ export function MacroMenu({
     ...automation.queries.macros(organizationId),
     enabled: opened,
   });
-  const run = useRunMacro(organizationId);
+  const { run, isRunning } = useRunMacro(organizationId, conversationId);
   const macros = query.data?.macros ?? [];
 
   return (
@@ -41,8 +42,8 @@ export function MacroMenu({
         if (open) setOpened(true);
       }}
     >
-      <DropdownMenuSubTrigger disabled={run.isPending}>
-        <Icons.Zap aria-hidden />
+      <DropdownMenuSubTrigger disabled={isRunning}>
+        <Icons.Zap aria-hidden className="text-muted-foreground" />
         {t("automation.macros.run")}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-56">
@@ -65,16 +66,10 @@ export function MacroMenu({
           macros.map((macro) => (
             <DropdownMenuItem
               key={macro.id}
-              disabled={run.isPending}
-              onClick={() =>
-                run.mutate({
-                  organizationId,
-                  macroId: macro.id,
-                  conversationId,
-                })
-              }
+              disabled={isRunning}
+              onClick={() => run(macro.id)}
             >
-              <span dir="auto" className="truncate">
+              <span dir="auto" className={ONE_LINE}>
                 {macro.name}
               </span>
             </DropdownMenuItem>

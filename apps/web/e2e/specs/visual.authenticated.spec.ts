@@ -47,43 +47,48 @@ for (const locale of VISUAL_LOCALES) {
           page,
         }, testInfo) => {
           test.skip(!chromeOnly(testInfo), "Chrome baselines only");
-          await withWorkspace(page, "visual", async (workspace) => {
-            const origin = new URL(page.url()).origin;
-            const published = await page.request.post(
-              `/api/organizations/${workspace.id}/agents/${workspace.agentId}/releases`,
-              { data: {}, headers: { origin } },
-            );
-            expect(published.ok()).toBe(true);
-            const conversationId = await seedContactConversation({
-              workspaceId: workspace.id,
-              agentId: workspace.agentId,
-              name: "سارة أحمد",
-              phone: "+966500000000",
-              email: "sara@baynun.test",
-            });
-            const runId = workspace.slug.replace("e2e-visual-", "");
-            const screens = dashboardRoutes({
-              ...workspace,
-              conversationId,
-              contactId: seededContactId(conversationId),
-            }).filter((route) => KEY_SCREENS.has(route.name));
-            // A renamed route must fail here, not silently drop its screen.
-            expect(screens.map((route) => route.name).sort()).toEqual(
-              [...KEY_SCREENS].sort(),
-            );
-            test.setTimeout(screens.length * 20_000);
-            for (const route of screens) {
-              await test.step(route.name, () =>
-                expectScreen(page, {
-                  locale,
-                  theme,
-                  viewport: viewport.name,
-                  route,
-                  runId,
-                }),
+          await withWorkspace(
+            page,
+            "visual",
+            async (workspace) => {
+              const origin = new URL(page.url()).origin;
+              const published = await page.request.post(
+                `/api/organizations/${workspace.id}/agents/${workspace.agentId}/releases`,
+                { data: {}, headers: { origin } },
               );
-            }
-          });
+              expect(published.ok()).toBe(true);
+              const conversationId = await seedContactConversation({
+                workspaceId: workspace.id,
+                agentId: workspace.agentId,
+                name: "سارة أحمد",
+                phone: "+966500000000",
+                email: "sara@baynun.test",
+              });
+              const runId = workspace.slug.replace("e2e-visual-", "");
+              const screens = dashboardRoutes({
+                ...workspace,
+                conversationId,
+                contactId: seededContactId(conversationId),
+              }).filter((route) => KEY_SCREENS.has(route.name));
+              // A renamed route must fail here, not silently drop its screen.
+              expect(screens.map((route) => route.name).sort()).toEqual(
+                [...KEY_SCREENS].sort(),
+              );
+              test.setTimeout(screens.length * 20_000);
+              for (const route of screens) {
+                await test.step(route.name, () =>
+                  expectScreen(page, {
+                    locale,
+                    theme,
+                    viewport: viewport.name,
+                    route,
+                    runId,
+                  }),
+                );
+              }
+            },
+            { hasFixedNames: true },
+          );
         });
       });
     }

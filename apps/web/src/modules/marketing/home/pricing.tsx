@@ -1,11 +1,7 @@
-import {
-  VAT_RATE_BASIS_POINTS,
-  formatPrice,
-  getPlanEntitlements,
-} from "@workspace/billing";
+import { isInviteOnlySignup } from "@workspace/auth/server";
+import { VAT_RATE_BASIS_POINTS, getPlanEntitlements } from "@workspace/billing";
 import { isKey, numberLocale } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import { buttonVariants } from "@workspace/ui-web/button";
 
 import { claimKey, claims } from "~/config/claims";
 import { pathsConfig } from "~/config/paths";
@@ -18,16 +14,17 @@ import {
 } from "~/modules/billing/pricing/plans";
 import { TurboLink } from "~/modules/common/turbo-link";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
+import site from "~/modules/marketing/layout/site.module.css";
 
-import styles from "./landing.module.css";
-import { Container } from "./primitives";
+import styles from "./home.module.css";
+import { priceParts } from "./price-parts";
 
 import type { PricingPlan } from "~/modules/billing/pricing/plans";
 
 /**
- * The plans in one ruled list, from the billing catalog: riyals, before VAT,
- * with the total beside it. The pricing page has the rest. No price shows
- * while `pricesPublished` is off.
+ * The plans side by side, from the billing catalog: riyals, before VAT, with
+ * the total under each. The pricing page has the rest. No price shows while
+ * `pricesPublished` is off.
  */
 export const Pricing = async () => {
   const [{ t }, billing, locale, session] = await Promise.all([
@@ -43,86 +40,88 @@ export const Pricing = async () => {
     count: value,
     formatted: value.toLocaleString(numberLocale(locale)),
   });
-  const plans = getPricingPlans();
 
   return (
     <section
       id="pricing"
       aria-labelledby="landing-pricing-title"
-      className={styles.pricing}
+      className={styles.section}
     >
-      <Container>
-        <h2 id="landing-pricing-title" className="type-h2 text-balance">
-          {t(claimKey("landing.pricing.title", claims.paymentsLive))}
-        </h2>
-        <ul className="mt-8 min-[940px]:mt-10">
-          {plans.map((plan) => (
-            <li key={plan.id} className={cn(styles.axis, styles.plan)}>
-              <div className={styles.planHead}>
-                <h3 className="text-2xl leading-snug">{tb(plan.name)}</h3>
-                {IS_PRICING_PUBLISHED ? (
-                  <PlanPrice plan={plan} locale={locale} t={t} />
-                ) : null}
-              </div>
-              <div className={styles.planBody}>
-                <ul>
+      <div className={site.frame}>
+        <div className={styles.head}>
+          <h2 id="landing-pricing-title">
+            {t(claimKey("landing.pricing.title", claims.paymentsLive))}
+          </h2>
+          <p className={styles.say}>
+            {t(claimKey("landing.pricing.body", claims.paymentsLive))}
+          </p>
+        </div>
+        <div className={styles.plans}>
+          {getPricingPlans().map((plan) => (
+            <div key={plan.id} className={styles.plan}>
+              <h3>
+                {tb(plan.name)} {plan.badge && <em>{tb(plan.badge)}</em>}
+              </h3>
+              {IS_PRICING_PUBLISHED && (
+                <PlanPrice plan={plan} locale={locale} t={t} />
+              )}
+              <ul>
+                <li>
+                  {t(
+                    "landing.pricing.conversations",
+                    count(plan.monthlyConversations),
+                  )}
+                </li>
+                {/* The free plan's reply ceiling is low enough to matter. */}
+                {plan.monthly === 0 && (
                   <li>
                     {t(
-                      "landing.pricing.conversations",
-                      count(plan.monthlyConversations),
+                      "landing.pricing.replies",
+                      count(getPlanEntitlements(plan.id).maxMonthlyMessages),
                     )}
                   </li>
-                  <li>{t("landing.pricing.members", count(plan.members))}</li>
-                  {/* The free plan's reply ceiling is low enough to matter. */}
-                  {plan.monthly === 0 ? (
-                    <li>
-                      {t(
-                        "landing.pricing.replies",
-                        count(getPlanEntitlements(plan.id).maxMonthlyMessages),
-                      )}
-                    </li>
-                  ) : null}
-                  {plan.features.includes("APPOINTMENTS") ? (
-                    <li>{tb("feature.appointments")}</li>
-                  ) : null}
-                </ul>
-                {plan.monthly === 0 || claims.paymentsLive ? (
-                  <CtaButton
-                    initialSession={session}
-                    label={t("landing.final.cta")}
-                    detail={tb(plan.name)}
-                    className={planButton}
-                  />
-                ) : (
-                  <TurboLink
-                    href={pathsConfig.marketing.contact}
-                    className={planButton}
-                  >
-                    {t("landing.pricing.cta")}
-                    <span className="sr-only">: {tb(plan.name)}</span>
-                  </TurboLink>
                 )}
-              </div>
-            </li>
+                <li>{t("landing.pricing.members", count(plan.members))}</li>
+              </ul>
+              {plan.monthly === 0 || claims.paymentsLive ? (
+                <CtaButton
+                  initialSession={session}
+                  label={t("landing.final.cta")}
+                  detail={tb(plan.name)}
+                  className={cn(
+                    site.btn,
+                    styles.action,
+                    plan.monthly > 0 && site.two,
+                  )}
+                />
+              ) : (
+                <TurboLink
+                  href={pathsConfig.marketing.contact}
+                  className={cn(site.btn, site.two, styles.action)}
+                >
+                  {t("landing.pricing.cta")}
+                  <span className="sr-only">: {tb(plan.name)}</span>
+                </TurboLink>
+              )}
+            </div>
           ))}
-        </ul>
-        {IS_PRICING_PUBLISHED ? (
-          <p className="type-body text-muted-foreground mt-6 font-medium">
-            {t("landing.pricing.vatNote", {
-              rate: VAT_RATE_BASIS_POINTS / 100,
-            })}
+        </div>
+        <div className={cn(styles.fine, styles.tiny)}>
+          <p>{t("landing.pricing.counting")}</p>
+          <p>
+            {IS_PRICING_PUBLISHED &&
+              t("landing.pricing.vatNote", {
+                rate: VAT_RATE_BASIS_POINTS / 100,
+              })}{" "}
+            <TurboLink href={pathsConfig.marketing.pricing}>
+              {t("landing.pricing.all")}
+            </TurboLink>
           </p>
-        ) : null}
-      </Container>
+        </div>
+      </div>
     </section>
   );
 };
-
-const planButton = buttonVariants({
-  size: "lg",
-  variant: "outline",
-  className: "min-w-36 font-semibold",
-});
 
 const PlanPrice = ({
   plan,
@@ -134,19 +133,31 @@ const PlanPrice = ({
   t: Awaited<ReturnType<typeof getTranslation<"marketing">>>["t"];
 }) => {
   const { net, withVat } = priceBreakdown(plan.monthly, false, plan.currency);
-  const price = (amount: number) =>
-    formatPrice({ amount, currency: plan.currency }, locale);
+  const price = priceParts(net, plan.currency, locale);
+  const total =
+    withVat === null ? null : priceParts(withVat, plan.currency, locale);
+  const small = [price.unitAfter, net > 0 && t("landing.pricing.perMonth")]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <div className="text-muted-foreground font-medium">
-      <p className="flex flex-wrap items-baseline gap-x-2 text-lg">
-        <span className={styles.price}>{price(net)}</span>
-        {net > 0 ? t("landing.pricing.perMonth") : null}
+    <>
+      <p className={styles.num}>
+        {[price.unitBefore, price.number].filter(Boolean).join(" ")}
+        {small && " "}
+        {small && <small>{small}</small>}
       </p>
-      {net > 0 && withVat !== null ? (
-        <p className="text-base">
-          {t("landing.pricing.withVat", { amount: price(withVat) })}
+      {net > 0 && total && (
+        <p className={styles.tiny}>
+          {t("landing.pricing.withVat", {
+            amount: [total.unitBefore, total.number, total.unitAfter]
+              .filter(Boolean)
+              .join(" "),
+          })}
         </p>
-      ) : null}
-    </div>
+      )}
+      {net === 0 && isInviteOnlySignup() && (
+        <p className={styles.tiny}>{t("landing.pricing.inviteOnly")}</p>
+      )}
+    </>
   );
 };

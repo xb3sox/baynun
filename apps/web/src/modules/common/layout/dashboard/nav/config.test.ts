@@ -68,6 +68,7 @@ describe("getVisibleNav", () => {
         "automation",
         "billing",
         "privacy",
+        "audit",
       ],
     );
   });
@@ -113,7 +114,7 @@ describe("getVisibleNav", () => {
 });
 
 describe("getSettingsNav", () => {
-  it("hides Channels and Integrations from plain members", () => {
+  it("hides Channels, Integrations and the audit log from plain members", () => {
     expect(ids(getSettingsNav("member"))).toEqual([
       "general",
       "members",
@@ -134,6 +135,7 @@ describe("getSettingsNav", () => {
         "automation",
         "billing",
         "privacy",
+        "audit",
       ]);
       for (const section of sections) {
         expect(section.href(paths).startsWith(paths.settings.index)).toBe(true);

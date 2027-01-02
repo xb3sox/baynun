@@ -19,6 +19,7 @@ vi.mock("~/lib/auth/client", () => ({
   },
 }));
 vi.mock("@workspace/i18n", () => ({
+  Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: { language: "en" },
@@ -74,6 +75,7 @@ describe("TelegramBotsCard", () => {
   const render = async (
     list: { bots: unknown[]; webhookConfigured: boolean },
     publicUrl = "https://app.baynun.test",
+    isLive = true,
   ) => {
     fetchMock.mockResolvedValue(Response.json(list));
     await act(async () =>
@@ -84,7 +86,7 @@ describe("TelegramBotsCard", () => {
             publicUrl={publicUrl}
             roleKnown
             canManage
-            agents={[{ id: "agent-1", name: "Support" }]}
+            agents={[{ id: "agent-1", name: "Support", isLive }]}
             agentsReady
             nameOf={() => "Support"}
           />
@@ -107,6 +109,7 @@ describe("TelegramBotsCard", () => {
     expect(link?.rel).toContain("noopener");
     expect(host.textContent).toContain("Support");
     expect(host.textContent).toContain("channels.status.connected");
+    expect(host.textContent).not.toContain("channels.agentNotLive");
     expect(host.textContent).not.toContain(
       "channels.telegram.unconfiguredTitle",
     );
@@ -115,12 +118,31 @@ describe("TelegramBotsCard", () => {
     expect(url).toContain("/api/organizations/org-1/channels/telegram/bots");
   });
 
+  it("warns when the bot's agent is not live (issue #1061)", async () => {
+    await render({ bots: [BOT], webhookConfigured: true }, undefined, false);
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain("channels.agentNotLive.messages"),
+    );
+  });
+
   it("warns when Telegram cannot reach this deployment", async () => {
     await render({ bots: [], webhookConfigured: false });
     await vi.waitFor(() =>
       expect(host.textContent).toContain("channels.telegram.unconfiguredTitle"),
     );
-    expect(host.textContent).toContain("channels.telegram.empty");
+    expect(host.textContent).toContain("channels.telegram.formTitle");
+  });
+
+  it("never shows a bot as connected, nor connects one, while Telegram cannot deliver", async () => {
+    await render({ bots: [BOT], webhookConfigured: false });
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain("channels.telegram.notReceiving"),
+    );
+    expect(host.textContent).not.toContain("channels.status.connected");
+    const connect = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "channels.telegram.connect",
+    );
+    expect(connect?.disabled).toBe(true);
   });
 
   it("warns on a local http address, which Telegram never calls", async () => {
@@ -136,7 +158,7 @@ describe("TelegramBotsCard", () => {
   it("checks the form before sending anything", async () => {
     await render({ bots: [], webhookConfigured: true });
     await vi.waitFor(() =>
-      expect(host.textContent).toContain("channels.telegram.empty"),
+      expect(host.textContent).toContain("channels.telegram.formTitle"),
     );
     const submit = host.querySelector<HTMLButtonElement>(
       'form button[type="submit"]',

@@ -1,0 +1,165 @@
+/* Colours and sizes come from `site.module.css`. */
+.contact {
+  display: grid;
+  grid-template-columns: 1fr min(56%, 700px);
+  grid-template-rows: auto 1fr;
+}
+.contact > header {
+  padding-inline-end: 40px;
+}
+.place {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: start;
+  display: grid;
+  /* As tall as the page, up to what a message needs. */
+  min-height: min(100% - 2 * var(--g), 660px);
+  margin: var(--g);
+  padding: 44px;
+  border-radius: var(--r);
+  background: var(--box);
+}
+.ways {
+  align-self: end;
+  margin-inline: var(--in) 40px;
+  padding-block-end: 44px;
+}
+.ways a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 20px;
+  min-height: 60px;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--line);
+}
+.ways li:last-child a {
+  border-block-end: 1px solid var(--line);
+}
+.ways a:hover {
+  text-decoration: underline 1px;
+  text-underline-offset: 6px;
+}
+.ways bdi {
+  color: var(--mid);
+  overflow-wrap: anywhere;
+}
+.ways svg {
+  color: var(--soft);
+}
+
+.form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto 1fr auto;
+  gap: 20px 14px;
+}
+.entry {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--t2);
+}
+.message,
+.send {
+  grid-column: 1 / -1;
+}
+.message {
+  grid-template-rows: auto 1fr;
+}
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.top bdi {
+  color: var(--soft);
+  font-size: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+.form .control {
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--field);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--t3);
+}
+.form textarea.control {
+  height: auto;
+  min-height: 180px;
+  padding-block: 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.control::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+/* An address runs left to right, from the side where the page starts. */
+[dir="rtl"] .control[dir="ltr"] {
+  font-family: "Geist", var(--font-latin), sans-serif;
+  text-align: end;
+}
+.form .control:focus-visible {
+  border-radius: 12px;
+}
+.form .control[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+.send {
+  justify-self: start;
+  min-width: 190px;
+  gap: 10px;
+}
+
+.sent {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  min-height: 420px;
+  outline: 0;
+}
+.sent h2 {
+  font: 500 36px/1.4 var(--head);
+}
+.sent p {
+  margin-block: 6px 26px;
+  color: var(--mid);
+}
+
+@media (max-width: 999px) {
+  .contact {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+  }
+  .contact > header {
+    padding-block-end: 26px;
+    padding-inline-end: var(--in);
+  }
+  .place {
+    grid-column: 1;
+    grid-row: auto;
+    min-height: 0;
+    margin-block-start: 0;
+    padding: 26px 18px;
+  }
+  .ways {
+    margin-inline: var(--in);
+    padding-block: 20px 44px;
+  }
+}
+@media (max-width: 599px) {
+  .form {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+  }
+  .send {
+    justify-self: stretch;
+  }
+}

@@ -5,31 +5,40 @@ import { describe, expect, it } from "vitest";
 
 /**
  * DESIGN.md "Focus" (#271): form controls show a solid 2 px outline in
- * `--ring` with a 2 px offset, never a translucent ring.
+ * `--ring`, never a translucent ring. Round a small box it stands 2 px off; on
+ * a field it lies on the field's own border, so the two read as one frame.
  */
-const SOLID_OUTLINE = [
-  "focus-visible:outline-ring",
-  "focus-visible:outline-2",
-  "focus-visible:outline-offset-2",
-  "focus-visible:outline-solid",
-];
+const OUTLINE = ["outline-ring", "outline-2", "outline-solid"];
 
-const CONTROLS = [
+const BOXES = ["checkbox.tsx", "radio-group.tsx"];
+const FIELDS = [
   "input.tsx",
   "textarea.tsx",
-  "checkbox.tsx",
-  "radio-group.tsx",
+  "select.tsx",
+  "input-group.tsx",
+  "input-otp.tsx",
+  "chips-input.tsx",
 ];
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
 describe("form control focus", () => {
-  it.each(CONTROLS)("%s uses the solid focus outline", (file) => {
+  it.each([
+    ...BOXES.map((file) => [file, ":outline-offset-2"] as const),
+    ...FIELDS.map((file) => [file, ":-outline-offset-1"] as const),
+  ])("%s uses the solid focus outline, %s", (file, offset) => {
+    const source = readFileSync(path.join(dir, file), "utf8");
+    for (const token of OUTLINE) expect(source).toContain(`:${token}`);
+    expect(source).toContain(offset);
+    expect(source).not.toContain("focus-visible:ring-ring/50");
+    // `ring-0` takes one away.
+    expect(source).not.toMatch(/focus-visible:ring-([1-9]|\[)/);
+  });
+
+  it.each(FIELDS)("%s never draws a second frame off its border", (file) => {
     const source = readFileSync(path.join(dir, file), "utf8");
 
-    for (const token of SOLID_OUTLINE) expect(source).toContain(token);
-    expect(source).not.toContain("focus-visible:ring-ring/50");
-    expect(source).not.toMatch(/focus-visible:ring-(\d|\[)/);
+    expect(source).not.toMatch(/:outline-offset-2/);
   });
 });
 

@@ -11,7 +11,6 @@ import {
   SettingsCardContent,
   SettingsCardHeader,
   SettingsCardTitle,
-  SettingsCardDescription,
 } from "~/modules/common/layout/dashboard/settings-card";
 
 import { SubscriptionsListItem } from "./subscriptions-list-item";
@@ -19,11 +18,14 @@ import { SubscriptionsListItem } from "./subscriptions-list-item";
 export const SubscriptionsList = ({
   referenceId,
   referenceType,
+  canManage = true,
 }: {
   referenceId: string;
   referenceType: BillingReference;
+  /** They may change or cancel the plan (billing `update` and `delete`). */
+  canManage?: boolean;
 }) => {
-  const { t } = useTranslation(["common", "billing"]);
+  const { t } = useTranslation("billing");
 
   const summary = useQuery(billing.queries.summary.get(referenceId));
 
@@ -37,23 +39,25 @@ export const SubscriptionsList = ({
   return (
     <SettingsCard>
       <SettingsCardHeader>
-        <SettingsCardTitle>{t("subscriptions")}</SettingsCardTitle>
-
-        <SettingsCardDescription>
-          {t("settings.subscriptions.description")}
-        </SettingsCardDescription>
+        <SettingsCardTitle>{t("settings.yourPlan.title")}</SettingsCardTitle>
       </SettingsCardHeader>
 
-      <SettingsCardContent className="bg-card divide-y rounded-lg border">
+      <SettingsCardContent className="divide-y">
         {subscriptions.map((subscription) => (
           <SubscriptionsListItem
             key={subscription.id}
             subscription={subscription}
             referenceId={referenceId}
             referenceType={referenceType}
+            canManage={canManage}
           />
         ))}
       </SettingsCardContent>
+      {!canManage && (
+        <p className="text-muted-foreground text-sm">
+          {t("settings.access.change")}
+        </p>
+      )}
     </SettingsCard>
   );
 };

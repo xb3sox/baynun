@@ -39,7 +39,7 @@ export function RateLimited({
 
   return (
     <EmptyState
-      icon={<Icons.TriangleAlert />}
+      icon={<Icons.ClockFading />}
       title={t("error.rateLimited.title")}
       description={
         isReady

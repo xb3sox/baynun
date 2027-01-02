@@ -15,6 +15,8 @@ const CONTACT = {
   phone: "+966501234567",
   email: "huda@example.com",
 };
+/** The same number, grouped the way every screen shows one. */
+const SHOWN_PHONE = "+966 50 123 4567";
 
 // Every new workspace starts with these Arabic saved replies (#64).
 const tAr = translator("ar");
@@ -53,13 +55,14 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
 
     // Contact panel (inline-end column at desktop width).
     const panel = page.getByRole("complementary", { name: "Contact details" });
-    await expect(panel.getByText(CONTACT.phone)).toBeVisible();
+    await expect(panel.getByText(SHOWN_PHONE)).toBeVisible();
     await expect(panel.getByText(CONTACT.email)).toBeVisible();
     await expect(
       panel.getByRole("button", { name: "Copy Phone" }),
     ).toBeVisible();
 
-    // Export: a JSON file downloads.
+    // Export, one of the column's other actions: a JSON file downloads.
+    await panel.getByRole("button", { name: "Other actions" }).click();
     await panel.getByRole("button", { name: "Export conversation" }).click();
     const exportDialog = page.getByRole("dialog", {
       name: "Export conversation",
@@ -100,6 +103,7 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await page.getByRole("button", { name: "Edit labels" }).click();
     await page.getByRole("button", { name: "Manage labels" }).last().click();
     const manage = page.getByRole("dialog", { name: "Manage labels" });
+    await manage.getByRole("button", { name: "Add label" }).click();
     await manage.getByLabel("Label name").fill("VIP");
     await manage.getByRole("button", { name: "Add label" }).click();
     await expect(manage.getByRole("alert")).toHaveText(
@@ -108,17 +112,27 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await manage.getByLabel("Label name").fill("Billing");
     await manage.getByRole("button", { name: "Add label" }).click();
     await expect(manage.getByText("Billing")).toBeVisible();
+    // Saved: the form gives way to the list, so Escape closes the window.
+    await expect(manage.getByLabel("Label name")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(manage).toBeHidden();
 
     // The list filter narrows to a label (nothing carries "Billing" yet).
-    await page.getByRole("combobox", { name: "Filter by label" }).click();
-    await page.getByRole("option", { name: "Billing" }).click();
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await page.getByRole("radio", { name: "Billing" }).click();
+    await page.getByRole("button", { name: "Show results" }).click();
     await expect(
-      page.getByText("No conversations in this view have this label."),
+      page.getByText("No conversations match these filters."),
     ).toBeVisible();
-    await page.getByRole("combobox", { name: "Filter by label" }).click();
-    await page.getByRole("option", { name: "All labels" }).click();
+    // The chip says what is on, and takes it off.
+    await page
+      .getByRole("button", { name: "Remove filter: Label: Billing" })
+      .click();
+    await expect(
+      page
+        .getByRole("list", { name: "Conversations" })
+        .getByRole("link", { name: CONTACT.name }),
+    ).toBeVisible();
 
     // Canned reply: "/" opens the picker, typing narrows it, Enter inserts.
     // Not by role: while the picker is open the box is a combobox.
@@ -170,10 +184,22 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await replyMode.click();
     await expect(reply).toHaveValue(draftText);
     expect(sends).toHaveLength(0);
-    await page.getByRole("button", { name: "Canned replies" }).click();
+    await page.getByRole("button", { name: "Saved replies" }).click();
     await expect(page.getByRole("option")).toHaveCount(
       2 + SEEDED_REPLIES.length,
     );
+    // The messages move up for them: the last one stays in sight.
+    await expect
+      .poll(() =>
+        page.getByRole("log").evaluate((log) => ({
+          atEnd: log.scrollHeight - log.scrollTop - log.clientHeight < 2,
+          covered:
+            log.getBoundingClientRect().bottom >
+            (document.querySelector('[role="listbox"]')?.getBoundingClientRect()
+              .top ?? 0),
+        })),
+      )
+      .toEqual({ atEnd: true, covered: false });
     for (const title of ["Opening hours", "Refund policy", ...SEEDED_REPLIES]) {
       await expect(
         page.getByRole("option", { name: new RegExp(`^${title}`) }),
@@ -183,15 +209,17 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await expect(page.getByRole("option")).toHaveCount(0);
     await expect(reply).toHaveValue(draftText);
     // ...and saving a canned reply with an unsent draft must not send it.
-    await page.getByRole("button", { name: "Canned replies" }).click();
+    await page.getByRole("button", { name: "Saved replies" }).click();
     await page.getByRole("button", { name: "Manage replies" }).click();
     const manageCanned = page.getByRole("dialog", {
-      name: "Manage canned replies",
+      name: "Manage saved replies",
     });
+    await manageCanned.getByRole("button", { name: "Add reply" }).click();
     await manageCanned.getByLabel("Title").fill("Greeting");
     await manageCanned.getByLabel("Reply text").fill("Hello there");
     await manageCanned.getByRole("button", { name: "Add reply" }).click();
     await expect(manageCanned.getByText("Hello there")).toBeVisible();
+    await expect(manageCanned.getByLabel("Title")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(manageCanned).toBeHidden();
     await expect(reply).toHaveValue(draftText);
@@ -235,7 +263,7 @@ test("inbox thread: contact panel, labels, canned reply, shortcuts and a phone-w
     await open.click();
     await page.getByRole("menuitem", { name: "Contact details" }).click();
     const sheet = page.getByRole("dialog", { name: "Contact details" });
-    await expect(sheet.getByText(CONTACT.phone)).toBeVisible();
+    await expect(sheet.getByText(SHOWN_PHONE)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(open).toBeFocused();
@@ -311,11 +339,12 @@ test("export of a conversation over the limit shows the translated 413", async (
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(localized(routes.inbox.conversation(conversationId)));
     const panel = page.getByRole("complementary", { name: "Contact details" });
+    await panel.getByRole("button", { name: "Other actions" }).click();
     await panel.getByRole("button", { name: "Export conversation" }).click();
     const dialog = page.getByRole("dialog", { name: "Export conversation" });
     await dialog.getByRole("button", { name: "Download" }).click();
     await expect(dialog.getByRole("alert")).toContainText(
-      "too large to export",
+      "Too large to export",
     );
     // Cancel clears the message for the next time.
     await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -346,5 +375,30 @@ test("five consecutive inbox loads never show the error page", async ({
       ).toHaveCount(0);
       await expect(page.getByText("Too many requests")).toHaveCount(0);
     }
+  });
+});
+
+// #1254: jsdom does not show where a closing dialog really puts the focus.
+test("giving back an open question warns, and Reply first goes to the reply box", async ({
+  page,
+}) => {
+  await withWorkspace(page, "hand-back", async ({ id, agentId, routes }) => {
+    const conversationId = await seedContactConversation({
+      workspaceId: id,
+      agentId,
+      ...CONTACT,
+    });
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto(localized(routes.inbox.conversation(conversationId)));
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Give back to agent" }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "Give back without replying?",
+    });
+    await dialog.getByRole("button", { name: "Reply first" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole("textbox", { name: "Reply to customer" }),
+    ).toBeFocused();
   });
 });

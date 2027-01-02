@@ -1,5 +1,5 @@
-import { SegmentLoading } from "~/modules/common/states/segment-loading";
+import { AppointmentsSkeleton } from "~/modules/appointments/components/appointments-skeleton";
 
 export default function Loading() {
-  return <SegmentLoading shape="appointments" />;
+  return <AppointmentsSkeleton />;
 }

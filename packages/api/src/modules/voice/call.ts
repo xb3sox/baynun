@@ -118,6 +118,13 @@ export async function handleInboundCall(input: {
     controls: VoiceSessionControls,
   ): Promise<string | null> => {
     if (reply) await controls.say(reply);
+    // The closed message was the whole answer: what they say next is the
+    // message staff call back about.
+    if (state.isAfterHours) {
+      handoff.phase = "voicemail";
+      voicemailAfterTurn = heard;
+      return null;
+    }
     await controls.say(prompts.connecting);
     const targets = await (input.transferTargets ?? defaultTransferTargets)(
       state,

@@ -41,6 +41,7 @@ import { resolveTimeZone } from "@workspace/shared/utils";
 import { getMonthlyMessageQuota } from "../billing/entitlements";
 import { isKnowledgeRefusal } from "../chat/degraded";
 import { getSlaReport } from "../inbox/sla";
+import { getChatsKeptFrom } from "../privacy/retention";
 import { zonedDay } from "./performance";
 
 /**
@@ -509,15 +510,41 @@ export async function listAnalyzedConversations(
     .limit(EXPORT_CONVERSATIONS_LIMIT);
 }
 
+/**
+ * Whether the workspace still keeps the chats that started at `from`. A count
+ * of what is left of an older window is not a comparison (#1177).
+ */
+export async function areChatsKeptSince(
+  workspaceId: string,
+  from: Date,
+  now: Date,
+) {
+  const keptFrom = await getChatsKeptFrom(workspaceId, now);
+  return keptFrom === null || from >= keptFrom;
+}
+
+/** The numbers of the equal window before, or null when not all are kept. */
+async function getPreviousNumbers(
+  workspaceId: string,
+  { previousFrom, from }: ReturnType<typeof periodWindow>,
+  now: Date,
+  agentId?: string,
+) {
+  return (await areChatsKeptSince(workspaceId, previousFrom, now))
+    ? getPeriodNumbers(workspaceId, previousFrom, from, agentId)
+    : null;
+}
+
 async function getActivity(
   workspaceId: string,
   window: ReturnType<typeof periodWindow>,
+  now: Date,
   agentId?: string,
 ) {
-  const { from, until, keys, previousFrom } = window;
+  const { from, until, keys } = window;
   const [current, previous, csat, insights, sla] = await Promise.all([
     getPeriodNumbers(workspaceId, from, until, agentId),
-    getPeriodNumbers(workspaceId, previousFrom, from, agentId),
+    getPreviousNumbers(workspaceId, window, now, agentId),
     getCsat(workspaceId, from, until, agentId),
     getInsights(workspaceId, from, until, agentId),
     getSlaReport(workspaceId, from, until, agentId),
@@ -550,8 +577,9 @@ async function getActivity(
   return {
     series,
     totals: current.totals,
-    // The equal window right before this one, for deltas.
-    previousTotals: previous.totals,
+    // The equal window right before this one, for deltas; null when its chats
+    // are no longer kept.
+    previousTotals: previous?.totals ?? null,
     channels,
     csat,
     insights,
@@ -607,7 +635,8 @@ async function getAttention(workspaceId: string, now: Date) {
           ne(conversation.channel, "playground"),
         ),
       )
-      .orderBy(desc(conversation.lastMessageAt), desc(conversation.id))
+      // Longest wait first: the row that must not fall off the short list.
+      .orderBy(asc(conversation.lastMessageAt), asc(conversation.id))
       .limit(ATTENTION_LIMIT),
     db
       .select({
@@ -859,9 +888,9 @@ export async function getWorkspaceOverview(
   const window = periodWindow(days, now);
   const [setup, activity, attention, quota, agents] = await Promise.all([
     getSetup(workspaceId),
-    getActivity(workspaceId, window, agentId),
+    getActivity(workspaceId, window, now, agentId),
     getAttention(workspaceId, now),
-    getMonthlyMessageQuota(workspaceId),
+    getMonthlyMessageQuota(workspaceId, now),
     listWorkspaceAgents(workspaceId),
   ]);
   return {

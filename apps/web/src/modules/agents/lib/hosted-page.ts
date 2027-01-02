@@ -1,6 +1,11 @@
 import * as z from "zod";
 
-import { isHexColor, textOn } from "../../../../widget/src/color";
+import {
+  brandFill,
+  contrastRatio,
+  isHexColor,
+  textOn,
+} from "../../../../widget/src/color";
 import { publicPreChatFormSchema } from "./pre-chat";
 
 import type { CSSProperties } from "react";
@@ -32,6 +37,14 @@ export const hostedConversationSchema = z.object({
       .nullish(),
     suggestedPrompts: z.array(z.string()).optional(),
     preChatForm: publicPreChatFormSchema,
+    // Opening hours; an unreadable value only hides the closed line.
+    businessHoursStatus: z
+      .object({
+        isOpen: z.boolean(),
+        outOfHoursMessage: z.string().optional(),
+      })
+      .optional()
+      .catch(undefined),
   }),
 });
 
@@ -64,29 +77,50 @@ export const hostedChatLocaleRedirect = ({
 };
 
 type BrandTheme = Record<
-  "--primary" | "--primary-foreground" | "--primary-hover-mix" | "--ring",
+  | "--primary"
+  | "--primary-foreground"
+  | "--primary-hover-mix"
+  | "--ring"
+  | "--brand-edge"
+  | "--brand-edge-dark",
   string
 > &
   CSSProperties;
 
+/** The page behind the chat (`--card`), light and dark. */
+const SURFACE = { light: "#ffffff", dark: "#19191e" } as const;
+
+/** A white brand on white, or an ink one in dark, has no edge of its own. */
+const edgeOn = (fill: string, surface: string) =>
+  contrastRatio(fill, surface) < 1.5 ? "var(--input)" : "transparent";
+
 /**
- * The widget's theme setting (branding primary colour) as the page's
- * primary tokens, with the widget's readable foreground. Anything that is
- * not a `#rrggbb` colour keeps the app theme.
+ * The widget's theme setting (branding primary colour) as the page's primary
+ * tokens: the fill of the visitor's messages and the main button, with a
+ * readable text on it. It is never a text or an outline, so the focus ring
+ * takes the text colour. Anything that is not a `#rrggbb` colour keeps the
+ * app theme.
  */
 export const readBrandTheme = (
   primaryColor: string | undefined,
 ): BrandTheme | undefined => {
   if (!isHexColor(primaryColor)) return undefined;
-  const foreground = textOn(primaryColor);
+  const fill = brandFill(primaryColor);
+  const foreground = textOn(fill);
   return {
-    "--primary": primaryColor,
+    "--primary": fill,
     "--primary-foreground": foreground,
     // Away from the label: ink under white text, paper under dark text.
     "--primary-hover-mix": foreground === "#ffffff" ? "#141416" : "#f7f5f0",
-    "--ring": primaryColor,
+    "--ring": "var(--foreground)",
+    "--brand-edge": edgeOn(fill, SURFACE.light),
+    "--brand-edge-dark": edgeOn(fill, SURFACE.dark),
   };
 };
+
+/** Put on every brand fill: its edge, when the colour needs one. */
+export const BRAND_EDGE =
+  "border border-[color:var(--brand-edge,transparent)] dark:border-[color:var(--brand-edge-dark,transparent)]";
 
 const ARABIC_SCRIPT = /[؀-ۿݐ-ݿࢠ-ࣿ]/;
 

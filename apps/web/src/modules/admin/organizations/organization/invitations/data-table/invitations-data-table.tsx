@@ -1,34 +1,27 @@
 "use client";
 
+import { useTranslation } from "@workspace/i18n";
 import { pickBy } from "@workspace/shared/utils";
-import { DataTable } from "@workspace/ui-web/data-table/data-table";
-import { DataTableSkeleton } from "@workspace/ui-web/data-table/data-table-skeleton";
-import { DataTableToolbar } from "@workspace/ui-web/data-table/data-table-toolbar";
 
 import { admin } from "~/modules/admin/lib/api";
+import { RelatedTable } from "~/modules/admin/users/table/related-table";
 import { useDataTable } from "~/modules/common/hooks/use-data-table";
 
 import { useColumns } from "./columns";
 
-interface InvitationsDataTableProps {
-  readonly organizationId: string;
-}
-
 export const InvitationsDataTable = ({
   organizationId,
-}: InvitationsDataTableProps) => {
+}: {
+  readonly organizationId: string;
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
   const columns = useColumns();
 
   const { table, query } = useDataTable({
     persistance: "local",
     columns,
     initialState: {
-      sorting: [
-        {
-          id: "expiresAt",
-          desc: true,
-        },
-      ],
+      sorting: [{ id: "expiresAt", desc: true }],
     },
     enableRowSelection: false,
     query: ({ page, perPage, sorting, filters }) =>
@@ -41,21 +34,14 @@ export const InvitationsDataTable = ({
       }),
   });
 
-  if (query.isLoading) {
-    return (
-      <DataTableSkeleton
-        columnCount={5}
-        filterCount={4}
-        cellWidths={["20rem", "5rem", "5rem", "10rem", "2.5rem"]}
-        shrinkZero
-      />
-    );
-  }
-
   return (
-    <div className="flex w-full flex-col gap-2">
-      <DataTableToolbar table={table} />
-      <DataTable table={table} />
-    </div>
+    <RelatedTable
+      title={t("common:invitations")}
+      isTitleHidden
+      table={table}
+      query={query}
+      emptyText={t("admin:users.user.invitations.empty")}
+      columns={5}
+    />
   );
 };

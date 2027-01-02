@@ -660,6 +660,15 @@ async function startNextDueCampaign(
       isNotNull(contact.phone),
       contactFilterSql(campaign.workspaceId, segment.filter),
     );
+    // Contacts first, in id order, as a merge locks them (#1123). The insert
+    // then reads the segment again: a merge this waited for may have moved a
+    // phone to a contact that was not in it.
+    await tx
+      .select({ id: contact.id })
+      .from(contact)
+      .where(members)
+      .orderBy(asc(contact.id))
+      .for("key share");
     const inserted = await tx.execute<{ status: string }>(sql`
       insert into ${r} (id, workspace_id, campaign_id, contact_id, status, skip_reason)
       select replace(gen_random_uuid()::text, '-', ''), ${campaign.workspaceId}, ${campaign.id}, ${contact.id},
@@ -780,13 +789,11 @@ async function dispatchCampaignBatch(
     );
     const recipients =
       allowance.count > 0
-        ? await tx
-            .select({ id: r.id, contactId: r.contactId })
-            .from(r)
-            .where(and(eq(r.campaignId, campaign.id), eq(r.status, "pending")))
-            .orderBy(asc(r.id))
-            .limit(Math.min(allowance.count, limits.batch))
-            .for("update", { skipLocked: true })
+        ? await lockRecipients(
+            tx,
+            campaign,
+            Math.min(allowance.count, limits.batch),
+          )
         : [];
     for (const recipient of recipients) {
       const outcome = await queueRecipient(
@@ -827,6 +834,59 @@ async function dispatchCampaignBatch(
       .where(eq(whatsappCampaign.id, campaign.id));
     return result;
   });
+}
+
+/**
+ * Locks the next pending recipients, their contacts first: a merge and an
+ * erase lock the contact, then its place in the campaign (#1123). A contact
+ * they hold is not waited for: it stays pending for a later pass, under the
+ * contact it was merged into.
+ */
+async function lockRecipients(
+  tx: AuditTx,
+  campaign: CampaignRow,
+  limit: number,
+) {
+  const pending = and(eq(r.campaignId, campaign.id), eq(r.status, "pending"));
+  const next = await tx
+    .select({ id: r.id, contactId: r.contactId })
+    .from(r)
+    .where(pending)
+    .orderBy(asc(r.id))
+    .limit(limit);
+  const locked = await tx
+    .select({ id: contact.id })
+    .from(contact)
+    .where(
+      and(
+        eq(contact.workspaceId, campaign.workspaceId),
+        inArray(
+          contact.id,
+          next.map((row) => row.contactId),
+        ),
+      ),
+    )
+    .orderBy(asc(contact.id))
+    .for("key share", { skipLocked: true });
+  // Read again: a merge may have ended between the two.
+  return tx
+    .select({ id: r.id, contactId: r.contactId })
+    .from(r)
+    .where(
+      and(
+        pending,
+        inArray(
+          r.id,
+          next.map((row) => row.id),
+        ),
+        inArray(
+          r.contactId,
+          locked.map((row) => row.id),
+        ),
+      ),
+    )
+    .orderBy(asc(r.id))
+    .for("update");
 }
 
 /**
@@ -900,6 +960,7 @@ async function queueRecipient(
               templateId: template.id,
               name: template.name,
               languageCode: template.languageCode,
+              category: template.category,
               parameters: campaign.parameters,
             },
             campaignId: campaign.id,

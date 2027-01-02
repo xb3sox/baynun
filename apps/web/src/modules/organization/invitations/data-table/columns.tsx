@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import dayjs from "dayjs";
 
 import {
   getAllRolesAtOrBelow,
@@ -8,145 +7,196 @@ import {
 } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { cn } from "@workspace/ui";
-import { Avatar, AvatarFallback } from "@workspace/ui-web/avatar";
-import { Badge } from "@workspace/ui-web/badge";
 import { Button } from "@workspace/ui-web/button";
 import { DataTableColumnHeader } from "@workspace/ui-web/data-table/data-table-column-header";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@workspace/ui-web/dropdown-menu";
+import { DropdownMenuItem } from "@workspace/ui-web/dropdown-menu";
 import { Icons } from "@workspace/ui-web/icons";
 import { Spinner } from "@workspace/ui-web/spinner";
+import { StatusDot } from "@workspace/ui-web/status-dot";
 import { toast } from "@workspace/ui-web/toast";
 
+import {
+  formatDate,
+  formatDateTime,
+  isolate,
+} from "~/modules/common/records/format";
+import { RowMenu } from "~/modules/common/records/row-menu";
+import { LtrValue } from "~/modules/common/records/values";
 import { organization } from "~/modules/organization/lib/api";
 
-import { useActiveOrganization } from "../../hooks/use-active-organization";
-import { checkPermission } from "../../hooks/use-permission";
+import { focusList } from "../../lib/focus-list";
+import { invitationState } from "../../lib/invitation-state";
 
+import type { InvitationState } from "../../lib/invitation-state";
+import type { MemberAccess } from "../../lib/use-member-access";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { Invitation } from "@workspace/auth";
 import type { DataTableFeatures } from "@workspace/ui-web/data-table/data-table-features";
+import type { StatusDotTone } from "@workspace/ui-web/status-dot";
 
-export const Actions = ({ invitation }: { invitation: Invitation }) => {
+/**
+ * Send it again unless it was accepted; cancel it while it is open. Sending it
+ * again is all an expired one needs, so there it stands beside the menu.
+ */
+export const Actions = ({
+  invitation,
+  access,
+}: {
+  invitation: Invitation;
+  /** Read once for the whole list: a read per row syncs the workspace again. */
+  access: MemberAccess;
+}) => {
   const { t } = useTranslation(["common", "organization"]);
   const queryClient = useQueryClient();
-  // One member read per row: each useActiveOrganization call schedules its
-  // own setActive sync, so do not call it once per permission.
-  const member = useActiveOrganization();
-  const invite = checkPermission(member, { invitation: ["create"] });
-  const cancel = checkPermission(member, { invitation: ["cancel"] });
+  const isExpired = invitationState(invitation) === "expired";
+  const refresh = () =>
+    queryClient.invalidateQueries(
+      organization.queries.invitations.getAll({
+        id: invitation.organizationId,
+      }),
+    );
 
   const resendInvitation = useMutation({
     ...organization.mutations.invitations.resend,
     onSuccess: async () => {
-      await queryClient.invalidateQueries(
-        organization.queries.invitations.getAll({
-          id: invitation.organizationId,
-        }),
-      );
-      toast.add({ title: t("invitations.resend.success"), type: "success" });
+      await refresh();
+      toast.add({
+        title: t("organization:invitations.resend.success"),
+        type: "success",
+      });
+      // The button is gone with the old state.
+      if (isExpired) focusList();
     },
   });
 
   const cancelInvitation = useMutation({
     ...organization.mutations.invitations.cancel,
     onSuccess: async () => {
-      await queryClient.invalidateQueries(
-        organization.queries.invitations.getAll({
-          id: invitation.organizationId,
-        }),
-      );
-      toast.add({ title: t("invitations.cancel.success"), type: "success" });
+      await refresh();
+      toast.add({
+        title: t("organization:invitations.cancel.success"),
+        type: "success",
+      });
+      focusList();
     },
   });
 
-  const hasInvitePermission =
-    invite.allowed &&
-    !!invite.role &&
-    getAllRolesAtOrBelow(invite.role).includes(invitation.role);
+  const isWithinReach =
+    !!access.role &&
+    getAllRolesAtOrBelow(access.role).includes(invitation.role);
+  const canResend =
+    isWithinReach &&
+    invitation.status !== InvitationStatus.ACCEPTED &&
+    access.can({ invitation: ["create"] });
+  const canCancel =
+    isWithinReach &&
+    invitation.status === InvitationStatus.PENDING &&
+    access.can({ invitation: ["cancel"] });
 
-  const hasCancelPermission =
-    cancel.allowed &&
-    !!cancel.role &&
-    getAllRolesAtOrBelow(cancel.role).includes(invitation.role);
+  if (!canResend && !canCancel) return null;
+  const isBusy = resendInvitation.isPending || cancelInvitation.isPending;
+  const hasButton = isExpired && canResend;
+  const resend = () => resendInvitation.mutate(invitation);
+  const button = hasButton ? (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="max-md:col-span-2 max-md:col-start-2 max-md:row-start-2"
+      aria-label={`${t("resend")} ${isolate(invitation.email)}`}
+      disabled={isBusy}
+      onClick={resend}
+    >
+      {resendInvitation.isPending ? <Spinner /> : null}
+      {t("resend")}
+    </Button>
+  ) : null;
+  if (hasButton && !canCancel) return button;
 
-  const groups = [
-    hasInvitePermission
-      ? [
-          (() => {
-            const isPending =
-              resendInvitation.isPending &&
-              resendInvitation.variables.email === invitation.email &&
-              resendInvitation.variables.organizationId ===
-                invitation.organizationId;
-            return (
-              <DropdownMenuItem
-                onClick={() => resendInvitation.mutate(invitation)}
-                disabled={isPending}
-                key={`resend-${invitation.id}`}
-              >
-                {t("resend")}
-                {isPending && <Spinner className="ms-auto text-current" />}
-              </DropdownMenuItem>
-            );
-          })(),
-        ]
-      : null,
-    hasCancelPermission
-      ? [
-          (() => {
-            const isPending =
-              cancelInvitation.isPending &&
-              cancelInvitation.variables.invitationId === invitation.id;
-
-            return (
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() =>
-                  cancelInvitation.mutate({
-                    invitationId: invitation.id,
-                  })
-                }
-                disabled={isPending}
-                key={`cancel-${invitation.id}`}
-              >
-                {t("cancel")}
-                {isPending && <Spinner className="ms-auto text-current" />}
-              </DropdownMenuItem>
-            );
-          })(),
-        ]
-      : null,
-  ].filter((group) => group?.filter(Boolean).length);
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button variant="ghost" size="icon" disabled={groups.length <= 0}>
-            <span className="sr-only">{t("actions")}</span>
-            <Icons.Ellipsis className="size-4" />
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end" className="w-40">
-        {groups.flatMap((group, idx, array) =>
-          idx < array.length - 1
-            ? [group, <DropdownMenuSeparator key={`sep-${idx}`} />]
-            : [group],
+  const menu = (
+    <div className="relative justify-self-end max-md:col-start-3 max-md:row-start-1">
+      {isBusy && !(hasButton && resendInvitation.isPending) ? (
+        <Spinner className="text-muted-foreground pointer-events-none absolute inset-0 m-auto" />
+      ) : null}
+      <span
+        className={cn(
+          isBusy &&
+            !(hasButton && resendInvitation.isPending) &&
+            "[&_svg]:invisible",
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      >
+        <RowMenu name={invitation.email}>
+          {canResend && !hasButton ? (
+            <DropdownMenuItem onClick={resend} disabled={isBusy}>
+              <Icons.MailPlus aria-hidden />
+              {t("resend")}
+            </DropdownMenuItem>
+          ) : null}
+          {canCancel ? (
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() =>
+                cancelInvitation.mutate({ invitationId: invitation.id })
+              }
+              disabled={isBusy}
+            >
+              <Icons.X aria-hidden />
+              {t("organization:invitations.cancel.cta")}
+            </DropdownMenuItem>
+          ) : null}
+        </RowMenu>
+      </span>
+    </div>
+  );
+  if (!button) return menu;
+  return (
+    <div className="flex items-center gap-1 max-md:contents">
+      {button}
+      {menu}
+    </div>
   );
 };
 
-export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
-  const { t, i18n } = useTranslation("common");
+const TONES = {
+  pending: "info",
+  expired: "neutral",
+  accepted: "success",
+  canceled: "neutral",
+  rejected: "neutral",
+} satisfies Record<InvitationState, StatusDotTone>;
+
+/** The word and the dot of where an invitation stands. One that is over is grey. */
+export function InvitationStatusBadge({
+  invitation,
+}: {
+  invitation: Invitation;
+}) {
+  const { t } = useTranslation("organization");
+  const state = invitationState(invitation);
+  return (
+    <StatusDot
+      tone={TONES[state]}
+      className={
+        TONES[state] === "neutral" ? "text-muted-foreground" : "text-foreground"
+      }
+    >
+      {state === "expired"
+        ? t("invitations.expiredTag")
+        : t(`invitations.status.${state}`)}
+    </StatusDot>
+  );
+}
+
+/** With the time while it still counts, the day once it is over. */
+export function expiryOf(invitation: Invitation, locale: string): string {
+  return invitationState(invitation) === InvitationStatus.PENDING
+    ? formatDateTime(invitation.expiresAt, locale)
+    : formatDate(invitation.expiresAt, locale);
+}
+
+export const useColumns = (
+  access: MemberAccess,
+): ColumnDef<DataTableFeatures, Invitation>[] => {
+  const { t, i18n } = useTranslation(["common", "organization"]);
 
   return [
     {
@@ -155,21 +205,19 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("email")} />
       ),
-      cell: ({ row }) => {
-        return (
-          <div className="flex items-center gap-3">
-            <Avatar>
-              <AvatarFallback>
-                <Icons.UserRound className="w-5" />
-              </AvatarFallback>
-            </Avatar>
-            <span className="truncate font-medium">{row.original.email}</span>
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <div className="wrap-anywhere">
+          <p className="font-medium">
+            <LtrValue>{row.original.email}</LtrValue>
+          </p>
+          <p className="text-muted-foreground text-[0.8125rem] lg:hidden">
+            {t(row.original.role)}
+          </p>
+        </div>
+      ),
       enableHiding: false,
       meta: {
-        placeholder: `${t("search")}...`,
+        placeholder: t("organization:invitations.search"),
         variant: "text",
       },
       enableColumnFilter: true,
@@ -180,9 +228,7 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("role")} />
       ),
-      cell: ({ row }) => {
-        return <Badge variant="outline">{t(row.original.role)}</Badge>;
-      },
+      cell: ({ row }) => t(row.original.role),
       meta: {
         label: t("role"),
         variant: "multiSelect",
@@ -199,14 +245,12 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t("status")} />
       ),
-      cell: ({ row }) => {
-        return <Badge variant="secondary">{t(row.original.status)}</Badge>;
-      },
+      cell: ({ row }) => <InvitationStatusBadge invitation={row.original} />,
       meta: {
         label: t("status"),
         variant: "multiSelect",
         options: Object.values(InvitationStatus).map((status) => ({
-          label: t(status),
+          label: t(`organization:invitations.status.${status}`),
           value: status,
         })),
       },
@@ -217,30 +261,19 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
       accessorKey: "expiresAt",
       header: ({ column }) => (
         <div className="ms-auto w-fit">
-          <DataTableColumnHeader column={column} title={t("expiresAt")} />
+          <DataTableColumnHeader
+            column={column}
+            title={t("organization:invitations.expires")}
+          />
         </div>
       ),
-      cell: ({ row }) => {
-        return (
-          <div
-            className={cn("ms-auto text-end", {
-              "text-destructive": dayjs(row.original.expiresAt).isBefore(
-                dayjs(),
-              ),
-            })}
-          >
-            {new Date(row.original.expiresAt).toLocaleString(i18n.language, {
-              hour: "2-digit",
-              minute: "2-digit",
-              year: "numeric",
-              month: "numeric",
-              day: "2-digit",
-            })}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <div className="text-muted-foreground text-end tabular-nums max-lg:w-28 max-lg:text-balance max-lg:whitespace-normal">
+          {expiryOf(row.original, i18n.language)}
+        </div>
+      ),
       meta: {
-        label: t("expiresAt"),
+        label: t("organization:invitations.expires"),
         variant: "dateRange",
       },
       enableColumnFilter: true,
@@ -250,8 +283,8 @@ export const useColumns = (): ColumnDef<DataTableFeatures, Invitation>[] => {
       // Named for screen readers (axe empty-table-header, #292).
       header: () => <span className="sr-only">{t("actions")}</span>,
       cell: ({ row }) => (
-        <div className="ms-auto w-fit">
-          <Actions invitation={row.original} />
+        <div className="-me-2 flex min-w-8 justify-end">
+          <Actions invitation={row.original} access={access} />
         </div>
       ),
       enableHiding: false,

@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 
-import { Skeleton } from "@workspace/ui-web/skeleton";
-
 import { getMetadata } from "~/lib/metadata";
-import { AgentNav } from "~/modules/agents/components/agent-nav";
+import { DeploySkeleton } from "~/modules/agents/components/deploy-skeleton";
 import { DeployView } from "~/modules/agents/components/deploy-view";
 
+import env from "../../../../../../../../env.config";
+
 export const generateMetadata = getMetadata({
-  title: "common:agents",
+  title: "dashboard:agents.deploy.nav",
   description: "dashboard:organization.home.description",
 });
 
@@ -19,13 +19,11 @@ export default async function AgentDeployPage({
   const { agentId } = await params;
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      <Suspense fallback={<Skeleton className="h-16 w-full" />}>
-        <AgentNav agentId={agentId} />
-      </Suspense>
-      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-        <DeployView agentId={agentId} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<DeploySkeleton />}>
+      <DeployView
+        agentId={agentId}
+        isMailboxOn={env.EMAIL_MAILBOX_OAUTH_ENABLED === true}
+      />
+    </Suspense>
   );
 }

@@ -27,11 +27,16 @@ vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: {} }),
 }));
 
-const render = (status: SubscriptionStatus, store = "stripe") =>
+const render = (
+  status: SubscriptionStatus,
+  store = "stripe",
+  canManage?: boolean,
+) =>
   renderToStaticMarkup(
     <SubscriptionsListItem
       referenceId="org-1"
       referenceType={BillingReference.ORGANIZATION}
+      canManage={canManage}
       subscription={{
         id: "sub-1",
         customerId: "customer-1",
@@ -65,5 +70,19 @@ describe("SubscriptionsListItem", () => {
     expect(render(SubscriptionStatus.PAST_DUE, "moyasar")).not.toContain(
       "cancel:",
     );
+  });
+
+  it("shows the plan and its state, but no way to change it, to who cannot", () => {
+    for (const status of [
+      SubscriptionStatus.ACTIVE,
+      SubscriptionStatus.PAST_DUE,
+    ]) {
+      const html = render(status, "stripe", false);
+      expect(html).toContain("subscription.status.");
+      expect(html).not.toContain("manage");
+      expect(html).not.toContain("cancel:");
+      expect(html).not.toContain("survey");
+    }
+    expect(render(SubscriptionStatus.ACTIVE)).toContain("survey");
   });
 });

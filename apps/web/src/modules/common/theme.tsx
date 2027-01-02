@@ -16,17 +16,33 @@ import type { ThemeConfig, ThemeMode } from "@workspace/ui";
 
 const loadPanel = () => import("./theme-panel");
 
-const Trigger = (props: React.ComponentProps<typeof Button>) => {
+interface ThemeControlsProps {
+  /** Draws the trigger as a plain link with its own words. */
+  readonly link?: { readonly label: string; readonly className?: string };
+}
+
+const Trigger = ({
+  link,
+  ...props
+}: React.ComponentProps<"button"> & ThemeControlsProps) => {
   const { t } = useTranslation("common");
+  if (link) {
+    return (
+      <button type="button" {...props} className={link.className}>
+        {link.label}
+        <span className="sr-only">: {t("theme.customization.label")}</span>
+      </button>
+    );
+  }
   return (
-    <Button variant="outline" className="min-h-11" {...props}>
+    <Button variant="ghost" className="-ms-3.5 min-h-11" {...props}>
       <Icons.PaintBucket aria-hidden className="text-primary size-4" />
       {t("theme.customization.label")}
     </Button>
   );
 };
 
-const ThemeControls = () => {
+const ThemeControls = ({ link }: ThemeControlsProps) => {
   const { config, setConfig } = useThemeConfig();
   const { setTheme, theme } = useTheme();
   // The panel (popover/drawer, sliders) loads on first open; until then the
@@ -64,6 +80,7 @@ const ThemeControls = () => {
     // Same popup semantics as the panel's trigger, before the panel loads.
     return (
       <Trigger
+        link={link}
         aria-haspopup="dialog"
         aria-expanded={false}
         onClick={() => void openPanel()}
@@ -71,7 +88,13 @@ const ThemeControls = () => {
     );
   }
 
-  return <Panel open={open} onOpenChange={setOpen} render={<Trigger />} />;
+  return (
+    <Panel
+      open={open}
+      onOpenChange={setOpen}
+      render={<Trigger link={link} />}
+    />
+  );
 };
 
 export { ThemeControls };

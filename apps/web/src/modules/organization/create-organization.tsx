@@ -1,17 +1,13 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 import { createOrganizationSchema } from "@workspace/auth";
 import { useTranslation } from "@workspace/i18n";
 import { CURRENT_AGREEMENT } from "@workspace/shared/constants";
 import { Button } from "@workspace/ui-web/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@workspace/ui-web/field";
+import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Input } from "@workspace/ui-web/input";
 import {
   Modal,
@@ -30,9 +26,13 @@ import { pathsConfig } from "~/config/paths";
 import { authClient } from "~/lib/auth/client";
 import { AgreementCheckbox } from "~/modules/agreement/agreement-checkbox";
 import { useLocaleRouter } from "~/modules/common/hooks/use-locale-router";
+import {
+  createWorkspaceOnce,
+  newWorkspaceProgress,
+} from "~/modules/setup/create-workspace";
+import { SetupProblem } from "~/modules/setup/setup-problem";
+import { workspaceRequests } from "~/modules/setup/use-create-everything";
 import { user } from "~/modules/user/lib/api";
-
-import { organization } from "./lib/api";
 
 import type { CreateOrganizationPayload } from "@workspace/auth";
 
@@ -66,6 +66,8 @@ export const CreateOrganizationModal = ({
   const queryClient = useQueryClient();
   const acceptAgreement = useMutation({
     ...user.mutations.acceptAgreement,
+    // The form says it, above the button.
+    onError: () => undefined,
     // Or the new workspace asks again from the cached answer.
     onSuccess: (data) =>
       queryClient.setQueryData(
@@ -74,44 +76,49 @@ export const CreateOrganizationModal = ({
       ),
   });
 
-  const getSlug = useMutation(organization.mutations.getSlug);
-  const create = useMutation({
-    ...organization.mutations.create,
-    onSuccess: (_, variables) => {
-      router.replace(pathsConfig.dashboard.organization(variables.slug).index);
-    },
-  });
+  // What earlier tries did, so trying again never makes a second workspace.
+  const progress = useRef(newWorkspaceProgress());
+  const isRunning = useRef(false);
+  const [problem, setProblem] = useState<unknown>(null);
+  const [isCreated, setIsCreated] = useState(false);
+  const isBusy = form.formState.isSubmitting || isCreated;
 
-  const createOrganization = async (data: CreateOrganizationPayload) => {
-    if (CURRENT_AGREEMENT && asksAgreement) {
-      await acceptAgreement.mutateAsync(CURRENT_AGREEMENT.version);
+  const createWorkspace = async ({ name }: CreateOrganizationPayload) => {
+    if (isRunning.current) return;
+    isRunning.current = true;
+    setProblem(null);
+    try {
+      if (CURRENT_AGREEMENT && asksAgreement) {
+        await acceptAgreement.mutateAsync(CURRENT_AGREEMENT.version);
+      }
+      const { slug } = await createWorkspaceOnce(
+        workspaceRequests,
+        progress.current,
+        name,
+      );
+      // Still busy on purpose: the new workspace takes over.
+      setIsCreated(true);
+      router.replace(pathsConfig.dashboard.organization(slug).index);
+    } catch (error) {
+      setProblem(error);
+      isRunning.current = false;
     }
-    const { slug } = await getSlug.mutateAsync({
-      query: data,
-    });
-
-    await create.mutateAsync({
-      ...data,
-      slug,
-    });
   };
 
   return (
     <Modal open={open} drawer={{ onOpenChange }} dialog={{ onOpenChange }}>
       {render && <ModalTrigger render={render} />}
       <ModalContent>
-        <ModalHeader>
+        <ModalHeader className="max-md:items-start max-md:text-start">
           <ModalTitle>{t("create.title")}</ModalTitle>
-          <ModalDescription className="whitespace-pre-line">
-            {t("create.description")}
-          </ModalDescription>
+          <ModalDescription>{t("create.description")}</ModalDescription>
         </ModalHeader>
 
         <ModalBody>
           <form
             id="create-organization-form"
             className="flex flex-col gap-4"
-            onSubmit={form.handleSubmit(createOrganization)}
+            onSubmit={(event) => void form.handleSubmit(createWorkspace)(event)}
           >
             <Controller
               name="name"
@@ -119,16 +126,15 @@ export const CreateOrganizationModal = ({
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
                   <FieldLabel htmlFor="create-organization-name">
-                    {t("common:name")}
+                    {t("create.name")}
                   </FieldLabel>
                   <Input
                     {...field}
                     id="create-organization-name"
                     aria-invalid={fieldState.invalid}
-                    disabled={form.formState.isSubmitting}
+                    disabled={isBusy}
                     required
                   />
-                  <FieldDescription>{t("create.info")}</FieldDescription>
                   {fieldState.invalid && (
                     <FieldError errors={[fieldState.error]} />
                   )}
@@ -138,6 +144,7 @@ export const CreateOrganizationModal = ({
             {asksAgreement && (
               <AgreementCheckbox id="create-organization-agreement" />
             )}
+            <SetupProblem error={problem} />
           </form>
         </ModalBody>
 
@@ -153,13 +160,10 @@ export const CreateOrganizationModal = ({
           <Button
             type="submit"
             form="create-organization-form"
-            disabled={
-              form.formState.isSubmitting ||
-              isSessionPending ||
-              agreement.isLoading
-            }
+            disabled={isBusy || isSessionPending || agreement.isLoading}
           >
-            {form.formState.isSubmitting ? <Spinner /> : t("create.cta")}
+            {isBusy && <Spinner aria-hidden />}
+            {t("create.cta")}
           </Button>
         </ModalFooter>
       </ModalContent>

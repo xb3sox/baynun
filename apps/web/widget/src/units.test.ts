@@ -72,41 +72,56 @@ describe("theme and contrast", () => {
     expect(toTheme(undefined, 7)).toBe("light");
   });
 
+  const css = readFileSync(new URL("styles.css", import.meta.url), "utf8");
+  /** The colour tokens of one block of styles.css: `--fg` → `#17171c`. */
+  const tokens = (block: string): Record<string, string> => {
+    const start = css.indexOf(`${block} {`);
+    if (start === -1) throw new Error(`styles.css has no "${block}" block`);
+    const rule = css.slice(start, css.indexOf("}", start));
+    return Object.fromEntries(
+      [...rule.matchAll(/--(\w+):\s*(#[0-9a-f]{6});/g)].map((m) => [
+        m[1] ?? "",
+        m[2] ?? "",
+      ]),
+    );
+  };
+  const themes = {
+    light: tokens(".w"),
+    dark: tokens('.w[data-t="dark"]'),
+  };
+
   it("meets AA for every default text pair in both themes", () => {
-    const pairs = {
-      light: [
-        ["#141416", "#f7f5f0"],
-        ["#141416", "#ecebf6"],
-        ["#f7f5f0", "#2b2788"],
-        ["#5d5952", "#f7f5f0"],
-        ["#5d5952", "#ecebf6"],
-        ["#2b2788", "#ecebf6"],
-        ["#8a5a19", "#f7f5f0"],
-        ["#ba1a1a", "#f7f5f0"],
-      ],
-      dark: [
-        ["#f7f5f0", "#141416"],
-        ["#f7f5f0", "#26255a"],
-        ["#0d006a", "#a3a2ff"],
-        ["#ada9a2", "#1c1c20"],
-        ["#ada9a2", "#26255a"],
-        ["#cfceff", "#26255a"],
-        ["#e2b56e", "#1c1c20"],
-        ["#ffb4ab", "#1c1c20"],
-      ],
-    };
-    for (const list of Object.values(pairs)) {
-      for (const [fg, bg] of list) {
-        expect(contrastRatio(fg ?? "", bg ?? "")).toBeGreaterThanOrEqual(4.5);
-      }
-    }
+    // Text on the surface and on bubbles (`--ai` is also hover and the tag).
+    const pairs: [string, string, number][] = [
+      ["fg", "bg", 4.5],
+      ["fg", "ai", 4.5],
+      ["mfg", "bg", 4.5],
+      ["mfg", "ai", 4.5],
+      ["op", "p", 4.5],
+      ["warn", "bg", 4.5],
+      ["err", "bg", 4.5],
+      // The number on the unread mark.
+      ["bg", "err", 4.5],
+      // Field borders and the focus ring are parts, not text: 3 to 1.
+      ["in", "bg", 3],
+      ["ring", "bg", 3],
+    ];
+    const read = Object.entries(themes).flatMap(([name, theme]) =>
+      pairs.map(([fg, bg, least]) => ({
+        pair: `${name}: ${fg} on ${bg}`,
+        isEnough: contrastRatio(theme[fg] ?? "", theme[bg] ?? "") >= least,
+      })),
+    );
+    expect(read).toHaveLength(20);
+    expect(read.filter((item) => !item.isEnough)).toEqual([]);
   });
 
-  it("keeps the CSS tokens in sync with the tested values", () => {
-    const css = readFileSync(new URL("styles.css", import.meta.url), "utf8");
-    for (const hex of ["#2b2788", "#f7f5f0", "#a3a2ff", "#0d006a", "#ecebf6"]) {
-      expect(css).toContain(hex);
-    }
+  it("keeps the default chat colour, the same dark theme twice", () => {
+    expect(themes.light).toMatchObject({ p: "#2b2788", op: "#ffffff" });
+    expect(themes.dark).toMatchObject({ p: "#a3a2ff", op: "#0d006a" });
+    expect(Object.keys(themes.light)).toHaveLength(12);
+    expect(Object.keys(themes.dark)).toEqual(Object.keys(themes.light));
+    expect(tokens('.w[data-t="auto"]')).toEqual(themes.dark);
   });
 
   it("picks a readable text colour for a custom brand", () => {
@@ -117,16 +132,29 @@ describe("theme and contrast", () => {
 });
 
 describe("styles", () => {
+  const css = readFileSync(
+    new URL("styles.css", import.meta.url),
+    "utf8",
+  ).replaceAll(/\/\*[\s\S]*?\*\//g, "");
+
   it("uses logical properties only and px, never rem", () => {
-    const css = readFileSync(
-      new URL("styles.css", import.meta.url),
-      "utf8",
-    ).replaceAll(/\/\*[\s\S]*?\*\//g, "");
     expect(css).not.toMatch(
       /(?:^|[\s;{])(?:left|right|margin-(?:left|right)|padding-(?:left|right)|border-(?:left|right)[\w-]*)\s*:/,
     );
     expect(css).not.toMatch(/text-align:\s*(?:left|right)|float:/);
     expect(css).not.toMatch(/\d+(?:\.\d+)?rem\b/);
+  });
+
+  it("draws no text under 13px, and fields at 16px (iOS would zoom in)", () => {
+    const sizes = [...css.matchAll(/font-size:\s*(\d+)px/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(sizes.length).toBeGreaterThan(5);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(13);
+    for (const field of [".field", ".input"]) {
+      const rule = css.slice(css.indexOf(`\n${field} {`));
+      expect(rule.slice(0, rule.indexOf("}"))).toContain("font-size: 16px");
+    }
   });
 });
 

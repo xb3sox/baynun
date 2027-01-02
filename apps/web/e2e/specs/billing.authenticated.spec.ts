@@ -50,13 +50,32 @@ test("workspace billing settings show the plan picker, no template plans", async
       ),
     ).toBeVisible();
     if (trial?.isActive) await expect(card).toContainText("Your trial ends on");
-    for (const limit of [
-      `Up to ${limits.maxAgents} agents`,
-      `Up to ${limits.maxMonthlyMessages} AI credits per month`,
-      `Up to ${limits.maxSourcesPerAgent} knowledge sources per agent`,
-      `Up to ${Math.round(limits.maxStorageBytes / 1024 / 1024)} MB of storage`,
+    else await expect(card).toContainText("You are on the free plan");
+    await expect(
+      card.getByText(
+        `Up to ${limits.maxSourcesPerAgent} knowledge sources per agent`,
+      ),
+    ).toBeVisible();
+    // The other limits: the trial card names them, and Usage always does.
+    const storage = Math.round(limits.maxStorageBytes / 1024 / 1024);
+    if (trial?.isActive) {
+      for (const limit of [
+        `Up to ${limits.maxAgents} agents`,
+        `Up to ${limits.maxMonthlyMessages} AI credits per month`,
+        `Up to ${storage} MB of storage`,
+      ]) {
+        await expect(card.getByText(limit)).toBeVisible();
+      }
+    }
+    const credits = limits.maxMonthlyMessages.toLocaleString("en");
+    for (const [meter, limit] of [
+      ["messages", `0 of ${credits}`],
+      ["agents", `0 of ${limits.maxAgents}`],
+      ["storage", `0 MB of ${storage.toLocaleString("en")} MB`],
     ]) {
-      await expect(card.getByText(limit)).toBeVisible();
+      await expect(page.getByTestId(`billing-usage-${meter}`)).toContainText(
+        limit ?? "",
+      );
     }
 
     // Stripe is the selected provider (#839): Stripe sends the invoices and

@@ -57,7 +57,12 @@ import {
   assertAgentInWorkspace,
   executeGroundedChatTurn,
 } from "../../chat/service";
-import { recordVisitorMessage } from "../../escalation/handoff";
+import {
+  AGENT_NOT_LIVE_REASON,
+  handOffUnanswered,
+  recordVisitorMessage,
+} from "../../escalation/handoff";
+import { handOffMediaOnly } from "../../escalation/notice";
 import { recordMissionReply } from "../../missions/service";
 import {
   decryptWorkspaceSecret,
@@ -834,6 +839,8 @@ export async function receiveMetaWebhook(input: {
   }
 
   const receipt: MetaWebhookReceipt = { turns: [], failed: 0 };
+  // Run last: their handoff would silence the AI for text in the same batch.
+  const mediaTurns: MetaWebhookReceipt["turns"] = [];
   const channels = new Map<string, MetaChannelRow | null>();
   const dropped = new Map<string, number>();
   for (const event of parseMetaWebhook(payload)) {
@@ -863,7 +870,7 @@ export async function receiveMetaWebhook(input: {
     try {
       const stored = await storeMetaEvent(channel, event);
       if (stored) {
-        receipt.turns.push((waitUntil) =>
+        (event.aiText ? receipt.turns : mediaTurns).push((waitUntil) =>
           runMetaTurn(channel, stored, waitUntil),
         );
       }
@@ -883,6 +890,7 @@ export async function receiveMetaWebhook(input: {
       "Meta webhook rate limited: the Page's DMs were dropped",
     );
   }
+  receipt.turns.push(...mediaTurns);
   return receipt;
 }
 
@@ -1084,7 +1092,6 @@ export async function runMetaTurn(
 ): Promise<void> {
   const { event } = stored;
   try {
-    if (!event.aiText) return;
     // A redelivery that arrives after the window closed is not answered.
     if (!isServiceWindowOpen(event.sentAt ?? new Date())) return;
     const [foundAgent] = await db
@@ -1098,7 +1105,26 @@ export async function runMetaTurn(
         ),
       )
       .limit(1);
-    if (!foundAgent) return;
+    if (!foundAgent) {
+      await handOffUnanswered({
+        workspaceId: channel.workspaceId,
+        conversationId: stored.conversationId,
+        channel: event.platform,
+        recorded: stored.recorded,
+        reason: AGENT_NOT_LIVE_REASON,
+      });
+      return;
+    }
+    if (!event.aiText) {
+      await handOffMediaOnly({
+        workspaceId: channel.workspaceId,
+        conversationId: stored.conversationId,
+        channel: event.platform,
+        recorded: stored.recorded,
+        agentLanguage: foundAgent.branding?.language,
+      });
+      return;
+    }
 
     const res = await executeGroundedChatTurn({
       foundAgent,

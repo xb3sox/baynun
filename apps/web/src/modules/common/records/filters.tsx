@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslation } from "@workspace/i18n";
-import { Button } from "@workspace/ui-web/button";
 import { DateRangePicker } from "@workspace/ui-web/date-range-picker";
 import { Label } from "@workspace/ui-web/label";
 import {
@@ -13,52 +12,6 @@ import {
 } from "@workspace/ui-web/select";
 
 const ALL = "all";
-
-/** "All" plus one chip per status; the pressed chip is the active filter. */
-export function StatusChips<T extends string>({
-  statuses,
-  value,
-  onChange,
-  label,
-  labelOf,
-}: {
-  statuses: readonly T[];
-  value: T | undefined;
-  onChange: (value: T | undefined) => void;
-  label: string;
-  labelOf: (status: T) => string;
-}) {
-  const { t } = useTranslation("dashboard");
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      // Fades the inline end so a clipped chip reads as "scroll for more";
-      // the end padding lets the last chip clear the fade once scrolled.
-      className="-mx-1 flex gap-2 overflow-x-auto ps-1 pe-8 pb-1 ltr:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]"
-    >
-      <Button
-        size="sm"
-        variant={value === undefined ? "default" : "outline"}
-        aria-pressed={value === undefined}
-        onClick={() => onChange(undefined)}
-      >
-        {t("records.all")}
-      </Button>
-      {statuses.map((status) => (
-        <Button
-          key={status}
-          size="sm"
-          variant={value === status ? "default" : "outline"}
-          aria-pressed={value === status}
-          onClick={() => onChange(status)}
-        >
-          {labelOf(status)}
-        </Button>
-      ))}
-    </div>
-  );
-}
 
 export function AgentSelect({
   agents,

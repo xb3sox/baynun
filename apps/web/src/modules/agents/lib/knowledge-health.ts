@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import { api } from "~/lib/api/client";
 import { unwrap } from "~/modules/common/records/errors";
@@ -33,6 +33,10 @@ export const knowledgeHealthQuery = (
     queryKey: ["sources", orgId, agentId, "health", ready] as const,
     // Only ready sources are checked: with none, there is nothing to show.
     enabled: !!orgId && !!agentId && ready !== "",
+    // The list works without it, so a check that fails twice is let go.
+    retry: 1,
+    // A source that just became ready must not blank the others' answers.
+    placeholderData: keepPreviousData,
     queryFn: () =>
       unwrap(
         api.organizations[":id"].agents[":agentId"].sources.health.$get({
@@ -47,4 +51,25 @@ export interface HealthListedSource {
   name: string;
   status: string;
   updatedAt: string;
+}
+
+/**
+ * Each checked source's flags that still apply: a source that is no longer
+ * listed is left out, and so is a flag that names one.
+ */
+export function currentFlags(
+  health: KnowledgeHealth,
+  sources: readonly HealthListedSource[],
+): ReadonlyMap<string, readonly SourceHealthFlag[]> {
+  const listed = new Set(sources.map((source) => source.id));
+  return new Map(
+    health.sources
+      .filter((result) => listed.has(result.sourceId))
+      .map((result) => [
+        result.sourceId,
+        result.flags.filter(
+          (flag) => !flag.relatedSource || listed.has(flag.relatedSource.id),
+        ),
+      ]),
+  );
 }

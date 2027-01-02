@@ -9,12 +9,37 @@ export type ConversationSummary = InferResponseType<
   200
 >["conversations"][number];
 
+/** What a teammate can set on a conversation for the whole team. */
+export interface ConversationFlags {
+  pinned?: boolean;
+  priority?: ConversationSummary["priority"];
+}
+
+/** What narrows a view of the list. Each one is a filter the API has. */
+export interface ConversationListFilters {
+  labelId?: string;
+  teamId?: string;
+  /** A workspace-defined status (issue #518). */
+  customStatusId?: string;
+  channel?: ConversationSummary["channel"];
+  agentId?: string;
+  /** A teammate's user id, `me` or `unassigned`. */
+  assignee?: string;
+  unread?: boolean;
+}
+
 export type InboxMessage = InferResponseType<
   ConversationRoute["messages"]["$get"],
   200
 >["messages"][number];
 
+/** A file the customer sent, with a short-lived link. */
+export type MessageAttachment = InboxMessage["attachments"][number];
+
 export type InboxTeams = InferResponseType<Inbox["teams"]["$get"], 200>;
+
+/** A teammate a conversation can be assigned to. */
+export type InboxStaff = InboxTeams["staff"][number];
 
 /** This member's auto-translate state (issue #516). */
 export type InboxTranslationSettings = InferResponseType<

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,10 @@ import type { SavedFlow } from "./flows";
 import type { AppRouter } from "@workspace/api";
 import type { Root } from "react-dom/client";
 
-const state = vi.hoisted(() => ({ canEdit: true }));
+const state = vi.hoisted(() => ({
+  hasFlows: true,
+  canEdit: true,
+}));
 
 // The real typed client (the app's one checks env on import) over the stubbed fetch.
 vi.mock("~/lib/api/client", async () => {
@@ -18,6 +22,12 @@ vi.mock("~/lib/api/client", async () => {
   return { api: hc<AppRouter>("http://localhost").api };
 });
 
+vi.mock("~/modules/common/hooks/use-locale-router", () => ({
+  useLocaleRouter: () => ({ push: vi.fn<() => void>() }),
+}));
+vi.mock("../components/agent-page-skeleton", () => ({
+  AgentPageSkeleton: () => null,
+}));
 vi.mock("@workspace/i18n", () => ({
   useTranslation: () => ({
     // Template texts read as their last key part (short like real labels).
@@ -64,17 +74,24 @@ const SAVED: SavedFlow = {
 
 const fetchMock = vi.fn<typeof fetch>();
 
+const CONTROLS = "button, [role=menuitem]";
+
 const findButton = (label: string) =>
-  [...document.querySelectorAll("button")].find(
+  [...document.querySelectorAll<HTMLElement>(CONTROLS)].find(
     (item) =>
-      item.textContent?.trim() === label ||
-      item.getAttribute("aria-label") === label,
+      item.getAttribute("aria-label") === label ||
+      item.textContent?.trim() === label,
   );
 
 const button = (label: string) => {
   const found = findButton(label);
   if (!found) throw new Error(`No button ${label}`);
   return found;
+};
+
+const click = async (label: string) => {
+  await act(async () => button(label).click());
+  await settle();
 };
 
 const urlOf = (input: RequestInfo | URL): string => {
@@ -102,6 +119,7 @@ describe("flows tab (issue #494)", () => {
   beforeEach(() => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     state.canEdit = true;
+    state.hasFlows = true;
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (input, init) => {
       const url = urlOf(input);
@@ -131,9 +149,17 @@ describe("flows tab (issue #494)", () => {
         });
       }
       if (url.endsWith("/tools")) return Response.json({ tools: [] });
-      return Response.json({ latestVersion: { flows: [SAVED] } });
+      return Response.json({
+        latestVersion: { flows: state.hasFlows ? [SAVED] : [] },
+      });
     });
     vi.stubGlobal("fetch", fetchMock);
+    // A desktop: the canvas layout, and dialogs rather than drawers.
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -148,13 +174,29 @@ describe("flows tab (issue #494)", () => {
   const render = async () => {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={new QueryClient()}>
-          <AgentFlowsView agentId="agent-1" />
-        </QueryClientProvider>,
+        <NuqsTestingAdapter hasMemory>
+          <QueryClientProvider client={new QueryClient()}>
+            <AgentFlowsView agentId="agent-1" />
+          </QueryClientProvider>
+        </NuqsTestingAdapter>,
       ),
     );
     await settle();
     await settle();
+  };
+
+  const HEADER = "ui.moreActions";
+  const rowMenu = async () => {
+    const menus = [...document.querySelectorAll<HTMLElement>("button")].filter(
+      (item) => item.getAttribute("aria-label") === HEADER,
+    );
+    // The page's own menu comes first, then one for each flow.
+    await act(async () => menus[1]?.click());
+    await settle();
+  };
+  const newBlankFlow = async () => {
+    await click("agents.flows.newMenu");
+    await click("agents.flows.new");
   };
 
   it("lists flows with their trigger and says the draft is not live", async () => {
@@ -162,18 +204,30 @@ describe("flows tab (issue #494)", () => {
     expect(host.textContent).toContain("Quote");
     expect(host.textContent).toContain("agents.flows.triggerSummary.button");
     expect(host.textContent).toContain("agents.flows.draftBanner");
-    expect(host.textContent).toContain("agents.flows.versions.live");
+    await click(HEADER);
+    await click("agents.flows.versions.title");
+    expect(document.body.textContent).toContain("agents.flows.versions.live");
+  });
+
+  it("says a deleted flow still answers until it is published", async () => {
+    state.hasFlows = false;
+    await render();
+    expect(host.textContent).toContain("agents.flows.deletionWaiting");
+    expect(host.textContent).not.toContain("agents.flows.draftBanner");
   });
 
   it("saves a template as a new flow next to the saved ones", async () => {
     await render();
-    const templates = [...document.querySelectorAll("button")].filter((b) =>
-      b.getAttribute("aria-label")?.startsWith("agents.flows.useTemplate"),
+    await click("agents.flows.newMenu");
+    const templates = [
+      ...document.querySelectorAll<HTMLElement>("[role=menuitem]"),
+    ].filter((item) =>
+      item.getAttribute("aria-label")?.startsWith("agents.flows.useTemplate"),
     );
     expect(templates).toHaveLength(3);
     await act(async () => templates[1]?.click()); // FAQ menu
-    await act(async () => button("agents.flows.editor.save").click());
     await settle();
+    await click("agents.flows.editor.save");
 
     const [patch] = sent("PATCH");
     expect(patch?.url).toBe(
@@ -192,42 +246,59 @@ describe("flows tab (issue #494)", () => {
 
   it("undoes an added step without saving the draft", async () => {
     await render();
-    await act(async () => button("agents.flows.new").click());
+    await newBlankFlow();
     const undo = button("agents.flows.editor.undo");
-    expect(undo.disabled).toBe(true);
-    const add = document.querySelector(
-      'button[aria-label^="agents.flows.editor.add"]',
+    expect(undo.hasAttribute("disabled")).toBe(true);
+    await click("agents.flows.editor.paletteLabel");
+    const add = document.querySelector<HTMLElement>(
+      '[role=menuitem][aria-label="agents.flows.editor.add"]',
     );
-    if (!(add instanceof HTMLButtonElement))
-      throw new Error("Expected a flow step control");
+    if (!add) throw new Error("Expected a flow step control");
     await act(async () => add.click());
-    expect(undo.disabled).toBe(false);
+    expect(undo.hasAttribute("disabled")).toBe(false);
     await act(async () => undo.click());
-    expect(undo.disabled).toBe(true);
+    expect(undo.hasAttribute("disabled")).toBe(true);
     expect(sent("PATCH")).toEqual([]);
   });
+
   it("does not save a flow whose start leads nowhere", async () => {
     await render();
-    await act(async () => button("agents.flows.new").click());
-    await act(async () => button("agents.flows.editor.save").click());
-    await settle();
+    await newBlankFlow();
+    await click("agents.flows.editor.save");
     expect(sent("PATCH")).toEqual([]);
     expect(document.body.textContent).toContain(
       "agents.flows.problems.startUnconnected",
     );
+    // The field that is wrong says so itself.
+    expect(
+      document.querySelector('[data-invalid="true"]')?.textContent,
+    ).toContain("agents.flows.problems.startUnconnected");
+  });
+
+  it("asks before unsaved steps are left behind", async () => {
+    await render();
+    await newBlankFlow();
+    await click("agents.flows.editor.paletteLabel");
+    await act(async () =>
+      document
+        .querySelector<HTMLElement>('[aria-label="agents.flows.editor.add"]')
+        ?.click(),
+    );
+    await click("agents.flows.editor.back");
+    expect(document.body.textContent).toContain("common:ui.leaveTitle");
+    expect(findButton("agents.flows.editor.save")).toBeDefined();
+    await click("common:ui.leave");
+    expect(host.textContent).toContain("Quote");
+    expect(findButton("agents.flows.editor.save")).toBeUndefined();
+    expect(sent("PATCH")).toEqual([]);
   });
 
   it("restores a version's flows into a new draft", async () => {
     await render();
-    const restore = [...document.querySelectorAll("button")].find(
-      (b) =>
-        b.getAttribute("aria-label") === "agents.flows.versions.restoreLabel",
-    );
-    await act(async () => restore?.click());
-    await act(async () =>
-      button("agents.flows.versions.restoreConfirm").click(),
-    );
-    await settle();
+    await click(HEADER);
+    await click("agents.flows.versions.title");
+    await click("agents.flows.versions.restoreLabel");
+    await click("agents.flows.versions.restoreConfirm");
     expect(sent("POST")).toEqual([
       {
         url: "http://localhost/api/organizations/org-1/agents/agent-1/versions/v2/restore",
@@ -238,8 +309,13 @@ describe("flows tab (issue #494)", () => {
 
   it("deletes a flow by saving the list without it", async () => {
     await render();
-    await act(async () => button("agents.flows.delete").click());
-    await act(async () => button("agents.flows.deleteConfirm").click());
+    await rowMenu();
+    await click("common:delete");
+    expect(sent("PATCH")).toEqual([]);
+    const confirm = [...document.querySelectorAll("button")].find(
+      (item) => item.textContent?.trim() === "common:delete",
+    );
+    await act(async () => confirm?.click());
     await settle();
     expect(sent("PATCH").map((call) => call.body)).toEqual([{ flows: [] }]);
   });
@@ -247,9 +323,14 @@ describe("flows tab (issue #494)", () => {
   it("shows flows read-only to members who cannot edit agents", async () => {
     state.canEdit = false;
     await render();
-    expect(findButton("agents.flows.new")).toBeUndefined();
-    expect(findButton("agents.flows.delete")).toBeUndefined();
-    await act(async () => button("agents.flows.edit").click());
+    expect(findButton("agents.flows.newMenu")).toBeUndefined();
+    expect(document.querySelector('[role="switch"]')).toBeNull();
+    expect(
+      [...document.querySelectorAll("button")].filter(
+        (item) => item.getAttribute("aria-label") === HEADER,
+      ),
+    ).toHaveLength(1);
+    await click("agents.flows.edit");
     expect(findButton("agents.flows.editor.save")).toBeUndefined();
     expect(document.body.textContent).toContain("agents.flows.readOnly");
   });

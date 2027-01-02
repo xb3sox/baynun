@@ -4,17 +4,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { useTranslation } from "@workspace/i18n";
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui-web/alert";
-import { Button } from "@workspace/ui-web/button";
+import { Disclosure } from "@workspace/ui-web/disclosure";
 import { Field, FieldError, FieldLabel } from "@workspace/ui-web/field";
 import { Icons } from "@workspace/ui-web/icons";
 import { Input } from "@workspace/ui-web/input";
-import { Spinner } from "@workspace/ui-web/spinner";
-import { toast } from "@workspace/ui-web/toast";
 
-import { useApiErrorText } from "../hooks/use-api-error-text";
-import { useReasonText } from "../hooks/use-reason-text";
-import { ApiError } from "../lib/api-error";
 import { addInlineSource, sourcesKey } from "../lib/knowledge-api";
 import {
   PACK_VALUE_MAX_CHARS,
@@ -24,6 +18,7 @@ import {
   fillSeasonPack,
   hasSeasonPack,
 } from "../lib/season-pack";
+import { FORM, FormFailure, FormSubmit, useAddedToast } from "./knowledge-form";
 import { addTextSourceKey } from "./knowledge-text-tab";
 
 import type { AgentLanguage } from "../lib/create-flow";
@@ -39,6 +34,8 @@ export function SeasonPackTab({
   language,
   uiLanguage,
   sources,
+  onAdded,
+  onTest,
 }: {
   orgId: string;
   agentId: string;
@@ -48,11 +45,13 @@ export function SeasonPackTab({
   uiLanguage: AgentLanguage;
   /** The agent's sources: the pack is not offered again once added. */
   sources: readonly { name: string; type: string }[] | undefined;
+  onAdded?: () => void;
+  /** Offers "Test it" once the pack is added. */
+  onTest?: () => void;
 }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
-  const errorText = useApiErrorText();
-  const reasonText = useReasonText();
+  const addedToast = useAddedToast(onTest);
   const pack = RAMADAN_EID_PACK;
   const [values, setValues] = useState<PackValues>(() => emptyPackValues(pack));
   const [missing, setMissing] = useState<string[]>([]);
@@ -71,9 +70,13 @@ export function SeasonPackTab({
         contentType: "application/x-qa+json",
         content: source.content,
       }),
+    // Said in place, so the shared error message stays out.
+    onError: () => undefined,
     onSuccess: async () => {
       setAddedHere(true);
-      toast.add({ title: t("agents.create.pack.added"), type: "success" });
+      addedToast(t("agents.create.pack.added"));
+      // First, so the sheet is on its way out before the list has the pack.
+      onAdded?.();
       await queryClient.invalidateQueries({
         queryKey: sourcesKey(orgId, agentId),
       });
@@ -102,7 +105,7 @@ export function SeasonPackTab({
     <form
       ref={formRef}
       noValidate
-      className="flex flex-col gap-4"
+      className={FORM}
       onSubmit={(event) => {
         event.preventDefault();
         if (!add.isPending && !added) submit();
@@ -120,57 +123,63 @@ export function SeasonPackTab({
           const id = `season-pack-${placeholder.key}`;
           const isMissing = missing.includes(placeholder.key);
           return (
-            <Field key={placeholder.key} data-invalid={isMissing}>
-              <FieldLabel htmlFor={id}>
+            // Side by side, two boxes line up also when one label needs two lines.
+            <Field
+              key={placeholder.key}
+              data-invalid={isMissing}
+              className="sm:row-span-2 sm:grid sm:grid-rows-subgrid"
+            >
+              <FieldLabel htmlFor={id} className="sm:self-end">
                 {placeholder.label[uiLanguage]}
               </FieldLabel>
-              <Input
-                id={id}
-                name={placeholder.key}
-                dir="auto"
-                lang={language}
-                autoComplete="off"
-                maxLength={PACK_VALUE_MAX_CHARS}
-                disabled={added}
-                placeholder={placeholder.example[language]}
-                value={values[placeholder.key] ?? ""}
-                aria-invalid={isMissing}
-                aria-describedby={isMissing ? `${id}-error` : undefined}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setValues((current) => ({
-                    ...current,
-                    [placeholder.key]: value,
-                  }));
-                  if (isMissing) {
-                    setMissing((current) =>
-                      current.filter((key) => key !== placeholder.key),
-                    );
+              <div className="flex flex-col gap-2">
+                <Input
+                  id={id}
+                  name={placeholder.key}
+                  dir={
+                    values[placeholder.key]
+                      ? "auto"
+                      : language === "ar"
+                        ? "rtl"
+                        : "ltr"
                   }
-                }}
-              />
-              {isMissing && (
-                <FieldError id={`${id}-error`}>
-                  {t("agents.create.pack.fieldRequired")}
-                </FieldError>
-              )}
+                  lang={language}
+                  autoComplete="off"
+                  maxLength={PACK_VALUE_MAX_CHARS}
+                  disabled={added}
+                  placeholder={placeholder.example[language]}
+                  value={values[placeholder.key] ?? ""}
+                  aria-invalid={isMissing}
+                  aria-describedby={isMissing ? `${id}-error` : undefined}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setValues((current) => ({
+                      ...current,
+                      [placeholder.key]: value,
+                    }));
+                    if (isMissing) {
+                      setMissing((current) =>
+                        current.filter((key) => key !== placeholder.key),
+                      );
+                    }
+                  }}
+                />
+                {isMissing && (
+                  <FieldError id={`${id}-error`}>
+                    {t("agents.create.pack.fieldRequired")}
+                  </FieldError>
+                )}
+              </div>
             </Field>
           );
         })}
       </div>
 
-      <div className="bg-muted/50 flex flex-col gap-2 rounded-lg p-3">
-        <p
-          id="season-pack-preview"
-          className="text-muted-foreground text-xs font-medium"
-        >
-          {t("agents.create.pack.previewLabel", { name: pack.name[language] })}
-        </p>
+      <Disclosure label={t("agents.create.pack.preview")} className="border-y">
         <ul
-          aria-labelledby="season-pack-preview"
           lang={language}
           dir={language === "ar" ? "rtl" : "ltr"}
-          className="flex flex-col gap-2 text-xs"
+          className="flex flex-col gap-3 text-sm"
         >
           {pack.pairs[language].map((pair) => (
             <li key={pair.question} className="flex flex-col gap-0.5">
@@ -185,7 +194,7 @@ export function SeasonPackTab({
             </li>
           ))}
         </ul>
-      </div>
+      </Disclosure>
 
       {missing.length > 0 && (
         <p className="text-destructive text-sm">
@@ -200,19 +209,7 @@ export function SeasonPackTab({
       )}
 
       {add.isError && (
-        <Alert variant="destructive">
-          <Icons.TriangleAlert />
-          <AlertTitle className="line-clamp-none">
-            {t("agents.create.pack.failed")}
-          </AlertTitle>
-          <AlertDescription>
-            <p dir="auto">
-              {add.error instanceof ApiError && add.error.status === 422
-                ? reasonText(add.error.message)
-                : errorText(add.error)}
-            </p>
-          </AlertDescription>
-        </Alert>
+        <FormFailure title={t("agents.create.pack.failed")} error={add.error} />
       )}
 
       <div role="status" aria-live="polite">
@@ -225,16 +222,11 @@ export function SeasonPackTab({
       </div>
 
       {!added && (
-        <Button
-          type="submit"
-          disabled={add.isPending}
-          className="w-full sm:w-fit"
-        >
-          {add.isPending ? <Spinner aria-hidden /> : <Icons.Moon aria-hidden />}
+        <FormSubmit isPending={add.isPending}>
           {add.isPending
             ? t("agents.create.pack.adding")
             : t("agents.create.pack.submit")}
-        </Button>
+        </FormSubmit>
       )}
     </form>
   );

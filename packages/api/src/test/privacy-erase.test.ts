@@ -55,6 +55,7 @@ import {
   customer,
   customStatus,
   dataSource,
+  deletedTemplateSend,
   deletedUsage,
   documentChunk,
   emailChannel,
@@ -298,6 +299,9 @@ const POLICY: Record<string, typeof ERASED | typeof RETAINED> = {
   // Usage of deleted content (#1026): counts per month, no contact data, so
   // a contact erase leaves it; cascades from the workspace.
   deleted_usage: ERASED,
+  // WhatsApp template sends of deleted content (#1101): counts per month and
+  // category, no contact data; cascades from the workspace.
+  deleted_template_send: ERASED,
   // A margin alert already sent for the workspace (#588), ids and a month
   // only: cascades from the workspace.
   ai_margin_alert: ERASED,
@@ -1416,6 +1420,12 @@ async function seedWorkspace(
     .values({ workspaceId, period: "2026-12", conversations: 1, credits: "1" })
     .returning();
   t(deletedUsage, kept!.id);
+
+  const [keptSend] = await db
+    .insert(deletedTemplateSend)
+    .values({ workspaceId, period: "2026-12", category: "utility", count: 1 })
+    .returning();
+  t(deletedTemplateSend, keptSend!.id);
 
   const [marginAlert] = await db
     .insert(aiMarginAlert)

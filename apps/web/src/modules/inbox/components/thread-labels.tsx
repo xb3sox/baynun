@@ -20,6 +20,7 @@ import { inbox } from "../lib/api";
 import { useInboxMutations } from "../lib/use-inbox-mutations";
 import { LabelChip } from "./label-chip";
 import { ManageLabelsDialog } from "./manage-labels-dialog";
+import { RetryButton } from "./notice";
 
 import type { ConversationSummary } from "../lib/types";
 
@@ -52,15 +53,37 @@ export function ThreadLabels({
         open={open}
         onOpenChange={setOpen}
       >
-        <PopoverTrigger render={<Button variant="ghost" size="xs" />}>
-          <Icons.Tag aria-hidden />
-          {/* Visible text first, then the action (label-in-name). */}
-          {conversation.labels.length === 0 ? t("inbox.labels.none") : null}
-          <span className="sr-only">
-            {conversation.labels.length === 0 ? ", " : null}
-            {t("inbox.labels.edit")}
-          </span>
-        </PopoverTrigger>
+        {conversation.labels.length === 0 ? (
+          // Reads as a plain value, like the empty selects around it, with
+          // the same plus that follows the labels once there are some.
+          <PopoverTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-mx-2 -my-1 px-2 font-normal max-md:-my-2.5"
+              />
+            }
+          >
+            {/* Visible text first, then the action (label-in-name). */}
+            {t("inbox.labels.none")}
+            <span className="sr-only">, {t("inbox.labels.edit")}</span>
+            <Icons.Plus aria-hidden className="text-muted-foreground" />
+          </PopoverTrigger>
+        ) : (
+          <PopoverTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground -my-1 max-md:-my-2.5"
+                aria-label={t("inbox.labels.edit")}
+              />
+            }
+          >
+            <Icons.Plus aria-hidden />
+          </PopoverTrigger>
+        )}
       </LabelPicker>
     </div>
   );
@@ -128,7 +151,7 @@ export function LabelPicker({
           <PopoverTitle>{t("inbox.labels.pickerTitle")}</PopoverTitle>
           {labelsQuery.isPending ? (
             <div role="status" aria-label={t("inbox.labels.heading")}>
-              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-9 w-full" />
             </div>
           ) : labelsQuery.isError ? (
             <div className="flex items-center justify-between gap-2 text-sm">
@@ -138,13 +161,7 @@ export function LabelPicker({
                   {t("loadError.fix")}
                 </span>
               </div>
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => void labelsQuery.refetch()}
-              >
-                {t("inbox.retry")}
-              </Button>
+              <RetryButton query={labelsQuery} />
             </div>
           ) : labels.length === 0 ? (
             <p className="text-muted-foreground text-sm">
@@ -159,7 +176,7 @@ export function LabelPicker({
                 <li key={label.id}>
                   <label
                     htmlFor={`${pickerId}-${label.id}`}
-                    className="hover:bg-accent flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-1"
+                    className="hover:bg-accent flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-1 max-md:min-h-11"
                   >
                     <Checkbox
                       id={`${pickerId}-${label.id}`}

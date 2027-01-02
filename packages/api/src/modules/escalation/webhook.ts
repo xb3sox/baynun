@@ -2,15 +2,18 @@ import { Hono } from "hono";
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
-import { and, eq } from "@workspace/db";
+import { and, desc, eq } from "@workspace/db";
 import {
+  agent,
   chatwootMapping,
   conversation,
   message,
+  organization,
   webhookDelivery,
 } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
-import { sendRawEmail } from "@workspace/email/server";
+import { EmailTemplate } from "@workspace/email";
+import { sendEmail } from "@workspace/email/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { logger } from "@workspace/shared/logger";
 import { HttpException } from "@workspace/shared/utils";
@@ -23,11 +26,14 @@ import {
   recordAuditEvent,
   recordCommittedAuditEvent,
 } from "../audit/service";
-import { staffReplyEnvelope } from "../channels/email/outbound";
-import { deliverPendingChannelReplies } from "../channels/push";
+import { customerLanguage } from "../chat/customer-language";
+import { pushAgentReply, storeAgentReply } from "./agent-reply";
 import { createChatwootEscalationAdapter } from "./chatwoot-adapter";
 import { HandoffTransitionError, transitionConversation } from "./handoff";
 import { helpdeskWebhookRouter } from "./helpdesk-webhook";
+import { renderUnsubscribePage } from "./unsubscribe-page";
+
+import type { Context } from "hono";
 
 const chatwootStatusSchema = z.enum(["open", "resolved", "pending", "snoozed"]);
 
@@ -52,6 +58,14 @@ const chatwootPayloadSchema = z.object({
   message_type: z.string().optional(),
 });
 
+/** Their customer gets the reply itself there, not an email about it. */
+const DELIVERED_CHANNELS = new Set<
+  (typeof conversation.$inferSelect)["channel"]
+>(["email", "whatsapp", "telegram", "messenger", "instagram"]);
+
+/** How many of the customer's last messages may tell their language. */
+const LANGUAGE_LOOKBACK = 20;
+
 function isSubscribedEmail(
   escalatedTo: string | null | undefined,
 ): escalatedTo is string {
@@ -60,15 +74,6 @@ function isSubscribedEmail(
     escalatedTo.includes("@") &&
     !escalatedTo.endsWith(":unsubscribed"),
   );
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 /**
@@ -142,14 +147,36 @@ export function verifyUnsubscribeToken(
   return isSameToken(signUnsubscribe(legacyKey, conversationId), actual);
 }
 
+/**
+ * The signature covers only the id, so it is checked first: without a valid
+ * link nobody learns whether a conversation exists.
+ */
 async function findUnsubscribableConversation(
   conversationId: string,
   token: string | undefined,
   legacyKey: string,
 ) {
+  if (!verifyUnsubscribeToken(conversationId, token, { legacyKey })) {
+    throw new HttpException(HttpStatusCode.UNAUTHORIZED, {
+      code: "escalation.invalid_unsubscribe_token",
+      message: "Invalid or missing unsubscribe token",
+    });
+  }
+
   const [conv] = await db
-    .select()
+    .select({
+      id: conversation.id,
+      escalatedTo: conversation.escalatedTo,
+      branding: agent.branding,
+    })
     .from(conversation)
+    .leftJoin(
+      agent,
+      and(
+        eq(agent.id, conversation.agentId),
+        eq(agent.workspaceId, conversation.workspaceId),
+      ),
+    )
     .where(eq(conversation.id, conversationId))
     .limit(1);
 
@@ -160,13 +187,6 @@ async function findUnsubscribableConversation(
     });
   }
 
-  if (!verifyUnsubscribeToken(conv.id, token, { legacyKey })) {
-    throw new HttpException(HttpStatusCode.UNAUTHORIZED, {
-      code: "escalation.invalid_unsubscribe_token",
-      message: "Invalid or missing unsubscribe token",
-    });
-  }
-
   return conv;
 }
 
@@ -174,7 +194,7 @@ async function handleUnsubscribe(
   conversationId: string,
   token: string | undefined,
   legacyKey: string,
-): Promise<string> {
+) {
   const conv = await findUnsubscribableConversation(
     conversationId,
     token,
@@ -188,20 +208,28 @@ async function handleUnsubscribe(
       .where(eq(conversation.id, conv.id));
   }
 
-  return conv.id;
+  return conv;
 }
 
 /**
- * GET only asks for confirmation: mail scanners and link previews follow GET
- * links, so only the form's POST unsubscribes (#47).
+ * A person with a dead link gets a page, with the status an API client gets.
+ * Always in the request's language: the conversation's own would tell a
+ * stranger about it.
  */
-function renderUnsubscribeConfirmPage(token: string): string {
-  const action = `?token=${encodeURIComponent(token)}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Unsubscribe</title></head><body><p>Stop email updates for this conversation?</p><form method="post" action="${escapeHtml(action)}"><button type="submit">Unsubscribe</button></form></body></html>`;
+async function invalidLinkPage(
+  error: unknown,
+  c: Context<{ Variables: { locale: string } }>,
+) {
+  const response = await onError(error, c);
+  if (response.status >= HttpStatusCode.INTERNAL_SERVER_ERROR) return response;
+  return new Response(
+    renderUnsubscribePage({ state: "invalid", lang: c.get("locale") }),
+    {
+      status: response.status,
+      headers: { "Content-Type": "text/html; charset=UTF-8" },
+    },
+  );
 }
-
-const UNSUBSCRIBED_PAGE =
-  '<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Unsubscribed</title></head><body><p>You have been unsubscribed from conversation email updates.</p></body></html>';
 
 export function createEscalationRouter(webhookSecret?: string) {
   const activeWebhookSecret =
@@ -225,26 +253,49 @@ export function createEscalationRouter(webhookSecret?: string) {
     .get("/unsubscribe/:conversationId", async (c) => {
       const conversationId = c.req.param("conversationId") ?? "";
       const token = c.req.query("token") ?? "";
-      await findUnsubscribableConversation(
-        conversationId,
-        token,
-        legacyUnsubscribeKey,
-      );
-      return c.html(renderUnsubscribeConfirmPage(token.trim()), 200);
+      try {
+        const { branding } = await findUnsubscribableConversation(
+          conversationId,
+          token,
+          legacyUnsubscribeKey,
+        );
+        return c.html(
+          renderUnsubscribePage({
+            state: "ask",
+            lang: branding?.language ?? c.get("locale"),
+            token: token.trim(),
+          }),
+          200,
+        );
+      } catch (error) {
+        return invalidLinkPage(error, c);
+      }
     })
     .post("/unsubscribe/:conversationId", async (c) => {
       const conversationId = c.req.param("conversationId") ?? "";
       const token = c.req.query("token");
-      const convId = await handleUnsubscribe(
-        conversationId,
-        token,
-        legacyUnsubscribeKey,
-      );
       // The confirm page's form gets a page back; API clients get JSON.
-      if (c.req.header("content-type")?.includes("form")) {
-        return c.html(UNSUBSCRIBED_PAGE, 200);
+      const isForm = c.req.header("content-type")?.includes("form") ?? false;
+      try {
+        const { id, branding } = await handleUnsubscribe(
+          conversationId,
+          token,
+          legacyUnsubscribeKey,
+        );
+        if (isForm) {
+          return c.html(
+            renderUnsubscribePage({
+              state: "unsubscribed",
+              lang: branding?.language ?? c.get("locale"),
+            }),
+            200,
+          );
+        }
+        return c.json({ unsubscribed: true, conversationId: id }, 200);
+      } catch (error) {
+        if (!isForm) throw error;
+        return invalidLinkPage(error, c);
       }
-      return c.json({ unsubscribed: true, conversationId: convId }, 200);
     })
     .post("/webhooks/chatwoot", async (c) => {
       const rawBody = await c.req.text();
@@ -329,7 +380,11 @@ export function createEscalationRouter(webhookSecret?: string) {
         // (taken by recordAuditEvent). Auditing first left a deadlock window
         // against a staff transition that holds the row and then audits.
         const [locked] = await tx
-          .select({ channel: conversation.channel })
+          .select({
+            id: conversation.id,
+            channel: conversation.channel,
+            escalatedTo: conversation.escalatedTo,
+          })
           .from(conversation)
           .where(
             and(
@@ -338,6 +393,8 @@ export function createEscalationRouter(webhookSecret?: string) {
             ),
           )
           .for("update");
+        // Never touch a conversation of another workspace.
+        if (!locked) return { unmapped: true as const };
 
         await recordAuditEvent(
           {
@@ -358,9 +415,11 @@ export function createEscalationRouter(webhookSecret?: string) {
           deliveryId: string;
           recipientEmail: string;
           messageContent: string;
+          store: string;
+          locale: string;
         } | null = null;
 
-        let isEmailThread = false;
+        let hasReply = false;
         const trimmedContent = data.content?.trim();
         if (
           data.event === "message_created" &&
@@ -368,41 +427,69 @@ export function createEscalationRouter(webhookSecret?: string) {
           !data.private &&
           trimmedContent
         ) {
-          // An email customer gets the reply itself, in their thread, once
-          // this commits; anyone else at most a notification.
-          isEmailThread = locked?.channel === "email";
-          const email = isEmailThread
-            ? await staffReplyEnvelope(
-                tx,
-                mapping.workspaceId,
-                mapping.conversationId,
-              )
-            : null;
-          await tx.insert(message).values({
-            conversationId: mapping.conversationId,
-            senderType: "human",
+          hasReply = true;
+          await storeAgentReply(tx, {
+            workspaceId: mapping.workspaceId,
+            conversation: locked,
             content: trimmedContent,
-            ...(isEmailThread ? { deliveryStatus: "pending" as const } : {}),
-            ...(email ? { metadata: { email } } : {}),
           });
 
-          const [conv] = await tx
-            .select({
-              id: conversation.id,
-              escalatedTo: conversation.escalatedTo,
-            })
-            .from(conversation)
-            .where(eq(conversation.id, mapping.conversationId))
-            .limit(1);
-
-          if (conv && !isEmailThread && isSubscribedEmail(conv.escalatedTo)) {
-            emailNotification = {
-              convId: conv.id,
-              workspaceId: mapping.workspaceId,
-              deliveryId: effectiveDeliveryId,
-              recipientEmail: conv.escalatedTo,
-              messageContent: trimmedContent,
-            };
+          if (
+            !DELIVERED_CHANNELS.has(locked.channel) &&
+            isSubscribedEmail(locked.escalatedTo)
+          ) {
+            const [sender] = await tx
+              .select({
+                store: organization.name,
+                branding: agent.branding,
+              })
+              .from(conversation)
+              .innerJoin(
+                organization,
+                eq(organization.id, conversation.workspaceId),
+              )
+              .innerJoin(
+                agent,
+                and(
+                  eq(agent.id, conversation.agentId),
+                  eq(agent.workspaceId, mapping.workspaceId),
+                ),
+              )
+              .where(
+                and(
+                  eq(conversation.id, locked.id),
+                  eq(conversation.workspaceId, mapping.workspaceId),
+                ),
+              )
+              .limit(1);
+            if (sender) {
+              const visitorMessages = await tx
+                .select({ content: message.content })
+                .from(message)
+                .where(
+                  and(
+                    eq(message.conversationId, locked.id),
+                    eq(message.senderType, "visitor"),
+                  ),
+                )
+                .orderBy(desc(message.createdAt), desc(message.id))
+                .limit(LANGUAGE_LOOKBACK);
+              emailNotification = {
+                convId: locked.id,
+                workspaceId: mapping.workspaceId,
+                deliveryId: effectiveDeliveryId,
+                recipientEmail: locked.escalatedTo,
+                messageContent: trimmedContent,
+                store: sender.store,
+                // The customer's own language, else the agent's.
+                locale:
+                  customerLanguage({
+                    messages: visitorMessages.map(({ content }) => content),
+                  }) ??
+                  sender.branding?.language ??
+                  "ar",
+              };
+            }
           }
         }
 
@@ -457,28 +544,21 @@ export function createEscalationRouter(webhookSecret?: string) {
         return {
           deduplicated: false as const,
           emailNotification,
-          isEmailThread,
+          hasReply,
         };
       });
 
+      if ("unmapped" in txResult) {
+        return c.json({ ignored: true, reason: "unmapped_conversation" }, 202);
+      }
       if (txResult.deduplicated) {
         return c.json({ deduplicated: true, deliveryId: data.id }, 200);
       }
 
-      if (txResult.isEmailThread) {
-        // A failed send is settled on the message; the worker sends what a
-        // crash leaves behind.
-        await deliverPendingChannelReplies({
+      if (txResult.hasReply) {
+        await pushAgentReply({
           workspaceId: mapping.workspaceId,
           conversationId: mapping.conversationId,
-        }).catch((error: unknown) => {
-          logger.error(
-            {
-              errorName: error instanceof Error ? error.name : "unknown",
-              conversationId: mapping.conversationId,
-            },
-            "Emailing the Chatwoot reply failed",
-          );
         });
       }
 
@@ -489,6 +569,8 @@ export function createEscalationRouter(webhookSecret?: string) {
           deliveryId,
           recipientEmail,
           messageContent,
+          store,
+          locale,
         } = txResult.emailNotification;
         const baseUrl = (env.URL ?? "http://localhost:3000").replace(
           /\/+$/,
@@ -499,11 +581,15 @@ export function createEscalationRouter(webhookSecret?: string) {
 
         let smtpDelivered = true;
         try {
-          await sendRawEmail({
+          await sendEmail({
             to: recipientEmail,
-            subject: "New reply from support",
-            html: `<p>Support team replied to your conversation:</p><blockquote>${escapeHtml(messageContent)}</blockquote><p><a href="${escapeHtml(unsubUrl)}">Unsubscribe from email updates</a></p>`,
-            text: `Support team replied:\n\n${messageContent}\n\nUnsubscribe: ${unsubUrl}`,
+            template: EmailTemplate.VISITOR_REPLY,
+            locale,
+            variables: {
+              store,
+              message: messageContent,
+              unsubscribeUrl: unsubUrl,
+            },
           });
         } catch (error) {
           smtpDelivered = false;

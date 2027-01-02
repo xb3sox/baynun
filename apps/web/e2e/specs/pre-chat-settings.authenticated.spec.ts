@@ -41,13 +41,15 @@ test("pre-chat Required boxes are named per field in ar and en", async ({
       const t = translator(locale);
       await page.goto(
         localized(
-          pathsConfig.dashboard.organization(slug).agents.deploy(agent.id),
+          `${pathsConfig.dashboard.organization(slug).agents.deploy(agent.id)}?tab=access`,
           locale,
         ),
       );
-      await page
-        .getByRole("switch", { name: t("agents.preChat.enable") })
-        .click();
+      // The switch saves by itself: on for the second language already.
+      const ask = page.getByRole("switch", { name: t("agents.preChat.title") });
+      await expect(ask).toBeVisible();
+      if (locale === "ar") await ask.click();
+      await expect(ask).toBeChecked();
       for (const key of ["name", "email", "phone"]) {
         const required = page.getByRole("checkbox", {
           name: t("agents.preChat.requiredFor", {
@@ -55,7 +57,22 @@ test("pre-chat Required boxes are named per field in ar and en", async ({
           }),
           exact: true,
         });
+        const field = page.getByRole("checkbox", {
+          name: t(`agents.preChat.fields.${key}`),
+          exact: true,
+        });
+        // Only a field that is asked for can be required.
+        const isAsked = await field.isChecked();
+        if (!isAsked) {
+          await expect(required).toHaveCount(0);
+          await field.click();
+        }
         await expect(required).toHaveCount(1);
+        // Leave it as it was: nothing here waits for a save.
+        if (!isAsked) {
+          await field.click();
+          await expect(required).toHaveCount(0);
+        }
       }
     }
 

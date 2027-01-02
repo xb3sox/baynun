@@ -20,6 +20,7 @@ import {
 
 import { env } from "../../env";
 import { assertWorkspaceSpendCap } from "../abuse/service";
+import { reportModelFailure } from "../ai/outage";
 import { aiConfig, isChatLive, resolveLanguageModel } from "../ai/provider";
 import { recordAuditEvent } from "../audit/service";
 import { assertWorkspaceStorageQuota } from "../billing/entitlements";
@@ -266,6 +267,7 @@ export async function analyzeImageForVision(
       ? trimmed.slice(0, 500)
       : `[Image attachment: ${input.filename} (${input.mimeType}, ${input.sizeBytes} bytes)]`;
   } catch (error) {
+    await reportModelFailure(error, { model: aiConfig.chatModel });
     logger.warn(
       { error: error instanceof Error ? error.message : String(error) },
       "Vision image summary fell back to metadata description",

@@ -11,10 +11,15 @@ import { FooterNavigation } from "~/modules/marketing/layout/footer/navigation";
 
 import type { ReactNode } from "react";
 
+vi.mock("../../env.client", () => ({ default: {} }));
 vi.mock("@workspace/i18n", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en" },
+  }),
 }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/en" }));
 vi.mock("@c15t/nextjs", () => ({ ConsentDialogLink: () => null }));
 vi.mock("~/modules/common/turbo-link", () => ({
   TurboLink: ({ href, children }: { href: string; children: ReactNode }) =>
@@ -52,7 +57,10 @@ const sources = (dir: URL): URL[] =>
 const footerLinks = (publishedSlugs: readonly string[]) =>
   [
     ...renderToStaticMarkup(
-      createElement(FooterNavigation, { publishedLegal: publishedSlugs }),
+      createElement(FooterNavigation, {
+        publishedLegal: publishedSlugs,
+        hasPosts: false,
+      }),
     ).matchAll(/href="([^"]*)"/g),
   ].map(([, href]) => href);
 const help = pathsConfig.marketing.docs.article("privacy-and-data");

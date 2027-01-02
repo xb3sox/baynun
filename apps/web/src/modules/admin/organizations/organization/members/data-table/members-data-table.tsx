@@ -1,35 +1,28 @@
 "use client";
 
+import { useTranslation } from "@workspace/i18n";
 import { pickBy } from "@workspace/shared/utils";
-import { DataTable } from "@workspace/ui-web/data-table/data-table";
-import { DataTableSkeleton } from "@workspace/ui-web/data-table/data-table-skeleton";
-import { DataTableToolbar } from "@workspace/ui-web/data-table/data-table-toolbar";
 
 import { admin } from "~/modules/admin/lib/api";
+import { RelatedTable } from "~/modules/admin/users/table/related-table";
 import { useDataTable } from "~/modules/common/hooks/use-data-table";
 
 import { useColumns } from "./columns";
 
-interface MembersDataTableProps {
+export const MembersDataTable = ({
+  organizationId,
+}: {
   readonly organizationId: string;
-}
-
-export const MembersDataTable = ({ organizationId }: MembersDataTableProps) => {
+}) => {
+  const { t } = useTranslation(["common", "admin"]);
   const columns = useColumns();
 
   const { table, query } = useDataTable({
     persistance: "local",
     columns,
     initialState: {
-      sorting: [
-        {
-          id: "user.name",
-          desc: false,
-        },
-      ],
-      columnVisibility: {
-        q: false,
-      },
+      sorting: [{ id: "user.name", desc: false }],
+      columnVisibility: { q: false },
     },
     enableRowSelection: false,
     query: ({ page, perPage, sorting, filters }) =>
@@ -42,21 +35,17 @@ export const MembersDataTable = ({ organizationId }: MembersDataTableProps) => {
       }),
   });
 
-  if (query.isLoading) {
-    return (
-      <DataTableSkeleton
-        columnCount={5}
-        filterCount={3}
-        cellWidths={["20rem", "10rem", "7rem", "4rem", "2.5rem"]}
-        shrinkZero
-      />
-    );
-  }
-
   return (
-    <div className="flex w-full flex-col gap-2">
-      <DataTableToolbar table={table} />
-      <DataTable table={table} />
-    </div>
+    <RelatedTable
+      id="account-section-0"
+      title={t("common:members")}
+      isTitleHidden
+      table={table}
+      query={query}
+      emptyText={t("admin:organizations.organization.members.empty")}
+      columns={5}
+      line="user.email"
+      plain={["role", "createdAt"]}
+    />
   );
 };

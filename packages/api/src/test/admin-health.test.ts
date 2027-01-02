@@ -681,6 +681,15 @@ describe("weekly health digest (issue #586)", () => {
       "Health handover",
       "Health nosession",
     ]);
+    // Each name opens the store's own page in the admin.
+    for (const { name, url } of ours) {
+      const [store] = await db
+        .select({ name: organization.name })
+        .from(organization)
+        .where(eq(organization.id, url?.split("/").at(-1) ?? ""));
+      expect(url).toMatch(`${ORIGIN}/admin/organizations/`);
+      expect(store?.name).toBe(name);
+    }
     // Only the signals that cost points, most first.
     expect(
       ours[1]!.reasons.map((entry) => [entry.signal, entry.points]),

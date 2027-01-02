@@ -13,17 +13,21 @@ import {
 
 import type { DataTableFeatures } from "./data-table-features";
 import type { ReactTable, RowData } from "@tanstack/react-table";
+import type * as React from "react";
 
 interface DataTablePaginationProps<
   TData extends RowData,
 > extends React.ComponentProps<"div"> {
   table: ReactTable<DataTableFeatures, TData>;
   pageSizeOptions?: number[];
+  /** How many there are, at the start of the row. */
+  summary?: React.ReactNode;
 }
 
 export function DataTablePagination<TData extends RowData>({
   table,
   pageSizeOptions = [10, 20, 30, 40, 50],
+  summary,
   className,
   ...props
 }: DataTablePaginationProps<TData>) {
@@ -36,24 +40,23 @@ export function DataTablePagination<TData extends RowData>({
   return (
     <div
       className={cn(
-        "flex w-full flex-col-reverse items-center justify-between gap-4 overflow-auto p-1 sm:flex-row sm:flex-wrap sm:gap-8",
+        "text-muted-foreground flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm",
         className,
       )}
       {...props}
     >
+      {summary ? <p role="status">{summary}</p> : null}
       {table.options.enableRowSelection && (
-        <div className="text-muted-foreground flex-1 text-sm whitespace-nowrap">
+        <div className="whitespace-nowrap">
           {t("rowsSelected", {
             selected: table.getFilteredSelectedRowModel().rows.length,
             total: table.getFilteredRowModel().rows.length,
           })}
         </div>
       )}
-      <div className="flex flex-col-reverse items-center gap-4 sm:ms-auto sm:flex-row sm:gap-6 lg:gap-8">
+      <div className="ms-auto flex flex-wrap items-center justify-end gap-x-6 gap-y-3">
         <div className="flex items-center gap-2">
-          <p className="text-sm font-medium whitespace-nowrap">
-            {t("rowsPerPage")}
-          </p>
+          <p className="whitespace-nowrap max-sm:sr-only">{t("rowsPerPage")}</p>
           <Select
             value={`${table.state.pagination.pageSize}`}
             onValueChange={(value) => {
@@ -77,10 +80,7 @@ export function DataTablePagination<TData extends RowData>({
         </div>
         {showNavigation && (
           <>
-            <div
-              role="status"
-              className="flex items-center justify-center text-sm font-medium"
-            >
+            <div role="status" className="tabular-nums">
               {t("pageOf", {
                 page: pageIndex + 1,
                 total: pageCount < 0 ? "…" : Math.max(1, pageCount),
