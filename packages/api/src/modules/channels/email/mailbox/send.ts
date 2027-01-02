@@ -68,6 +68,7 @@ async function prepareSend(
       subject: email.subject,
       text: email.text,
       messageId: email.messageId,
+      attemptId: email.attemptId,
       inReplyTo: email.inReplyTo,
       references: email.references,
     });

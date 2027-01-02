@@ -1444,6 +1444,26 @@ describe("Issue #523: mailbox push ingest", () => {
       expect((await rowOf(reply.id)).deliveryStatus).toBe("failed");
     });
 
+    it("remembers multiple recent bounce notices across retries (#1276)", async () => {
+      const reply = await sentReply("thrice");
+      const actor = { workspaceId: orgId, userId: ownerId };
+      const [first, second] = ["notice-first", "notice-second"].map((id) => ({
+        [id]: bounceNotice({ ...reply, id, to: BOUNCED_TO }),
+      }));
+      for (const notice of [first!, second!]) {
+        await receive(notice);
+        expect((await rowOf(reply.id)).deliveryStatus).toBe("failed");
+        await pushChannelReply(
+          actor,
+          await retryMessageSend(actor, reply.conversationId, reply.id),
+        );
+      }
+      // The third send arrived; the mailbox replays both notices.
+      await receive({ ...first, ...second });
+      expect((await rowOf(reply.id)).deliveryStatus).toBe("sent");
+      expect(fixtures.sent).toHaveLength(2);
+    });
+
     it("says nothing was sent when the mailbox sign-in could not be renewed (#1235)", async () => {
       const reply = await sentReply("sign-in");
       const actor = { workspaceId: orgId, userId: ownerId };
@@ -1698,6 +1718,16 @@ describe("Issue #523: mailbox push ingest", () => {
         expect(await noticesStored()).toBe(before);
       });
 
+      /** A notice that returns this very email, as mail servers do. */
+      const noticeOf = (id: string, mime: string) => ({
+        [id]: bounceNotice({
+          id,
+          messageId: mimeHeader(mime, "Message-ID") ?? "",
+          to: BOUNCED_TO,
+          returned: (mime.split("\r\n\r\n")[0] ?? "").split("\r\n"),
+        }),
+      });
+
       it("is a draft again when the mailbox sign-in could not be renewed (#1235)", async () => {
         const reply = await aiDraft("ai-sign-in");
         await db
@@ -1744,6 +1774,141 @@ describe("Issue #523: mailbox push ingest", () => {
           retryMessageSend(actor, reply.conversationId, reply.id),
         ).rejects.toMatchObject({ status: 409 });
       });
+
+      it("ignores a late notice about an earlier attempt (#1276)", async () => {
+        const reply = await aiDraft("ai-late");
+        const mimes: string[] = [];
+        // Taken, but the connection drops before the answer.
+        fixtures.duringSend = async (mime) => {
+          mimes.push(mime);
+          throw new Error("connection lost");
+        };
+        await expect(approve(reply.id)).rejects.toMatchObject({
+          code: "email.delivery_unconfirmed",
+        });
+        fixtures.duringSend = async (mime) => {
+          mimes.push(mime);
+        };
+        const actor = { workspaceId: orgId, userId: ownerId };
+        await pushChannelReply(
+          actor,
+          await retryMessageSend(actor, reply.conversationId, reply.id, {
+            acceptDuplicateRisk: true,
+          }),
+        );
+        const [first, second] = mimes;
+        expect(mimeHeader(first!, "Message-ID")).toBe(
+          mimeHeader(second!, "Message-ID"),
+        );
+        const before = await noticesStored();
+        await receive(noticeOf("notice-ai-first", first!));
+        expect((await rowOf(reply.id)).deliveryStatus).toBe("sent");
+        // The one that counts.
+        await receive(noticeOf("notice-ai-second", second!));
+        expect(await rowOf(reply.id)).toMatchObject({
+          deliveryStatus: "failed",
+          metadata: { deliveryError: { code: "delivery_unconfirmed" } },
+        });
+        // The latest send bounced, but we cannot assume every earlier
+        // unconfirmed send failed too.
+        await expect(
+          retryMessageSend(actor, reply.conversationId, reply.id),
+        ).rejects.toMatchObject({
+          status: 409,
+          code: "message.delivery_unconfirmed",
+        });
+        expect(await noticesStored()).toBe(before);
+      });
+
+      it("stays failed when returned during a send older than 5 minutes (#1276)", async () => {
+        const reply = await aiDraft("ai-slow");
+        fixtures.duringSend = async (mime) => {
+          await db
+            .update(message)
+            .set({
+              metadata: sql`jsonb_set(${message.metadata}, '{email,sendingAt}', to_jsonb(clock_timestamp() - interval '6 minutes'))`,
+            })
+            .where(eq(message.id, reply.id));
+          await receive(noticeOf("notice-ai-slow", mime));
+        };
+        await approve(reply.id);
+        expect(await rowOf(reply.id)).toMatchObject({
+          deliveryStatus: "failed",
+          metadata: { deliveryError: { code: "bounced_address" } },
+        });
+      });
+
+      it("leaves an ambiguous notice for staff when a re-send has no attempt header (#1276)", async () => {
+        const reply = await aiDraft("ai-unknown");
+        fixtures.sendFails = 503;
+        await expect(approve(reply.id)).rejects.toMatchObject({
+          code: "email.delivery_unconfirmed",
+        });
+        fixtures.sendFails = null;
+        const actor = { workspaceId: orgId, userId: ownerId };
+        await pushChannelReply(
+          actor,
+          await retryMessageSend(actor, reply.conversationId, reply.id, {
+            acceptDuplicateRisk: true,
+          }),
+        );
+        const before = await noticesStored();
+        await receive({
+          "notice-unknown-attempt": bounceNotice({
+            id: "notice-unknown-attempt",
+            messageId: mimeHeader(fixtures.sent[0]!.mime, "Message-ID") ?? "",
+            to: BOUNCED_TO,
+          }),
+        });
+        expect((await rowOf(reply.id)).deliveryStatus).toBe("sent");
+        expect(await noticesStored()).toBe(before + 1);
+      });
+
+      it.each(["refused", "revoked", "disabled"])(
+        "still asks before another retry when the re-send was %s (#1276)",
+        async (reason) => {
+          const reply = await aiDraft(`ai-${reason}`);
+          fixtures.sendFails = 503;
+          await expect(approve(reply.id)).rejects.toMatchObject({
+            code: "email.delivery_unconfirmed",
+          });
+          fixtures.sendFails = reason === "refused" ? 403 : null;
+          const actor = { workspaceId: orgId, userId: ownerId };
+          const queued = await retryMessageSend(
+            actor,
+            reply.conversationId,
+            reply.id,
+            { acceptDuplicateRisk: true },
+          );
+          if (reason === "revoked") setMailboxOAuthEnabledForTest(false);
+          if (reason === "disabled") {
+            await db
+              .update(emailChannel)
+              .set({ status: "disabled" })
+              .where(eq(emailChannel.id, gmailInboxId));
+          }
+          try {
+            await pushChannelReply(actor, queued);
+          } finally {
+            if (reason === "disabled") {
+              await db
+                .update(emailChannel)
+                .set({ status: "connected" })
+                .where(eq(emailChannel.id, gmailInboxId));
+            }
+          }
+          expect(await rowOf(reply.id)).toMatchObject({
+            deliveryStatus: "failed",
+            metadata: { deliveryError: { code: "delivery_unconfirmed" } },
+          });
+          await expect(
+            retryMessageSend(actor, reply.conversationId, reply.id),
+          ).rejects.toMatchObject({
+            status: 409,
+            code: "message.delivery_unconfirmed",
+          });
+        },
+      );
 
       it("keeps one Message-ID when freed and sent again, so answers find the thread", async () => {
         const reply = await aiDraft("ai-again");
