@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
+import { cn } from "@workspace/ui";
 import { Skeleton } from "@workspace/ui-web/skeleton";
 
 import type { WaitlistFormProps } from "./waitlist-form";
@@ -16,17 +17,30 @@ const WaitlistForm = dynamic(
 /** Margin before the section scrolls into view at which the form starts loading. */
 const LOAD_MARGIN = "600px";
 
+interface LazyWaitlistFormProps extends Omit<WaitlistFormProps, "onSent"> {
+  /** What stands above the form, until the answer takes its place. */
+  readonly intro: React.ReactNode;
+}
+
 /**
  * The waitlist form (issue #582), fetched only when its section nears the
  * viewport (perf budget, issue #97).
  */
-export function LazyWaitlistForm(props: WaitlistFormProps) {
+export function LazyWaitlistForm({ intro, ...props }: LazyWaitlistFormProps) {
   const [ref, isNear] = useNear();
+  const [isSent, setIsSent] = useState(false);
 
   return (
-    <div ref={ref} className="min-h-[30rem] w-full">
-      {isNear ? <WaitlistForm {...props} /> : <FormSkeleton />}
-    </div>
+    <>
+      {!isSent && intro}
+      <div ref={ref} className={cn("w-full", !isSent && "min-h-[30rem]")}>
+        {isNear ? (
+          <WaitlistForm {...props} onSent={() => setIsSent(true)} />
+        ) : (
+          <FormSkeleton />
+        )}
+      </div>
+    </>
   );
 }
 

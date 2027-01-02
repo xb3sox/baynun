@@ -3,10 +3,10 @@ import { cn } from "@workspace/ui";
 import { Icons } from "@workspace/ui-web/icons";
 
 import { claims } from "~/config/claims";
-import { pathsConfig } from "~/config/paths";
 import { getSession } from "~/lib/auth/server";
 import { getLocale, getTranslation } from "~/lib/i18n";
 import { TurboLink } from "~/modules/common/turbo-link";
+import { contactPath } from "~/modules/marketing/contact/utils/about";
 import { CtaButton } from "~/modules/marketing/layout/cta-button";
 import site from "~/modules/marketing/layout/site.module.css";
 
@@ -68,7 +68,7 @@ export const PlanColumns = async ({ plans, tb }: PlanColumnsProps) => {
                 />
               ) : (
                 <TurboLink
-                  href={pathsConfig.marketing.contact}
+                  href={contactPath(plan.id)}
                   className={cn(site.btn, site.two, styles.action)}
                 >
                   {t("landing.pricing.cta")}

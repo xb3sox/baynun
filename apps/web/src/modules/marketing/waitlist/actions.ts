@@ -27,7 +27,10 @@ const resolveLocale = (locale: unknown) =>
  */
 export const joinWaitlistAction = async (data: unknown, locale: unknown) => {
   const lang = resolveLocale(locale);
-  const { t } = await getTranslation({ ns: "common", locale: lang });
+  const { t } = await getTranslation({
+    ns: ["common", "marketing"],
+    locale: lang,
+  });
 
   const parsed = joinWaitlistSchema.safeParse(data);
   if (!parsed.success) {
@@ -36,7 +39,7 @@ export const joinWaitlistAction = async (data: unknown, locale: unknown) => {
 
   // Checked after validation so malformed posts don't use up the quota.
   if (!(await consumeWaitlistLimit(await headers()))) {
-    return { error: t("error.tooManyRequests") };
+    return { error: t("marketing:waitlist.form.errors.tooMany") };
   }
 
   try {

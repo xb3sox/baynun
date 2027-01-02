@@ -26,6 +26,11 @@
         "name": "Enter your name.",
         "email": "Enter a valid email, like name@example.com.",
         "message": "Write at least 10 characters."
+      },
+      "about": {
+        "starter": "I’d like the Starter plan.",
+        "growth": "I’d like the Growth plan.",
+        "founding": "I’d like a founding seat (Founding 50)."
       }
     },
     "email": {
@@ -384,14 +389,14 @@
   },
   "waitlist": {
     "label": "Waitlist",
-    "title": "Join the beta waitlist",
+    "title": "Request an invite",
     "description": "We are inviting Saudi stores in small batches. Leave your email and store and we will send your invite.",
     "noScript": "The form needs JavaScript. Write to us instead at",
     "form": {
-      "email": "Work email",
-      "storeUrl": "Store URL",
+      "email": "Email",
+      "storeUrl": "Shop link",
       "storeUrlPlaceholder": "mystore.com",
-      "platform": "Store platform",
+      "platform": "Shop platform",
       "platformPlaceholder": "Choose a platform",
       "platforms": {
         "salla": "Salla",
@@ -399,35 +404,36 @@
         "other": "Other"
       },
       "consent": "I agree to receive emails from Baynun about the beta and the launch. I can leave the list at any time from any email.",
-      "submit": "Join the waitlist",
+      "submit": "Request an invite",
       "success": {
         "title": "Check your inbox",
-        "description": "We sent you a link to confirm your email. Your place is saved once you confirm."
+        "description": "We sent you a link. Open it to confirm your email and save your request."
       },
       "errors": {
         "email": "Enter a valid email address.",
         "storeUrl": "Enter your store's address, such as mystore.com.",
         "platform": "Choose your store platform.",
-        "consent": "Agree to receive emails so we can send your invite."
+        "consent": "Agree to receive emails so we can send your invite.",
+        "tooMany": "Too many tries. Try again in an hour."
       }
     },
     "confirm": {
       "title": "Confirm your email",
-      "description": "Confirm to keep your place on the Baynun waitlist.",
+      "description": "Confirm your email to keep your invite request.",
       "submit": "Confirm my email",
       "done": "We will email you when your invite is ready.",
-      "invalid": "Join the waitlist again and we will send you a new link.",
+      "invalid": "Request an invite again and we will send you a new link.",
       "doneTitle": "Email confirmed"
     },
     "unsubscribe": {
-      "title": "Leave the waitlist",
-      "description": "This removes your waitlist details and stops invitations. Account email settings stay the same.",
-      "submit": "Leave the waitlist",
-      "done": "You have left the waitlist. We deleted your details.",
-      "invalid": "This link is not valid."
+      "title": "Leave the invite list",
+      "description": "This deletes your details and stops invitations. Your account’s email settings stay the same.",
+      "submit": "Leave the list",
+      "done": "You have left the invite list. We deleted your details.",
+      "invalid": "Use the link in your newest email, or write to us."
     },
     "back": "Back to the home page",
-    "retry": "Return to the waitlist",
+    "retry": "Request an invite",
     "invalidTitle": "This link is not valid"
   },
   "challenge": {
@@ -547,7 +553,7 @@
     "description": "We will stop sending you emails about coming back to Baynun. Account and billing emails still reach you.",
     "submit": "Stop these emails",
     "done": "Done. We will not send you these emails again.",
-    "invalid": "This link is not valid.",
+    "invalid": "Use the link in your newest email, or write to us.",
     "back": "Back to the home page",
     "keep": "Keep these emails"
   },

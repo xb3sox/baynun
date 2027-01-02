@@ -14,6 +14,7 @@ import site from "~/modules/marketing/layout/site.module.css";
 
 import { sendContactForm } from "./actions";
 import styles from "./contact.module.css";
+import { readAbout } from "./utils/about";
 import {
   contactFormSchema,
   MAX_MESSAGE_LENGTH,
@@ -67,8 +68,10 @@ const Letter = ({ isFocused, onSent }: LetterProps) => {
   const { t, i18n } = useTranslation(["common", "marketing"]);
   const {
     control,
+    getValues,
     handleSubmit,
     setFocus,
+    setValue,
     formState: { isSubmitting, submitCount },
   } = useForm({
     resolver: standardSchemaResolver(contactFormSchema),
@@ -78,6 +81,15 @@ const Letter = ({ isFocused, onSent }: LetterProps) => {
   useEffect(() => {
     if (isFocused) setFocus("name");
   }, [isFocused, setFocus]);
+
+  // A link from the prices says what the message is about. Read here, so the
+  // page itself stays the same for everybody; never over what was written.
+  useEffect(() => {
+    const about = isFocused ? undefined : readAbout(window.location.search);
+    if (about && !getValues("message")) {
+      setValue("message", `${t(`contact.form.about.${about}`)}\n`);
+    }
+  }, [isFocused, getValues, setValue, t]);
 
   // The button is disabled while sending, which drops the focus to the page.
   // Give it back when sending failed, unless it moved on.

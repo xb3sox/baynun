@@ -26,6 +26,7 @@ import {
 import { deleteStaleWaitlistEntries } from "../modules/waitlist/retention";
 import {
   confirmWaitlist,
+  getOwnWaitlistStoreUrl,
   joinWaitlist,
   unsubscribeWaitlist,
   waitlistInviteUrl,
@@ -222,6 +223,30 @@ describe("double opt-in", () => {
       "consent",
     );
     expect(await findEntry("noconsent")).toBeUndefined();
+  });
+});
+
+describe("the shop link for a person's own set-up", () => {
+  it("needs both the account's email and the entry's confirmed", async () => {
+    await join("prefill");
+    const person = {
+      email: emailFor("prefill").toUpperCase(),
+      emailVerified: true,
+    };
+    expect(await getOwnWaitlistStoreUrl(person)).toBeNull();
+
+    const row = await findEntry("prefill");
+    await confirmWaitlist(row!.id, waitlistToken("confirm", row!.id));
+    expect(await getOwnWaitlistStoreUrl(person)).toBe("https://mystore.com");
+    expect(
+      await getOwnWaitlistStoreUrl({ ...person, emailVerified: false }),
+    ).toBeNull();
+    expect(
+      await getOwnWaitlistStoreUrl({
+        email: emailFor("prefill-other"),
+        emailVerified: true,
+      }),
+    ).toBeNull();
   });
 });
 

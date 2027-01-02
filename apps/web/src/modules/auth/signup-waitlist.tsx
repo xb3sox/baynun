@@ -29,39 +29,45 @@ export const SignupWaitlist = async ({
 
   return (
     <AuthCard footer={<LoginCta />}>
-      {isRefused && (
-        <Alert role="status">
-          <Icons.Info aria-hidden />
-          <AlertTitle className="line-clamp-none">
-            <RefusedTitle />
-          </AlertTitle>
-          <AlertDescription>
-            <p>{t("auth:register.inviteOnly.refused")}</p>
-            <QuietLink
-              href={invitedRegisterPath(redirectTo)}
-              // The tap area on phones reaches over the notice's own space.
-              className="self-start max-md:-my-2.5"
-            >
-              {t("auth:inbox.changeEmail")}
-            </QuietLink>
-          </AlertDescription>
-        </Alert>
-      )}
-      <div className="flex flex-col gap-3">
-        <FocusCardHeader
-          title={t("marketing:waitlist.title")}
-          description={t("marketing:waitlist.description")}
-        />
-        {!isRefused && (
-          <QuietLink
-            href={invitedRegisterPath(redirectTo)}
-            className="self-start"
-          >
-            {t("auth:register.inviteOnly.haveInvitation")}
-          </QuietLink>
-        )}
-      </div>
-      <LazyWaitlistForm heardFrom={heardFrom} />
+      <LazyWaitlistForm
+        heardFrom={heardFrom}
+        intro={
+          <>
+            {isRefused && (
+              <Alert role="status">
+                <Icons.Info aria-hidden />
+                <AlertTitle className="line-clamp-none">
+                  <RefusedTitle />
+                </AlertTitle>
+                <AlertDescription>
+                  <p>{t("auth:register.inviteOnly.refused")}</p>
+                  <QuietLink
+                    href={invitedRegisterPath(redirectTo)}
+                    // The tap area on phones reaches over the notice's own space.
+                    className="self-start max-md:-my-2.5"
+                  >
+                    {t("auth:inbox.changeEmail")}
+                  </QuietLink>
+                </AlertDescription>
+              </Alert>
+            )}
+            <div className="flex flex-col gap-3">
+              <FocusCardHeader
+                title={t("marketing:waitlist.title")}
+                description={t("marketing:waitlist.description")}
+              />
+              {!isRefused && (
+                <QuietLink
+                  href={invitedRegisterPath(redirectTo)}
+                  className="self-start"
+                >
+                  {t("auth:register.inviteOnly.haveInvitation")}
+                </QuietLink>
+              )}
+            </div>
+          </>
+        }
+      />
     </AuthCard>
   );
 };

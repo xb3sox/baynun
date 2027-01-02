@@ -49,11 +49,7 @@ export default async function EmailUnsubscribePage(props: {
           ? "waitlist.invalidTitle"
           : "emailUnsubscribe.title",
       )}
-      description={
-        result === "invalid"
-          ? undefined
-          : t(`emailUnsubscribe.${result ?? "description"}`)
-      }
+      description={t(`emailUnsubscribe.${result ?? "description"}`)}
       result={result}
     >
       {result ? (
@@ -65,6 +61,14 @@ export default async function EmailUnsubscribePage(props: {
           >
             {t("emailUnsubscribe.back")}
           </TurboLink>
+          {result === "invalid" && (
+            <TurboLink
+              href={pathsConfig.marketing.contact}
+              className={pageStyles.link}
+            >
+              {t("contact.title")}
+            </TurboLink>
+          )}
         </div>
       ) : (
         <form action={unsubscribeBillingEmailAction} className={styles.acts}>

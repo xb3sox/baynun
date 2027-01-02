@@ -28,6 +28,8 @@ interface FirstRunProps {
   /** `false` also when that could not be checked: then it is asked again. */
   readonly hasAcceptedAgreement: boolean;
   readonly plansHref?: string;
+  /** The shop link the person gave on the waitlist: a start, not an answer. */
+  readonly knownSite?: string | null;
 }
 
 /** Two questions, then the workspace and the agent are made in one go. */
@@ -36,12 +38,17 @@ export function FirstRun({
   workspace,
   hasAcceptedAgreement,
   plansHref,
+  knownSite,
 }: FirstRunProps) {
   const { t, i18n } = useTranslation("dashboard");
   const pageLanguage: AgentLanguage = i18n.language === "ar" ? "ar" : "en";
   const router = useLocaleRouter();
   const pathname = usePathname();
   const draft = useSetupDraft(user.id);
+  const address =
+    draft?.site === undefined && !draft?.address
+      ? (knownSite ?? "")
+      : draft.address;
   const create = useCreateEverything(user.id, workspace, (created) => {
     router.replace(
       `${pathsConfig.setup.organization(created.workspace.slug)}${buildFlowSearch(
@@ -86,9 +93,7 @@ export function FirstRun({
     >
       <SetupStage
         preview={{
-          address: isDetails
-            ? (draft?.site ?? null)
-            : (typed ?? draft?.address ?? ""),
+          address: isDetails ? (draft?.site ?? null) : (typed ?? address),
           businessName:
             workspace?.name ?? (isDetails ? draft?.businessName : undefined),
           agentName:
@@ -101,7 +106,7 @@ export function FirstRun({
           <QuestionSkeleton />
         ) : question === "site" ? (
           <SiteQuestion
-            initial={draft.address}
+            initial={address}
             headingRef={headingRef}
             onType={setTyped}
             onAnswer={(answer) => {

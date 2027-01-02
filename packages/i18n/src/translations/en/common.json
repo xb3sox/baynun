@@ -429,7 +429,7 @@
     "footer": {
       "support": "Questions? Write to us at",
       "help": "Help center",
-      "tagline": "An AI agent for your customers. Your team takes it from there."
+      "tagline": "An AI agent for your customers. Your team can take over."
     },
     "welcome": {
       "subject": "Your Baynun account is ready",
@@ -603,9 +603,9 @@
       "introAll": "{{needHelp}} of {{total}} stores score below healthy:"
     },
     "waitlist": {
-      "unsubscribe": "Leave the waitlist",
+      "unsubscribe": "Leave the invite list",
       "confirm": {
-        "subject": "Confirm your place on the Baynun waitlist",
+        "subject": "Confirm your Baynun invite request",
         "preview": "Confirm your email to join the list.",
         "heading": "Confirm your email",
         "body": "Baynun is open to invited stores only for now. Confirm your email, and we will write to you when your invitation is ready.",
@@ -622,10 +622,10 @@
       },
       "launch": {
         "subject": "Baynun is live for invited stores",
-        "preview": "Your place on the waitlist is kept.",
+        "preview": "Your invite request is saved.",
         "heading": "Baynun is live for invited stores",
-        "body": "Baynun is open to invited stores only for now. If you have an invitation, create your account with this email address. If not, your place on the waitlist is kept, and we will write to you when your invitation is ready.",
-        "note": "You get this email because you joined the Baynun waitlist.",
+        "body": "Baynun is open to invited stores only for now. If you have an invitation, create your account with this email address. If not, your invite request is saved, and we will write to you when your invitation is ready.",
+        "note": "You get this email because you requested a Baynun invite.",
         "cta": "Create my account"
       }
     },

@@ -48,7 +48,7 @@ describe("the page an emailed waitlist link opens", () => {
     ["unsubscribe", {}, "This link is not valid"],
     ["confirm", { result: "done" }, "Email confirmed"],
     ["confirm", LINK, "Confirm your email"],
-    ["unsubscribe", LINK, "Leave the waitlist"],
+    ["unsubscribe", LINK, "Leave the invite list"],
   ] as const)("titles %s %j by what happened", async (kind, params, text) => {
     expect(title(await open(kind, params))).toBe(text);
   });
@@ -57,6 +57,15 @@ describe("the page an emailed waitlist link opens", () => {
     expect(await open("confirm", LINK)).toContain("<form");
     const broken = await open("confirm");
     expect(broken).not.toContain("<form");
-    expect(broken).toContain('href="/#waitlist">Join the waitlist<');
+    expect(broken).toContain('href="/#waitlist">Request an invite<');
+  });
+
+  it("tells who wants to leave with a broken link how to", async () => {
+    const broken = await open("unsubscribe");
+    expect(broken).toContain("Use the link in your newest email");
+    expect(broken).toContain('href="/contact"');
+    expect(await open("unsubscribe", { result: "done" })).not.toContain(
+      'href="/contact"',
+    );
   });
 });
