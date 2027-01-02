@@ -10,13 +10,11 @@ import {
   InputGroupTextarea,
 } from "@workspace/ui-web/input-group";
 
+import { MAX_MESSAGE_CHARS } from "../lib/hosted-chat";
 import { BRAND_EDGE } from "../lib/hosted-page";
 import { SCROLLBAR } from "./hosted-layout";
 
 import type { Ref } from "react";
-
-// Must match PUBLIC_MESSAGE_MAX_CHARS in packages/api chat/service.ts.
-export const MAX_MESSAGE_CHARS = 4000;
 
 /** The message box: the only outlined box on the page. */
 export function HostedComposer({

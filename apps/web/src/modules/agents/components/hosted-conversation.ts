@@ -77,6 +77,7 @@ export function useHostedConversation(agentId: string, session: HostedSession) {
     session.drop();
   }, [session]);
 
+  /** Throws when the read tells nothing; empty when there is no history. */
   const fetchHistory = useCallback(
     async (convId: string, token: string): Promise<UIMessage[]> => {
       // The session holds the newest token for this conversation (re-issued
@@ -107,14 +108,16 @@ export function useHostedConversation(agentId: string, session: HostedSession) {
         if (isCurrent() && session.get()?.token === sentToken) clearSession();
         return [];
       }
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error("History read failed");
       const freshToken = res.headers.get("X-Visitor-Token");
       if (freshToken && isCurrent()) {
         setVisitorToken(freshToken);
         session.save(convId, freshToken);
       }
       const history = toHostedHistory(await res.json());
-      if (!history || !historyGate.isLatest(readId)) return [];
+      if (!history || !historyGate.isLatest(readId)) {
+        throw new Error("History read failed or is out of date");
+      }
 
       setHandling(history.handling);
       setHumanIds(history.humanIds);
