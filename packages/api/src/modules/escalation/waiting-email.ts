@@ -72,6 +72,7 @@ export interface HandoffEmailResult {
 interface DueHandoff {
   workspaceId: string;
   slug: string;
+  workspace: string;
   agent: string;
   /** The thread staff see: the merge target, else the conversation. */
   conversationId: string;
@@ -122,6 +123,7 @@ async function claimHandoff(
         attempts: message.deliveryAttempts,
         workspaceId: conversation.workspaceId,
         slug: organization.slug,
+        workspace: organization.name,
         agent: agent.name,
         conversationId: sql<string>`coalesce(${conversation.mergedIntoId}, ${conversation.id})`,
       })
@@ -209,6 +211,7 @@ async function recipientsOf(tx: AuditTx, handoff: DueHandoff) {
     tx
       .select({
         email: user.email,
+        accountLocale: user.locale,
         inboxLanguage: member.inboxLanguage,
         reportLocale: member.weeklyReportLocale,
       })
@@ -251,14 +254,21 @@ async function recipientsOf(tx: AuditTx, handoff: DueHandoff) {
   return activeMembers(inArray(member.role, ["owner", "admin"]));
 }
 
-/** The member's inbox language, else their report's, else the default. */
+/**
+ * The language of the person's account (#1128), else their inbox language,
+ * else their report's, else the default.
+ */
 export const memberEmailLocale = (recipient: {
+  accountLocale: string | null;
   inboxLanguage: string | null;
   reportLocale: string | null;
 }): string =>
-  [recipient.inboxLanguage, recipient.reportLocale].find((value) =>
-    LOCALES.some((locale) => locale === value),
-  ) ?? i18nConfig.defaultLocale;
+  [
+    recipient.accountLocale,
+    recipient.inboxLanguage,
+    recipient.reportLocale,
+  ].find((value) => LOCALES.some((locale) => locale === value)) ??
+  i18nConfig.defaultLocale;
 
 /** One email per recipient, ready to send. */
 async function emailsFor(
@@ -273,6 +283,7 @@ async function emailsFor(
       base,
     ).toString(),
     agent: handoff.agent,
+    workspace: handoff.workspace,
   };
   return recipients.map((recipient) => ({
     to: recipient.email,

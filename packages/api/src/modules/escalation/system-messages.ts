@@ -6,8 +6,13 @@
  */
 import type { HandoffEvent } from "./handoff";
 
+const WAITING_MESSAGE =
+  "Handoff requested: waiting for a teammate. AI replies paused.";
+
 export const SYSTEM_MESSAGES: Record<HandoffEvent, string> = {
-  escalate: "Handoff requested: waiting for a teammate. AI replies paused.",
+  escalate: WAITING_MESSAGE,
+  // The same wait for a person, so every reader of the history knows it.
+  release: WAITING_MESSAGE,
   external_escalate:
     "Handed off to the external support inbox. AI replies paused.",
   takeover: "A teammate took over the conversation. AI replies paused.",
@@ -33,7 +38,8 @@ export const REOPEN_SYSTEM_MESSAGES: readonly string[] = [
 ];
 
 /**
- * The `system` messages of the only ways into `waiting`: the latest one is
+ * The `system` messages of the only ways into `waiting` (a released chat has
+ * the text of `escalate`): the latest one is
  * when the current wait started (the inbox order, issue #1058). A child
  * ticket is created waiting and has none.
  */

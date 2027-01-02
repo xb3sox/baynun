@@ -139,6 +139,7 @@ const listDue = (now: Date, only?: SQL) =>
       trialEndsAt: organization.trialEndsAt,
       userId: user.id,
       email: user.email,
+      accountLocale: user.locale,
       inboxLanguage: member.inboxLanguage,
       reportLocale: member.weeklyReportLocale,
     })

@@ -11,12 +11,17 @@ const URL = `${APP}/dashboard`;
  */
 export const fixtures: EmailVariables = {
   [EmailTemplate.RESET_PASSWORD]: { url: `${APP}/api/auth/reset?token=abc` },
+  [EmailTemplate.PASSWORD_CHANGED]: {
+    url: `${APP}/en/auth/password/forgot`,
+  },
   [EmailTemplate.MAGIC_LINK]: { url: `${APP}/api/auth/magic-link?token=abc` },
   [EmailTemplate.SIGN_IN_OTP]: { url: URL, otp: "123456" },
   [EmailTemplate.CONFIRM_EMAIL]: {
     url: `${APP}/api/auth/verify-email?token=eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6ImFAZXhhbXBsZS5jb20ifQ.c2lnbmF0dXJl&callbackURL=%2Fdashboard`,
   },
-  [EmailTemplate.DELETE_ACCOUNT]: { url: `${APP}/api/auth/delete?token=abc` },
+  [EmailTemplate.DELETE_ACCOUNT]: {
+    url: `${APP}/en/auth/delete-account?token=abc`,
+  },
   [EmailTemplate.CHANGE_EMAIL]: {
     url: `${APP}/api/auth/verify-email?token=abc`,
     newEmail: "new.owner@example.com",
@@ -140,7 +145,11 @@ export const fixtures: EmailVariables = {
     resetsOn: "1 January 2027",
     hasHigherPlan: true,
   },
-  [EmailTemplate.HANDOFF_WAITING]: { url: URL, agent: "Al Reef Store" },
+  [EmailTemplate.HANDOFF_WAITING]: {
+    url: URL,
+    agent: "Al Reef Store",
+    workspace: "Noor Boutique",
+  },
   [EmailTemplate.PAYMENT_FAILED]: {
     url: URL,
     amount: "449.00 SAR",

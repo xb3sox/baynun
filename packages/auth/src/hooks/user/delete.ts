@@ -13,9 +13,16 @@ import {
   eraseUserWaitlistEntry,
 } from "../../lib/signup-attribution";
 import { actorOfSession, recordTeamChange } from "../organization/audit";
+import { findOpenChats, releaseChats } from "../organization/release";
 import { DatabaseHooks } from "../types";
 
-const organizationIdsByDeletedUser = new WeakMap<object, string[]>();
+interface Left {
+  organizationIds: string[];
+  /** The delete empties their assignee, so they are read before it. */
+  openChats: Awaited<ReturnType<typeof findOpenChats>>;
+}
+
+const leftByDeletedUser = new WeakMap<object, Left>();
 
 export const deleteUser = {
   before: async (user) => {
@@ -49,18 +56,25 @@ export const deleteUser = {
       .from(member)
       .where(eq(member.userId, user.id));
 
-    organizationIdsByDeletedUser.set(user, [
-      ...new Set(memberships.map((membership) => membership.organizationId)),
-    ]);
+    leftByDeletedUser.set(user, {
+      organizationIds: [
+        ...new Set(memberships.map((membership) => membership.organizationId)),
+      ],
+      openChats: await findOpenChats(user.id),
+    });
   },
   after: async (user, ctx) => {
-    const organizationIds = organizationIdsByDeletedUser.get(user);
-    organizationIdsByDeletedUser.delete(user);
+    const { organizationIds = [], openChats } =
+      leftByDeletedUser.get(user) ?? {};
+    leftByDeletedUser.delete(user);
 
+    for (const workspaceId of organizationIds) {
+      await releaseChats({ workspaceId, userId: user.id }, openChats);
+    }
     await Promise.all(
-      organizationIds?.map((organizationId) =>
+      organizationIds.map((organizationId) =>
         syncSubscriptionSeats(organizationId),
-      ) ?? [],
+      ),
     );
     // The memberships went with the account: a leave, or a removal by
     // Baynun's staff, the only others who can delete an account.
@@ -69,7 +83,7 @@ export const deleteUser = {
     const actor = session
       ? { isSupport: !isOwn, ...actorOfSession(session) }
       : { actorUserId: user.id };
-    for (const workspaceId of organizationIds ?? []) {
+    for (const workspaceId of organizationIds) {
       await recordTeamChange({
         workspaceId,
         action: isOwn ? "team.leave" : "team.remove",

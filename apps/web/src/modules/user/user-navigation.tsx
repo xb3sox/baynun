@@ -167,11 +167,10 @@ export const UserNavigation = memo<UserNavigationProps>(
               <DropdownMenuSubContent side="inline-end">
                 <DropdownMenuRadioGroup
                   value={i18n.language}
-                  onValueChange={async (value) => {
+                  onValueChange={(value) => {
                     if (!isLocale(value)) return;
                     setOpenMobile(false);
-                    await switchLocale(value);
-                    await i18n.changeLanguage(value);
+                    switchLocale(value);
                   }}
                 >
                   {config.locales.map((locale) => (

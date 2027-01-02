@@ -1,5 +1,5 @@
 import { InvitationStatus } from "@workspace/auth";
-import { auth } from "@workspace/auth/server";
+import { auth, releaseChats } from "@workspace/auth/server";
 import { and, eq, ne } from "@workspace/db";
 import { invitation, member, organization } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
@@ -139,8 +139,8 @@ export const deleteOrganizationInvitation = async (input: TeamMutationInput) =>
     return { count: deleted.length };
   });
 
-export const deleteOrganizationMember = async (input: TeamMutationInput) =>
-  db.transaction(async (tx) => {
+export const deleteOrganizationMember = async (input: TeamMutationInput) => {
+  const removed = await db.transaction(async (tx) => {
     await acquireWorkspaceAuditLock(tx, input.organizationId);
     const deleted = await tx
       .delete(member)
@@ -159,8 +159,14 @@ export const deleteOrganizationMember = async (input: TeamMutationInput) =>
         diff: { role },
       });
     }
-    return { count: deleted.length };
+    return deleted;
   });
+  // Once committed: their open chats go back to the team, as in the dashboard.
+  for (const { userId } of removed) {
+    await releaseChats({ workspaceId: input.organizationId, userId });
+  }
+  return { count: removed.length };
+};
 
 export const updateOrganizationMember = async ({
   data,

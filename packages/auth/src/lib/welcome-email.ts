@@ -1,11 +1,12 @@
-import { eq } from "@workspace/db";
-import { verification } from "@workspace/db/schema";
+import { and, eq, gt, sql } from "@workspace/db";
+import { invitation, verification } from "@workspace/db/schema";
 import { db } from "@workspace/db/server";
 import { EmailTemplate } from "@workspace/email";
 import { sendEmail } from "@workspace/email/server";
 import { getLocaleFromRequest } from "@workspace/i18n/server";
 import { logger } from "@workspace/shared/logger";
 
+import { InvitationStatus } from "../types";
 import { isVerifiedUser } from "./utils";
 
 /** An email confirmed later than this gets no welcome. */
@@ -42,10 +43,26 @@ const isConfirmed = (user: WelcomeUser) =>
     isAnonymous: isGuest(user),
   });
 
+/** The welcome is about setting up an agent: not what a teammate came for. */
+const isInvitedToTeam = async (user: WelcomeUser) => {
+  const [open] = await db
+    .select({ id: invitation.id })
+    .from(invitation)
+    .where(
+      and(
+        eq(sql`lower(${invitation.email})`, user.email.toLowerCase()),
+        eq(invitation.status, InvitationStatus.PENDING),
+        gt(invitation.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return Boolean(open);
+};
+
 const send = async (user: WelcomeUser, ctx: WelcomeContext | null) => {
   const request = ctx?.request;
   const appUrl = process.env.URL?.trim() || request?.url;
-  if (!appUrl) return;
+  if (!appUrl || (await isInvitedToTeam(user))) return;
   const locale = getLocaleFromRequest(request);
   const email = sendEmail({
     to: user.email,

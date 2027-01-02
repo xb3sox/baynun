@@ -270,6 +270,7 @@ describe("Issue #1050: a customer is waiting", () => {
         variables: {
           url: `${APP}/dashboard/${a.id}/inbox/${id}`,
           agent: "Agent a",
+          workspace: "Workspace a",
         },
       },
     ]);
@@ -444,6 +445,32 @@ describe("Issue #1050: who is emailed", () => {
       ]),
     );
     expect(mail.sent).toHaveLength(2);
+  });
+
+  it("writes to each owner in the language of their account (#1128)", async () => {
+    await db.update(user).set({ locale: "en" }).where(eq(user.id, owner));
+    // Their account's language comes before the inbox's.
+    await db.update(user).set({ locale: "ar" }).where(eq(user.id, admin));
+    await handOff();
+    const mail = recorder();
+    await mail.sweep();
+    await db
+      .update(user)
+      .set({ locale: null })
+      .where(inArray(user.id, [owner, admin]));
+    expect(
+      Object.fromEntries(mail.sent.map(({ to, locale }) => [to, locale])),
+    ).toEqual({ [emailOf(owner)]: "en", [emailOf(admin)]: "ar" });
+  });
+
+  it("names the workspace", async () => {
+    await handOff({ assignedUserId: staff1 });
+    const mail = recorder();
+    await mail.sweep();
+    expect(mail.sent[0]?.variables).toMatchObject({
+      agent: "Agent a",
+      workspace: "Workspace a",
+    });
   });
 
   it("skips people who may not open the conversation any more", async () => {

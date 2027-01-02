@@ -197,11 +197,7 @@ const ConfirmModal = ({
       </Button>
     ) : (
       <Button
-        onClick={() =>
-          deleteAccount.mutate({
-            callbackURL: pathsConfig.index,
-          })
-        }
+        onClick={() => deleteAccount.mutate({})}
         variant="destructive"
         disabled={deleteAccount.isPending}
       >

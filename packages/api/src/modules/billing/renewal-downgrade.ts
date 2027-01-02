@@ -7,7 +7,7 @@
  * and none once the renewal is paid.
  */
 import { isEmailConfigured, sendEmail } from "@workspace/email/server";
-import { config as i18nConfig, formatDate } from "@workspace/i18n";
+import { formatDate } from "@workspace/i18n";
 import { logger } from "@workspace/shared/logger";
 
 import {
@@ -69,8 +69,7 @@ const notify = async (
     );
     return;
   }
-  const locale = i18nConfig.defaultLocale;
-  for (const to of await billingRecipients(notice.referenceId)) {
+  for (const { to, locale } of await billingRecipients(notice.referenceId)) {
     await send(build(url, locale, to));
   }
 };

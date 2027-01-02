@@ -848,6 +848,13 @@
       "when": 1798538706657,
       "tag": "0120_whatsapp_fees_survive_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798872746103,
+      "tag": "0121_user_locale",
+      "breakpoints": true
     }
   ]
 }

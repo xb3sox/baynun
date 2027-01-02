@@ -13,6 +13,10 @@ const codeOf = (error: unknown) => {
 export const isWrongPassword = (error: unknown) =>
   codeOf(error) === "INVALID_PASSWORD";
 
+/** An emailed link that was used already, or is too old. */
+export const isEndedLink = (error: unknown) =>
+  codeOf(error) === "INVALID_TOKEN";
+
 /** The six digits are not the ones the authenticator app shows. */
 export const isWrongCode = (error: unknown) =>
   codeOf(error) === ERROR_MESSAGES.INVALID_CODE;

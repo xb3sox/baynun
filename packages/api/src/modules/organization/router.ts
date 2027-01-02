@@ -5,6 +5,7 @@ import { MemberRole } from "@workspace/auth";
 import {
   canLeaveOrganization,
   getOrganizationsBlockingAccountDeletion,
+  registerChatReleaser,
 } from "@workspace/auth/server";
 import { HttpStatusCode } from "@workspace/shared/constants";
 import { HttpException } from "@workspace/shared/utils";
@@ -42,6 +43,7 @@ import { telegramChannelRouter } from "../channels/telegram/router";
 import { contactsRouter } from "../contacts/router";
 import { chatwootBotRouter } from "../escalation/chatwoot-bot/router";
 import { helpdeskRouter } from "../escalation/helpdesk-router";
+import { releaseMemberChats } from "../escalation/release";
 import { automationRouter } from "../inbox/automation-router";
 import { inboxRouter } from "../inbox/router";
 import { slaRouter } from "../inbox/sla-router";
@@ -75,6 +77,9 @@ import {
   updateTwoFactorPolicy,
   updateTwoFactorPolicySchema,
 } from "./queries/two-factor-policy";
+
+// Better Auth removes members; their open chats go back to the team here.
+registerChatReleaser(releaseMemberChats);
 
 export const organizationRouter = new Hono()
   .use(enforceAuth)

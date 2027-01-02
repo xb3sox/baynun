@@ -4,6 +4,7 @@ export interface CommonEmailProps {
 
 const AuthEmailTemplate = {
   RESET_PASSWORD: "reset-password",
+  PASSWORD_CHANGED: "password-changed",
   MAGIC_LINK: "magic-link",
   SIGN_IN_OTP: "sign-in-otp",
   CONFIRM_EMAIL: "confirm-email",
@@ -84,7 +85,12 @@ interface LifecycleEmailVariables {
   [LifecycleEmailTemplate.TRIAL_ENDING]: { url: string; endsOn: string };
   [LifecycleEmailTemplate.QUOTA_WARNING]: QuotaEmailVariables;
   [LifecycleEmailTemplate.QUOTA_REACHED]: QuotaEmailVariables;
-  [LifecycleEmailTemplate.HANDOFF_WAITING]: { url: string; agent: string };
+  [LifecycleEmailTemplate.HANDOFF_WAITING]: {
+    url: string;
+    agent: string;
+    /** Its name. Never the customer's name or words. */
+    workspace?: string;
+  };
   [LifecycleEmailTemplate.PAYMENT_FAILED]: {
     url: string;
     amount: string;

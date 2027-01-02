@@ -23,6 +23,22 @@ import type { ValidationTargets } from "hono";
 import type { $ZodRawIssue, $ZodType } from "zod/v4/core";
 
 /**
+ * Reads that hand out data in bulk or show keys and connections: exports, API
+ * keys, secrets, webhooks, the widget identity secret. Also the way back from
+ * a sign-in at another service (`/callback`), which stores a connection.
+ */
+const SENSITIVE_READ =
+  /\/(?:callback|export|api-keys|secrets|webhooks|widget-identity)(?:\/|$)/;
+
+/**
+ * Ordinary reads trust the session's cookie copy for up to 5 minutes. A write
+ * or a sensitive read asks the database, so a session that was signed out
+ * changes and exports nothing.
+ */
+const needsLiveSession = ({ method, path }: { method: string; path: string }) =>
+  !["GET", "HEAD", "OPTIONS"].includes(method) || SENSITIVE_READ.test(path);
+
+/**
  * Reusable middleware that enforces users are logged in before running the
  * procedure
  */
@@ -31,7 +47,10 @@ export const enforceAuth = createMiddleware<{
     user: User;
   };
 }>(async (c, next) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  const session = await auth.api.getSession({
+    headers: c.req.raw.headers,
+    query: { disableCookieCache: needsLiveSession(c.req) },
+  });
   const user = session?.user ?? null;
 
   if (!user) {

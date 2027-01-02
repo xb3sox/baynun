@@ -36,6 +36,10 @@ interface RegisterFormProps {
   readonly onEmail?: (email: string) => void;
   /** From the invite link: lets the invited person set a password (#1030). */
   readonly inviteToken?: string;
+  /** The email is the one the invitation was sent to. */
+  readonly isInvited?: boolean;
+  /** Asked right before the sign-up; `false` leaves it unsent. */
+  readonly canSend?: () => Promise<boolean>;
   readonly onSent: (email: string) => void;
 }
 
@@ -44,6 +48,8 @@ export const RegisterForm = ({
   email,
   onEmail,
   inviteToken,
+  isInvited,
+  canSend,
   onSent,
 }: RegisterFormProps) => {
   const { t } = useTranslation("auth");
@@ -62,7 +68,7 @@ export const RegisterForm = ({
     onSuccess: (_, sent) => onSent(sent.email),
   });
   const problem = useFormProblem(signUp.error);
-  const isSubmitting = signUp.isPending;
+  const isSubmitting = signUp.isPending || form.formState.isSubmitting;
 
   const heardFrom = useWatch({ control: form.control, name: "heardFrom" });
   const heardFromItems = HEARD_FROM_OPTIONS.map((value) => ({
@@ -76,8 +82,9 @@ export const RegisterForm = ({
       id="register-form"
       noValidate
       onSubmit={onPromise(
-        form.handleSubmit((data) => {
+        form.handleSubmit(async (data) => {
           if (isSubmitting) return;
+          if (canSend && !(await canSend())) return;
           signUp.mutate({
             ...data,
             name: generateName(data.email),
@@ -100,6 +107,7 @@ export const RegisterForm = ({
             }}
             id="register-email"
             isInvalid={fieldState.invalid}
+            isInvited={isInvited}
             disabled={isSubmitting}
           />
         )}

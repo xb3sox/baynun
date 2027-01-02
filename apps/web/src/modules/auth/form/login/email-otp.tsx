@@ -38,7 +38,8 @@ interface EmailCodeStepProps {
   readonly email: string;
   readonly send: EmailSend;
   readonly redirectTo?: string;
-  readonly onChangeEmail: () => void;
+  /** Left out when the email is fixed by an invitation. */
+  readonly onChangeEmail?: () => void;
 }
 
 /** The code from the email. */

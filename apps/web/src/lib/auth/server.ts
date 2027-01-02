@@ -22,6 +22,13 @@ export const getSession = cache(async () => {
   });
 });
 
+/** For a server action that changes something: never the cached copy. */
+export const getLiveSession = async () =>
+  auth.api.getSession({
+    headers: await getHeaders(),
+    query: { disableCookieCache: true },
+  });
+
 export const getOrganization = cache(
   async ({ id, slug }: { slug?: string; id?: string }) => {
     try {

@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { handle } from "@workspace/api/utils";
 import { useTranslation } from "@workspace/i18n";
 import { buttonVariants } from "@workspace/ui-web/button";
 import { FieldSeparator } from "@workspace/ui-web/field";
@@ -9,6 +11,7 @@ import { FocusCardHeader } from "@workspace/ui-web/focus-card";
 
 import { authConfig } from "~/config/auth";
 import { pathsConfig } from "~/config/paths";
+import { api } from "~/lib/api/client";
 import { TurboLink } from "~/modules/common/turbo-link";
 
 import { AnonymousLogin } from "./form/anonymous";
@@ -40,6 +43,8 @@ interface RegisterFlowProps {
   readonly email?: string;
   /** From the invite link: lets the invited person set a password (#1030). */
   readonly inviteToken?: string;
+  /** The link is signed for this email and still works: the email is fixed. */
+  readonly isInvited?: boolean;
   /** Invite-only sign-up (#1030): the answer must fit the uninvited too. */
   readonly isInviteOnly?: boolean;
   /** Configured on the server; unconfigured providers get no button. */
@@ -52,10 +57,12 @@ export const RegisterFlow = ({
   invitationId,
   email: initialEmail,
   inviteToken,
+  isInvited = false,
   isInviteOnly = false,
   socialProviders,
 }: RegisterFlowProps) => {
   const { t } = useTranslation(["auth", "organization"]);
+  const router = useRouter();
   const [step, setStep] = useState<RegisterStep>(RegisterStep.PASSWORD);
   const [email, setEmail] = useState(initialEmail);
   const [isBack, setIsBack] = useState(false);
@@ -70,6 +77,27 @@ export const RegisterFlow = ({
     setStep(RegisterStep.CODE_SENT);
   });
 
+  /**
+   * Sign-up answers the same when it sends nothing, so an invitation that
+   * ended while this page was open is asked about first. The page then loads
+   * again and says what happened. A failed check never stops a sign-up.
+   */
+  const isStillOpen = async () => {
+    if (!isInviteOnly || !isInvited || !initialEmail || !inviteToken) {
+      return true;
+    }
+    try {
+      const { status } = await handle(api.auth["invitation-status"].$post)({
+        json: { email: initialEmail, inviteToken, invitationId },
+      });
+      if (status === "open") return true;
+    } catch {
+      return true;
+    }
+    router.refresh();
+    return false;
+  };
+
   const backTo = (form: RegisterStep) => {
     setIsBack(true);
     setStep(form);
@@ -78,8 +106,9 @@ export const RegisterFlow = ({
   if (step === RegisterStep.LINK_SENT && email) {
     return (
       <AuthCard>
-        {isInviteOnly ? (
-          // No resend here: a different answer would tell who is invited.
+        {isInviteOnly && !isInvited ? (
+          // Nothing was sent: a password needs the link from the invitation.
+          // Said to everyone, with no resend: it must not tell who is invited.
           <CheckInbox
             title={t("register.inviteOnly.sent.title")}
             sentTo={t("register.inviteOnly.sent.to")}
@@ -101,7 +130,9 @@ export const RegisterFlow = ({
             next={t("register.success.description")}
             email={email}
             send={verification}
-            onChangeEmail={() => backTo(RegisterStep.PASSWORD)}
+            onChangeEmail={
+              isInvited ? undefined : () => backTo(RegisterStep.PASSWORD)
+            }
           />
         )}
       </AuthCard>
@@ -115,7 +146,9 @@ export const RegisterFlow = ({
           email={email}
           send={code}
           redirectTo={redirectTo}
-          onChangeEmail={() => backTo(RegisterStep.CODE)}
+          onChangeEmail={
+            isInvited ? undefined : () => backTo(RegisterStep.CODE)
+          }
         />
       </AuthCard>
     );
@@ -149,6 +182,7 @@ export const RegisterFlow = ({
           id="email-otp-login"
           email={email}
           onEmail={setEmail}
+          isInvited={isInvited}
           send={code}
         >
           {t("login.emailOtp.cta")}
@@ -159,6 +193,8 @@ export const RegisterFlow = ({
           email={email}
           onEmail={setEmail}
           inviteToken={inviteToken}
+          isInvited={isInvited}
+          canSend={isStillOpen}
           onSent={(address) => {
             verification.wait.start(address);
             setEmail(address);

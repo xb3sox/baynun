@@ -14,18 +14,21 @@ interface InvitationStartProps {
   readonly invitationId: string;
   readonly email?: string;
   readonly inviteToken?: string;
+  /** Known only for a signed link: no account left to create. */
+  readonly hasAccount?: boolean;
 }
 
 /**
- * An invitation opened while signed out. Nothing is looked up: the card is the
- * same for every link, so it never tells a stranger who is invited.
+ * An invitation opened while signed out. The card is the same for every link
+ * that is not signed, so it never tells a stranger who is invited.
  */
 export const InvitationStart = async ({
   invitationId,
   email,
   inviteToken,
+  hasAccount = false,
 }: InvitationStartProps) => {
-  const { t, i18n } = await getTranslation({ ns: ["organization"] });
+  const { t, i18n } = await getTranslation({ ns: ["organization", "auth"] });
   const params = invitationSignInParams({ invitationId, email, inviteToken });
 
   return (
@@ -47,17 +50,21 @@ export const InvitationStart = async ({
         }
       />
       <div className="flex flex-col gap-2">
-        <TurboLink
-          href={`${pathsConfig.auth.register}?${params}`}
-          className={buttonVariants()}
-        >
-          {t("invitations.start.create")}
-        </TurboLink>
+        {!hasAccount && (
+          <TurboLink
+            href={`${pathsConfig.auth.register}?${params}`}
+            className={buttonVariants()}
+          >
+            {t("invitations.start.create")}
+          </TurboLink>
+        )}
         <TurboLink
           href={`${pathsConfig.auth.login}?${params}`}
-          className={buttonVariants({ variant: "outline" })}
+          className={buttonVariants({
+            variant: hasAccount ? "default" : "outline",
+          })}
         >
-          {t("invitations.start.signIn")}
+          {hasAccount ? t("auth:login.cta") : t("invitations.start.signIn")}
         </TurboLink>
       </div>
     </AuthCard>

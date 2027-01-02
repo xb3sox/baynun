@@ -10,13 +10,22 @@ import type { Namespace } from "i18next";
 
 const session = vi.hoisted(() => ({
   user: null as { email: string; emailVerified: boolean } | null,
+  status: "unknown",
 }));
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ locale: "en" }),
   useRouter: () => ({ prefetch: () => undefined }),
 }));
-vi.mock("~/lib/api/server", () => ({ api: {} }));
+vi.mock("~/lib/api/server", () => ({
+  api: {
+    auth: {
+      "invitation-status": {
+        $post: () => Promise.resolve(Response.json({ status: session.status })),
+      },
+    },
+  },
+}));
 vi.mock("~/lib/auth/server", () => ({
   getInvitation: () => Promise.resolve(null),
   getSession: () => Promise.resolve(session.user && { user: session.user }),
@@ -41,9 +50,13 @@ vi.mock(
   () => ({ InvitationEmailUnverified: () => null }),
 );
 
-const open = async (email: string) => {
+const open = async (email: string, inviteToken?: string) => {
   const page = await JoinPage({
-    searchParams: Promise.resolve({ invitationId: "inv_1", email }),
+    searchParams: Promise.resolve({
+      invitationId: "inv_1",
+      email,
+      inviteToken,
+    }),
   });
   // The cards are server components too.
   const card = await (page.type as (props: object) => Promise<React.ReactNode>)(
@@ -56,6 +69,43 @@ const open = async (email: string) => {
 describe("join page", () => {
   beforeEach(() => {
     session.user = { email: "sara@example.com", emailVerified: true };
+    session.status = "unknown";
+  });
+
+  it.each([
+    ["expired", "This invitation has expired"],
+    ["canceled", "This invitation was cancelled"],
+    ["used", "You already used this invitation"],
+    ["closed", "This invitation no longer works"],
+  ])("tells the invited person that it is %s", async (status, title) => {
+    session.status = status;
+    for (const user of [
+      null,
+      session.user,
+      { email: "noura@example.com", emailVerified: true },
+    ]) {
+      session.user = user;
+      const body = await open("noura@example.com", "signed");
+      expect(body.querySelector("h1")?.textContent).toBe(title);
+      expect(body.querySelectorAll("a")).toHaveLength(1);
+      expect(body.innerHTML).not.toContain("/auth/register");
+    }
+  });
+
+  it("offers only the sign-in to somebody who has an account", async () => {
+    session.user = null;
+    session.status = "account";
+    const body = await open("noura@example.com", "signed");
+    expect(body.innerHTML).not.toContain("/auth/register");
+    expect(body.innerHTML).toContain("/auth/login");
+  });
+
+  it("shows the same card for every link that is not signed", async () => {
+    session.user = null;
+    const unsigned = (await open("noura@example.com")).innerHTML;
+    expect(unsigned).toContain("/auth/register");
+    const junk = (await open("noura@example.com", "junk")).innerHTML;
+    expect(junk.replaceAll("&amp;inviteToken=junk", "")).toBe(unsigned);
   });
 
   it("names the invited address to somebody in another account", async () => {

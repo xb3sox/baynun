@@ -163,6 +163,7 @@ describe("values from people", () => {
     [EmailTemplate.HANDOFF_WAITING]: {
       ...fixtures[EmailTemplate.HANDOFF_WAITING],
       agent: EVIL,
+      workspace: EVIL,
     },
     [EmailTemplate.SECURITY_ALERT]: {
       ...fixtures[EmailTemplate.SECURITY_ALERT],
@@ -215,6 +216,7 @@ describe("values from people", () => {
 
   it.each([
     [EmailTemplate.HANDOFF_WAITING, "Al Reef Store"],
+    [EmailTemplate.HANDOFF_WAITING, "Noor Boutique"],
     [EmailTemplate.ORGANIZATION_INVITATION, "Al Reef Store"],
     [EmailTemplate.WEEKLY_REPORT, "Al Reef Store"],
     [EmailTemplate.HEALTH_DIGEST, "Al Reef Store"],
